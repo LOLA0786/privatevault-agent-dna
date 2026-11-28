@@ -5,6 +5,28 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Shell commands are judged by what they name and write (audit, second batch)
+Each finding was reproduced end to end before it was fixed: against the old
+hook, guard and policy, all 13 new red-team cases went through unasked.
+- **Quoting no longer hides PrivateVault's state (edge H1).** The hook found
+  protected paths by substring, so `cat p > ~/.private''vault/policy.json`
+  overwrote the policy. The API now zones every path a command names from
+  the parsed command (`evidence.shell.path_zones`), with quoting, escaping and
+  assigned variables resolved; naming PrivateVault's state is blocked and
+  naming Claude Code or git configuration asks. The hook's own scan also
+  reads the command with quotes and backslashes removed.
+- **Shell writes outside the project ask, as the Write tool does (edge H2).**
+  Only redirections counted as writes. `tee`, `cp`, `mv`, `install`, `ln`,
+  `dd of=`, `sort -o`, `uniq`'s output, `find -fprint*` and `-delete`, `rm`,
+  `touch`, `truncate`, `chmod`, `sed -i`, `curl -o`, `wget -O` and `tar` now
+  report their targets, and `evidence.shell.write_zones` judges each one: a
+  write outside the project, to credentials, or to a target only the running
+  shell can resolve asks.
+- **git that names a URL is network (edge M1).** `git push https://...`,
+  `git clone`, `fetch` or `pull` with an address, and `git remote add` or
+  `set-url` with one, now meet the network rule; `git push origin main`
+  stays quiet.
+
 ### Security fixes from the November 2026 audit (first batch)
 Each finding was reproduced against master before it was fixed, and each
 fix ships with a test that fails on the old code.
