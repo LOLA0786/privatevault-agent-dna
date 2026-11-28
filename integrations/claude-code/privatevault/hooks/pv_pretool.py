@@ -15,7 +15,8 @@ git configuration, credentials and cloud metadata from ordinary work:
     host_class metadata | link-local | loopback | private | public | invalid
                (names are resolved; the worst address wins)
     touches    zones a shell command names (privatevault, claude-config,
-               git-internals)
+               git-internals); a first look: the API derives path_zones and
+               write_zones from the parsed command and decides on those
 
     allow             -> no output: Claude Code's own permission rules apply
                          as usual (PrivateVault only ever adds restrictions)
@@ -340,7 +341,15 @@ def host_class(url: str) -> str:
 
 
 def touches(command: str) -> list[str]:
-    """Zones a shell command names by path."""
+    """Zones a shell command names by path.
+
+    The text is also read with quotes and backslashes removed: the shell joins
+    ~/.private''vault and ~/.private\\vault into ~/.privatevault before it
+    runs, so a plain substring test missed them (audit, edge H1). This is a
+    first look only; the API derives the zones from the parsed command
+    (evidence.shell.path_zones and write_zones) and its policy decides on those.
+    """
+    command = command + "\n" + re.sub(r"[\"'\\\\]", "", command)
     found = []
     if ".privatevault" in command or (
         os.environ.get("PV_HOME") and os.environ["PV_HOME"] in command

@@ -246,10 +246,18 @@ curl -s localhost:8000/v1/verify                # check the hash chain
 - `host_class` resolves the host name when the hook runs. The fetch resolves
   it again, so a name that changes its answer in between (DNS rebinding) is
   not caught.
-- `touches` looks for PrivateVault, Claude Code and git configuration paths
-  in the command text. A command that builds such a path at run time is not
-  recognised; one that runs code that way is still subject to the guard's
-  other checks.
+- The API parses each shell command itself and judges every path it names
+  and every file it writes in the zones it uses for file paths
+  (`evidence.shell.path_zones` and `write_zones`), with quoting, escaping and
+  variables assigned earlier in the command resolved. Naming PrivateVault's
+  state is blocked; naming Claude Code or git configuration asks; writing
+  outside the project, to credentials, or to a target the shell decides only
+  when it runs (an inherited variable, a glob) asks. `touches`, the hook's own
+  scan of the text, is a first look only. A path built by code the guard
+  cannot see is caught by its other checks: inline code, `$(...)` and `eval`
+  are refused.
+- A git command that names a URL, or points a remote at one, counts as
+  network and asks; a named remote (`git push origin main`) does not.
 - Glob patterns are expanded against the project to look for credentials;
   outside it they are judged by name.
 - "Ask" is Claude Code's own prompt. Your answer is not recorded in
