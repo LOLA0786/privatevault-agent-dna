@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="3395">
+<body data-pytest-collected="3447">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-11-27T02:36:15Z",
-  "generatorSeconds": 4.41,
+  "generatedAt": "2026-11-28T03:23:35Z",
+  "generatorSeconds": 4.66,
   "pytest": {
-    "collected": 3395,
+    "collected": 3447,
     "ok": true,
-    "lastLine": "3395 tests collected in 2.72s",
-    "collectSeconds": 2.72
+    "lastLine": "3447 tests collected in 2.78s",
+    "collectSeconds": 2.78
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2365,
-  "testFiles": 304,
+  "astTestNames": 2369,
+  "testFiles": 305,
   "modules": 190,
   "zeroImportModules": 43,
   "spineCoverage": {
@@ -238,7 +238,7 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 928,
+      "tests": 944,
       "files": 68,
       "modules": [
         {
@@ -770,8 +770,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 2645,
-    "files": 193,
+    "tests": 2697,
+    "files": 194,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -864,6 +864,11 @@ footer {
         "testFileImports": 6
       },
       {
+        "name": "agent_dna.shell_guard",
+        "path": "agent_dna/shell_guard.py",
+        "testFileImports": 6
+      },
+      {
         "name": "agent_dna.lineage",
         "path": "agent_dna/lineage.py",
         "testFileImports": 5
@@ -876,11 +881,6 @@ footer {
       {
         "name": "agent_dna.quickstart",
         "path": "agent_dna/quickstart/__init__.py",
-        "testFileImports": 5
-      },
-      {
-        "name": "agent_dna.shell_guard",
-        "path": "agent_dna/shell_guard.py",
         "testFileImports": 5
       },
       {
@@ -1464,6 +1464,11 @@ footer {
       "testFileImports": 6
     },
     {
+      "name": "agent_dna.shell_guard",
+      "path": "agent_dna/shell_guard.py",
+      "testFileImports": 6
+    },
+    {
       "name": "agent_dna.adapters_policy.opa",
       "path": "agent_dna/adapters_policy/opa.py",
       "testFileImports": 5
@@ -1501,11 +1506,6 @@ footer {
     {
       "name": "agent_dna.runtime",
       "path": "agent_dna/runtime.py",
-      "testFileImports": 5
-    },
-    {
-      "name": "agent_dna.shell_guard",
-      "path": "agent_dna/shell_guard.py",
       "testFileImports": 5
     },
     {
@@ -3217,6 +3217,27 @@ footer {
           "doc": "Rust \u003c-> DRP spec conformance.",
           "collected": 3,
           "astNames": 3
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.shell_guard"
+      ],
+      "files": [
+        {
+          "path": "tests/test_shell_guard_fs.py",
+          "doc": "Filesystem- and value-aware shell guard checks (external retest 3).",
+          "collected": 18,
+          "astNames": 18
+        },
+        {
+          "path": "tests/test_shell_write_zones.py",
+          "doc": "The shell guard zones every path a command names and every file it writes.",
+          "collected": 36,
+          "astNames": 4
         }
       ]
     },
@@ -5357,7 +5378,7 @@ footer {
         {
           "path": "tests/test_redteam_claude_code.py",
           "doc": "Red team 2026-10-23 (Claude Code integration at 4bda17b): every finding,",
-          "collected": 225,
+          "collected": 241,
           "astNames": 50
         }
       ]
@@ -6409,21 +6430,6 @@ footer {
           "doc": "Inventory classification must never infer safety from ambiguous names.",
           "collected": 22,
           "astNames": 4
-        }
-      ]
-    },
-    {
-      "label": "",
-      "isolated": false,
-      "imports": [
-        "agent_dna.shell_guard"
-      ],
-      "files": [
-        {
-          "path": "tests/test_shell_guard_fs.py",
-          "doc": "Filesystem- and value-aware shell guard checks (external retest 3).",
-          "collected": 18,
-          "astNames": 18
         }
       ]
     },

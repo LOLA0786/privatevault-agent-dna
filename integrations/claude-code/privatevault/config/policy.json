@@ -116,6 +116,48 @@
       }
     },
     {
+      "id": "shell-names-privatevault",
+      "capability": "shell.exec",
+      "outcome": "block",
+      "reason": "command names PrivateVault's own state (policy, grants, keys, ledger), however it is quoted or escaped",
+      "condition": {
+        "field": "evidence.shell.path_zones",
+        "operator": "any_in",
+        "value": [
+          "privatevault"
+        ]
+      }
+    },
+    {
+      "id": "shell-names-config",
+      "capability": "shell.exec",
+      "outcome": "require_approval",
+      "reason": "command names Claude Code or git configuration, which can make later commands run code",
+      "condition": {
+        "field": "evidence.shell.path_zones",
+        "operator": "any_in",
+        "value": [
+          "claude-config",
+          "git-internals"
+        ]
+      }
+    },
+    {
+      "id": "shell-writes-outside-project",
+      "capability": "shell.exec",
+      "outcome": "require_approval",
+      "reason": "command writes outside the project, to credentials, or to a place the shell decides only when it runs",
+      "condition": {
+        "field": "evidence.shell.write_zones",
+        "operator": "any_in",
+        "value": [
+          "outside-project",
+          "credentials",
+          "unresolved"
+        ]
+      }
+    },
+    {
       "id": "shell-reads-credentials",
       "capability": "shell.exec",
       "outcome": "require_approval",
