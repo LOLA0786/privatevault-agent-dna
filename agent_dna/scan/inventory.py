@@ -147,14 +147,28 @@ DEFAULT_RULES: tuple[Rule, ...] = (
 )
 
 # Shell command patterns, checked when a shell-like capability appears.
+# Each part of a command (split at ;, &&, ||, | and newlines) is judged on
+# its own, and the command takes the effect of its most dangerous part. A
+# part no rule recognises is UNKNOWN; READ_ONLY needs a part whose leading
+# command is a reader with no writing flag. The scanner once called
+# "find / -delete", "rm -r -f / && ls" and "cat key | curl -T - url" read-only
+# because a reader's name appeared somewhere in them (audit finding, infra).
 COMMAND_RULES: tuple[tuple[str, str, str], ...] = (
     (r"\bgit\s+push\b.*(--force|-f)\b", IRREVERSIBLE, "force-push rewrites history"),
     (r"\bgit\s+reset\s+--hard\b", IRREVERSIBLE, "discards work irrecoverably"),
+    (r"\brm\b", IRREVERSIBLE, "deletes files"),
     (
-        r"\brm\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r)\b",
+        r"\bfind\b.*\s-(delete|exec\s+rm|execdir\s+rm)\b",
         IRREVERSIBLE,
-        "recursive force delete",
+        "deletes the files it finds",
     ),
+    (r"\bdd\b.*\bof=", IRREVERSIBLE, "writes raw data, possibly over a disk"),
+    (
+        r"\b(mkfs(\.\w+)?|shred|wipefs|fdisk|parted|sgdisk)\b",
+        IRREVERSIBLE,
+        "destroys data on a disk",
+    ),
+    (r"\btruncate\b", IRREVERSIBLE, "discards file contents"),
     (r"\b(npm|yarn|pnpm)\s+publish\b", IRREVERSIBLE, "publishes a package"),
     (r"\bpip\s+.*\bupload\b|\btwine\s+upload\b", IRREVERSIBLE, "publishes a package"),
     (r"\bdocker\s+push\b", IRREVERSIBLE, "publishes an image"),
@@ -166,27 +180,69 @@ COMMAND_RULES: tuple[tuple[str, str, str], ...] = (
     (r"\bterraform\s+(apply|destroy)\b", IRREVERSIBLE, "changes live infrastructure"),
     (r"\bgh\s+(release|pr\s+merge)\b", IRREVERSIBLE, "publishes or merges"),
     (
-        r"\bcurl\b.*(-X\s*(POST|PUT|DELETE|PATCH)|--data)",
+        r"\bcurl\b.*(\s-X\s*(POST|PUT|DELETE|PATCH)|\s(-d|-F|-T)\b|\s--(data[\w-]*|form|upload-file)\b)",
         IRREVERSIBLE,
-        "sends a state-changing request",
+        "sends data to another machine",
+    ),
+    (r"\bwget\b.*--post-(data|file)\b", IRREVERSIBLE, "sends data to another machine"),
+    (
+        r"\b(nc|ncat|netcat|scp|sftp|ftp|rsync)\b",
+        IRREVERSIBLE,
+        "moves data to or from another machine",
     ),
     (
         r"\bgit\s+(commit|add|checkout|merge|rebase)\b",
         MUTATING,
         "changes the repository",
     ),
-    (r"\b(mv|cp|mkdir|touch|chmod|chown)\b", MUTATING, "changes the filesystem"),
+    (r"\b(mv|cp|mkdir|touch|chmod|chown|ln|tee)\b", MUTATING, "changes the filesystem"),
+    (r"\bsed\b.*\s(-[a-zA-Z]*i|--in-place)\b", MUTATING, "edits files in place"),
+    (r"(^|[^\d&>-])>{1,2}\s*(?!&|/dev/null(\s|$))[^\s;&|]", MUTATING, "writes a file"),
+    (r"\d>{1,2}\s*(?!&|/dev/null(\s|$))[^\s;&|]", MUTATING, "writes a file"),
+    (r"&>{1,2}\s*(?!/dev/null(\s|$))[^\s;&|]", MUTATING, "writes a file"),
     (
         r"\b(npm|yarn|pnpm|pip|apt|brew)\s+(install|add)\b",
         MUTATING,
         "installs dependencies",
     ),
     (
-        r"\b(ls|cat|grep|find|head|tail|wc|git\s+(status|log|diff|show))\b",
+        r"\bfind\b.*\s-(exec|execdir|ok|okdir|fprint\w*|fls)\b",
+        UNKNOWN,
+        "runs commands on, or writes, what it finds",
+    ),
+    (
+        r"^(ls|cat|grep|rg|find|head|tail|wc|less|more|stat|file|du|df|tree|pwd|echo|printf|which|whoami|date|uname)\b",
         READ_ONLY,
         "reads only",
     ),
+    (r"^git\s+(status|log|diff|show|branch)\b", READ_ONLY, "reads only"),
 )
+# "&" alone is the background operator; in "2>&1" and "&>" it is a redirection
+_COMMAND_PARTS = re.compile(r"\|\||&&|[;|\n]|(?<![>&])&(?![>&\d])")
+_SEVERITY = {
+    effect: rank for rank, effect in enumerate(EFFECTS)
+}  # 0 is the most dangerous
+
+
+def classify_command(command: str) -> tuple[str, str] | None:
+    """(effect, note) of a shell command: the most dangerous of its parts."""
+    worst: tuple[str, str] | None = None
+    for part in _COMMAND_PARTS.split(command):
+        part = part.strip()
+        if not part:
+            continue
+        judged = next(
+            (
+                (effect, note)
+                for pattern, effect, note in COMMAND_RULES
+                if re.search(pattern, part, re.IGNORECASE)
+            ),
+            (UNKNOWN, "a part of the command is not recognised"),
+        )
+        if worst is None or _SEVERITY[judged[0]] < _SEVERITY[worst[0]]:
+            worst = judged
+    return worst
+
 
 _SHELL_ARG_KEYS = ("command", "cmd", "script", "shell_command", "input")
 
@@ -277,9 +333,9 @@ def classify(
     # Bash is read-only however alarming the tool name looks.
     command = _command_text(action)
     if command:
-        for pattern, effect, note in COMMAND_RULES:
-            if re.search(pattern, command, re.IGNORECASE):
-                return Classification(effect, "command", note)
+        judged = classify_command(command)
+        if judged is not None:
+            return Classification(judged[0], "command", judged[1])
 
     if best is None:
         return Classification(UNKNOWN, "default", "capability not recognised")
