@@ -61,3 +61,7 @@ demos/treasury/runs/*.jsonl
 
 # continuous challenger runs (demos/live_checkout/challenger.py)
 demos/live_checkout/.challenger/
+
+# Local ablation and live-checkout runs (committed examples stay tracked)
+/ablation-*/
+demos/live_checkout/runs/*.jsonl
