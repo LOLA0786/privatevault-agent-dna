@@ -29,7 +29,8 @@ from nacl.exceptions import BadSignatureError
 from nacl.signing import SigningKey, VerifyKey
 
 from .key_custody import Ed25519Signer, signer_from_hex_seed
-from .pq_signing import PQ_KEY_ENV, MLDSASigner, bound_envelope
+from .pq_custody import is_local_seed, pq_signer_from_reference
+from .pq_signing import PQ_KEY_ENV, PQSigner, bound_envelope
 
 KEY_ENV = "PV_RECEIPT_SIGNING_KEY"
 TRUSTED_KEYS_ENV = "PV_TRUSTED_PUBLIC_KEYS"
@@ -107,14 +108,19 @@ class ReceiptSigner:
         self.public_key = signer.public_key.hex()
         self.key_id = key_id
         pq_seed = pq_seed_hex if pq_seed_hex is not None else os.getenv(PQ_KEY_ENV)
-        self.pq_signer: MLDSASigner | None = None
+        self.pq_signer: PQSigner | None = None
         if pq_seed:
-            if seed and seed.strip().lower() == pq_seed.strip().lower():
+            if (
+                is_local_seed(pq_seed)
+                and seed
+                and seed.strip().lower() == pq_seed.strip().lower()
+            ):
                 raise ValueError(
                     f"{PQ_KEY_ENV} must differ from {KEY_ENV}: one secret must "
                     "not key two signature algorithms"
                 )
-            self.pq_signer = MLDSASigner(pq_seed)
+            # a local seed, a unix: signer process or an awskms: key (ADR 0053)
+            self.pq_signer = pq_signer_from_reference(pq_seed)
         del seed, pq_seed
 
     @property

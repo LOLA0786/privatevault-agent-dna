@@ -436,8 +436,7 @@ def test_sign_hash_hybrid_refuses_without_a_pq_key(monkeypatch):
 @pytest.mark.parametrize(
     "seed, message",
     [
-        ("awskms:arn:aws:kms:ap-south-1:1:key/x", "not supported yet"),
-        ("gcpkms:projects/p/locations/l/keyRings/r/cryptoKeys/k", "not supported yet"),
+        ("gcpkms:projects/p/locations/l/keyRings/r/cryptoKeys/k", "not wired yet"),
         ("ab" * 31, "64-character hexadecimal"),
         ("zz" * 32, "64-character hexadecimal"),
     ],

@@ -5,6 +5,19 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The ML-DSA key can sign without its seed in the API process (ADR 0053)
+- `PV_RECEIPT_PQ_SIGNING_KEY` takes `unix:/path/to.sock` (a separate signer
+  process, `python -m agent_dna.pq_custody serve`) or `awskms:<key>` (an AWS
+  KMS `ML_DSA_65` key) as well as a 64-hex seed. Neither returns the seed.
+  The signer process refuses a seed file others can read, listens owner-only,
+  signs only bound messages naming its own key (optionally one Ed25519 key
+  too), and has no request that exports the key.
+- Every custody signature is verified before use; an unreachable or wrong
+  signer fails the checkpoint rather than signing Ed25519-only. `gcpkms:` is
+  refused for ML-DSA.
+- The AWS adapter is tested with botocore's Stubber against the KMS API
+  model. Tests: `tests/test_pq_custody.py`.
+
 ### Checkpoint holders check the post-quantum half (ADR 0052)
 - **The counterparty ledger checked only Ed25519.** A checkpoint stripped of
   its ML-DSA half, or co-signed by any ML-DSA key, was accepted.

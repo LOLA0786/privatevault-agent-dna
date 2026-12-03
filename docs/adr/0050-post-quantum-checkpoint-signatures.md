@@ -90,8 +90,8 @@ mode 0600 and prints the key id to pin, and `GET /` reports it as
 `signing.checkpoints.pq_key_id`. On Kubernetes it goes through the chart's
 `extraEnv` from a Secret; the chart has no dedicated value for it yet. Each of these refuses rather than signs
 without the post-quantum half:
-- a KMS reference for the ML-DSA key (`awskms:`, `gcpkms:`): no ML-DSA
-  custody is wired yet;
+- a `gcpkms:` reference for the ML-DSA key (AWS KMS and a separate signer
+  process were wired by ADR 0053);
 - an ML-DSA seed equal to the Ed25519 seed;
 - a cryptography or OpenSSL build without ML-DSA;
 - `PV_USE_RUST_SIGNER=1`, because the Rust runtime has no ML-DSA.

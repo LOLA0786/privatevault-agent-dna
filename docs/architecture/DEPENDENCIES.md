@@ -11,13 +11,13 @@ experimental) see [MAP.md](MAP.md).
 
 ```mermaid
 flowchart BT
-  L1["L1 Contracts and primitives<br/>23 modules"]
+  L1["L1 Contracts and primitives<br/>24 modules"]
   L2["L2 Evidence: records, permits, signatures<br/>15 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>16 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>81 modules"]
   L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>34 modules"]
   L6["L6 Composition and entry points<br/>22 modules"]
-  L2 -->|26| L1
+  L2 -->|27| L1
   L3 -->|11| L1
   L3 -->|10| L2
   L4 -->|51| L1
@@ -230,7 +230,7 @@ flowchart BT
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `api.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 5: `agent_dna.checkpoint`, `agent_dna.export_manifest`, `agent_dna.key_lifecycle`, `agent_dna.quickstart`, `api.server` |
 | `agent_dna.signer_bridge` | Rust-backed signer bridge | `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.signer` |
-| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.key_custody`, `agent_dna.pq_signing` | 4: `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.signer`, `agent_dna.signer_bridge` |
+| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.key_custody`, `agent_dna.pq_custody`, `agent_dna.pq_signing` | 4: `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.signer`, `agent_dna.signer_bridge` |
 
 ## L1: Contracts and primitives
 
@@ -253,7 +253,8 @@ flowchart BT
 | `agent_dna.observability.logger` |  | nothing in the core | 1: `api.server` |
 | `agent_dna.observability.metrics` |  | `agent_dna.observability.prometheus_bridge` | 2: `agent_dna.runtime`, `api.server` |
 | `agent_dna.observability.prometheus_bridge` | Optional Prometheus instrumentation for the decide path | nothing in the core | 2: `agent_dna.observability.metrics`, `api.server` |
-| `agent_dna.pq_signing` | Post-quantum co-signing: ML-DSA-65 next to Ed25519 (ADR 0050) | nothing in the core | 4: `agent_dna.checkpoint`, `agent_dna.multi_agent_security.counterparty`, `agent_dna.signer_bridge`, `agent_dna.signer_python` |
+| `agent_dna.pq_custody` | ML-DSA-65 keys that sign but never hand out their seed (ADR 0053) | `agent_dna.pq_signing` | 1: `agent_dna.signer_python` |
+| `agent_dna.pq_signing` | Post-quantum co-signing: ML-DSA-65 next to Ed25519 (ADR 0050) | nothing in the core | 5: `agent_dna.checkpoint`, `agent_dna.multi_agent_security.counterparty`, `agent_dna.pq_custody`, `agent_dna.signer_bridge`, `agent_dna.signer_python` |
 | `agent_dna.presenter_identity` | Presenter identity: who may present a permit to a receiver gate | nothing in the core | 4: `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.receiver.gate`, `agent_dna.receiver.tls`, `api.server` |
 | `agent_dna.rate_limit` | Per-credential request rate limiting for the HTTP API (DoS hardening) | nothing in the core | 1: `api.server` |
 | `agent_dna.request_bounds` | Bounded request bodies and JSON nesting for ASGI entry points (R1 #7) | `agent_dna.authority_v01` | 1: `api.server` |

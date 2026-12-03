@@ -60,7 +60,7 @@ import secrets
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 PQ_KEY_ENV = "PV_RECEIPT_PQ_SIGNING_KEY"
 PQ_ALGORITHM = "ML-DSA-65"
@@ -90,6 +90,16 @@ _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 _SEED = re.compile(r"[0-9a-fA-F]{64}\Z")
 _PQ_PUBLIC_KEY_HEX = re.compile(rf"[0-9a-f]{{{2 * PQ_PUBLIC_KEY_BYTES}}}\Z")
 _PQ_SIGNATURE_HEX = re.compile(rf"[0-9a-f]{{{2 * PQ_SIGNATURE_BYTES}}}\Z")
+
+
+class PQSigner(Protocol):
+    """What a hybrid envelope needs from an ML-DSA-65 key, wherever it lives:
+    a local seed (MLDSASigner) or a custody signer (agent_dna.pq_custody)."""
+
+    public_key: bytes
+    key_id: str
+
+    def sign(self, message: bytes, context: bytes = ...) -> bytes: ...
 
 
 class PQUnavailableError(RuntimeError):
@@ -126,10 +136,10 @@ def parse_trusted_pq_key_ids(value: str | Iterable[str] | None) -> frozenset[str
 
 def _seed_bytes(seed_hex: str) -> bytes:
     value = seed_hex.strip()
-    if value.startswith(("awskms:", "gcpkms:")):
+    if value.startswith(("awskms:", "gcpkms:", "unix:")):
         raise ValueError(
-            f"{PQ_KEY_ENV}: ML-DSA keys in a KMS are not supported yet; "
-            "use a 64-hex seed (docs/adr/0050-post-quantum-checkpoint-signatures.md)"
+            f"{PQ_KEY_ENV}: a local signer holds a 64-hex seed; KMS and signer-"
+            "process references go through agent_dna.pq_custody (ADR 0053)"
         )
     if not _SEED.match(value):
         raise ValueError(f"{PQ_KEY_ENV} must be a 64-character hexadecimal ML-DSA seed")
@@ -189,11 +199,6 @@ class MLDSASigner:
                 "ML-DSA signature did not verify against its own key; refusing it"
             )
         return signature
-
-
-def pq_signer_from_env() -> MLDSASigner | None:
-    value = os.getenv(PQ_KEY_ENV)
-    return MLDSASigner(value) if value else None
 
 
 def hybrid_envelope(

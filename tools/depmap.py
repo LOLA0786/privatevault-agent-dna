@@ -42,6 +42,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.dispatch_context_v01",
             "agent_dna.key_custody",
             "agent_dna.pq_signing",
+            "agent_dna.pq_custody",
             "agent_dna.presenter_identity",
             "agent_dna.execution_record",
             "agent_dna.request_bounds",
