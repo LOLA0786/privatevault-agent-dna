@@ -92,6 +92,9 @@ without the post-quantum half:
 - a KMS reference for the ML-DSA key (`awskms:`, `gcpkms:`): no ML-DSA
   custody is wired yet;
 - an ML-DSA seed equal to the Ed25519 seed;
+- an ML-DSA key with no Ed25519 key (`PV_RECEIPT_SIGNING_KEY` unset): the
+  API and `python -m agent_dna.checkpoint` refuse to start rather than run
+  unsigned with the ML-DSA key unused;
 - a cryptography or OpenSSL build without ML-DSA;
 - `PV_USE_RUST_SIGNER=1`, because the Rust runtime has no ML-DSA.
 

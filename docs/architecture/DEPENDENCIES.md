@@ -218,7 +218,7 @@ flowchart BT
 |---|---|---|---|
 | `agent_dna.approval_v01` | Evidence-bound approval requests v0.1-experimental | `agent_dna.authority_v01` | 2: `agent_dna.approval_bridge`, `agent_dna.quickstart.approvals` |
 | `agent_dna.authorize_binding` | Bind POST /v1/authorize minting to a sealed ALLOW DecisionRecord | `agent_dna.action_v01`, `agent_dna.authority_v01`, `agent_dna.decision_record`, `agent_dna.dispatch_context_v01`, `agent_dna.wire_serialization_v01` | 5: `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.execution_v01`, `agent_dna.pg_store`, `agent_dna.sqlite_store`, `api.server` |
-| `agent_dna.checkpoint` | Signed log checkpoints -- completeness for the audit trail | `agent_dna.pq_signing`, `agent_dna.signer` | 2: `agent_dna.multi_agent_security.counterparty`, `api.server` |
+| `agent_dna.checkpoint` | Signed log checkpoints -- completeness for the audit trail | `agent_dna.pq_signing`, `agent_dna.signer`, `agent_dna.signer_python` | 2: `agent_dna.multi_agent_security.counterparty`, `api.server` |
 | `agent_dna.closure_v01` | Execution closure record v0.1-experimental | `agent_dna.authority_v01`, `agent_dna.dispatch_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody` | 1: `agent_dna.connector.adapters.exact_byte_http` |
 | `agent_dna.decision_graph` | DecisionGraph — append-only, queryable store of DecisionRecords | `agent_dna.decision_record`, `agent_dna.execution_record` | 5: `agent_dna.decision_recorder`, `agent_dna.decision_store`, `agent_dna.pg_store`, `agent_dna.sqlite_store`, `api.server` |
 | `agent_dna.decision_record` | DecisionRecord — the canonical, persistable runtime decision object | `agent_dna.action_v01`, `agent_dna.decision`, `agent_dna.dispatch_context_v01`, `agent_dna.trace` | 8: `agent_dna.authorize_binding`, `agent_dna.decision_graph`, `agent_dna.decision_recorder`, `agent_dna.decision_store`, `agent_dna.ledger_reads`, ... |
@@ -230,7 +230,7 @@ flowchart BT
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `api.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 5: `agent_dna.checkpoint`, `agent_dna.export_manifest`, `agent_dna.key_lifecycle`, `agent_dna.quickstart`, `api.server` |
 | `agent_dna.signer_bridge` | Rust-backed signer bridge | `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.signer` |
-| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.key_custody`, `agent_dna.pq_signing` | 3: `agent_dna.composition`, `agent_dna.signer`, `agent_dna.signer_bridge` |
+| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.key_custody`, `agent_dna.pq_signing` | 4: `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.signer`, `agent_dna.signer_bridge` |
 
 ## L1: Contracts and primitives
 

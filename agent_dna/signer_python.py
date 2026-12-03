@@ -157,6 +157,20 @@ class ReceiptSigner:
         return hybrid_envelope(self.sign_hash(hash_hex).to_dict(), self.pq_signer)
 
 
+def refuse_pq_key_alone() -> None:
+    """Refuse ``PV_RECEIPT_PQ_SIGNING_KEY`` without ``PV_RECEIPT_SIGNING_KEY``.
+
+    The ML-DSA-65 key co-signs beside the Ed25519 key and never signs alone
+    (ADR 0050). Starting without the Ed25519 key would run unsigned and
+    leave the post-quantum key the operator configured unused."""
+    if os.getenv(PQ_KEY_ENV) and not os.getenv(KEY_ENV):
+        raise RuntimeError(
+            f"{PQ_KEY_ENV} is set but {KEY_ENV} is not: the ML-DSA-65 key "
+            f"co-signs beside the Ed25519 key and never signs alone. Set "
+            f"{KEY_ENV} too, or unset {PQ_KEY_ENV}."
+        )
+
+
 def rotate_key(old_seed_hex: str, new_seed_hex: str | None = None) -> dict[str, Any]:
     """Explicit key rotation: produces a new envelope binding old->new.
 

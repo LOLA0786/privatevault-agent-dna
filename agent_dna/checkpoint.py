@@ -233,7 +233,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     from .signer import KEY_ENV, ReceiptSigner
+    from .signer_python import refuse_pq_key_alone
 
+    try:
+        refuse_pq_key_alone()
+    except RuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     signer = ReceiptSigner() if os.getenv(KEY_ENV) else None
     with open(args.records, encoding="utf-8") as handle:
         checkpoint = build_checkpoint(handle, signer=signer)

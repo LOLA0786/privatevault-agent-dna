@@ -320,6 +320,11 @@
    "lazy"
   ],
   [
+   "agent_dna.checkpoint",
+   "agent_dna.signer_python",
+   "lazy"
+  ],
+  [
    "agent_dna.circuit_breaker",
    "agent_dna.amount",
    "top"
@@ -3880,7 +3885,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 6,
+  "agent_dna.signer_python": 7,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 10,
   "agent_dna.store.grants": 1,
@@ -3933,7 +3938,7 @@
   "agent_dna.authorize_binding": 5,
   "agent_dna.backup": 4,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 2,
+  "agent_dna.checkpoint": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.cli": 13,
   "agent_dna.closure_v01": 4,

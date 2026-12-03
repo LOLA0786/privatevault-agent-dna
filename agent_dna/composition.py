@@ -73,6 +73,7 @@ from .signer_python import (
     TRUSTED_KEYS_ENV,
     ReceiptSigner,
     parse_trusted_keys,
+    refuse_pq_key_alone,
 )
 from .sqlite_store import SQLiteDecisionStore
 
@@ -849,6 +850,7 @@ def build_production_runtime(
     engine_core.baseline_capabilities = frozenset(baseline_caps)
 
     # ---- persistence + signing ----
+    refuse_pq_key_alone()
     signer = ReceiptSigner() if os.getenv(KEY_ENV) else None
     if signer is not None and signer.public_key not in cfg.trusted_public_keys:
         raise RuntimeError(

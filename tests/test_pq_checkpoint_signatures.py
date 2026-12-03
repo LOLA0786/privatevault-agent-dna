@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib
 import itertools
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -30,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.mldsa import (
 
 from agent_dna.advisory import AdvisorySignal, Severity
 from agent_dna.checkpoint import build_checkpoint, signature_problem
+from agent_dna.composition import RuntimeConfig, build_production_runtime
 from agent_dna.decision import DecisionEngine
 from agent_dna.decision_recorder import DecisionRecorder
 from agent_dna.grants import GrantRegistry
@@ -42,7 +44,7 @@ from agent_dna.pq_signing import (
     mldsa_available,
     pq_key_id,
 )
-from agent_dna.signer_python import ReceiptSigner, generate_keypair
+from agent_dna.signer_python import KEY_ENV, ReceiptSigner, generate_keypair
 from agent_dna.sqlite_store import SQLiteDecisionStore
 from agent_dna.trace import AgentAction
 
@@ -350,6 +352,30 @@ def test_the_rust_signer_refuses_while_a_pq_key_is_set(monkeypatch):
     finally:
         # never leave a bridge bound to the stand-in for later tests
         sys.modules.pop("agent_dna.signer_bridge", None)
+
+
+def test_a_pq_key_without_an_ed25519_key_stops_the_runtime(tmp_path, monkeypatch):
+    # Without the Ed25519 key the runtime would start unsigned and leave the
+    # ML-DSA key the operator configured unused. It must refuse instead.
+    monkeypatch.delenv(KEY_ENV, raising=False)
+    monkeypatch.setenv(PQ_KEY_ENV, secrets.token_bytes(32).hex())
+    with pytest.raises(RuntimeError, match="never signs alone"):
+        build_production_runtime(RuntimeConfig(db_path=str(tmp_path / "pv.db")))
+
+
+def test_the_checkpoint_command_refuses_a_pq_key_alone(world):
+    env = {name: value for name, value in os.environ.items() if name != KEY_ENV}
+    env[PQ_KEY_ENV] = world.pq_seed
+    done = subprocess.run(
+        [sys.executable, "-m", "agent_dna.checkpoint", str(world.records)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 2
+    assert "never signs alone" in done.stderr
+    assert done.stdout == ""  # no unsigned checkpoint was written
 
 
 def test_keygen_writes_an_owner_only_seed_and_prints_the_key_id(tmp_path):

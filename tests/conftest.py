@@ -49,6 +49,13 @@ def _suite_opts_into_no_auth():
     yield
 
 
+# A post-quantum key exported in the developer's shell (ADR 0050) must not
+# reach the suite: without an Ed25519 key beside it the runtime refuses to
+# start, and with one every checkpoint turns hybrid. Tests that need the key
+# set it with monkeypatch. Removed at import, before any test module loads.
+os.environ.pop("PV_RECEIPT_PQ_SIGNING_KEY", None)
+
+
 # ---- PostgreSQL (tests/pg_support.py) -------------------------------------
 
 _PG_ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "")
