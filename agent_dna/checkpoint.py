@@ -30,6 +30,12 @@ The signature covers ``sha256("pv-checkpoint/1:" || canonical JSON)``, so a
 checkpoint signature can never be presented as a record signature: record
 hashes are taken over bare canonical JSON, which never starts with that tag.
 
+With ``PV_RECEIPT_PQ_SIGNING_KEY`` set the signature is hybrid, Ed25519 and
+ML-DSA-65 over that same hash (ADR 0050). A quantum computer that could forge
+Ed25519 could not forge the ML-DSA half, and could not change a record the
+checkpoint covers without breaking SHA-256: every record before a hybrid-
+signed checkpoint someone else holds keeps its proof of origin.
+
     python -m agent_dna.checkpoint records.jsonl --out checkpoint.json
 """
 
@@ -46,6 +52,8 @@ import uuid
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
+
+from .pq_signing import HYBRID_ALGORITHM, pq_half_problem, pq_shape_problem
 
 SPEC = "pv-checkpoint/1"
 LOG_GENESIS = hashlib.sha256(b"pv-log/1").hexdigest()
@@ -76,6 +84,7 @@ def build_checkpoint(
 
     ``signer`` is a ReceiptSigner (anything with ``sign_hash``); without one
     the checkpoint is unsigned and a verifier given trusted keys rejects it.
+    A signer holding an ML-DSA key signs it hybrid (``sign_hash_hybrid``).
     """
     head = LOG_GENESIS
     total = decisions = executions = 0
@@ -110,21 +119,19 @@ def build_checkpoint(
     }
     digest = checkpoint_hash(checkpoint)
     checkpoint["checkpoint_hash"] = digest
-    checkpoint["signature"] = (
-        signer.sign_hash(digest).to_dict() if signer is not None else None
-    )
+    if signer is None:
+        checkpoint["signature"] = None
+    elif getattr(signer, "pq_signer", None) is not None:
+        checkpoint["signature"] = signer.sign_hash_hybrid(digest)
+    else:
+        checkpoint["signature"] = signer.sign_hash(digest).to_dict()
     return checkpoint
 
 
-def signature_problem(
-    checkpoint: dict[str, Any], trusted_keys: Iterable[str]
+def _ed25519_half_problem(
+    envelope: dict[str, Any], checkpoint: dict[str, Any], trusted_keys: Iterable[str]
 ) -> str | None:
-    """None when the checkpoint is signed by a trusted key, else the reason."""
-    envelope = checkpoint.get("signature")
-    if not isinstance(envelope, dict):
-        return "is unsigned"
-    if envelope.get("algorithm") != "Ed25519":
-        return "has an unsupported signature algorithm"
+    """None when the Ed25519 half signs this checkpoint with a trusted key."""
     if envelope.get("signed_hash") != checkpoint.get("checkpoint_hash"):
         return "signature covers a different hash"
     public_key = envelope.get("public_key")
@@ -144,6 +151,42 @@ def signature_problem(
     except (BadSignatureError, ValueError):
         return "has an invalid Ed25519 signature"
     return None
+
+
+def signature_problem(
+    checkpoint: dict[str, Any],
+    trusted_keys: Iterable[str],
+    trusted_pq_key_ids: Iterable[str] = (),
+) -> str | None:
+    """None when the checkpoint is signed by a trusted key, else the reason.
+
+    With ``trusted_pq_key_ids`` the signature must be hybrid and BOTH halves
+    must verify: pinning an ML-DSA key is how a verifier refuses a checkpoint
+    stripped back to Ed25519. Without them a hybrid signature's ML-DSA half
+    is shape-checked and its Ed25519 half verified, the guarantee every
+    checkpoint had before ADR 0050.
+    """
+    envelope = checkpoint.get("signature")
+    if not isinstance(envelope, dict):
+        return "is unsigned"
+    pq_ids = frozenset(trusted_pq_key_ids)
+    algorithm = envelope.get("algorithm")
+    if algorithm == "Ed25519":
+        if pq_ids:
+            return (
+                "is signed with Ed25519 only; a pinned ML-DSA key requires a "
+                f"hybrid {HYBRID_ALGORITHM} signature"
+            )
+    elif algorithm == HYBRID_ALGORITHM:
+        shape = pq_shape_problem(envelope)
+        if shape is not None:
+            return shape
+    else:
+        return "has an unsupported signature algorithm"
+    problem = _ed25519_half_problem(envelope, checkpoint, trusted_keys)
+    if problem is not None or algorithm != HYBRID_ALGORITHM or not pq_ids:
+        return problem
+    return pq_half_problem(envelope, envelope["signed_hash"], pq_ids)
 
 
 def export_failures(

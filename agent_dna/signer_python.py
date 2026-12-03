@@ -29,6 +29,7 @@ from nacl.exceptions import BadSignatureError
 from nacl.signing import SigningKey, VerifyKey
 
 from .key_custody import Ed25519Signer, signer_from_hex_seed
+from .pq_signing import PQ_KEY_ENV, MLDSASigner, hybrid_envelope
 
 KEY_ENV = "PV_RECEIPT_SIGNING_KEY"
 TRUSTED_KEYS_ENV = "PV_TRUSTED_PUBLIC_KEYS"
@@ -82,7 +83,11 @@ def parse_trusted_keys(value: str | None) -> frozenset[str]:
 class ReceiptSigner:
     """``PV_RECEIPT_SIGNING_KEY`` is a 64-hex seed or an ``awskms:`` /
     ``gcpkms:`` key reference (agent_dna.key_custody); the signature over
-    the 64-character record hash is pure Ed25519 either way."""
+    the 64-character record hash is pure Ed25519 either way.
+
+    ``PV_RECEIPT_PQ_SIGNING_KEY`` (or ``pq_seed_hex``) adds an ML-DSA-65 key
+    used only by ``sign_hash_hybrid`` (ADR 0050). ``sign_hash`` and
+    ``sign_record`` stay pure Ed25519 with or without it."""
 
     def __init__(
         self,
@@ -90,15 +95,32 @@ class ReceiptSigner:
         key_id: str | None = None,
         *,
         signer: Ed25519Signer | None = None,
+        pq_seed_hex: str | None = None,
     ):
+        seed = ""
         if signer is None:
-            seed = seed_hex or os.getenv(KEY_ENV)
+            seed = seed_hex or os.getenv(KEY_ENV) or ""
             if not seed:
                 raise RuntimeError(f"no signing key: pass seed_hex or set {KEY_ENV}")
             signer = signer_from_hex_seed(seed)
         self._signer = signer
         self.public_key = signer.public_key.hex()
         self.key_id = key_id
+        pq_seed = pq_seed_hex if pq_seed_hex is not None else os.getenv(PQ_KEY_ENV)
+        self.pq_signer: MLDSASigner | None = None
+        if pq_seed:
+            if seed and seed.strip().lower() == pq_seed.strip().lower():
+                raise ValueError(
+                    f"{PQ_KEY_ENV} must differ from {KEY_ENV}: one secret must "
+                    "not key two signature algorithms"
+                )
+            self.pq_signer = MLDSASigner(pq_seed)
+        del seed, pq_seed
+
+    @property
+    def pq_key_id(self) -> str | None:
+        """sha256 of the ML-DSA-65 public key, or None without one."""
+        return self.pq_signer.key_id if self.pq_signer is not None else None
 
     def sign_record(self, record) -> SignatureEnvelope:
         """Sign a sealed record. Refuses unsealed/tampered input
@@ -122,6 +144,17 @@ class ReceiptSigner:
             public_key=self.public_key,
             key_id=self.key_id,
         )
+
+    def sign_hash_hybrid(self, hash_hex: str) -> dict[str, Any]:
+        """Ed25519 and ML-DSA-65 over the same hash (ADR 0050).
+
+        Refuses without an ML-DSA key: a caller that asked for a hybrid
+        signature must never be handed a classical one in its place."""
+        if self.pq_signer is None:
+            raise RuntimeError(
+                f"no post-quantum key: set {PQ_KEY_ENV} to sign a hybrid envelope"
+            )
+        return hybrid_envelope(self.sign_hash(hash_hex).to_dict(), self.pq_signer)
 
 
 def rotate_key(old_seed_hex: str, new_seed_hex: str | None = None) -> dict[str, Any]:

@@ -311,6 +311,11 @@
   ],
   [
    "agent_dna.checkpoint",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "agent_dna.checkpoint",
    "agent_dna.signer",
    "lazy"
   ],
@@ -2321,12 +2326,22 @@
   ],
   [
    "agent_dna.signer_bridge",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "agent_dna.signer_bridge",
    "agent_dna.signer_python",
    "top"
   ],
   [
    "agent_dna.signer_python",
    "agent_dna.key_custody",
+   "top"
+  ],
+  [
+   "agent_dna.signer_python",
+   "agent_dna.pq_signing",
    "top"
   ],
   [
@@ -3790,6 +3805,7 @@
   "agent_dna.policy_gate": 2,
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
+  "agent_dna.pq_signing": 3,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
   "agent_dna.quickstart": 4,
@@ -3872,7 +3888,7 @@
   "agent_dna.authorize_binding": 5,
   "agent_dna.backup": 4,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 1,
+  "agent_dna.checkpoint": 2,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.cli": 13,
   "agent_dna.closure_v01": 4,
@@ -3987,8 +4003,8 @@
   "agent_dna.shell_guard": 3,
   "agent_dna.shell_pin": 3,
   "agent_dna.signer": 2,
-  "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 1,
+  "agent_dna.signer_bridge": 2,
+  "agent_dna.signer_python": 2,
   "agent_dna.similarity": 1,
   "agent_dna.sqlite_store": 6,
   "agent_dna.timeline": 2,
@@ -4650,6 +4666,10 @@
   "agent_dna.policy_replay": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/policy_replay.py"
+  },
+  "agent_dna.pq_signing": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/pq_signing.py"
   },
   "agent_dna.presenter_identity": {
    "group": "agent_dna (core modules)",

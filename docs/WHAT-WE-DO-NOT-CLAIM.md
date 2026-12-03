@@ -1014,6 +1014,32 @@ and signature verification.
 - Without `--checkpoint` the verifier prints `completeness : NOT VERIFIED`
   and still returns PASS for a consistent file.
 
+## Post-quantum signatures cover checkpoints, not every artifact
+
+With `PV_RECEIPT_PQ_SIGNING_KEY` set, checkpoints carry a hybrid Ed25519 +
+ML-DSA-65 signature (ADR 0050, `tests/test_pq_checkpoint_signatures.py`).
+Pinning the ML-DSA key id (`verify_records.py --trusted-pq-key-id`) makes
+both halves required, so a checkpoint stripped back to Ed25519 fails. Limits:
+
+- Only checkpoints. Record envelopes, permits, dispatch witnesses, receiver
+  receipts, approvals, revocation lists, export manifests and counterparty
+  acknowledgements are Ed25519 only, and an adversary with a quantum
+  computer could forge any of them individually. What stays protected is a
+  record covered by a hybrid-signed checkpoint that someone other than the
+  operator holds: changing it needs a SHA-256 second preimage.
+- Records written after the newest held hybrid checkpoint have Ed25519
+  alone. The fetch interval is the exposure, as for completeness above.
+- Without `--trusted-pq-key-id` the verifier checks the Ed25519 half only and
+  prints that the ML-DSA half was NOT VERIFIED. The counterparty ledger has
+  no ML-DSA pins yet and checks the Ed25519 half only.
+- The ML-DSA key is a seed in the environment. KMS references are refused,
+  the Rust signer refuses to start with a post-quantum key set, and no HSM
+  holds it, so the compromised-signer limit above applies to it unchanged.
+- The implementation is OpenSSL's, used through pyca/cryptography. We claim
+  no FIPS 140-3 validation of it, and PrivateVault does no key exchange of
+  its own: post-quantum TLS is a property of the TLS stack, not of this
+  repository.
+
 ## Role-based influence control is not on the /v1/decide path
 
 `definitional_engine()` — the CABI engine attached to `/v1/decide` — runs

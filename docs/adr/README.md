@@ -57,6 +57,7 @@ explicit statement that no such test exists.
 | [0047](0047-a-fault-before-the-seal-gives-back-every-claim.md) | A decide that fails between the engine and the seal gives back every claim and fails closed | accepted | `tests/test_decide_fault_releases_claims.py::test_fault_before_the_seal_releases_the_reservation` |
 | [0048](0048-the-delegation-cap-counts-delegations.md) | The delegation cap counts delegations: a root and at most eight below it, nine links, as AAT -02 counts | accepted | `tests/multi_agent_security/test_delegation.py::test_the_cap_counts_delegations` |
 | [0049](0049-single-use-across-receiver-hosts.md) | Single use across receiver hosts: one shared PostgreSQL ledger, synchronously replicated (recommended; B, C and D rejected) | proposed | `tests/receiver/test_receiver_ledger_shared.py` (step 1); step 2 adds the two-process race test |
+| [0050](0050-post-quantum-checkpoint-signatures.md) | Checkpoints can carry a hybrid Ed25519 + ML-DSA-65 signature; with a pinned ML-DSA key both halves must verify and a stripped signature fails | proposed | `tests/test_pq_checkpoint_signatures.py::test_a_checkpoint_stripped_to_ed25519_fails_when_an_ml_dsa_key_is_pinned` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

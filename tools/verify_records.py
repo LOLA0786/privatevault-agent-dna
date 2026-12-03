@@ -5,6 +5,9 @@ Independent verifier for decision/execution JSONL audit files.
 Chain verification uses only the Python standard library and does not
 import agent_dna. Trusted signature verification is optional and requires
 PyNaCl, the same maintained Ed25519 implementation used by the signer.
+Checking the post-quantum half of a hybrid checkpoint signature
+(--trusted-pq-key-id) requires the cryptography package with ML-DSA, the
+implementation the signer uses (ADR 0050).
 
 Checks:
   1.  Every line is strict JSON (NaN/Infinity rejected).
@@ -56,6 +59,14 @@ Checks:
       trusted keys the checkpoint must carry a valid Ed25519 signature
       from one of them. Without --checkpoint the output states that
       completeness was NOT verified.
+  13. POST-QUANTUM ORIGIN: a checkpoint may carry a hybrid
+      Ed25519+ML-DSA-65 signature. With --trusted-pq-key-id the checkpoint
+      MUST be hybrid and BOTH halves must verify, the ML-DSA half under the
+      context "pv-hybrid-envelope/1" and a pinned key id (sha256 of the raw
+      public key); an Ed25519-only checkpoint then fails, which is what
+      stops a signature stripped back to its classical half. Without
+      --trusted-pq-key-id the Ed25519 half is checked and the output says
+      the post-quantum half was NOT verified.
 
 The output also states whether ORIGIN was verified: without envelopes and
 a trusted key, a history rewritten and rehashed end to end is internally
@@ -67,6 +78,9 @@ Usage:
   python3 verify_records.py <records.jsonl> \
       --envelopes <envelopes.jsonl> --trusted-key <public-key-hex> \
       --checkpoint <checkpoint.json>
+  python3 verify_records.py <records.jsonl> \
+      --envelopes <envelopes.jsonl> --trusted-key <public-key-hex> \
+      --checkpoint <checkpoint.json> --trusted-pq-key-id <ml-dsa-key-id>
 """
 
 import argparse
@@ -146,6 +160,17 @@ ENVELOPE_FIELDS = frozenset(
     }
 )
 HEX128 = re.compile(r"[0-9a-f]{128}\Z")
+# Hybrid checkpoint signatures (ADR 0050): the Ed25519 envelope plus an
+# ML-DSA-65 half over the same signed_hash, under a fixed FIPS 204 context.
+HYBRID_ALGORITHM = "Ed25519+ML-DSA-65"
+PQ_CONTEXT = b"pv-hybrid-envelope/1"
+HYBRID_ENVELOPE_FIELDS = ENVELOPE_FIELDS | {
+    "pq_public_key",
+    "pq_key_id",
+    "pq_signature",
+}
+PQ_PUBLIC_KEY_HEX = re.compile(r"[0-9a-f]{3904}\Z")  # 1,952-byte ML-DSA-65 key
+PQ_SIGNATURE_HEX = re.compile(r"[0-9a-f]{6618}\Z")  # 3,309-byte ML-DSA-65 sig
 
 
 def _reject_nonfinite(token):
@@ -195,42 +220,110 @@ def _is_count(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def _checkpoint_signature(checkpoint: dict, trusted_keys) -> str | None:
-    """None when the signature is valid and trusted, else the reason."""
+def _pq_half_problem(  # noqa: C901 - ordered validation checklist
+    envelope: dict, trusted_pq_key_ids
+) -> str | None:
+    """None when the ML-DSA half of a hybrid signature is shaped right and,
+    when keys are pinned, signed by one of them; else the reason."""
+    if set(envelope) != HYBRID_ENVELOPE_FIELDS:
+        return "hybrid signature has unexpected or missing fields"
+    public_key = envelope.get("pq_public_key")
+    signature = envelope.get("pq_signature")
+    if not isinstance(public_key, str) or not PQ_PUBLIC_KEY_HEX.match(public_key):
+        return "pq_public_key is not an ML-DSA-65 public key (3,904 lowercase hex)"
+    if not isinstance(signature, str) or not PQ_SIGNATURE_HEX.match(signature):
+        return "pq_signature is not an ML-DSA-65 signature (6,618 lowercase hex)"
+    key_id = hashlib.sha256(bytes.fromhex(public_key)).hexdigest()
+    if envelope.get("pq_key_id") != key_id:
+        return "pq_key_id is not the sha256 of pq_public_key"
+    if not trusted_pq_key_ids:
+        return None  # shape only; the caller reports the half as not verified
+    if key_id not in trusted_pq_key_ids:
+        return f"is co-signed by untrusted ML-DSA key {key_id}"
+    try:
+        from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+        from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PublicKey
+    except ImportError:
+        return (
+            "cannot be checked: the post-quantum half requires the "
+            "cryptography package with ML-DSA support"
+        )
+    try:
+        verifier = MLDSA65PublicKey.from_public_bytes(bytes.fromhex(public_key))
+    except UnsupportedAlgorithm:
+        return "cannot be checked: this cryptography build has no ML-DSA"
+    except ValueError:
+        return "pq_public_key is not a valid ML-DSA-65 public key"
+    try:
+        verifier.verify(
+            bytes.fromhex(signature), envelope["signed_hash"].encode(), PQ_CONTEXT
+        )
+    except (InvalidSignature, ValueError):
+        return "has an invalid ML-DSA-65 signature"
+    return None
+
+
+def _checkpoint_signature(  # noqa: C901 - ordered validation checklist
+    checkpoint: dict, trusted_keys, trusted_pq_key_ids=frozenset()
+) -> tuple[str | None, str]:
+    """(None, how it was signed) when valid and trusted, else (reason, "")."""
     envelope = checkpoint.get("signature")
     if not isinstance(envelope, dict):
-        return "is unsigned"
-    if envelope.get("algorithm") != "Ed25519":
-        return "has an unsupported signature algorithm"
+        return "is unsigned", ""
+    algorithm = envelope.get("algorithm")
+    if algorithm == "Ed25519":
+        if trusted_pq_key_ids:
+            return (
+                "is signed with Ed25519 only; --trusted-pq-key-id requires a "
+                f"hybrid {HYBRID_ALGORITHM} signature",
+                "",
+            )
+    elif algorithm == HYBRID_ALGORITHM:
+        problem = _pq_half_problem(envelope, frozenset())
+        if problem is not None:
+            return problem, ""
+    else:
+        return "has an unsupported signature algorithm", ""
     if envelope.get("signed_hash") != checkpoint.get("checkpoint_hash"):
-        return "signature covers a different hash"
+        return "signature covers a different hash", ""
     public_key = envelope.get("public_key")
     signature = envelope.get("signature")
     if not isinstance(public_key, str) or not HEX64.match(public_key):
-        return "signature public_key is not 64 lowercase hex"
+        return "signature public_key is not 64 lowercase hex", ""
     if not isinstance(signature, str) or not HEX128.match(signature):
-        return "signature is not 128 lowercase hex"
+        return "signature is not 128 lowercase hex", ""
     if public_key not in trusted_keys:
-        return f"is signed by untrusted key {public_key}"
+        return f"is signed by untrusted key {public_key}", ""
     try:
         from nacl.encoding import HexEncoder
         from nacl.exceptions import BadSignatureError
         from nacl.signing import VerifyKey
     except ImportError:
-        return "cannot be checked: trusted signature verification requires PyNaCl"
+        return "cannot be checked: trusted signature verification requires PyNaCl", ""
     try:
         VerifyKey(public_key, encoder=HexEncoder).verify(
             envelope["signed_hash"].encode(), bytes.fromhex(signature)
         )
     except (BadSignatureError, ValueError):
-        return "has an invalid Ed25519 signature"
-    return None
+        return "has an invalid Ed25519 signature", ""
+    if algorithm == "Ed25519":
+        return None, ""
+    if not trusted_pq_key_ids:
+        return None, (
+            "Ed25519 half only; the ML-DSA-65 half was NOT VERIFIED "
+            "-- no --trusted-pq-key-id supplied"
+        )
+    problem = _pq_half_problem(envelope, trusted_pq_key_ids)
+    if problem is not None:
+        return problem, ""
+    return None, f"{HYBRID_ALGORITHM}, both halves verified"
 
 
 def _verify_checkpoint(  # noqa: C901 - ordered validation checklist
     path: str,
     log: list[tuple[str, str, str]],
     trusted_keys,
+    trusted_pq_key_ids=frozenset(),
 ) -> tuple[list[str], str]:
     """Check that the export extends one checkpoint.
 
@@ -288,11 +381,13 @@ def _verify_checkpoint(  # noqa: C901 - ordered validation checklist
 
     signed = "unsigned, origin not verified"
     if trusted_keys:
-        problem = _checkpoint_signature(checkpoint, trusted_keys)
+        problem, how = _checkpoint_signature(
+            checkpoint, trusted_keys, trusted_pq_key_ids
+        )
         if problem is not None:
             failures.append(f"{label}: {problem}")
         else:
-            signed = "signed by a trusted key"
+            signed = "signed by a trusted key" + (f" ({how})" if how else "")
 
     count, decision_count, execution_count = counts
     cid = checkpoint["checkpoint_id"]
@@ -558,6 +653,7 @@ def verify(  # noqa: C901 - mirrors the protocol check order
     trusted_keys: frozenset[str] | None = None,
     allow_unsigned_executions: bool = False,
     checkpoint_paths: tuple[str, ...] = (),
+    trusted_pq_key_ids: frozenset[str] = frozenset(),
 ) -> int:
     failures = []
     log = []  # (record_hash, kind, agent_id) in file order, for checkpoints
@@ -821,7 +917,7 @@ def verify(  # noqa: C901 - mirrors the protocol check order
     checkpoint_summaries = []
     for checkpoint_path in checkpoint_paths:
         checkpoint_failures, summary = _verify_checkpoint(
-            checkpoint_path, log, trusted_keys
+            checkpoint_path, log, trusted_keys, trusted_pq_key_ids
         )
         failures.extend(checkpoint_failures)
         checkpoint_summaries.append(summary)
@@ -899,10 +995,24 @@ def main(argv: list[str] | None = None) -> int:
         help="signed log checkpoint (pv-checkpoint/1) the export must extend; "
         "may be repeated, one per checkpoint you hold",
     )
+    parser.add_argument(
+        "--trusted-pq-key-id",
+        action="append",
+        type=_trusted_key,
+        default=[],
+        help="pinned ML-DSA-65 key id (sha256 of the raw public key, hex); "
+        "checkpoints must then carry a hybrid Ed25519+ML-DSA-65 signature "
+        "with both halves valid; may be repeated",
+    )
     args = parser.parse_args(argv)
 
     if bool(args.envelopes) != bool(args.trusted_key):
         parser.error("--envelopes and --trusted-key must be supplied together")
+    if args.trusted_pq_key_id and not (args.trusted_key and args.checkpoint):
+        parser.error(
+            "--trusted-pq-key-id checks checkpoint signatures: supply it with "
+            "--checkpoint, --envelopes and --trusted-key"
+        )
 
     return verify(
         args.records,
@@ -910,6 +1020,7 @@ def main(argv: list[str] | None = None) -> int:
         trusted_keys=frozenset(args.trusted_key),
         allow_unsigned_executions=args.allow_unsigned_executions,
         checkpoint_paths=tuple(args.checkpoint),
+        trusted_pq_key_ids=frozenset(args.trusted_pq_key_id),
     )
 
 
