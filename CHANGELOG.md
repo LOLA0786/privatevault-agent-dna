@@ -20,8 +20,10 @@ and a named test that runs in CI.
   the post-quantum half fails. Without it the verifier says the ML-DSA half
   was not verified. `GET /` reports the key id to pin.
 - Fail closed: KMS references for the ML-DSA key, a seed equal to the
-  Ed25519 seed, an ML-DSA key with no Ed25519 key beside it, a build without
-  ML-DSA and the Rust signer are refused.
+  Ed25519 seed, a build without ML-DSA and the Rust signer are refused.
+  An ML-DSA key with no Ed25519 key signs nothing: `python -m
+  agent_dna.checkpoint` refuses, and the runtime starts unsigned and says
+  the key is unused.
 - Uses ML-DSA from pyca/cryptography 50 (already locked); no new dependency.
   Pinned by `tests/test_pq_checkpoint_signatures.py`.
 - `examples/post_quantum_checkpoint_demo.py` records an honest, hybrid-signed

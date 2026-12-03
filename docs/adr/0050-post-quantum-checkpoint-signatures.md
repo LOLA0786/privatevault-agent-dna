@@ -92,11 +92,17 @@ without the post-quantum half:
 - a KMS reference for the ML-DSA key (`awskms:`, `gcpkms:`): no ML-DSA
   custody is wired yet;
 - an ML-DSA seed equal to the Ed25519 seed;
-- an ML-DSA key with no Ed25519 key (`PV_RECEIPT_SIGNING_KEY` unset): the
-  API and `python -m agent_dna.checkpoint` refuse to start rather than run
-  unsigned with the ML-DSA key unused;
 - a cryptography or OpenSSL build without ML-DSA;
 - `PV_USE_RUST_SIGNER=1`, because the Rust runtime has no ML-DSA.
+
+An ML-DSA key with no Ed25519 key (`PV_RECEIPT_SIGNING_KEY` unset) signs
+nothing. `python -m agent_dna.checkpoint` refuses, since its only job is a
+signed checkpoint. The runtime starts unsigned, as it does with no key at
+all, and its signing status (the startup banner and the composition
+manifest) says the ML-DSA key is unused. Refusing to start instead stopped
+the treasury demo and the proof gate (`tools/prove.py`) whenever they ran
+from a shell with only the ML-DSA key exported.
+`PV_SECURE_PROFILE=1` already refuses to start without the Ed25519 key.
 
 ## What this costs us
 - Size. A hybrid checkpoint signature is about 10.5 KB of hex, against

@@ -50,9 +50,10 @@ def _suite_opts_into_no_auth():
 
 
 # A post-quantum key exported in the developer's shell (ADR 0050) must not
-# reach the suite: without an Ed25519 key beside it the runtime refuses to
-# start, and with one every checkpoint turns hybrid. Tests that need the key
-# set it with monkeypatch. Removed at import, before any test module loads.
+# reach the suite: beside an Ed25519 key it turns every checkpoint hybrid,
+# and without one it changes the runtime's signing status. Tests that need
+# the key set it with monkeypatch. Removed at import, before any test module
+# loads.
 os.environ.pop("PV_RECEIPT_PQ_SIGNING_KEY", None)
 
 

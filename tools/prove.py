@@ -267,6 +267,8 @@ def main() -> int:
     print("== 3/5 audit verifier on live export ==", flush=True)
     audit = run_audit_verifier()
     print(f"   {audit.get('verdict_line') or audit.get('note')}")
+    if audit.get("generator_error"):
+        print(f"   {audit['generator_error']}")
     print("== 4/5 validation verifier on canonical vector ==", flush=True)
     val = run_validation_verifier()
     print(f"   {val.get('verdict_line', val)}")

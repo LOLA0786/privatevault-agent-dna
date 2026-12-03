@@ -30,7 +30,11 @@ from cryptography.hazmat.primitives.asymmetric.mldsa import (
 )
 
 from agent_dna.advisory import AdvisorySignal, Severity
-from agent_dna.checkpoint import build_checkpoint, signature_problem
+from agent_dna.checkpoint import (
+    build_checkpoint,
+    checkpoint_for_store,
+    signature_problem,
+)
 from agent_dna.composition import RuntimeConfig, build_production_runtime
 from agent_dna.decision import DecisionEngine
 from agent_dna.decision_recorder import DecisionRecorder
@@ -354,13 +358,29 @@ def test_the_rust_signer_refuses_while_a_pq_key_is_set(monkeypatch):
         sys.modules.pop("agent_dna.signer_bridge", None)
 
 
-def test_a_pq_key_without_an_ed25519_key_stops_the_runtime(tmp_path, monkeypatch):
-    # Without the Ed25519 key the runtime would start unsigned and leave the
-    # ML-DSA key the operator configured unused. It must refuse instead.
+def test_a_pq_key_without_an_ed25519_key_is_reported_unused(tmp_path, monkeypatch):
+    # The runtime starts unsigned without an Ed25519 key, as it does with no
+    # key at all, so a key exported in a shell does not stop every demo and
+    # gate started from it. It must not pass the ML-DSA key off as in use:
+    # the signing status (startup banner, composition manifest) says it is
+    # unused, and nothing is signed with half a hybrid signature.
     monkeypatch.delenv(KEY_ENV, raising=False)
     monkeypatch.setenv(PQ_KEY_ENV, secrets.token_bytes(32).hex())
-    with pytest.raises(RuntimeError, match="never signs alone"):
-        build_production_runtime(RuntimeConfig(db_path=str(tmp_path / "pv.db")))
+    runtime = build_production_runtime(RuntimeConfig(db_path=str(tmp_path / "pv.db")))
+    signing = runtime.composition["signing"]
+    assert signing["status"] == "not_configured"
+    assert "never signs alone, so it is unused" in signing["detail"]
+    assert runtime.signer is None
+    assert (
+        checkpoint_for_store(runtime.store, signer=runtime.signer)["signature"] is None
+    )
+
+
+def test_an_ed25519_key_alone_reports_nothing_about_post_quantum(tmp_path, monkeypatch):
+    monkeypatch.delenv(KEY_ENV, raising=False)
+    monkeypatch.delenv(PQ_KEY_ENV, raising=False)
+    runtime = build_production_runtime(RuntimeConfig(db_path=str(tmp_path / "pv.db")))
+    assert "ML-DSA" not in runtime.composition["signing"]["detail"]
 
 
 def test_the_checkpoint_command_refuses_a_pq_key_alone(world):

@@ -53,7 +53,12 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from .pq_signing import HYBRID_ALGORITHM, pq_half_problem, pq_shape_problem
+from .pq_signing import (
+    HYBRID_ALGORITHM,
+    PQ_KEY_ENV,
+    pq_half_problem,
+    pq_shape_problem,
+)
 
 SPEC = "pv-checkpoint/1"
 LOG_GENESIS = hashlib.sha256(b"pv-log/1").hexdigest()
@@ -233,12 +238,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     from .signer import KEY_ENV, ReceiptSigner
-    from .signer_python import refuse_pq_key_alone
+    from .signer_python import pq_key_alone
 
-    try:
-        refuse_pq_key_alone()
-    except RuntimeError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    unused_pq = pq_key_alone()
+    if unused_pq:
+        # Asked for a hybrid checkpoint, this command must not write an
+        # unsigned one in its place.
+        print(
+            f"error: {unused_pq}. Set {KEY_ENV} too, or unset {PQ_KEY_ENV}.",
+            file=sys.stderr,
+        )
         return 2
     signer = ReceiptSigner() if os.getenv(KEY_ENV) else None
     with open(args.records, encoding="utf-8") as handle:
