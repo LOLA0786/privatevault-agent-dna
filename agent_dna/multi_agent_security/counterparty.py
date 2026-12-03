@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any
 
 from ..checkpoint import SPEC as CHECKPOINT_SPEC
+from ..checkpoint import SPEC_V2 as CHECKPOINT_SPEC_V2
 from ..checkpoint import checkpoint_hash, export_failures, signature_problem
 from ..pq_signing import is_bound, parse_trusted_pq_key_ids
 
@@ -120,8 +121,14 @@ def _finite(value: Any) -> bool:
 def _checkpoint_problem(checkpoint: Any) -> str | None:
     if not isinstance(checkpoint, dict):
         return "not an object"
-    if checkpoint.get("spec") != CHECKPOINT_SPEC:
-        return f"spec is not {CHECKPOINT_SPEC}"
+    if checkpoint.get("spec") not in (CHECKPOINT_SPEC, CHECKPOINT_SPEC_V2):
+        return f"spec is not {CHECKPOINT_SPEC} or {CHECKPOINT_SPEC_V2}"
+    if checkpoint.get("spec") == CHECKPOINT_SPEC_V2 and not (
+        isinstance(checkpoint.get("origin"), str)
+        and checkpoint["origin"]
+        and _hex(checkpoint.get("root_hash"))
+    ):
+        return "a version 2 checkpoint needs an origin and a root_hash"
     if not _count(checkpoint.get("record_count")):
         return "record_count is not a count"
     if not _hex(checkpoint.get("log_head")):

@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3558+ automated tests, run in CI on every commit
+- 3672+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1028,7 +1028,15 @@ both halves required, so a checkpoint stripped back to Ed25519 fails. Limits:
   record covered by a hybrid-signed checkpoint that someone other than the
   operator holds: changing it needs a SHA-256 second preimage.
 - Records written after the newest held hybrid checkpoint have Ed25519
-  alone. The fetch interval is the exposure, as for completeness above.
+  alone. The fetch interval is the exposure, as for completeness above;
+  the publisher (ADR 0054) makes it the publishing interval.
+- Witnesses (ADR 0054) are as independent as whoever runs them; one
+  PrivateVault runs is independent of the customer's operator, not of
+  PrivateVault. A witness trusts the first tree it sees for a log, and
+  witnesses do not gossip: two shown different histories each stay
+  consistent; only a verifier requiring both on one checkpoint catches the
+  split. The S3 Object Lock sink is tested against the S3 API model, not a
+  live bucket, and does not check that Object Lock is enabled.
 - New checkpoints are signed bound (ADR 0051): both halves sign one message
   naming the hash and both keys, so a stripped or re-paired signature fails
   even unpinned. Without `--trusted-pq-key-id`, though, the ML-DSA key is

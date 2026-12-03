@@ -54,6 +54,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from . import merkle
 from .pq_signing import (
     HYBRID_ALGORITHM,
     PQ_KEY_ENV,
@@ -64,6 +65,12 @@ from .pq_signing import (
 )
 
 SPEC = "pv-checkpoint/1"
+# Version 2 adds the log's name ("origin") and an RFC 9162 Merkle root over
+# the same record hashes in the same order ("root_hash"): short inclusion
+# and consistency proofs for witnesses and single-decision checks (ADR 0054).
+SPEC_V2 = "pv-checkpoint/2"
+ORIGIN_ENV = "PV_LOG_ORIGIN"
+DEFAULT_ORIGIN = "privatevault"
 LOG_GENESIS = hashlib.sha256(b"pv-log/1").hexdigest()
 _SIGNING_TAG = b"pv-checkpoint/1:"
 
@@ -79,7 +86,8 @@ def checkpoint_hash(checkpoint: dict[str, Any]) -> str:
         k: v for k, v in checkpoint.items() if k not in ("checkpoint_hash", "signature")
     }
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(_SIGNING_TAG + canonical.encode()).hexdigest()
+    tag = SPEC_V2.encode() + b":" if checkpoint.get("spec") == SPEC_V2 else _SIGNING_TAG
+    return hashlib.sha256(tag + canonical.encode()).hexdigest()
 
 
 def build_checkpoint(
@@ -87,16 +95,26 @@ def build_checkpoint(
     *,
     signer: Any = None,
     now: float | None = None,
+    version: int = 1,
+    origin: str | None = None,
 ) -> dict[str, Any]:
     """Checkpoint over an export's records, in file order.
+
+    ``version=2`` also names the log (``origin``, default ``PV_LOG_ORIGIN``
+    or "privatevault") and commits to the RFC 9162 Merkle root of the
+    record hashes, which inclusion and consistency proofs are checked
+    against (ADR 0054).
 
     ``signer`` is a ReceiptSigner (anything with ``sign_hash``); without one
     the checkpoint is unsigned and a verifier given trusted keys rejects it.
     A signer holding an ML-DSA key signs it hybrid (``sign_hash_hybrid``).
     """
+    if version not in (1, 2):
+        raise ValueError("checkpoint version is 1 or 2")
     head = LOG_GENESIS
     total = decisions = executions = 0
     agents: dict[str, dict[str, Any]] = {}
+    leaves: list[bytes] = []
     for raw in lines:
         line = raw.strip()
         if not line:
@@ -104,6 +122,8 @@ def build_checkpoint(
         record = json.loads(line)
         record_hash = record["record_hash"]
         head = advance(head, record_hash)
+        if version == 2:
+            leaves.append(merkle.leaf_hash(record_hash))
         total += 1
         if record.get("kind", "decision") == "execution":
             executions += 1
@@ -116,7 +136,7 @@ def build_checkpoint(
             entry["head"] = record_hash
 
     checkpoint: dict[str, Any] = {
-        "spec": SPEC,
+        "spec": SPEC if version == 1 else SPEC_V2,
         "checkpoint_id": f"cp-{uuid.uuid4()}",
         "created_at": time.time() if now is None else float(now),
         "record_count": total,
@@ -125,6 +145,12 @@ def build_checkpoint(
         "log_head": head,
         "agents": agents,
     }
+    if version == 2:
+        name = origin if origin is not None else os.getenv(ORIGIN_ENV, DEFAULT_ORIGIN)
+        if not name or not isinstance(name, str):
+            raise ValueError("a version 2 checkpoint needs a non-empty origin")
+        checkpoint["origin"] = name
+        checkpoint["root_hash"] = merkle.root(leaves).hex()
     digest = checkpoint_hash(checkpoint)
     checkpoint["checkpoint_hash"] = digest
     if signer is None:
@@ -228,15 +254,78 @@ def export_failures(
             "do not reproduce the checkpoint (log_head mismatch): records "
             "present at the checkpoint were removed, reordered or replaced"
         ]
+    if checkpoint.get("spec") == SPEC_V2:
+        leaves = [
+            merkle.leaf_hash(str(r.get("record_hash", ""))) for r in records[:count]
+        ]
+        if merkle.root(leaves).hex() != checkpoint.get("root_hash"):
+            return [
+                f"{name}: INCOMPLETE OR ALTERED EXPORT -- the first {count} "
+                "records do not reproduce the checkpoint's Merkle root"
+            ]
     return []
 
 
-def checkpoint_for_store(store: Any, *, signer: Any = None) -> dict[str, Any]:
+def checkpoint_for_store(
+    store: Any, *, signer: Any = None, version: int = 1, origin: str | None = None
+) -> dict[str, Any]:
     """Checkpoint of everything a store would export right now."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(store.export_jsonl(Path(tmp) / "records.jsonl"))
         with open(path, encoding="utf-8") as handle:
-            return build_checkpoint(handle, signer=signer)
+            return build_checkpoint(
+                handle, signer=signer, version=version, origin=origin
+            )
+
+
+def store_record_hashes(store: Any) -> list[str]:
+    """Every record hash the store would export, in export order."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(store.export_jsonl(Path(tmp) / "records.jsonl"))
+        with open(path, encoding="utf-8") as handle:
+            return [json.loads(line)["record_hash"] for line in handle if line.strip()]
+
+
+def inclusion_proof_for(
+    record_hashes: list[str], record_hash: str, tree_size: int
+) -> dict[str, Any]:
+    """RFC 9162 inclusion proof of ``record_hash`` in the first ``tree_size``
+    records. Raises ValueError when it is not among them."""
+    if not 0 < tree_size <= len(record_hashes):
+        raise ValueError(f"the log holds {len(record_hashes)} records, not {tree_size}")
+    try:
+        index = record_hashes[:tree_size].index(record_hash)
+    except ValueError:
+        raise ValueError(
+            f"record {record_hash} is not in the first {tree_size}"
+        ) from None
+    leaves = [merkle.leaf_hash(h) for h in record_hashes[:tree_size]]
+    return {
+        "record_hash": record_hash,
+        "leaf_index": index,
+        "tree_size": tree_size,
+        "proof": [p.hex() for p in merkle.inclusion_proof(leaves, index)],
+        "root_hash": merkle.root(leaves).hex(),
+    }
+
+
+def consistency_proof_for(
+    record_hashes: list[str], first: int, second: int
+) -> dict[str, Any]:
+    """RFC 9162 proof that the first ``first`` records are a prefix of the
+    first ``second``."""
+    if not 0 <= first <= second <= len(record_hashes):
+        raise ValueError(
+            f"need 0 <= first <= second <= {len(record_hashes)}, got {first}, {second}"
+        )
+    leaves = [merkle.leaf_hash(h) for h in record_hashes[:second]]
+    return {
+        "first": first,
+        "second": second,
+        "proof": [p.hex() for p in merkle.consistency_proof(leaves, first)],
+        "first_root": merkle.root(leaves[:first]).hex(),
+        "second_root": merkle.root(leaves).hex(),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -245,6 +334,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("records", help="record JSONL export")
     parser.add_argument("--out", help="write the checkpoint here (default: stdout)")
+    parser.add_argument(
+        "--version",
+        type=int,
+        choices=(1, 2),
+        default=1,
+        help="2 adds the log's origin and a Merkle root (ADR 0054)",
+    )
+    parser.add_argument(
+        "--origin", help=f"log name for version 2 (default ${ORIGIN_ENV})"
+    )
     args = parser.parse_args(argv)
 
     from .signer import KEY_ENV, ReceiptSigner
@@ -261,7 +360,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     signer = ReceiptSigner() if os.getenv(KEY_ENV) else None
     with open(args.records, encoding="utf-8") as handle:
-        checkpoint = build_checkpoint(handle, signer=signer)
+        checkpoint = build_checkpoint(
+            handle, signer=signer, version=args.version, origin=args.origin
+        )
     text = json.dumps(checkpoint, sort_keys=True, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

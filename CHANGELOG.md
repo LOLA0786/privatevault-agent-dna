@@ -5,6 +5,32 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### An independently witnessed log, with proofs for one decision (ADR 0054)
+- **Merkle checkpoints.** `pv-checkpoint/2` (`?version=2`) adds the log's
+  `origin` and the RFC 9162 Merkle root of the record hashes, keeping every
+  version 1 field. `GET /v1/audit/proof/inclusion` and
+  `/v1/audit/proof/consistency` serve log2(n)-hash proofs
+  (`agent_dna/merkle.py`; every proof up to 33 leaves verifies and every
+  one-hash forgery fails, `tests/test_merkle.py`).
+- **Witnesses** (`agent_dna/witness.py`): pin a log's keys, hold its newest
+  tree, and countersign only a checkpoint that extends it (consistency
+  proof), never one that goes backwards or forks.
+- **Publisher** (`agent_dna/publisher.py`): fetches, checks the log's
+  signature, collects countersignatures, and writes each bundle once to a
+  create-only directory or an S3 bucket with Object Lock and a conditional
+  write. A witness shortfall is reported; the bundle is still written.
+- **Verifiers**: `verify_records.py` checks the Merkle root and, with
+  `--witness-key` and `--min-witnesses`, the countersignatures;
+  `tools/verify_inclusion.py` proves one decision against a witnessed
+  checkpoint without the export. Both pinned to the drp-spec copies.
+- Tests: `tests/test_witnessed_log.py` runs the API, two witnesses and the
+  publisher end to end, and the operator's attacks with every log key:
+  rewrite, fork, roll back, strip, drop a witness, edit a countersignature,
+  alter the decision shown.
+- `examples/witnessed_log_demo.py` tells the same story with assertions and
+  prints the two verifier commands, run as pasted by
+  `tests/test_witnessed_log_demo.py`.
+
 ### The ML-DSA key can sign without its seed in the API process (ADR 0053)
 - `PV_RECEIPT_PQ_SIGNING_KEY` takes `unix:/path/to.sock` (a separate signer
   process, `python -m agent_dna.pq_custody serve`) or `awskms:<key>` (an AWS

@@ -31,6 +31,7 @@ audit.parquet
 files.txt
 proof-of-run.json
 pq-demo/
+witness-demo/
 demos/agent_checkout/report.html
 demos/agent_checkout/receiver-receipts.jsonl
 demos/live_checkout/.run/

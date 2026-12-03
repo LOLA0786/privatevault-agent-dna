@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="3558">
+<body data-pytest-collected="3672">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-03T13:15:24Z",
-  "generatorSeconds": 4.78,
+  "generatedAt": "2026-12-03T13:48:12Z",
+  "generatorSeconds": 4.25,
   "pytest": {
-    "collected": 3558,
+    "collected": 3672,
     "ok": true,
-    "lastLine": "3558 tests collected in 2.97s",
-    "collectSeconds": 2.97
+    "lastLine": "3672 tests collected in 2.71s",
+    "collectSeconds": 2.71
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2408,
-  "testFiles": 309,
-  "modules": 191,
+  "astTestNames": 2451,
+  "testFiles": 313,
+  "modules": 195,
   "zeroImportModules": 43,
   "spineCoverage": {
     "imported": 67,
@@ -238,8 +238,8 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 977,
-      "files": 69,
+      "tests": 1012,
+      "files": 72,
       "modules": [
         {
           "name": "agent_dna.apikeys",
@@ -254,7 +254,7 @@ footer {
         {
           "name": "agent_dna.signer_python",
           "path": "agent_dna/signer_python.py",
-          "testFileImports": 10
+          "testFileImports": 13
         },
         {
           "name": "agent_dna.gateway.credentials",
@@ -449,7 +449,7 @@ footer {
     },
     {
       "id": "grants",
-      "tests": 681,
+      "tests": 680,
       "files": 32,
       "modules": [
         {
@@ -492,7 +492,7 @@ footer {
     },
     {
       "id": "anomaly",
-      "tests": 849,
+      "tests": 848,
       "files": 54,
       "modules": [
         {
@@ -770,8 +770,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 2804,
-    "files": 197,
+    "tests": 2916,
+    "files": 201,
     "modules": [
       {
         "name": "agent_dna.trace",
@@ -786,7 +786,7 @@ footer {
       {
         "name": "api.server",
         "path": "api/server.py",
-        "testFileImports": 54
+        "testFileImports": 55
       },
       {
         "name": "agent_dna.decision_recorder",
@@ -849,6 +849,11 @@ footer {
         "testFileImports": 8
       },
       {
+        "name": "agent_dna.checkpoint",
+        "path": "agent_dna/checkpoint.py",
+        "testFileImports": 6
+      },
+      {
         "name": "agent_dna.consensus",
         "path": "agent_dna/consensus/__init__.py",
         "testFileImports": 6
@@ -871,6 +876,11 @@ footer {
       {
         "name": "agent_dna.lineage",
         "path": "agent_dna/lineage.py",
+        "testFileImports": 5
+      },
+      {
+        "name": "agent_dna.pq_signing",
+        "path": "agent_dna/pq_signing.py",
         "testFileImports": 5
       },
       {
@@ -929,11 +939,6 @@ footer {
         "testFileImports": 3
       },
       {
-        "name": "agent_dna.checkpoint",
-        "path": "agent_dna/checkpoint.py",
-        "testFileImports": 3
-      },
-      {
         "name": "agent_dna.consensus.secure_quorum",
         "path": "agent_dna/consensus/secure_quorum.py",
         "testFileImports": 3
@@ -951,6 +956,11 @@ footer {
       {
         "name": "agent_dna.multi_agent.interaction_graph",
         "path": "agent_dna/multi_agent/interaction_graph.py",
+        "testFileImports": 3
+      },
+      {
+        "name": "agent_dna.multi_agent_security.counterparty",
+        "path": "agent_dna/multi_agent_security/counterparty.py",
         "testFileImports": 3
       },
       {
@@ -1014,8 +1024,8 @@ footer {
         "testFileImports": 2
       },
       {
-        "name": "agent_dna.multi_agent_security.counterparty",
-        "path": "agent_dna/multi_agent_security/counterparty.py",
+        "name": "agent_dna.merkle",
+        "path": "agent_dna/merkle.py",
         "testFileImports": 2
       },
       {
@@ -1036,11 +1046,6 @@ footer {
       {
         "name": "agent_dna.pg_compat",
         "path": "agent_dna/pg_compat.py",
-        "testFileImports": 2
-      },
-      {
-        "name": "agent_dna.pq_signing",
-        "path": "agent_dna/pq_signing.py",
         "testFileImports": 2
       },
       {
@@ -1154,6 +1159,16 @@ footer {
         "testFileImports": 1
       },
       {
+        "name": "agent_dna.pq_custody",
+        "path": "agent_dna/pq_custody.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.publisher",
+        "path": "agent_dna/publisher.py",
+        "testFileImports": 1
+      },
+      {
         "name": "agent_dna.quickstart.approvals",
         "path": "agent_dna/quickstart/approvals.py",
         "testFileImports": 1
@@ -1176,6 +1191,11 @@ footer {
       {
         "name": "agent_dna.scan.replay",
         "path": "agent_dna/scan/replay.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.witness",
+        "path": "agent_dna/witness.py",
         "testFileImports": 1
       },
       {
@@ -1279,7 +1299,7 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 101,
+    "moduleCount": 105,
     "zeroImportCount": 20
   },
   "loadBearing": [
@@ -1296,7 +1316,7 @@ footer {
     {
       "name": "api.server",
       "path": "api/server.py",
-      "testFileImports": 54
+      "testFileImports": 55
     },
     {
       "name": "agent_dna.authority_v01",
@@ -1374,6 +1394,11 @@ footer {
       "testFileImports": 13
     },
     {
+      "name": "agent_dna.signer_python",
+      "path": "agent_dna/signer_python.py",
+      "testFileImports": 13
+    },
+    {
       "name": "agent_dna.authorize_binding",
       "path": "agent_dna/authorize_binding.py",
       "testFileImports": 11
@@ -1386,11 +1411,6 @@ footer {
     {
       "name": "agent_dna.receiver.ledger",
       "path": "agent_dna/receiver/ledger.py",
-      "testFileImports": 10
-    },
-    {
-      "name": "agent_dna.signer_python",
-      "path": "agent_dna/signer_python.py",
       "testFileImports": 10
     },
     {
@@ -1436,6 +1456,11 @@ footer {
     {
       "name": "agent_dna.action_v01",
       "path": "agent_dna/action_v01.py",
+      "testFileImports": 6
+    },
+    {
+      "name": "agent_dna.checkpoint",
+      "path": "agent_dna/checkpoint.py",
       "testFileImports": 6
     },
     {
@@ -1496,6 +1521,11 @@ footer {
     {
       "name": "agent_dna.policy.schema",
       "path": "agent_dna/policy/schema.py",
+      "testFileImports": 5
+    },
+    {
+      "name": "agent_dna.pq_signing",
+      "path": "agent_dna/pq_signing.py",
       "testFileImports": 5
     },
     {
@@ -1589,11 +1619,6 @@ footer {
       "testFileImports": 3
     },
     {
-      "name": "agent_dna.checkpoint",
-      "path": "agent_dna/checkpoint.py",
-      "testFileImports": 3
-    },
-    {
       "name": "agent_dna.closure_v01",
       "path": "agent_dna/closure_v01.py",
       "testFileImports": 3
@@ -1631,6 +1656,11 @@ footer {
     {
       "name": "agent_dna.multi_agent.invariant_engine",
       "path": "agent_dna/multi_agent/invariant_engine.py",
+      "testFileImports": 3
+    },
+    {
+      "name": "agent_dna.multi_agent_security.counterparty",
+      "path": "agent_dna/multi_agent_security/counterparty.py",
       "testFileImports": 3
     },
     {
@@ -1739,8 +1769,8 @@ footer {
       "testFileImports": 2
     },
     {
-      "name": "agent_dna.multi_agent_security.counterparty",
-      "path": "agent_dna/multi_agent_security/counterparty.py",
+      "name": "agent_dna.merkle",
+      "path": "agent_dna/merkle.py",
       "testFileImports": 2
     },
     {
@@ -1761,11 +1791,6 @@ footer {
     {
       "name": "agent_dna.pg_compat",
       "path": "agent_dna/pg_compat.py",
-      "testFileImports": 2
-    },
-    {
-      "name": "agent_dna.pq_signing",
-      "path": "agent_dna/pq_signing.py",
       "testFileImports": 2
     },
     {
@@ -1984,6 +2009,16 @@ footer {
       "testFileImports": 1
     },
     {
+      "name": "agent_dna.pq_custody",
+      "path": "agent_dna/pq_custody.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.publisher",
+      "path": "agent_dna/publisher.py",
+      "testFileImports": 1
+    },
+    {
       "name": "agent_dna.quickstart.approvals",
       "path": "agent_dna/quickstart/approvals.py",
       "testFileImports": 1
@@ -2021,6 +2056,11 @@ footer {
     {
       "name": "agent_dna.signer_bridge",
       "path": "agent_dna/signer_bridge.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.witness",
+      "path": "agent_dna/witness.py",
       "testFileImports": 1
     }
   ],
@@ -2700,8 +2740,8 @@ footer {
         {
           "path": "tests/test_verifier_independence.py",
           "doc": "Enforce the dependency boundary of independently implemented verifiers.",
-          "collected": 4,
-          "astNames": 4
+          "collected": 5,
+          "astNames": 5
         },
         {
           "path": "tests/test_verifier_runs_on_stdlib.py",
@@ -2712,8 +2752,8 @@ footer {
         {
           "path": "tests/test_verifier_spec_parity.py",
           "doc": "tools/verify_records.py is vendored into drp-spec as the protocol's",
-          "collected": 1,
-          "astNames": 1
+          "collected": 2,
+          "astNames": 2
         },
         {
           "path": "tests/test_workflow_pins.py",
@@ -3808,7 +3848,7 @@ footer {
         {
           "path": "tests/test_pq_checkpoint_signatures.py",
           "doc": "Hybrid Ed25519 + ML-DSA-65 checkpoint signatures (ADR 0050).",
-          "collected": 33,
+          "collected": 32,
           "astNames": 30
         }
       ]
@@ -5298,6 +5338,63 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.checkpoint",
+        "agent_dna.merkle",
+        "agent_dna.pq_signing",
+        "agent_dna.publisher",
+        "agent_dna.signer_python",
+        "agent_dna.witness",
+        "api.server"
+      ],
+      "files": [
+        {
+          "path": "tests/test_witnessed_log.py",
+          "doc": "The independent log end to end (ADR 0054).",
+          "collected": 13,
+          "astNames": 13
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.checkpoint",
+        "agent_dna.multi_agent_security.counterparty",
+        "agent_dna.pq_signing",
+        "agent_dna.signer_python"
+      ],
+      "files": [
+        {
+          "path": "tests/multi_agent_security/test_counterparty_pq.py",
+          "doc": "A counterparty ledger checks the post-quantum half too (ADR 0052).",
+          "collected": 9,
+          "astNames": 9
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.checkpoint",
+        "agent_dna.pq_custody",
+        "agent_dna.pq_signing",
+        "agent_dna.signer_python"
+      ],
+      "files": [
+        {
+          "path": "tests/test_pq_custody.py",
+          "doc": "ML-DSA-65 keys that sign without handing out their seed (ADR 0053).",
+          "collected": 14,
+          "astNames": 14
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.circuit_breaker"
       ],
       "files": [
@@ -6183,6 +6280,21 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.merkle"
+      ],
+      "files": [
+        {
+          "path": "tests/test_merkle.py",
+          "doc": "RFC 9162 Merkle trees over the audit log (ADR 0054).",
+          "collected": 77,
+          "astNames": 5
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.multi_agent",
         "agent_dna.multi_agent.runtime_validator"
       ],
@@ -6617,7 +6729,7 @@ footer {
         "grants",
         "anomaly"
       ],
-      "collected": 33
+      "collected": 32
     },
     {
       "path": "tests/test_approval_quorum.py",

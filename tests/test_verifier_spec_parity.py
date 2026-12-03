@@ -9,12 +9,22 @@ update BOTH repos in lockstep and re-pin here in the same commit."""
 import hashlib
 from pathlib import Path
 
-PINNED = "a52c2c86cf580a766bb8bdf8058a6570e87a189a0449e2d6bcb71a6fa80994c5"
+PINNED = "6ddb544593f15a451da80794403983d55204d1fb3fe5bc74d96b70d7c0a36351"
+# tools/verify_inclusion.py is vendored beside it (ADR 0054).
+PINNED_INCLUSION = "4b20af3bfc2303bc995789bdad37603ba132b4b7aebf800d93479df053d008f2"
 
 
 def test_verifier_matches_drp_spec_copy():
     actual = hashlib.sha256(Path("tools/verify_records.py").read_bytes()).hexdigest()
     assert actual == PINNED, (
         "verify_records.py changed — sync the copy in drp-spec and "
+        "re-pin in the same commit"
+    )
+
+
+def test_inclusion_verifier_matches_drp_spec_copy():
+    actual = hashlib.sha256(Path("tools/verify_inclusion.py").read_bytes()).hexdigest()
+    assert actual == PINNED_INCLUSION, (
+        "verify_inclusion.py changed — sync the copy in drp-spec and "
         "re-pin in the same commit"
     )

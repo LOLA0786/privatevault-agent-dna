@@ -72,6 +72,17 @@ Checks:
       key id, ML-DSA with an empty context, so a half stripped off or paired
       with another key fails; without a pin the output says the ML-DSA key
       is NOT PINNED.
+  14. MERKLE ROOT: a pv-checkpoint/2 checkpoint also names its log
+      ("origin") and commits to the RFC 9162 Merkle root of the same record
+      hashes in the same order ("root_hash"); the first record_count records
+      must reproduce it. That root is what inclusion proofs
+      (verify_inclusion.py) and witnesses' consistency proofs check against.
+  15. WITNESSES: --checkpoint may be a publisher bundle {"checkpoint",
+      "cosignatures"}. With --witness-key name=<Ed25519>[:<ML-DSA key id>]
+      and --min-witnesses K, at least K pinned witnesses must have
+      countersigned exactly this checkpoint (origin, size, root, hash), each
+      signature checked like a checkpoint's. A witness countersigns only a
+      checkpoint that extends the last one it saw.
 
 The output also states whether ORIGIN was verified: without envelopes and
 a trusted key, a history rewritten and rehashed end to end is internally
@@ -215,6 +226,162 @@ CHECKPOINT_FIELDS = frozenset(
 )
 
 
+CHECKPOINT_SPEC_V2 = "pv-checkpoint/2"
+CHECKPOINT_FIELDS_V2 = CHECKPOINT_FIELDS | {"origin", "root_hash"}
+BUNDLE_FIELDS = frozenset({"checkpoint", "cosignatures"})
+COSIGNATURE_SPEC = "pv-witness-cosignature/1"
+COSIGNATURE_FIELDS = frozenset(
+    {
+        "spec",
+        "witness",
+        "origin",
+        "tree_size",
+        "root_hash",
+        "checkpoint_hash",
+        "witnessed_at",
+        "cosignature_hash",
+        "signature",
+    }
+)
+
+
+def _merkle_leaf(record_hash: str) -> bytes:
+    """RFC 9162 leaf: sha256(0x00 || the record_hash's 32 bytes)."""
+    return hashlib.sha256(b"\x00" + bytes.fromhex(record_hash)).digest()
+
+
+def _merkle_node(left: bytes, right: bytes) -> bytes:
+    return hashlib.sha256(b"\x01" + left + right).digest()
+
+
+def _merkle_root(leaves: list[bytes]) -> bytes:
+    """RFC 9162 MTH over leaf hashes; sha256("") for no leaves."""
+    if not leaves:
+        return hashlib.sha256(b"").digest()
+    if len(leaves) == 1:
+        return leaves[0]
+    split = 1
+    while split << 1 < len(leaves):
+        split <<= 1
+    return _merkle_node(_merkle_root(leaves[:split]), _merkle_root(leaves[split:]))
+
+
+def _merkle_verify_inclusion(
+    leaf: bytes, index: int, size: int, proof: list[bytes], root: bytes
+) -> bool:
+    """RFC 9162 2.1.3.2 inclusion proof verification."""
+    if not 0 <= index < size:
+        return False
+    fn, sn, r = index, size - 1, leaf
+    for p in proof:
+        if sn == 0:
+            return False
+        if fn & 1 or fn == sn:
+            r = _merkle_node(p, r)
+            while not fn & 1 and fn != 0:
+                fn >>= 1
+                sn >>= 1
+        else:
+            r = _merkle_node(r, p)
+        fn >>= 1
+        sn >>= 1
+    return sn == 0 and r == root
+
+
+def _load_checkpoint_file(path: str) -> tuple[dict, list | None]:
+    """(checkpoint, cosignatures or None) from a checkpoint file or a
+    publisher bundle {"checkpoint", "cosignatures"}. Raises ValueError."""
+    with open(path, encoding="utf-8") as source:
+        loaded = json.loads(
+            source.read(),
+            parse_constant=_reject_nonfinite,
+            parse_float=_finite_float,
+            object_pairs_hook=_reject_duplicate_keys,
+        )
+    if not isinstance(loaded, dict):
+        raise ValueError("expected a JSON object")
+    if "checkpoint" not in loaded:
+        return loaded, None
+    if set(loaded) != BUNDLE_FIELDS:
+        raise ValueError("a bundle holds exactly checkpoint and cosignatures")
+    checkpoint, cosignatures = loaded["checkpoint"], loaded["cosignatures"]
+    if not isinstance(checkpoint, dict) or not isinstance(cosignatures, list):
+        raise ValueError("a bundle's checkpoint is an object, cosignatures a list")
+    return checkpoint, cosignatures
+
+
+def _witness_key(value: str) -> tuple[str, tuple[str, frozenset]]:
+    """name=<ed25519 hex>[:<ml-dsa key id>] for --witness-key."""
+    name, _, keys = value.partition("=")
+    ed25519, _, pq = keys.partition(":")
+    if not name or not HEX64.match(ed25519) or (pq and not HEX64.match(pq)):
+        raise argparse.ArgumentTypeError(
+            "witness keys are name=<64 hex Ed25519 key>[:<64 hex ML-DSA key id>]"
+        )
+    return name, (ed25519, frozenset([pq]) if pq else frozenset())
+
+
+def _cosignature_problem(cosignature, checkpoint: dict, keys) -> str | None:
+    if not isinstance(cosignature, dict) or set(cosignature) != COSIGNATURE_FIELDS:
+        return "is not a pv-witness-cosignature/1 object"
+    if cosignature["spec"] != COSIGNATURE_SPEC:
+        return f"spec is not {COSIGNATURE_SPEC}"
+    if (
+        cosignature["origin"] != checkpoint.get("origin")
+        or cosignature["checkpoint_hash"] != checkpoint.get("checkpoint_hash")
+        or cosignature["tree_size"] != checkpoint.get("record_count")
+        or cosignature["root_hash"] != checkpoint.get("root_hash")
+    ):
+        return "countersigns another checkpoint"
+    body = {
+        k: v
+        for k, v in cosignature.items()
+        if k not in ("cosignature_hash", "signature")
+    }
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(
+        COSIGNATURE_SPEC.encode() + b":" + canonical.encode()
+    ).hexdigest()
+    if cosignature["cosignature_hash"] != digest:
+        return "cosignature_hash mismatch (contents were altered)"
+    ed25519, pq_ids = keys
+    problem, _ = _checkpoint_signature(
+        {"checkpoint_hash": digest, "signature": cosignature["signature"]},
+        frozenset([ed25519]),
+        pq_ids,
+    )
+    return problem
+
+
+def _witness_summary(
+    checkpoint: dict, cosignatures, witness_keys: dict, min_witnesses: int
+) -> tuple[list[str], str]:
+    """(failures, summary): how many pinned witnesses countersigned exactly
+    this checkpoint, against how many are required."""
+    if checkpoint.get("spec") != CHECKPOINT_SPEC_V2:
+        return [f"witnesses countersign {CHECKPOINT_SPEC_V2} checkpoints only"], ""
+    valid, failures = [], []
+    for cosignature in cosignatures or []:
+        name = cosignature.get("witness") if isinstance(cosignature, dict) else None
+        if name not in witness_keys:
+            continue  # a witness nobody pinned counts for nothing
+        if name in valid:
+            continue
+        problem = _cosignature_problem(cosignature, checkpoint, witness_keys[name])
+        if problem is None:
+            valid.append(name)
+        else:
+            failures.append(f"witness {name}'s cosignature {problem}")
+    summary = f"{len(valid)} of {min_witnesses} required ({', '.join(valid) or 'none'})"
+    if len(valid) < min_witnesses:
+        failures.append(
+            f"NOT WITNESSED -- {len(valid)} pinned witness(es) countersigned this "
+            f"checkpoint, {min_witnesses} required"
+        )
+        return failures, summary
+    return [], summary
+
+
 def _advance(head: str, record_hash: str) -> str:
     return hashlib.sha256((head + record_hash).encode()).hexdigest()
 
@@ -224,7 +391,9 @@ def _checkpoint_hash(checkpoint: dict) -> str:
         k: v for k, v in checkpoint.items() if k not in ("checkpoint_hash", "signature")
     }
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(b"pv-checkpoint/1:" + canonical.encode()).hexdigest()
+    spec = checkpoint.get("spec")
+    tag = CHECKPOINT_SPEC_V2 if spec == CHECKPOINT_SPEC_V2 else CHECKPOINT_SPEC
+    return hashlib.sha256(tag.encode() + b":" + canonical.encode()).hexdigest()
 
 
 def _is_count(value) -> bool:
@@ -409,6 +578,8 @@ def _verify_checkpoint(  # noqa: C901 - ordered validation checklist
     log: list[tuple[str, str, str]],
     trusted_keys,
     trusted_pq_key_ids=frozenset(),
+    witness_keys=None,
+    min_witnesses: int = 0,
 ) -> tuple[list[str], str]:
     """Check that the export extends one checkpoint.
 
@@ -417,30 +588,33 @@ def _verify_checkpoint(  # noqa: C901 - ordered validation checklist
     """
     label = f"checkpoint {path}"
     try:
-        with open(path, encoding="utf-8") as source:
-            checkpoint = json.loads(
-                source.read(),
-                parse_constant=_reject_nonfinite,
-                parse_float=_finite_float,
-                object_pairs_hook=_reject_duplicate_keys,
-            )
+        checkpoint, cosignatures = _load_checkpoint_file(path)
     except (OSError, ValueError) as exc:
         return [f"{label}: unreadable ({exc})"], "unreadable"
-    if not isinstance(checkpoint, dict):
-        return [f"{label}: expected a JSON object"], "malformed"
 
     failures = []
-    unknown = set(checkpoint) - CHECKPOINT_FIELDS
-    missing = CHECKPOINT_FIELDS - set(checkpoint)
+    v2 = checkpoint.get("spec") == CHECKPOINT_SPEC_V2
+    fields = CHECKPOINT_FIELDS_V2 if v2 else CHECKPOINT_FIELDS
+    unknown = set(checkpoint) - fields
+    missing = fields - set(checkpoint)
     if unknown:
         failures.append(f"{label}: unknown field(s) {sorted(unknown)}")
     if missing:
         failures.append(f"{label}: missing field(s) {sorted(missing)}")
         return failures, "malformed"
-    if checkpoint["spec"] != CHECKPOINT_SPEC:
+    if checkpoint["spec"] not in (CHECKPOINT_SPEC, CHECKPOINT_SPEC_V2):
         failures.append(
-            f"{label}: spec {checkpoint['spec']!r} is not {CHECKPOINT_SPEC}"
+            f"{label}: spec {checkpoint['spec']!r} is not {CHECKPOINT_SPEC} "
+            f"or {CHECKPOINT_SPEC_V2}"
         )
+    if v2 and not (
+        isinstance(checkpoint["origin"], str)
+        and checkpoint["origin"]
+        and isinstance(checkpoint["root_hash"], str)
+        and HEX64.match(checkpoint["root_hash"])
+    ):
+        failures.append(f"{label}: malformed origin or root_hash")
+        return failures, "malformed"
     counts = [
         checkpoint[k] for k in ("record_count", "decision_count", "execution_count")
     ]
@@ -525,11 +699,26 @@ def _verify_checkpoint(  # noqa: C901 - ordered validation checklist
         or seen_agents != agents
     ):
         failures.append(f"{label}: counts or agent heads disagree with log_head")
+    elif (
+        v2
+        and _merkle_root([_merkle_leaf(h) for h, _, _ in log[:count]]).hex()
+        != checkpoint["root_hash"]
+    ):
+        failures.append(
+            f"{label}: INCOMPLETE OR ALTERED EXPORT -- the first {count} records "
+            f"do not reproduce checkpoint {cid}'s Merkle root"
+        )
 
     beyond = len(log) - count
     summary = f"{cid} covers {count} record(s), {signed}" + (
         f"; {beyond} later record(s) not covered" if beyond else ""
     )
+    if witness_keys or min_witnesses:
+        witness_failures, witnessed = _witness_summary(
+            checkpoint, cosignatures, witness_keys or {}, min_witnesses
+        )
+        failures.extend(f"{label}: {f}" for f in witness_failures)
+        summary += f"; witnessed by {witnessed}"
     return failures, summary
 
 
@@ -739,6 +928,8 @@ def verify(  # noqa: C901 - mirrors the protocol check order
     allow_unsigned_executions: bool = False,
     checkpoint_paths: tuple[str, ...] = (),
     trusted_pq_key_ids: frozenset[str] = frozenset(),
+    witness_keys: dict | None = None,
+    min_witnesses: int = 0,
 ) -> int:
     failures = []
     log = []  # (record_hash, kind, agent_id) in file order, for checkpoints
@@ -1002,7 +1193,12 @@ def verify(  # noqa: C901 - mirrors the protocol check order
     checkpoint_summaries = []
     for checkpoint_path in checkpoint_paths:
         checkpoint_failures, summary = _verify_checkpoint(
-            checkpoint_path, log, trusted_keys, trusted_pq_key_ids
+            checkpoint_path,
+            log,
+            trusted_keys,
+            trusted_pq_key_ids,
+            witness_keys,
+            min_witnesses,
         )
         failures.extend(checkpoint_failures)
         checkpoint_summaries.append(summary)
@@ -1089,8 +1285,26 @@ def main(argv: list[str] | None = None) -> int:
         "checkpoints must then carry a hybrid Ed25519+ML-DSA-65 signature "
         "with both halves valid; may be repeated",
     )
+    parser.add_argument(
+        "--witness-key",
+        action="append",
+        type=_witness_key,
+        default=[],
+        help="pinned witness: name=<Ed25519 hex>[:<ML-DSA key id>]; may be repeated",
+    )
+    parser.add_argument(
+        "--min-witnesses",
+        type=int,
+        default=0,
+        help="pinned witnesses that must have countersigned each checkpoint "
+        "(a pv-checkpoint/2 bundle from the publisher)",
+    )
     args = parser.parse_args(argv)
 
+    if args.min_witnesses > len(dict(args.witness_key)):
+        parser.error("--min-witnesses is more than the --witness-key values given")
+    if (args.witness_key or args.min_witnesses) and not args.checkpoint:
+        parser.error("--witness-key and --min-witnesses check --checkpoint bundles")
     if bool(args.envelopes) != bool(args.trusted_key):
         parser.error("--envelopes and --trusted-key must be supplied together")
     if args.trusted_pq_key_id and not (args.trusted_key and args.checkpoint):
@@ -1106,6 +1320,8 @@ def main(argv: list[str] | None = None) -> int:
         allow_unsigned_executions=args.allow_unsigned_executions,
         checkpoint_paths=tuple(args.checkpoint),
         trusted_pq_key_ids=frozenset(args.trusted_pq_key_id),
+        witness_keys=dict(args.witness_key),
+        min_witnesses=args.min_witnesses,
     )
 
 

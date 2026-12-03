@@ -61,6 +61,7 @@ explicit statement that no such test exists.
 | [0051](0051-bound-hybrid-envelope.md) | Both halves of a hybrid signature sign one message naming the hash and both keys, so neither can be stripped off or re-paired; ML-DSA uses an empty context so a KMS key can sign | proposed | `tests/test_pq_checkpoint_signatures.py::test_a_bound_signature_stripped_to_ed25519_fails_even_without_a_pin` |
 | [0052](0052-holders-pin-or-learn-the-ml-dsa-key.md) | The counterparty ledger pins the ML-DSA key or learns it from the first bound checkpoint, then refuses Ed25519-only checkpoints and other ML-DSA keys | proposed | `tests/multi_agent_security/test_counterparty_pq.py::test_an_unpinned_ledger_learns_the_key_and_refuses_a_downgrade` |
 | [0053](0053-ml-dsa-key-custody.md) | The ML-DSA key can sit in a separate signer process or AWS KMS and sign bound messages without returning its seed; a failed signer refuses the checkpoint | proposed | `tests/test_pq_custody.py::test_no_request_returns_the_seed` |
+| [0054](0054-independently-witnessed-log.md) | Merkle checkpoints (pv-checkpoint/2) with inclusion and consistency proofs; independent witnesses countersign only append-only extensions; a publisher writes witnessed bundles to create-only storage | proposed | `tests/test_witnessed_log.py::test_a_witness_refuses_rewritten_history` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

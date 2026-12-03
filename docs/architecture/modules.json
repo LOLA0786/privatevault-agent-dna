@@ -311,6 +311,16 @@
   ],
   [
    "agent_dna.checkpoint",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.checkpoint",
+   "agent_dna.merkle",
+   "top"
+  ],
+  [
+   "agent_dna.checkpoint",
    "agent_dna.pq_signing",
    "top"
   ],
@@ -1930,6 +1940,21 @@
    "top"
   ],
   [
+   "agent_dna.publisher",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.publisher",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "agent_dna.publisher",
+   "agent_dna.witness",
+   "top"
+  ],
+  [
    "agent_dna.quickstart",
    "agent_dna.quickstart.sandbox",
    "lazy"
@@ -2462,6 +2487,26 @@
   [
    "agent_dna.wire_serialization_v01",
    "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.witness",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.witness",
+   "agent_dna.merkle",
+   "top"
+  ],
+  [
+   "agent_dna.witness",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "agent_dna.witness",
+   "agent_dna.signer_python",
    "top"
   ],
   [
@@ -3225,6 +3270,41 @@
    "top"
   ],
   [
+   "examples.witnessed_log_demo",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "examples.witnessed_log_demo",
+   "agent_dna.merkle",
+   "top"
+  ],
+  [
+   "examples.witnessed_log_demo",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "examples.witnessed_log_demo",
+   "agent_dna.publisher",
+   "top"
+  ],
+  [
+   "examples.witnessed_log_demo",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "examples.witnessed_log_demo",
+   "agent_dna.witness",
+   "top"
+  ],
+  [
+   "examples.witnessed_log_demo",
+   "api.server",
+   "lazy"
+  ],
+  [
    "experimental.authority_reachability_v01",
    "experimental.authority_reachability_v01.adapters",
    "top"
@@ -3756,7 +3836,7 @@
   ]
  ],
  "fan_in": {
-  "agent_dna": 21,
+  "agent_dna": 22,
   "agent_dna.action_v01": 7,
   "agent_dna.adapters": 11,
   "agent_dna.adapters_framework.base": 1,
@@ -3778,7 +3858,7 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 6,
+  "agent_dna.checkpoint": 9,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.closure_v01": 3,
   "agent_dna.composition": 6,
@@ -3846,6 +3926,7 @@
   "agent_dna.ledger_reads": 4,
   "agent_dna.lineage": 1,
   "agent_dna.manifold": 7,
+  "agent_dna.merkle": 3,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -3886,9 +3967,10 @@
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
   "agent_dna.pq_custody": 1,
-  "agent_dna.pq_signing": 7,
+  "agent_dna.pq_signing": 10,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
+  "agent_dna.publisher": 1,
   "agent_dna.quickstart": 4,
   "agent_dna.quickstart.approvals": 2,
   "agent_dna.quickstart.sandbox": 2,
@@ -3916,7 +3998,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 8,
+  "agent_dna.signer_python": 10,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 10,
   "agent_dna.store.grants": 1,
@@ -3928,7 +4010,8 @@
   "agent_dna.validation.metrics": 4,
   "agent_dna.validation.report": 1,
   "agent_dna.wire_serialization_v01": 8,
-  "api.server": 3,
+  "agent_dna.witness": 2,
+  "api.server": 4,
   "experimental.adapters.git_bundle": 1,
   "experimental.authority_reachability_v01": 2,
   "experimental.authority_reachability_v01.adapters": 1,
@@ -3969,7 +4052,7 @@
   "agent_dna.authorize_binding": 5,
   "agent_dna.backup": 4,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 3,
+  "agent_dna.checkpoint": 5,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.cli": 13,
   "agent_dna.closure_v01": 4,
@@ -4059,6 +4142,7 @@
   "agent_dna.policy_replay": 1,
   "agent_dna.pq_custody": 1,
   "agent_dna.profile_store": 1,
+  "agent_dna.publisher": 3,
   "agent_dna.quickstart": 2,
   "agent_dna.quickstart.approvals": 5,
   "agent_dna.quickstart.sandbox": 1,
@@ -4095,6 +4179,7 @@
   "agent_dna.validation.drift": 1,
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
+  "agent_dna.witness": 4,
   "api.server": 41,
   "examples.amlsim.run_amlsim_sample": 6,
   "examples.authority_blast_radius_demo": 1,
@@ -4126,6 +4211,7 @@
   "examples.runtime_demo": 4,
   "examples.similarity_demo": 2,
   "examples.timeline_demo": 2,
+  "examples.witnessed_log_demo": 7,
   "experimental.authority_reachability_v01": 4,
   "experimental.authority_reachability_v01.adapters": 2,
   "experimental.authority_reachability_v01.engine": 2,
@@ -4591,6 +4677,10 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/mcp_public_verifier.py"
   },
+  "agent_dna.merkle": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/merkle.py"
+  },
   "agent_dna.multi_agent": {
    "group": "agent_dna/multi_agent",
    "path": "agent_dna/multi_agent/__init__.py"
@@ -4767,6 +4857,10 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/profile_store.py"
   },
+  "agent_dna.publisher": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/publisher.py"
+  },
   "agent_dna.quickstart": {
    "group": "agent_dna/quickstart",
    "path": "agent_dna/quickstart/__init__.py"
@@ -4939,6 +5033,10 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/wire_serialization_v01.py"
   },
+  "agent_dna.witness": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/witness.py"
+  },
   "api.server": {
    "group": "api",
    "path": "api/server.py"
@@ -5066,6 +5164,10 @@
   "examples.timeline_demo": {
    "group": "examples",
    "path": "examples/timeline_demo.py"
+  },
+  "examples.witnessed_log_demo": {
+   "group": "examples",
+   "path": "examples/witnessed_log_demo.py"
   },
   "experimental.adapters": {
    "group": "experimental",
@@ -5474,6 +5576,10 @@
   "tools.verify_discovery": {
    "group": "tools",
    "path": "tools/verify_discovery.py"
+  },
+  "tools.verify_inclusion": {
+   "group": "tools",
+   "path": "tools/verify_inclusion.py"
   },
   "tools.verify_lineage": {
    "group": "tools",
