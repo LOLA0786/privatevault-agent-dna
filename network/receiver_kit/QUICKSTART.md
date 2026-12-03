@@ -220,6 +220,7 @@ key, then drops root. The start-up summary shows `client TLS required`,
 | `PV_TRUST_BUNDLE_VERSION`, `PV_TRUST_BUNDLE_PINNED_AT` | Optional; both sides must agree. A pinned bundle file replaces these in Phase 2. |
 | `PV_RECEIVER_TLS_CERT`, `PV_RECEIVER_TLS_KEY`, `PV_RECEIVER_CLIENT_CA` | Required, all three: serve HTTPS and require a client certificate from that CA. The image's command (`python -m network.receiver_kit.serve`) does this. |
 | `PV_RECEIVER_ALLOW_PLAINTEXT` | `1` serves plain HTTP without the TLS variables. Local demo only. |
+| `PV_REQUIRE_PQ_TLS` | `1` refuses to start unless the gate serves TLS and a handshake inside it negotiates ML-KEM (X25519MLKEM768 on OpenSSL 3.5 or later; ADR 0055). The start-up summary's `key exchange` line says which group it got either way. Check what clients get with `python tools/check_pq_tls.py <gate host>:8080 --cafile <server CA>`. |
 | `PV_RECEIVER_REQUIRE_PRESENTER` | Default `1` with mTLS: refuse permits that do not name a presenter (ADR 0022). `0` turns that off. A permit that names one is always checked. |
 | `PV_REVOCATION_URL` | Required: the issuer API's `GET /v1/revocations`, https. |
 | `PV_REVOCATION_API_KEY_FILE` | Required with the URL: file holding an audit-scope API key. Read on every refresh, never logged. |

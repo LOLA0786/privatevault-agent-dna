@@ -441,6 +441,11 @@
   ],
   [
    "agent_dna.composition",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.composition",
    "agent_dna.adapters",
    "top"
   ],
@@ -593,6 +598,11 @@
    "agent_dna.composition",
    "agent_dna.policy_replay",
    "lazy"
+  ],
+  [
+   "agent_dna.composition",
+   "agent_dna.pq_tls",
+   "top"
   ],
   [
    "agent_dna.composition",
@@ -3836,7 +3846,7 @@
   ]
  ],
  "fan_in": {
-  "agent_dna": 22,
+  "agent_dna": 23,
   "agent_dna.action_v01": 7,
   "agent_dna.adapters": 11,
   "agent_dna.adapters_framework.base": 1,
@@ -3968,6 +3978,7 @@
   "agent_dna.policy_replay": 3,
   "agent_dna.pq_custody": 1,
   "agent_dna.pq_signing": 10,
+  "agent_dna.pq_tls": 1,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
   "agent_dna.publisher": 1,
@@ -4056,7 +4067,7 @@
   "agent_dna.circuit_breaker": 4,
   "agent_dna.cli": 13,
   "agent_dna.closure_v01": 4,
-  "agent_dna.composition": 37,
+  "agent_dna.composition": 39,
   "agent_dna.confidence": 1,
   "agent_dna.connector": 2,
   "agent_dna.connector.adapters": 2,
@@ -4849,6 +4860,10 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/pq_signing.py"
   },
+  "agent_dna.pq_tls": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/pq_tls.py"
+  },
   "agent_dna.presenter_identity": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/presenter_identity.py"
@@ -5448,6 +5463,10 @@
   "tools.check_hybrid_vectors": {
    "group": "tools",
    "path": "tools/check_hybrid_vectors.py"
+  },
+  "tools.check_pq_tls": {
+   "group": "tools",
+   "path": "tools/check_pq_tls.py"
   },
   "tools.depmap": {
    "group": "tools",

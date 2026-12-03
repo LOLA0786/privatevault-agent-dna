@@ -55,6 +55,9 @@ def _suite_opts_into_no_auth():
 # the key set it with monkeypatch. Removed at import, before any test module
 # loads.
 os.environ.pop("PV_RECEIPT_PQ_SIGNING_KEY", None)
+# Likewise PV_REQUIRE_PQ_TLS (ADR 0055): on an OpenSSL without ML-KEM it
+# would refuse every API start in the suite. Tests that need it set it.
+os.environ.pop("PV_REQUIRE_PQ_TLS", None)
 
 
 # ---- PostgreSQL (tests/pg_support.py) -------------------------------------

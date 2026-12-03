@@ -62,6 +62,7 @@ explicit statement that no such test exists.
 | [0052](0052-holders-pin-or-learn-the-ml-dsa-key.md) | The counterparty ledger pins the ML-DSA key or learns it from the first bound checkpoint, then refuses Ed25519-only checkpoints and other ML-DSA keys | proposed | `tests/multi_agent_security/test_counterparty_pq.py::test_an_unpinned_ledger_learns_the_key_and_refuses_a_downgrade` |
 | [0053](0053-ml-dsa-key-custody.md) | The ML-DSA key can sit in a separate signer process or AWS KMS and sign bound messages without returning its seed; a failed signer refuses the checkpoint | proposed | `tests/test_pq_custody.py::test_no_request_returns_the_seed` |
 | [0054](0054-independently-witnessed-log.md) | Merkle checkpoints (pv-checkpoint/2) with inclusion and consistency proofs; independent witnesses countersign only append-only extensions; a publisher writes witnessed bundles to create-only storage | proposed | `tests/test_witnessed_log.py::test_a_witness_refuses_rewritten_history` |
+| [0055](0055-post-quantum-tls-key-exchange.md) | TLS uses OpenSSL's hybrid ML-KEM (X25519MLKEM768) where OpenSSL is 3.5 or later; a handshake inside the process shows the group at startup, `PV_REQUIRE_PQ_TLS=1` refuses to start without it, and `tools/check_pq_tls.py` reports what an endpoint chooses | proposed | `tests/test_pq_tls.py::test_startup_refuses_without_ml_kem_when_required` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

@@ -571,6 +571,20 @@ def _assert_presenters_match_trust_bundle(bundle: PresenterBundle | None) -> Non
         )
 
 
+def _announce_composition(composition: dict[str, dict[str, Any]]) -> None:
+    """The startup banner: each level that is not attached, and post-quantum
+    TLS either way, so it is stated on or off, never inferred (ADR 0055)."""
+    for level, info in composition.items():
+        if info["status"] != "attached":
+            print(f"RUNTIME: {level} not attached -- {info['detail']}", file=sys.stderr)
+    pq_tls_status = composition.get("post_quantum_tls", {})
+    if pq_tls_status.get("status") == "attached":
+        print(
+            f"RUNTIME: post_quantum_tls attached -- {pq_tls_status['detail']}",
+            file=sys.stderr,
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # One composition root for every transport (audit Commit set 3):
@@ -580,11 +594,7 @@ async def lifespan(app: FastAPI):
     # the stack is assembled; the connector middleware consumes the
     # same runtime via runtime.middleware().
     runtime = build_production_runtime()
-    import sys
-
-    for level, info in runtime.composition.items():
-        if info["status"] != "attached":
-            print(f"RUNTIME: {level} not attached -- {info['detail']}", file=sys.stderr)
+    _announce_composition(runtime.composition)
     if runtime.composition.get("authorization", {}).get("mode") == "open":
         print(
             "UNSAFE: authorization mode=open (PV_ALLOW_NO_AUTH). "
@@ -2008,8 +2018,23 @@ def root():
             if state.get("signer")
             else "disabled"
         ),
+        "post_quantum_tls": _post_quantum_tls_summary(),
         "status": "running",
         "started_at": state.get("started_at"),
+    }
+
+
+def _post_quantum_tls_summary() -> dict[str, Any] | str:
+    """ADR 0055, without the OpenSSL version: that, and the groups offered,
+    are in the authenticated GET /v1/runtime."""
+    runtime = state.get("runtime")
+    entry = runtime.composition.get("post_quantum_tls") if runtime else None
+    if not entry:
+        return "unknown"
+    return {
+        "ml_kem": entry["status"] == "attached",
+        "self_test_group": entry["group"],
+        "required": entry["required"] == "true",
     }
 
 

@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3672+ automated tests, run in CI on every commit
+- 3753+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1057,7 +1057,30 @@ both halves required, so a checkpoint stripped back to Ed25519 fails. Limits:
 - The implementation is OpenSSL's, used through pyca/cryptography. We claim
   no FIPS 140-3 validation of it, and PrivateVault does no key exchange of
   its own: post-quantum TLS is a property of the TLS stack, not of this
-  repository.
+  repository (ADR 0055 checks it; see below).
+
+## Post-quantum TLS is checked where TLS ends in the runtime, not everywhere
+
+On OpenSSL 3.5 or later the runtime's TLS offers hybrid ML-KEM
+(X25519MLKEM768) first, and a handshake run inside the process at startup
+shows it (`GET /`, the banner, `PV_REQUIRE_PQ_TLS=1`; ADR 0055). That is the
+extent of the claim:
+
+- TLS that ends at an ingress controller or a cloud load balancer in front
+  of the API is outside the process. The self-test says nothing about it;
+  check it with `tools/check_pq_tls.py`.
+- A peer without ML-KEM gets classical key exchange, and the runtime cannot
+  tell per connection (Python 3.12 has no API for the negotiated group).
+  `PV_REQUIRE_PQ_TLS=1` proves the runtime offers and accepts ML-KEM, not
+  that every connection used it.
+- An OpenSSL configuration that lists only ML-KEM groups removes classical
+  ECDHE, but Python's default client still offers TLS 1.2 DHE suites; we do
+  not claim a classical fallback is impossible.
+- The self-test uses the library's default contexts. It stands for the
+  runtime's contexts only while none chooses its own groups (a test
+  enforces this), and not for a client a third-party SDK builds itself.
+- Certificates, and so authentication, stay classical. The OpenSSL
+  implementation of ML-KEM carries no FIPS 140-3 validation claim from us.
 
 ## Role-based influence control is not on the /v1/decide path
 
