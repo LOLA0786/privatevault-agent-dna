@@ -78,6 +78,9 @@ any other purpose never verifies here.
   itself, and imports `cryptography` only when it has a post-quantum half to
   check, just as it imports PyNaCl only for Ed25519. Chain checks still run
   on the standard library alone.
+- `examples/post_quantum_checkpoint_demo.py` runs these checks against an
+  honest log and a log forged with the Ed25519 key, and asserts each
+  verdict (CI: `tests/test_post_quantum_checkpoint_demo.py`).
 
 ### Keys
 `PV_RECEIPT_PQ_SIGNING_KEY` is a 64-hex ML-DSA seed (the 32-byte FIPS 204

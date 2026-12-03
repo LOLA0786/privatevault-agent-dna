@@ -23,6 +23,13 @@ and a named test that runs in CI.
   Ed25519 seed, a build without ML-DSA and the Rust signer are refused.
 - Uses ML-DSA from pyca/cryptography 50 (already locked); no new dependency.
   Pinned by `tests/test_pq_checkpoint_signatures.py`.
+- `examples/post_quantum_checkpoint_demo.py` records an honest, hybrid-signed
+  log and a log forged with the Ed25519 key (what Shor's algorithm would
+  recover), then runs the independent verifier six ways: Ed25519 alone
+  accepts the forgery, and every forgery fails once the ML-DSA key is
+  pinned. It prints the re-run commands with real values.
+  `tests/test_post_quantum_checkpoint_demo.py` runs it, and runs those
+  commands as pasted under sh and zsh.
 
 ### pvscan judges a command by its most dangerous part (audit, third batch)
 - **Destructive commands were reported as read-only.** The scanner labelled
