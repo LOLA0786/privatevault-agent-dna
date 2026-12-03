@@ -6,7 +6,7 @@ Nodes are directories; numbers are module counts. Solid arrow: imported at impor
 
 ```mermaid
 flowchart LR
-  n0["agent_dna (core modules)<br/>84 modules"]
+  n0["agent_dna (core modules)<br/>85 modules"]
   n1["agent_dna/adapters_framework<br/>2 modules"]
   n2["agent_dna/adapters_policy<br/>5 modules"]
   n3["agent_dna/audit_connector<br/>5 modules"]
@@ -27,7 +27,7 @@ flowchart LR
   n18["agent_dna/store<br/>1 modules"]
   n19["agent_dna/validation<br/>5 modules"]
   n20["api<br/>1 modules"]
-  n21["examples<br/>30 modules"]
+  n21["examples<br/>31 modules"]
   n22["experimental<br/>62 modules"]
   n23["rust/pv_runtime (PyO3)"]
   n24["tools<br/>42 modules"]
@@ -67,7 +67,7 @@ flowchart LR
   n20 -->|3| n11
   n20 -->|3| n12
   n20 -->|1| n17
-  n21 -->|85| n0
+  n21 -->|94| n0
   n21 -->|1| n4
   n21 -->|7| n5
   n21 -->|2| n7
@@ -93,10 +93,10 @@ flowchart LR
 
 | Directory | Modules | Lines |
 |---|---:|---:|
-| `agent_dna (core modules)` | 84 |
+| `agent_dna (core modules)` | 85 |
 | `experimental` | 62 |
 | `tools` | 42 |
-| `examples` | 30 |
+| `examples` | 31 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/gateway` | 15 |
 | `agent_dna/connector` | 10 |
@@ -123,10 +123,10 @@ flowchart LR
 | Module | Imported by | Imports |
 |---|---:|---:|
 | `agent_dna.authority_v01` | 47 | 1 |
-| `agent_dna.decision` | 29 | 6 |
-| `agent_dna.trace` | 28 | 0 |
+| `agent_dna.decision` | 30 | 6 |
+| `agent_dna.trace` | 29 | 0 |
 | `agent_dna` | 21 | 21 |
-| `agent_dna.advisory` | 16 | 0 |
+| `agent_dna.advisory` | 17 | 0 |
 | `agent_dna.execution_v01` | 15 | 5 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
 | `agent_dna.multi_agent.base` | 13 | 1 |
@@ -134,9 +134,9 @@ flowchart LR
 | `agent_dna.key_custody` | 12 | 0 |
 | `agent_dna.adapters` | 11 | 1 |
 | `agent_dna.apikeys` | 11 | 1 |
+| `agent_dna.decision_recorder` | 10 | 5 |
+| `agent_dna.sqlite_store` | 10 | 6 |
 | `agent_dna.decision_record` | 9 | 4 |
-| `agent_dna.decision_recorder` | 9 | 5 |
-| `agent_dna.gateway.framing` | 9 | 4 |
 
 ## Import-time cycles
 

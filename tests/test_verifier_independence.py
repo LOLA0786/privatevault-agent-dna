@@ -20,6 +20,8 @@ REPOSITORY_IMPORT_ROOTS = {
 
 IMPORT_TO_DISTRIBUTION = {
     "nacl": "pynacl",
+    # ML-DSA half of hybrid checkpoint signatures (ADR 0050), imported lazily
+    "cryptography": "cryptography",
 }
 
 

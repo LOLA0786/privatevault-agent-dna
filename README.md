@@ -191,8 +191,17 @@ trusted signing origin. Chains and signatures show the records present are
 genuine; they cannot show that records are missing from the end of a chain.
 For that, fetch `GET /v1/audit/checkpoint` on a schedule, keep the
 checkpoints where the operator cannot rewrite them, and pass them with
-`--checkpoint`: an export that does not extend every checkpoint fails. The
-verifier prints whether origin and completeness were verified, so a PASS
+`--checkpoint`: an export that does not extend every checkpoint fails. A
+checkpoint can also carry a hybrid Ed25519 + ML-DSA-65 signature, so the
+records it covers keep their proof of origin even against a quantum computer
+that forges Ed25519 (ADR 0050; records themselves are still Ed25519 only).
+Set `PV_RECEIPT_PQ_SIGNING_KEY` to sign them that way, then pin the ML-DSA key
+id that `GET /` reports with `--trusted-pq-key-id`: both halves must verify,
+and a checkpoint stripped back to Ed25519 fails.
+`uv run python examples/post_quantum_checkpoint_demo.py` shows it end to
+end: a log forged with the Ed25519 key passes an Ed25519-only check and
+fails once the ML-DSA key is pinned.
+The verifier prints whether origin and completeness were verified, so a PASS
 without them is not misread. Wire format, JSON Schemas, and canonical vectors are
 published
 separately as the DRP specification

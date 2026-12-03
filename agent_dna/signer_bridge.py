@@ -26,6 +26,7 @@ import uuid
 
 import pv_runtime
 
+from .pq_signing import PQ_KEY_ENV
 from .signer_python import (  # noqa: F401  (re-exports are the API)
     KEY_ENV,
     SignatureEnvelope,
@@ -37,13 +38,28 @@ from .signer_python import (  # noqa: F401  (re-exports are the API)
 
 class ReceiptSigner:
     """Drop-in replacement for signer_python.ReceiptSigner with the
-    hot-path Ed25519 signing performed in Rust (GIL released)."""
+    hot-path Ed25519 signing performed in Rust (GIL released).
+
+    No ML-DSA: construction refuses while PV_RECEIPT_PQ_SIGNING_KEY is set,
+    and ``pq_signer`` is always None."""
+
+    pq_signer = None
+    pq_key_id = None
 
     def __init__(
         self,
         seed_hex: str | None = None,
         key_id: str | None = None,
     ):
+        if os.getenv(PQ_KEY_ENV):
+            # The Rust runtime has no ML-DSA. Signing checkpoints with the
+            # Ed25519 half alone while a post-quantum key is configured is
+            # the silent substitution signer.py exists to refuse (ADR 0050).
+            raise RuntimeError(
+                f"{PQ_KEY_ENV} is set but the Rust signer has no ML-DSA-65 "
+                "support; unset PV_USE_RUST_SIGNER to sign hybrid checkpoints "
+                "with the Python backend, or unset the post-quantum key"
+            )
         seed = seed_hex or os.getenv(KEY_ENV)
         if not seed:
             raise RuntimeError(f"no signing key: pass seed_hex or set {KEY_ENV}")

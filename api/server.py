@@ -1951,7 +1951,21 @@ def root():
         "calibration": "synthetic behavioral profile — pilot trace pending",
         "certification": "none — see docs/WHAT-WE-DO-NOT-CLAIM.md",
         "signing": (
-            {"algorithm": "Ed25519", "public_key": state["signer"].public_key}
+            {
+                "algorithm": "Ed25519",
+                "public_key": state["signer"].public_key,
+                # ADR 0050: what an auditor pins as --trusted-pq-key-id
+                **(
+                    {
+                        "checkpoints": {
+                            "algorithm": "Ed25519+ML-DSA-65",
+                            "pq_key_id": state["signer"].pq_key_id,
+                        }
+                    }
+                    if getattr(state["signer"], "pq_key_id", None)
+                    else {}
+                ),
+            }
             if state.get("signer")
             else "disabled"
         ),
