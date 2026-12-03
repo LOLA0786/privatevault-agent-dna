@@ -1919,16 +1919,55 @@ def audit_envelope_export():
     "/v1/audit/checkpoint",
     dependencies=[Depends(require_audit_or_full_key)],
 )
-def audit_checkpoint():
+def audit_checkpoint(version: int = 1):
     """Signed commitment to every record the store holds right now.
 
     Fetch it on a schedule and keep it somewhere this service cannot
     write. ``verify_records.py --checkpoint`` then refuses any later export
     that does not extend it, which is how removed records are detected.
+    ``?version=2`` adds the log's origin and a Merkle root, which witnesses
+    and single-decision proofs check against (ADR 0054).
     """
     from agent_dna.checkpoint import checkpoint_for_store
 
-    return checkpoint_for_store(state["store"], signer=state.get("signer"))
+    if version not in (1, 2):
+        raise HTTPException(status_code=400, detail="version is 1 or 2")
+    return checkpoint_for_store(
+        state["store"], signer=state.get("signer"), version=version
+    )
+
+
+@app.get(
+    "/v1/audit/proof/inclusion",
+    dependencies=[Depends(require_audit_or_full_key)],
+)
+def audit_inclusion_proof(record_hash: str, tree_size: int):
+    """RFC 9162 proof that one record is among the first ``tree_size``,
+    checked against a version 2 checkpoint of that size
+    (``tools/verify_inclusion.py``)."""
+    from agent_dna.checkpoint import inclusion_proof_for, store_record_hashes
+
+    try:
+        return inclusion_proof_for(
+            store_record_hashes(state["store"]), record_hash.lower(), tree_size
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get(
+    "/v1/audit/proof/consistency",
+    dependencies=[Depends(require_audit_or_full_key)],
+)
+def audit_consistency_proof(first: int, second: int):
+    """RFC 9162 proof that the first ``first`` records are a prefix of the
+    first ``second``: what a witness checks before countersigning."""
+    from agent_dna.checkpoint import consistency_proof_for, store_record_hashes
+
+    try:
+        return consistency_proof_for(store_record_hashes(state["store"]), first, second)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # ---------- misc -------------------------------------------------------------------

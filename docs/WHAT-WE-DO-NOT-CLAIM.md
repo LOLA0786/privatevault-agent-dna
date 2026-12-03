@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3517+ automated tests, run in CI on every commit
+- 3672+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1028,13 +1028,32 @@ both halves required, so a checkpoint stripped back to Ed25519 fails. Limits:
   record covered by a hybrid-signed checkpoint that someone other than the
   operator holds: changing it needs a SHA-256 second preimage.
 - Records written after the newest held hybrid checkpoint have Ed25519
-  alone. The fetch interval is the exposure, as for completeness above.
-- Without `--trusted-pq-key-id` the verifier checks the Ed25519 half only and
-  prints that the ML-DSA half was NOT VERIFIED. The counterparty ledger has
-  no ML-DSA pins yet and checks the Ed25519 half only.
-- The ML-DSA key is a seed in the environment. KMS references are refused,
-  the Rust signer refuses to start with a post-quantum key set, and no HSM
-  holds it, so the compromised-signer limit above applies to it unchanged.
+  alone. The fetch interval is the exposure, as for completeness above;
+  the publisher (ADR 0054) makes it the publishing interval.
+- Witnesses (ADR 0054) are as independent as whoever runs them; one
+  PrivateVault runs is independent of the customer's operator, not of
+  PrivateVault. A witness trusts the first tree it sees for a log, and
+  witnesses do not gossip: two shown different histories each stay
+  consistent; only a verifier requiring both on one checkpoint catches the
+  split. The S3 Object Lock sink is tested against the S3 API model, not a
+  live bucket, and does not check that Object Lock is enabled.
+- New checkpoints are signed bound (ADR 0051): both halves sign one message
+  naming the hash and both keys, so a stripped or re-paired signature fails
+  even unpinned. Without `--trusted-pq-key-id`, though, the ML-DSA key is
+  vouched for by the Ed25519 key alone, which a forger holding the Ed25519
+  key can also do; the verifier says the key is NOT PINNED. Checkpoints
+  signed before ADR 0051 are parallel: unpinned, only their Ed25519 half is
+  checked. The counterparty ledger takes ML-DSA pins, and without them
+  learns the key from the first bound checkpoint it holds (ADR 0052); a
+  ledger that learns only after Ed25519 can be forged learns the forger's.
+- By default the ML-DSA key is a seed in the API's environment. It can
+  instead sit in a separate signer process (`unix:`) or an AWS KMS
+  `ML_DSA_65` key (`awskms:`, ADR 0053), which sign without returning it;
+  the AWS path is tested against the KMS API model, not a live key. Google
+  Cloud KMS and PKCS#11 HSMs are not wired, the Rust signer refuses to start
+  with a post-quantum key set, and an attacker in the API process can still
+  request signatures while there, so the compromised-signer limit above
+  applies to signing, if no longer to the seed.
 - The implementation is OpenSSL's, used through pyca/cryptography. We claim
   no FIPS 140-3 validation of it, and PrivateVault does no key exchange of
   its own: post-quantum TLS is a property of the TLS stack, not of this

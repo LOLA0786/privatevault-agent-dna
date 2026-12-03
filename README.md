@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3517+ tests
+python -m pytest -q                    # 3672+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -197,7 +197,22 @@ records it covers keep their proof of origin even against a quantum computer
 that forges Ed25519 (ADR 0050; records themselves are still Ed25519 only).
 Set `PV_RECEIPT_PQ_SIGNING_KEY` to sign them that way, then pin the ML-DSA key
 id that `GET /` reports with `--trusted-pq-key-id`: both halves must verify,
-and a checkpoint stripped back to Ed25519 fails.
+and a checkpoint stripped back to Ed25519 fails. The two halves sign one
+message that names both keys (ADR 0051), so neither half can be stripped off
+or paired with another key, and `spec/test-vectors/hybrid` holds vectors for
+every case.
+
+**Independent log (ADR 0054).** `GET /v1/audit/checkpoint?version=2` adds a
+Merkle root over the same records, with inclusion and consistency proofs.
+Witnesses run by someone other than the operator (`python -m
+agent_dna.witness serve`) countersign a checkpoint only if it extends the last
+one they saw, and the publisher (`python -m agent_dna.publisher`) sends each
+checkpoint to them on a schedule and writes the bundle once to a directory or
+an S3 bucket with Object Lock. `verify_records.py --min-witnesses K` requires
+K pinned witnesses on a checkpoint, and `tools/verify_inclusion.py` proves one
+decision is in a witnessed log without the rest of it.
+`uv run python examples/witnessed_log_demo.py` runs it end to end: two
+witnesses, the operator's rewrite refused, one decision proven.
 `uv run python examples/post_quantum_checkpoint_demo.py` shows it end to
 end: a log forged with the Ed25519 key passes an Ed25519-only check and
 fails once the ML-DSA key is pinned.

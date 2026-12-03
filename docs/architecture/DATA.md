@@ -42,6 +42,12 @@ Code: `agent_dna/sqlite_store.py::SQLiteDecisionStore`,
 together or not at all; on PostgreSQL the per-agent chain head is taken
 under an advisory lock so concurrent instances cannot fork a chain.
 
+## Witness state (ADR 0054)
+
+| Table | Written by | Read by | Purpose |
+|---|---|---|---|
+| `heads` | `agent_dna/witness.py::Witness.add_checkpoint` | `agent_dna/witness.py::Witness.head`, `GET /v1/witness/head/{origin}` | The newest tree a witness has countersigned for each log it watches; a new checkpoint must extend it. In the witness's own database, on the witness's host |
+
 ## Single-use claims
 
 | Table | Written by | Read by | Purpose |

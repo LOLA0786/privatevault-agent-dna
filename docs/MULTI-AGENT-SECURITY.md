@@ -253,7 +253,11 @@ Tests: `tests/multi_agent_security/test_hardening.py`.
 store of the other's checkpoints (`GET /v1/audit/checkpoint`):
 
 - `accept(checkpoint)` keeps it if it is signed by the pinned key, intact,
-  and does not go backwards from the last one held;
+  and does not go backwards from the last one held. With
+  `trusted_pq_key_ids` it must also be hybrid and co-signed by a pinned
+  ML-DSA key; without them the ledger learns the key from the first bound
+  hybrid checkpoint it holds and refuses anything weaker after it
+  (`pq_pins()` lists both; ADR 0052);
 - `acknowledge(checkpoint, signer)` returns a signed `pv-checkpoint-ack/1`
   receipt built from the validated stored checkpoint, not the caller's count;
 - `audit(export_lines)` recomputes every record hash from its contents, then

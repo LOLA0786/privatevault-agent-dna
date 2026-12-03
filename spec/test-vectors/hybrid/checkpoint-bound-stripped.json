@@ -1,0 +1,24 @@
+{
+  "agents": {
+    "payment-agent-01": {
+      "decisions": 4,
+      "head": "3f5df720eee347ae02c14d551b2434d327a32ee8d1a78ecd2ec05d8bbaed4dbf"
+    }
+  },
+  "checkpoint_hash": "33b42213f061a9dc10096e2f6ac35e4f2df9fc7473bf27711e810c7fb22c209f",
+  "checkpoint_id": "cp-hybrid-vectors",
+  "created_at": 1764720000.0,
+  "decision_count": 4,
+  "execution_count": 4,
+  "log_head": "2290f0cddd04ad8989db1253e9e83a0c9f5cc7842d9158ad9fc89deaa86c7fb6",
+  "record_count": 8,
+  "signature": {
+    "algorithm": "Ed25519",
+    "envelope_id": "sig-vector-bound-stripped",
+    "key_id": null,
+    "public_key": "255fd92bef1c303aab25fbbd1cacff04c91692afcf7c1815e8bc3c42247ab09d",
+    "signature": "64298e6b932a9cce9266c817563db9f6f04a464c549de9aac8eff154dadecee8515f1c7a682e6314605e7d74069b251cf4bf4cc17df6c95322d419a83b9ae70e",
+    "signed_hash": "33b42213f061a9dc10096e2f6ac35e4f2df9fc7473bf27711e810c7fb22c209f"
+  },
+  "spec": "pv-checkpoint/1"
+}

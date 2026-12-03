@@ -41,10 +41,14 @@ from agent_dna.decision_recorder import DecisionRecorder
 from agent_dna.grants import GrantRegistry
 from agent_dna.multi_agent_security.counterparty import CounterpartyLedger
 from agent_dna.pq_signing import (
+    BOUND_BINDING,
+    BOUND_MESSAGE_BYTES,
     HYBRID_ALGORITHM,
     PQ_CONTEXT,
     PQ_KEY_ENV,
     MLDSASigner,
+    bound_message,
+    hybrid_envelope,
     mldsa_available,
     pq_key_id,
 )
@@ -150,23 +154,24 @@ def _flip(hex_text: str) -> str:
 # ---- what an honest deployment produces -----------------------------------
 
 
-def test_checkpoint_is_hybrid_and_both_halves_verify(world):
+def test_checkpoint_is_bound_and_both_halves_verify(world):
     envelope = world.checkpoint["signature"]
     assert envelope["algorithm"] == HYBRID_ALGORITHM
+    assert envelope["binding"] == BOUND_BINDING
     assert len(bytes.fromhex(envelope["pq_public_key"])) == 1952
     assert len(bytes.fromhex(envelope["pq_signature"])) == 3309
     assert envelope["pq_key_id"] == world.pq_key_id
     assert world.problem(world.checkpoint, world.pq_key_id) is None
     code, out = world.verify(world.checkpoint, world.pq_key_id)
     assert code == 0, out
-    assert "signed by a trusted key (Ed25519+ML-DSA-65, both halves verified)" in out
+    assert "(Ed25519+ML-DSA-65 bound, both halves verified, ML-DSA key pinned)" in out
 
 
-def test_without_a_pinned_ml_dsa_key_the_output_says_that_half_was_not_checked(world):
+def test_without_a_pin_both_halves_verify_and_the_key_is_reported_unpinned(world):
     assert world.problem(world.checkpoint) is None
     code, out = world.verify(world.checkpoint)
     assert code == 0, out
-    assert "the ML-DSA-65 half was NOT VERIFIED -- no --trusted-pq-key-id" in out
+    assert "the ML-DSA-65 key is NOT PINNED" in out
 
 
 def test_record_envelopes_stay_ed25519(world):
@@ -176,75 +181,136 @@ def test_record_envelopes_stay_ed25519(world):
     assert rows and {row["algorithm"] for row in rows} == {"Ed25519"}
 
 
-# ---- the downgrade --------------------------------------------------------
+def test_the_bound_message_has_one_fixed_layout():
+    digest, ed_key, pq_id = "11" * 32, "22" * 32, "33" * 32
+    message = bound_message(digest, ed_key, pq_id)
+    assert message == b"pv-hybrid-envelope/2\x00" + bytes.fromhex(
+        digest + ed_key + pq_id
+    )
+    assert len(message) == BOUND_MESSAGE_BYTES == 117
+    for bad in ("AB" * 32, "11" * 31, 5):  # uppercase hex, short, not a string
+        with pytest.raises(ValueError):
+            bound_message(bad, ed_key, pq_id)  # type: ignore[arg-type]
 
 
-def test_a_checkpoint_stripped_to_ed25519_fails_when_an_ml_dsa_key_is_pinned(world):
-    signature = world.checkpoint["signature"]
-    stripped = json.loads(json.dumps(world.checkpoint))
-    stripped["signature"] = {
+# ---- stripping and re-pairing ---------------------------------------------
+
+
+def _stripped(checkpoint: dict) -> dict:
+    signature = checkpoint["signature"]
+    out = json.loads(json.dumps(checkpoint))
+    out["signature"] = {
         key: signature[key]
         for key in ("envelope_id", "signed_hash", "signature", "public_key", "key_id")
     }
-    stripped["signature"]["algorithm"] = "Ed25519"
-    # without the pin it is an ordinary, valid Ed25519 checkpoint ...
-    assert world.problem(stripped) is None
-    # ... with the pin, the missing post-quantum half is the failure
-    assert "Ed25519 only" in world.problem(stripped, world.pq_key_id)
-    code, out = world.verify(stripped, world.pq_key_id)
-    assert code == 1
-    assert "is signed with Ed25519 only" in out
+    out["signature"]["algorithm"] = "Ed25519"
+    return out
 
 
-# ---- tampering with either half -------------------------------------------
-
-
-def test_a_tampered_ml_dsa_signature_fails(world):
-    forged = _with_signature(
-        world.checkpoint,
-        pq_signature=_flip(world.checkpoint["signature"]["pq_signature"]),
-    )
-    assert (
-        world.problem(forged, world.pq_key_id) == "has an invalid ML-DSA-65 signature"
-    )
-    code, out = world.verify(forged, world.pq_key_id)
-    assert code == 1
-    assert "has an invalid ML-DSA-65 signature" in out
-
-
-def test_a_tampered_ed25519_half_fails_even_beside_a_valid_ml_dsa_half(world):
-    forged = _with_signature(
-        world.checkpoint, signature=_flip(world.checkpoint["signature"]["signature"])
-    )
-    assert world.problem(forged, world.pq_key_id) == "has an invalid Ed25519 signature"
-    code, out = world.verify(forged, world.pq_key_id)
+def test_a_bound_signature_stripped_to_ed25519_fails_even_without_a_pin(world):
+    # The Ed25519 half signs the bound message, not the bare hash: stripped of
+    # its ML-DSA half it is not a valid plain signature for anyone.
+    stripped = _stripped(world.checkpoint)
+    assert world.problem(stripped) == "has an invalid Ed25519 signature"
+    code, out = world.verify(stripped)
     assert code == 1
     assert "has an invalid Ed25519 signature" in out
+    assert "Ed25519 only" in world.problem(stripped, world.pq_key_id)
 
 
-def test_another_ml_dsa_key_signing_the_same_hash_is_untrusted(world):
+def test_dropping_the_binding_does_not_make_a_parallel_signature(world):
+    unbound = json.loads(json.dumps(world.checkpoint))
+    del unbound["signature"]["binding"]
+    # read under the parallel rule, neither half signs the bare hash
+    assert world.problem(unbound, world.pq_key_id) == "has an invalid Ed25519 signature"
+    code, _ = world.verify(unbound, world.pq_key_id)
+    assert code == 1
+
+
+def test_an_unknown_binding_is_refused(world):
+    forged = _with_signature(world.checkpoint, binding="pv-hybrid-envelope/3")
+    assert "unknown binding" in world.problem(forged)
+    code, out = world.verify(forged)
+    assert code == 1
+    assert "unknown binding" in out
+
+
+def test_another_ml_dsa_key_cannot_be_paired_with_the_ed25519_half(world):
+    # A forger without the Ed25519 key signs the bound message for its own
+    # ML-DSA key. The Ed25519 half named the honest key id, so it no longer
+    # verifies -- pinned or not.
     attacker = MLDSASigner(secrets.token_bytes(32).hex())
-    signed_hash = world.checkpoint["signature"]["signed_hash"]
+    envelope = world.checkpoint["signature"]
+    message = bound_message(
+        envelope["signed_hash"], envelope["public_key"], attacker.key_id
+    )
     forged = _with_signature(
         world.checkpoint,
         pq_public_key=attacker.public_key.hex(),
         pq_key_id=attacker.key_id,
-        pq_signature=attacker.sign(signed_hash.encode()).hex(),
+        pq_signature=attacker.sign(message, context=b"").hex(),
     )
+    expected = "has an invalid Ed25519 signature over the bound message"
+    assert world.problem(forged) == expected
+    code, out = world.verify(forged)
+    assert code == 1
+    assert expected in out
+    assert "untrusted ML-DSA key" in world.problem(forged, world.pq_key_id)
+
+
+def test_a_forger_holding_the_ed25519_key_needs_the_pinned_ml_dsa_key(world):
+    # Shor's algorithm hands the forger the Ed25519 key, so it can bind any
+    # ML-DSA key of its own. Only the pin (or a ledger's learned pin) stops it.
+    stolen = ReceiptSigner(
+        seed_hex=world.keys["signing_key"], pq_seed_hex=secrets.token_bytes(32).hex()
+    )
+    forged = json.loads(json.dumps(world.checkpoint))
+    forged["signature"] = stolen.sign_hash_hybrid(world.checkpoint["checkpoint_hash"])
+    assert world.problem(forged) is None  # vouched for by Ed25519 alone
     assert "untrusted ML-DSA key" in world.problem(forged, world.pq_key_id)
     code, out = world.verify(forged, world.pq_key_id)
     assert code == 1
     assert "is co-signed by untrusted ML-DSA key" in out
 
 
+# ---- tampering with either half -------------------------------------------
+
+
+def test_a_tampered_ml_dsa_signature_fails_pinned_or_not(world):
+    forged = _with_signature(
+        world.checkpoint,
+        pq_signature=_flip(world.checkpoint["signature"]["pq_signature"]),
+    )
+    expected = "has an invalid ML-DSA-65 signature over the bound message"
+    assert world.problem(forged, world.pq_key_id) == expected
+    assert world.problem(forged) == expected
+    code, out = world.verify(forged, world.pq_key_id)
+    assert code == 1
+    assert expected in out
+
+
+def test_a_tampered_ed25519_half_fails_even_beside_a_valid_ml_dsa_half(world):
+    forged = _with_signature(
+        world.checkpoint, signature=_flip(world.checkpoint["signature"]["signature"])
+    )
+    expected = "has an invalid Ed25519 signature over the bound message"
+    assert world.problem(forged, world.pq_key_id) == expected
+    code, out = world.verify(forged, world.pq_key_id)
+    assert code == 1
+    assert expected in out
+
+
 def test_claiming_the_pinned_key_id_for_another_key_fails(world):
     attacker = MLDSASigner(secrets.token_bytes(32).hex())
-    signed_hash = world.checkpoint["signature"]["signed_hash"]
+    envelope = world.checkpoint["signature"]
+    message = bound_message(
+        envelope["signed_hash"], envelope["public_key"], world.pq_key_id
+    )
     forged = _with_signature(
         world.checkpoint,
         pq_public_key=attacker.public_key.hex(),
         pq_key_id=world.pq_key_id,  # the id the verifier pinned
-        pq_signature=attacker.sign(signed_hash.encode()).hex(),
+        pq_signature=attacker.sign(message, context=b"").hex(),
     )
     expected = "pq_key_id is not the sha256 of pq_public_key"
     assert world.problem(forged, world.pq_key_id) == expected
@@ -253,23 +319,71 @@ def test_claiming_the_pinned_key_id_for_another_key_fails(world):
     assert expected in out
 
 
-def test_an_ml_dsa_signature_without_the_context_string_does_not_verify(world):
-    # Same pinned key, same message, no FIPS 204 context: a signature the key
-    # made for some other purpose must not count here.
+def test_the_ml_dsa_half_signs_the_bound_message_with_an_empty_context(world):
+    # The bound message carries the domain separation, so ML-DSA signs it with
+    # an empty FIPS 204 context, which a KMS or HSM key can also produce. The
+    # same bytes under any other context are a different signature.
     key = MLDSA65PrivateKey.from_seed_bytes(bytes.fromhex(world.pq_seed))
-    signed_hash = world.checkpoint["signature"]["signed_hash"]
-    forged = _with_signature(
-        world.checkpoint, pq_signature=key.sign(signed_hash.encode()).hex()
+    envelope = world.checkpoint["signature"]
+    message = bound_message(
+        envelope["signed_hash"], envelope["public_key"], world.pq_key_id
     )
+    forged = _with_signature(
+        world.checkpoint, pq_signature=key.sign(message, PQ_CONTEXT).hex()
+    )
+    expected = "has an invalid ML-DSA-65 signature over the bound message"
+    assert world.problem(forged, world.pq_key_id) == expected
+    code, _ = world.verify(forged, world.pq_key_id)
+    assert code == 1
+    honest = _with_signature(world.checkpoint, pq_signature=key.sign(message).hex())
+    assert world.problem(honest, world.pq_key_id) is None
+
+
+# ---- checkpoints signed before the bound envelope (ADR 0050 rule) ---------
+
+
+def _parallel(world) -> dict:
+    """A checkpoint signed the way ADR 0050 first shipped: both halves over
+    the bare hash, ML-DSA under the pv-hybrid-envelope/1 context."""
+    old = json.loads(json.dumps(world.checkpoint))
+    classical = world.signer.sign_hash(old["checkpoint_hash"]).to_dict()
+    old["signature"] = hybrid_envelope(classical, world.signer.pq_signer)
+    return old
+
+
+def test_a_parallel_checkpoint_still_verifies_under_its_own_rule(world):
+    old = _parallel(world)
+    assert "binding" not in old["signature"]
+    assert world.problem(old, world.pq_key_id) is None
+    code, out = world.verify(old, world.pq_key_id)
+    assert code == 0, out
+    assert "(Ed25519+ML-DSA-65, both halves verified)" in out
+    code, out = world.verify(old)
+    assert code == 0, out
+    assert "the ML-DSA-65 half was NOT VERIFIED -- no --trusted-pq-key-id" in out
+
+
+def test_a_stripped_parallel_checkpoint_is_refused_only_by_the_pin(world):
+    # The weakness the bound envelope removes: stripped, a parallel signature
+    # is a valid plain Ed25519 signature, and only a pin refuses it.
+    stripped = _stripped(_parallel(world))
+    assert world.problem(stripped) is None
+    assert "Ed25519 only" in world.problem(stripped, world.pq_key_id)
+    code, out = world.verify(stripped, world.pq_key_id)
+    assert code == 1
+    assert "is signed with Ed25519 only" in out
+
+
+def test_a_parallel_ml_dsa_signature_needs_its_context_string(world):
+    key = MLDSA65PrivateKey.from_seed_bytes(bytes.fromhex(world.pq_seed))
+    old = _parallel(world)
+    signed_hash = old["signature"]["signed_hash"]
+    forged = _with_signature(old, pq_signature=key.sign(signed_hash.encode()).hex())
     assert (
         world.problem(forged, world.pq_key_id) == "has an invalid ML-DSA-65 signature"
     )
     code, _ = world.verify(forged, world.pq_key_id)
     assert code == 1
-    # and the context is what the honest signer uses
-    honest = key.sign(signed_hash.encode(), PQ_CONTEXT)
-    ok = _with_signature(world.checkpoint, pq_signature=honest.hex())
-    assert world.problem(ok, world.pq_key_id) is None
 
 
 def test_another_parameter_set_is_refused_by_shape(world):
@@ -322,8 +436,7 @@ def test_sign_hash_hybrid_refuses_without_a_pq_key(monkeypatch):
 @pytest.mark.parametrize(
     "seed, message",
     [
-        ("awskms:arn:aws:kms:ap-south-1:1:key/x", "not supported yet"),
-        ("gcpkms:projects/p/locations/l/keyRings/r/cryptoKeys/k", "not supported yet"),
+        ("gcpkms:projects/p/locations/l/keyRings/r/cryptoKeys/k", "not wired yet"),
         ("ab" * 31, "64-character hexadecimal"),
         ("zz" * 32, "64-character hexadecimal"),
     ],

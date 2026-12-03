@@ -8,7 +8,13 @@ import sys
 import tomllib
 from pathlib import Path
 
-INDEPENDENT_VERIFIERS = (Path("tools/verify_records.py"),)
+INDEPENDENT_VERIFIERS = (
+    Path("tools/verify_records.py"),
+    # One decision against a witnessed checkpoint (ADR 0054). It reuses
+    # verify_records.py, its sibling, which is itself independent.
+    Path("tools/verify_inclusion.py"),
+)
+SIBLING_VERIFIERS = {"verify_records"}
 AUTHORITY_CLI = Path("tools/pv_authority_cli.py")
 
 REPOSITORY_IMPORT_ROOTS = {
@@ -72,7 +78,9 @@ def test_independent_verifier_dependencies_are_declared() -> None:
 
     for path in INDEPENDENT_VERIFIERS:
         imported = _imported_roots(path)
-        external = imported - sys.stdlib_module_names - {"__future__"}
+        external = (
+            imported - sys.stdlib_module_names - {"__future__"} - SIBLING_VERIFIERS
+        )
 
         unknown = external - IMPORT_TO_DISTRIBUTION.keys()
         assert not unknown, f"{path} has unmapped external imports: {sorted(unknown)}"
@@ -106,3 +114,8 @@ def test_authority_cli_claim_is_honest() -> None:
         "not an independently implemented authority verifier"
         in protocol_readme.replace("\n", " ")
     )
+
+
+def test_a_sibling_verifier_is_itself_independent() -> None:
+    for name in SIBLING_VERIFIERS:
+        assert Path(f"tools/{name}.py") in INDEPENDENT_VERIFIERS

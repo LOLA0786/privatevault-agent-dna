@@ -21,9 +21,20 @@ After that, a party that drops or rewrites records produces an export that
 fails ``audit`` against a checkpoint the other party holds, and it cannot
 alter that copy.
 
+Post-quantum (ADR 0052): a ledger given ``trusted_pq_key_ids`` requires every
+new checkpoint to carry a hybrid signature co-signed by one of those ML-DSA
+keys, so one stripped back to Ed25519 is refused. Without pins it LEARNS the
+key from the first bound hybrid checkpoint it holds (ADR 0051: the trusted
+Ed25519 key vouches for the ML-DSA key it names) and from then on refuses an
+Ed25519-only checkpoint or any other ML-DSA key. A new ML-DSA key from the
+counterparty is refused until it is pinned.
+
 Limits:
     * Only records that existed when a checkpoint was exchanged are
       covered. The exchange interval is the exposure.
+    * Learning is only as sound as the Ed25519 key at that moment: a ledger
+      that sees its first bound checkpoint after Ed25519 can be forged must
+      have the ML-DSA key pinned instead.
     * Two checkpoints can be compared by count without the records, not by
       content: ``accept`` refuses a count that goes down or a different head
       at the same count, and ``audit`` does the full check.
@@ -43,7 +54,9 @@ from pathlib import Path
 from typing import Any
 
 from ..checkpoint import SPEC as CHECKPOINT_SPEC
+from ..checkpoint import SPEC_V2 as CHECKPOINT_SPEC_V2
 from ..checkpoint import checkpoint_hash, export_failures, signature_problem
+from ..pq_signing import is_bound, parse_trusted_pq_key_ids
 
 ACK_SPEC = "pv-checkpoint-ack/1"
 _ACK_TAG = b"pv-checkpoint-ack/1:"
@@ -108,8 +121,14 @@ def _finite(value: Any) -> bool:
 def _checkpoint_problem(checkpoint: Any) -> str | None:
     if not isinstance(checkpoint, dict):
         return "not an object"
-    if checkpoint.get("spec") != CHECKPOINT_SPEC:
-        return f"spec is not {CHECKPOINT_SPEC}"
+    if checkpoint.get("spec") not in (CHECKPOINT_SPEC, CHECKPOINT_SPEC_V2):
+        return f"spec is not {CHECKPOINT_SPEC} or {CHECKPOINT_SPEC_V2}"
+    if checkpoint.get("spec") == CHECKPOINT_SPEC_V2 and not (
+        isinstance(checkpoint.get("origin"), str)
+        and checkpoint["origin"]
+        and _hex(checkpoint.get("root_hash"))
+    ):
+        return "a version 2 checkpoint needs an origin and a root_hash"
     if not _count(checkpoint.get("record_count")):
         return "record_count is not a count"
     if not _hex(checkpoint.get("log_head")):
@@ -155,18 +174,38 @@ def _export_records(lines: Iterable[str]) -> tuple[list[dict[str, Any]], list[st
 
 
 class CounterpartyLedger:
-    def __init__(self, path: str | Path, trusted_keys: Iterable[str]) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        trusted_keys: Iterable[str],
+        trusted_pq_key_ids: Iterable[str] = (),
+    ) -> None:
         self.path = Path(path)
         self.trusted_keys = frozenset(trusted_keys)
         if not self.trusted_keys:
             raise ValueError("at least one counterparty public key must be pinned")
+        self.trusted_pq_key_ids = parse_trusted_pq_key_ids(trusted_pq_key_ids)
         self._lock = threading.Lock()
+
+    def pq_pins(self) -> frozenset[str]:
+        """ML-DSA key ids every new checkpoint must be co-signed by: the
+        configured pins plus any learned from a bound checkpoint held."""
+        return self._pins(self.held())
+
+    def _pins(self, held: list[dict[str, Any]]) -> frozenset[str]:
+        learned = {
+            checkpoint["signature"]["pq_key_id"]
+            for checkpoint in held
+            if isinstance(checkpoint.get("signature"), dict)
+            and is_bound(checkpoint["signature"])
+        }
+        return self.trusted_pq_key_ids | frozenset(learned)
 
     def held(self) -> list[dict[str, Any]]:
         try:
             with open(self.path, encoding="utf-8") as handle:
                 held = [_load(line) for line in handle if line.strip()]
-            for checkpoint in held:
+            for checkpoint in held:  # tamper check; the PQ policy ran at accept
                 self._validate(checkpoint)
             return held
         except FileNotFoundError:
@@ -174,10 +213,10 @@ class CounterpartyLedger:
         except (OSError, ValueError, RecursionError) as exc:
             raise CheckpointRejected(f"cannot read held checkpoints: {exc}") from exc
 
-    def _validate(self, checkpoint: Any) -> None:
+    def _validate(self, checkpoint: Any, pq_pins: frozenset[str] = frozenset()) -> None:
         problem = _checkpoint_problem(checkpoint)
         if problem is None:
-            problem = signature_problem(checkpoint, self.trusted_keys)
+            problem = signature_problem(checkpoint, self.trusted_keys, pq_pins)
         if problem is not None:
             raise CheckpointRejected(problem)
 
@@ -190,8 +229,18 @@ class CounterpartyLedger:
 
         with self._lock:
             held = self.held()
-            if any(c["checkpoint_hash"] == checkpoint["checkpoint_hash"] for c in held):
-                return checkpoint  # already held: accepting twice is harmless
+            same = [
+                c for c in held if c["checkpoint_hash"] == checkpoint["checkpoint_hash"]
+            ]
+            if same:
+                # Already held: accepting twice is harmless. Return the copy
+                # held, not this one -- the hash does not cover the
+                # signature, so this copy may have been stripped.
+                return same[0]
+            # The post-quantum policy, against what is held right now: a
+            # pinned or learned ML-DSA key makes a hybrid signature by it
+            # mandatory (ADR 0052).
+            self._validate(checkpoint, self._pins(held))
             if held:
                 last = max(held, key=lambda c: c["record_count"])
                 if count < last["record_count"]:

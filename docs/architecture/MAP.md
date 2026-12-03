@@ -6,7 +6,7 @@ Nodes are directories; numbers are module counts. Solid arrow: imported at impor
 
 ```mermaid
 flowchart LR
-  n0["agent_dna (core modules)<br/>85 modules"]
+  n0["agent_dna (core modules)<br/>89 modules"]
   n1["agent_dna/adapters_framework<br/>2 modules"]
   n2["agent_dna/adapters_policy<br/>5 modules"]
   n3["agent_dna/audit_connector<br/>5 modules"]
@@ -27,10 +27,10 @@ flowchart LR
   n18["agent_dna/store<br/>1 modules"]
   n19["agent_dna/validation<br/>5 modules"]
   n20["api<br/>1 modules"]
-  n21["examples<br/>31 modules"]
+  n21["examples<br/>32 modules"]
   n22["experimental<br/>62 modules"]
   n23["rust/pv_runtime (PyO3)"]
-  n24["tools<br/>42 modules"]
+  n24["tools<br/>45 modules"]
   n0 -.->|1| n2
   n0 -->|5| n4
   n0 -->|1| n5
@@ -55,7 +55,7 @@ flowchart LR
   n6 -->|1| n0
   n8 -->|6| n0
   n8 -->|4| n4
-  n11 -->|2| n0
+  n11 -->|3| n0
   n14 -.->|6| n0
   n14 -.->|1| n4
   n14 -->|5| n8
@@ -67,7 +67,7 @@ flowchart LR
   n20 -->|3| n11
   n20 -->|3| n12
   n20 -->|1| n17
-  n21 -->|94| n0
+  n21 -->|100| n0
   n21 -->|1| n4
   n21 -->|7| n5
   n21 -->|2| n7
@@ -75,10 +75,11 @@ flowchart LR
   n21 -->|2| n10
   n21 -->|1| n11
   n21 -->|1| n12
+  n21 -.->|1| n20
   n21 -->|1| n22
   n22 -->|15| n0
   n22 -->|1| n5
-  n24 -->|49| n0
+  n24 -->|52| n0
   n24 -->|3| n4
   n24 -->|3| n11
   n24 -->|1| n13
@@ -93,10 +94,10 @@ flowchart LR
 
 | Directory | Modules | Lines |
 |---|---:|---:|
-| `agent_dna (core modules)` | 85 |
+| `agent_dna (core modules)` | 89 |
 | `experimental` | 62 |
-| `tools` | 42 |
-| `examples` | 31 |
+| `tools` | 45 |
+| `examples` | 32 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/gateway` | 15 |
 | `agent_dna/connector` | 10 |
@@ -125,7 +126,7 @@ flowchart LR
 | `agent_dna.authority_v01` | 47 | 1 |
 | `agent_dna.decision` | 30 | 6 |
 | `agent_dna.trace` | 29 | 0 |
-| `agent_dna` | 21 | 21 |
+| `agent_dna` | 22 | 21 |
 | `agent_dna.advisory` | 17 | 0 |
 | `agent_dna.execution_v01` | 15 | 5 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
@@ -135,8 +136,8 @@ flowchart LR
 | `agent_dna.adapters` | 11 | 1 |
 | `agent_dna.apikeys` | 11 | 1 |
 | `agent_dna.decision_recorder` | 10 | 5 |
-| `agent_dna.sqlite_store` | 10 | 6 |
-| `agent_dna.decision_record` | 9 | 4 |
+| `agent_dna.pq_signing` | 10 | 0 |
+| `agent_dna.signer_python` | 10 | 3 |
 
 ## Import-time cycles
 

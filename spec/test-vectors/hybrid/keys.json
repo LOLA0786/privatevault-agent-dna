@@ -1,0 +1,9 @@
+{
+  "ed25519_public_key": "255fd92bef1c303aab25fbbd1cacff04c91692afcf7c1815e8bc3c42247ab09d",
+  "ed25519_seed": "6007cbadcb405b94d2035d04d5d7aadb17ae6a8281a001d45a7469c0c32f2d6d",
+  "forger_ml_dsa_65_key_id": "4be1cd6611f4ff7a10b422e0570458939ce67c1ab060a52814c6a5540d7a3d7d",
+  "forger_ml_dsa_65_seed": "b0d910fa375bd3f4bcc5fdca8e243e741b4b311a89e1df45add72e6b62f1e792",
+  "ml_dsa_65_key_id": "1d5c1f00580153c00195fd45f59264859bcdd301da4a5aa4f370f77f42e629e9",
+  "ml_dsa_65_seed": "fe61b256e9704f1f8741e352b08aac1f01ef8313d993ed2dfd3b0363e7afe933",
+  "note": "TEST KEYS. Derived from fixed labels; they sign nothing else."
+}

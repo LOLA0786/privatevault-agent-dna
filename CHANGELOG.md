@@ -5,6 +5,76 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### An independently witnessed log, with proofs for one decision (ADR 0054)
+- **Merkle checkpoints.** `pv-checkpoint/2` (`?version=2`) adds the log's
+  `origin` and the RFC 9162 Merkle root of the record hashes, keeping every
+  version 1 field. `GET /v1/audit/proof/inclusion` and
+  `/v1/audit/proof/consistency` serve log2(n)-hash proofs
+  (`agent_dna/merkle.py`; every proof up to 33 leaves verifies and every
+  one-hash forgery fails, `tests/test_merkle.py`).
+- **Witnesses** (`agent_dna/witness.py`): pin a log's keys, hold its newest
+  tree, and countersign only a checkpoint that extends it (consistency
+  proof), never one that goes backwards or forks.
+- **Publisher** (`agent_dna/publisher.py`): fetches, checks the log's
+  signature, collects countersignatures, and writes each bundle once to a
+  create-only directory or an S3 bucket with Object Lock and a conditional
+  write. A witness shortfall is reported; the bundle is still written.
+- **Verifiers**: `verify_records.py` checks the Merkle root and, with
+  `--witness-key` and `--min-witnesses`, the countersignatures;
+  `tools/verify_inclusion.py` proves one decision against a witnessed
+  checkpoint without the export. Both pinned to the drp-spec copies.
+- Tests: `tests/test_witnessed_log.py` runs the API, two witnesses and the
+  publisher end to end, and the operator's attacks with every log key:
+  rewrite, fork, roll back, strip, drop a witness, edit a countersignature,
+  alter the decision shown.
+- `examples/witnessed_log_demo.py` tells the same story with assertions and
+  prints the two verifier commands, run as pasted by
+  `tests/test_witnessed_log_demo.py`.
+
+### The ML-DSA key can sign without its seed in the API process (ADR 0053)
+- `PV_RECEIPT_PQ_SIGNING_KEY` takes `unix:/path/to.sock` (a separate signer
+  process, `python -m agent_dna.pq_custody serve`) or `awskms:<key>` (an AWS
+  KMS `ML_DSA_65` key) as well as a 64-hex seed. Neither returns the seed.
+  The signer process refuses a seed file others can read, listens owner-only,
+  signs only bound messages naming its own key (optionally one Ed25519 key
+  too), and has no request that exports the key.
+- Every custody signature is verified before use; an unreachable or wrong
+  signer fails the checkpoint rather than signing Ed25519-only. `gcpkms:` is
+  refused for ML-DSA.
+- The AWS adapter is tested with botocore's Stubber against the KMS API
+  model. Tests: `tests/test_pq_custody.py`.
+
+### Checkpoint holders check the post-quantum half (ADR 0052)
+- **The counterparty ledger checked only Ed25519.** A checkpoint stripped of
+  its ML-DSA half, or co-signed by any ML-DSA key, was accepted.
+  `CounterpartyLedger(..., trusted_pq_key_ids=...)` now requires a hybrid
+  signature by a pinned key. Without pins the ledger learns the key from the
+  first bound checkpoint it holds and then refuses an Ed25519-only
+  checkpoint or another ML-DSA key; a new key is refused until pinned. A
+  parallel checkpoint teaches nothing. Learned keys survive a restart.
+- Accepting a checkpoint that is already held returns the held copy, not
+  the caller's, whose signature the checkpoint hash does not cover.
+- Tests: `tests/multi_agent_security/test_counterparty_pq.py`.
+
+### Hybrid signatures are bound: neither half can be stripped or re-paired (ADR 0051)
+- **The two halves of a hybrid checkpoint signature were separable.** Each
+  signed the bare checkpoint hash, so dropping the ML-DSA half left a valid
+  plain Ed25519 signature, and any ML-DSA key that signed the same hash could
+  sit beside the honest Ed25519 half. Only a pinned ML-DSA key caught either.
+  Both halves now sign one message, `"pv-hybrid-envelope/2" 0x00 || hash ||
+  Ed25519 key || ML-DSA key id`, so a stripped or re-paired signature fails
+  for every verifier, pinned or not. ML-DSA signs it with an empty context,
+  which a KMS or HSM key can produce.
+- Envelopes carry `"binding": "pv-hybrid-envelope/2"`; checkpoints signed
+  before it verify under ADR 0050's rule. Without a pinned ML-DSA key the
+  verifier now verifies both halves of a bound signature and says the key is
+  NOT PINNED.
+- `spec/test-vectors/hybrid/`: a fixed export and a checkpoint for each way a
+  verifier must accept or refuse a hybrid signature, with
+  `tools/check_hybrid_vectors.py` to run any verifier over them
+  (`tests/test_hybrid_vectors.py`). The demo gains a seventh check: a forger
+  holding the Ed25519 key passes when the ML-DSA key is not pinned.
+
 ### Checkpoints can carry a hybrid post-quantum signature (ADR 0050)
 - **Ed25519 alone would not survive a quantum computer.** With
   `PV_RECEIPT_PQ_SIGNING_KEY` set (a 64-hex ML-DSA seed from
