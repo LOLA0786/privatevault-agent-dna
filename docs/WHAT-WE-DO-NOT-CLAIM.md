@@ -1035,7 +1035,9 @@ both halves required, so a checkpoint stripped back to Ed25519 fails. Limits:
   vouched for by the Ed25519 key alone, which a forger holding the Ed25519
   key can also do; the verifier says the key is NOT PINNED. Checkpoints
   signed before ADR 0051 are parallel: unpinned, only their Ed25519 half is
-  checked. The counterparty ledger has no ML-DSA pins yet.
+  checked. The counterparty ledger takes ML-DSA pins, and without them
+  learns the key from the first bound checkpoint it holds (ADR 0052); a
+  ledger that learns only after Ed25519 can be forged learns the forger's.
 - The ML-DSA key is a seed in the environment. KMS references are refused,
   the Rust signer refuses to start with a post-quantum key set, and no HSM
   holds it, so the compromised-signer limit above applies to it unchanged.

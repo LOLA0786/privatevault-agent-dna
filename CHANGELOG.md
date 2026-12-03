@@ -5,6 +5,18 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Checkpoint holders check the post-quantum half (ADR 0052)
+- **The counterparty ledger checked only Ed25519.** A checkpoint stripped of
+  its ML-DSA half, or co-signed by any ML-DSA key, was accepted.
+  `CounterpartyLedger(..., trusted_pq_key_ids=...)` now requires a hybrid
+  signature by a pinned key. Without pins the ledger learns the key from the
+  first bound checkpoint it holds and then refuses an Ed25519-only
+  checkpoint or another ML-DSA key; a new key is refused until pinned. A
+  parallel checkpoint teaches nothing. Learned keys survive a restart.
+- Accepting a checkpoint that is already held returns the held copy, not
+  the caller's, whose signature the checkpoint hash does not cover.
+- Tests: `tests/multi_agent_security/test_counterparty_pq.py`.
+
 ### Hybrid signatures are bound: neither half can be stripped or re-paired (ADR 0051)
 - **The two halves of a hybrid checkpoint signature were separable.** Each
   signed the bare checkpoint hash, so dropping the ML-DSA half left a valid

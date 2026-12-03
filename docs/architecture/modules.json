@@ -1775,6 +1775,11 @@
    "top"
   ],
   [
+   "agent_dna.multi_agent_security.counterparty",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
    "agent_dna.multi_agent_security.delegation",
    "agent_dna.multi_agent_security.possession",
    "top"
@@ -3870,7 +3875,7 @@
   "agent_dna.policy_gate": 2,
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
-  "agent_dna.pq_signing": 5,
+  "agent_dna.pq_signing": 6,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
   "agent_dna.quickstart": 4,
@@ -4028,7 +4033,7 @@
   "agent_dna.multi_agent.world_state": 2,
   "agent_dna.multi_agent_security": 7,
   "agent_dna.multi_agent_security.budget_ledger": 1,
-  "agent_dna.multi_agent_security.counterparty": 1,
+  "agent_dna.multi_agent_security.counterparty": 2,
   "agent_dna.multi_agent_security.delegation": 1,
   "agent_dna.multi_agent_security.gate": 2,
   "agent_dna.observability.metrics": 1,

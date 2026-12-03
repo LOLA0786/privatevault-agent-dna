@@ -20,7 +20,7 @@ flowchart BT
   L2 -->|26| L1
   L3 -->|11| L1
   L3 -->|10| L2
-  L4 -->|50| L1
+  L4 -->|51| L1
   L4 -->|2| L2
   L4 -->|6| L3
   L5 -->|44| L1
@@ -159,7 +159,7 @@ flowchart BT
 | `agent_dna.multi_agent.world_state` | World-State Behavioral Invariant | `agent_dna.multi_agent.base`, `agent_dna.multi_agent.interaction_graph` | 2: `agent_dna.multi_agent`, `agent_dna.multi_agent.runtime_validator` |
 | `agent_dna.multi_agent_security` | Multi-Agent Security Layer -- trust between agents | `agent_dna.multi_agent_security.budget_ledger`, `agent_dna.multi_agent_security.counterparty`, `agent_dna.multi_agent_security.delegation`, `agent_dna.multi_agent_security.gate`, `agent_dna.multi_agent_security.independence`, `agent_dna.multi_agent_security.nonce_ledger`, `agent_dna.multi_agent_security.possession` | none |
 | `agent_dna.multi_agent_security.budget_ledger` | Cumulative delegation budgets (ADR 0042) | `agent_dna.pg_compat` | 2: `agent_dna.multi_agent_security`, `api.server` |
-| `agent_dna.multi_agent_security.counterparty` | Mutual checkpoints: each party holds the other's history commitment | `agent_dna.checkpoint` | 1: `agent_dna.multi_agent_security` |
+| `agent_dna.multi_agent_security.counterparty` | Mutual checkpoints: each party holds the other's history commitment | `agent_dna.checkpoint`, `agent_dna.pq_signing` | 1: `agent_dna.multi_agent_security` |
 | `agent_dna.multi_agent_security.delegation` | Delegation that can only shrink (pv-delegation/1) | `agent_dna.multi_agent_security.possession` | 3: `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.gate`, `api.server` |
 | `agent_dna.multi_agent_security.gate` | DelegationGate -- delegation enforced on the live decision path | `agent_dna.multi_agent_security.delegation`, `agent_dna.multi_agent_security.nonce_ledger` | 3: `agent_dna.composition`, `agent_dna.multi_agent_security`, `api.server` |
 | `agent_dna.multi_agent_security.independence` | Voter independence | nothing in the core | 2: `agent_dna.consensus.checker`, `agent_dna.multi_agent_security` |
@@ -253,7 +253,7 @@ flowchart BT
 | `agent_dna.observability.logger` |  | nothing in the core | 1: `api.server` |
 | `agent_dna.observability.metrics` |  | `agent_dna.observability.prometheus_bridge` | 2: `agent_dna.runtime`, `api.server` |
 | `agent_dna.observability.prometheus_bridge` | Optional Prometheus instrumentation for the decide path | nothing in the core | 2: `agent_dna.observability.metrics`, `api.server` |
-| `agent_dna.pq_signing` | Post-quantum co-signing: ML-DSA-65 next to Ed25519 (ADR 0050) | nothing in the core | 3: `agent_dna.checkpoint`, `agent_dna.signer_bridge`, `agent_dna.signer_python` |
+| `agent_dna.pq_signing` | Post-quantum co-signing: ML-DSA-65 next to Ed25519 (ADR 0050) | nothing in the core | 4: `agent_dna.checkpoint`, `agent_dna.multi_agent_security.counterparty`, `agent_dna.signer_bridge`, `agent_dna.signer_python` |
 | `agent_dna.presenter_identity` | Presenter identity: who may present a permit to a receiver gate | nothing in the core | 4: `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.receiver.gate`, `agent_dna.receiver.tls`, `api.server` |
 | `agent_dna.rate_limit` | Per-credential request rate limiting for the HTTP API (DoS hardening) | nothing in the core | 1: `api.server` |
 | `agent_dna.request_bounds` | Bounded request bodies and JSON nesting for ASGI entry points (R1 #7) | `agent_dna.authority_v01` | 1: `api.server` |
