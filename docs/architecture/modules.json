@@ -3495,6 +3495,21 @@
    "top"
   ],
   [
+   "tools.gen_hybrid_vectors",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "tools.gen_hybrid_vectors",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "tools.gen_hybrid_vectors",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
    "tools.generate_api_key",
    "agent_dna.apikeys",
    "top"
@@ -3748,7 +3763,7 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 5,
+  "agent_dna.checkpoint": 6,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.closure_v01": 3,
   "agent_dna.composition": 6,
@@ -3855,7 +3870,7 @@
   "agent_dna.policy_gate": 2,
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
-  "agent_dna.pq_signing": 4,
+  "agent_dna.pq_signing": 5,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
   "agent_dna.quickstart": 4,
@@ -3885,7 +3900,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 7,
+  "agent_dna.signer_python": 8,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 10,
   "agent_dna.store.grants": 1,
@@ -4121,6 +4136,7 @@
   "tools.check_aat02_analogues": 1,
   "tools.gen_aat02_vectors": 2,
   "tools.gen_execution_vectors": 7,
+  "tools.gen_hybrid_vectors": 3,
   "tools.generate_api_key": 1,
   "tools.generate_authority_reachability_vectors": 1,
   "tools.generate_authority_vectors": 1,
@@ -5306,6 +5322,10 @@
    "group": "tools",
    "path": "tools/check_execution_vectors.py"
   },
+  "tools.check_hybrid_vectors": {
+   "group": "tools",
+   "path": "tools/check_hybrid_vectors.py"
+  },
   "tools.depmap": {
    "group": "tools",
    "path": "tools/depmap.py"
@@ -5321,6 +5341,10 @@
   "tools.gen_execution_vectors": {
    "group": "tools",
    "path": "tools/gen_execution_vectors.py"
+  },
+  "tools.gen_hybrid_vectors": {
+   "group": "tools",
+   "path": "tools/gen_hybrid_vectors.py"
   },
   "tools.gen_meeting_dashboard": {
    "group": "tools",

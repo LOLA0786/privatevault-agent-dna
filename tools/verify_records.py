@@ -66,7 +66,12 @@ Checks:
       public key); an Ed25519-only checkpoint then fails, which is what
       stops a signature stripped back to its classical half. Without
       --trusted-pq-key-id the Ed25519 half is checked and the output says
-      the post-quantum half was NOT verified.
+      the post-quantum half was NOT verified. A BOUND hybrid signature
+      (binding "pv-hybrid-envelope/2") is checked whole, pinned or not: both
+      halves sign "pv-hybrid-envelope/2" 0x00 || hash || Ed25519 key || ML-DSA
+      key id, ML-DSA with an empty context, so a half stripped off or paired
+      with another key fails; without a pin the output says the ML-DSA key
+      is NOT PINNED.
 
 The output also states whether ORIGIN was verified: without envelopes and
 a trusted key, a history rewritten and rehashed end to end is internally
@@ -171,6 +176,12 @@ HYBRID_ENVELOPE_FIELDS = ENVELOPE_FIELDS | {
 }
 PQ_PUBLIC_KEY_HEX = re.compile(r"[0-9a-f]{3904}\Z")  # 1,952-byte ML-DSA-65 key
 PQ_SIGNATURE_HEX = re.compile(r"[0-9a-f]{6618}\Z")  # 3,309-byte ML-DSA-65 sig
+# Bound hybrid envelope (pv-hybrid-envelope/2): both halves sign
+# BOUND_PREFIX || hash || Ed25519 key || ML-DSA key id, ML-DSA with an empty
+# context, so neither half can be stripped off or re-paired with another key.
+BOUND_BINDING = "pv-hybrid-envelope/2"
+BOUND_ENVELOPE_FIELDS = HYBRID_ENVELOPE_FIELDS | {"binding"}
+BOUND_PREFIX = BOUND_BINDING.encode() + b"\x00"
 
 
 def _reject_nonfinite(token):
@@ -225,7 +236,12 @@ def _pq_half_problem(  # noqa: C901 - ordered validation checklist
 ) -> str | None:
     """None when the ML-DSA half of a hybrid signature is shaped right and,
     when keys are pinned, signed by one of them; else the reason."""
-    if set(envelope) != HYBRID_ENVELOPE_FIELDS:
+    expected = (
+        BOUND_ENVELOPE_FIELDS if "binding" in envelope else HYBRID_ENVELOPE_FIELDS
+    )
+    if "binding" in envelope and envelope["binding"] != BOUND_BINDING:
+        return f"hybrid signature has an unknown binding {envelope['binding']!r}"
+    if set(envelope) != expected:
         return "hybrid signature has unexpected or missing fields"
     public_key = envelope.get("pq_public_key")
     signature = envelope.get("pq_signature")
@@ -240,6 +256,15 @@ def _pq_half_problem(  # noqa: C901 - ordered validation checklist
         return None  # shape only; the caller reports the half as not verified
     if key_id not in trusted_pq_key_ids:
         return f"is co-signed by untrusted ML-DSA key {key_id}"
+    return _mldsa_problem(
+        public_key, signature, envelope["signed_hash"].encode(), PQ_CONTEXT
+    )
+
+
+def _mldsa_problem(
+    public_key: str, signature: str, message: bytes, context: bytes
+) -> str | None:
+    """None when the ML-DSA-65 signature verifies, else the reason."""
     try:
         from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
         from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PublicKey
@@ -255,12 +280,79 @@ def _pq_half_problem(  # noqa: C901 - ordered validation checklist
     except ValueError:
         return "pq_public_key is not a valid ML-DSA-65 public key"
     try:
-        verifier.verify(
-            bytes.fromhex(signature), envelope["signed_hash"].encode(), PQ_CONTEXT
-        )
+        verifier.verify(bytes.fromhex(signature), message, context)
     except (InvalidSignature, ValueError):
-        return "has an invalid ML-DSA-65 signature"
+        return "has an invalid ML-DSA-65 signature" + (
+            " over the bound message" if not context else ""
+        )
     return None
+
+
+def _ed25519_problem(public_key: str, signature: str, message: bytes) -> str | None:
+    """None when the Ed25519 signature verifies, else the reason."""
+    try:
+        from nacl.encoding import HexEncoder
+        from nacl.exceptions import BadSignatureError
+        from nacl.signing import VerifyKey
+    except ImportError:
+        return "cannot be checked: trusted signature verification requires PyNaCl"
+    try:
+        VerifyKey(public_key, encoder=HexEncoder).verify(
+            message, bytes.fromhex(signature)
+        )
+    except (BadSignatureError, ValueError):
+        return "has an invalid Ed25519 signature"
+    return None
+
+
+def _bound_signature(
+    envelope: dict, checkpoint: dict, trusted_keys, trusted_pq_key_ids
+) -> tuple[str | None, str]:
+    """Check a bound (pv-hybrid-envelope/2) signature whole: both halves over
+    one message naming the hash and both keys, pinned or not."""
+    problem = _pq_half_problem(envelope, frozenset())  # shape and key id only
+    if problem is not None:
+        return problem, ""
+    signed_hash = envelope.get("signed_hash")
+    if signed_hash != checkpoint.get("checkpoint_hash") or not HEX64.match(
+        str(signed_hash)
+    ):
+        return "signature covers a different hash", ""
+    public_key = envelope.get("public_key")
+    signature = envelope.get("signature")
+    if not isinstance(public_key, str) or not HEX64.match(public_key):
+        return "signature public_key is not 64 lowercase hex", ""
+    if not isinstance(signature, str) or not HEX128.match(signature):
+        return "signature is not 128 lowercase hex", ""
+    if public_key not in trusted_keys:
+        return f"is signed by untrusted key {public_key}", ""
+    key_id = envelope["pq_key_id"]
+    if trusted_pq_key_ids and key_id not in trusted_pq_key_ids:
+        return f"is co-signed by untrusted ML-DSA key {key_id}", ""
+    message = (
+        BOUND_PREFIX
+        + bytes.fromhex(signed_hash)
+        + bytes.fromhex(public_key)
+        + bytes.fromhex(key_id)
+    )
+    problem = _ed25519_problem(public_key, signature, message)
+    if problem is not None:
+        return problem + (" over the bound message" if "invalid" in problem else ""), ""
+    problem = _mldsa_problem(
+        envelope["pq_public_key"], envelope["pq_signature"], message, b""
+    )
+    if problem is not None:
+        return problem, ""
+    if trusted_pq_key_ids:
+        return (
+            None,
+            f"{HYBRID_ALGORITHM} bound, both halves verified, ML-DSA key pinned",
+        )
+    return None, (
+        f"{HYBRID_ALGORITHM} bound, both halves verified; the ML-DSA-65 key is "
+        "NOT PINNED -- only the Ed25519 key vouches for it, so supply "
+        "--trusted-pq-key-id for post-quantum assurance"
+    )
 
 
 def _checkpoint_signature(  # noqa: C901 - ordered validation checklist
@@ -271,6 +363,8 @@ def _checkpoint_signature(  # noqa: C901 - ordered validation checklist
     if not isinstance(envelope, dict):
         return "is unsigned", ""
     algorithm = envelope.get("algorithm")
+    if algorithm == HYBRID_ALGORITHM and "binding" in envelope:
+        return _bound_signature(envelope, checkpoint, trusted_keys, trusted_pq_key_ids)
     if algorithm == "Ed25519":
         if trusted_pq_key_ids:
             return (
@@ -294,18 +388,9 @@ def _checkpoint_signature(  # noqa: C901 - ordered validation checklist
         return "signature is not 128 lowercase hex", ""
     if public_key not in trusted_keys:
         return f"is signed by untrusted key {public_key}", ""
-    try:
-        from nacl.encoding import HexEncoder
-        from nacl.exceptions import BadSignatureError
-        from nacl.signing import VerifyKey
-    except ImportError:
-        return "cannot be checked: trusted signature verification requires PyNaCl", ""
-    try:
-        VerifyKey(public_key, encoder=HexEncoder).verify(
-            envelope["signed_hash"].encode(), bytes.fromhex(signature)
-        )
-    except (BadSignatureError, ValueError):
-        return "has an invalid Ed25519 signature", ""
+    problem = _ed25519_problem(public_key, signature, envelope["signed_hash"].encode())
+    if problem is not None:
+        return problem, ""
     if algorithm == "Ed25519":
         return None, ""
     if not trusted_pq_key_ids:

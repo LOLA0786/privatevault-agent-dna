@@ -42,11 +42,12 @@ def demo(tmp_path_factory) -> tuple[Path, str]:
 
 def test_every_verdict_holds_and_the_forgery_only_passes_ed25519(demo):
     _, out = demo
-    assert "All 6 verdicts came out as expected" in out
+    assert "All 7 verdicts came out as expected" in out
     assert "both halves verified" in out
     assert "the forgery is accepted" in out
     assert "is signed with Ed25519 only" in out
-    assert "has an invalid ML-DSA-65 signature" in out
+    assert "has an invalid ML-DSA-65 signature over the bound message" in out
+    assert "why the ML-DSA key id must be pinned" in out
     assert "is co-signed by untrusted ML-DSA key" in out
     assert "payment.release    require_approval, not executed" in out
     assert "payment.release    allow, executed" in out

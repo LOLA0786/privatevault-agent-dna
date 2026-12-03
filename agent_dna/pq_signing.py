@@ -10,20 +10,28 @@ implementation the repository already locks: pyca/cryptography over
 OpenSSL. No new dependency.
 
 A hybrid envelope is the ordinary Ed25519 envelope with a different
-``algorithm`` and three more fields:
+``algorithm`` and more fields:
 
     algorithm      "Ed25519+ML-DSA-65"
+    binding        "pv-hybrid-envelope/2"      (bound form, ADR 0051)
     pq_public_key  hex of the 1,952-byte ML-DSA-65 public key
     pq_key_id      sha256 of those bytes, hex: the value verifiers pin
     pq_signature   hex of the 3,309-byte ML-DSA-65 signature
 
-Both halves sign the same message: the ASCII hex of ``signed_hash``, the
-bytes the Ed25519 half has always signed. ML-DSA signs it under the
-FIPS 204 context string ``pv-hybrid-envelope/1``, so a signature this key
-makes for any other purpose never verifies here. The envelope is valid
-only when BOTH halves verify against keys the verifier pinned. A verifier
-with no pinned ML-DSA key can check the Ed25519 half alone and must say
-the post-quantum half was not checked.
+Bound (what the signer emits): both halves sign one message,
+
+    "pv-hybrid-envelope/2" 0x00 || hash || Ed25519 public key || ML-DSA key id
+
+ML-DSA with an EMPTY FIPS 204 context, since the prefix separates the
+domain and an empty context is what a KMS or HSM key can produce. Neither
+half can be stripped off or paired with another key: each names the other.
+
+Parallel (ADR 0050, no ``binding``; still verified): both halves sign the
+ASCII hex of ``signed_hash``, ML-DSA under the context ``pv-hybrid-envelope/1``.
+Its halves are separable, which is why only a pinned ML-DSA key protects it.
+
+Either way the envelope is valid only when BOTH halves verify against keys
+the verifier trusts. Without a pinned ML-DSA key id a verifier must say so.
 
 Scope today is checkpoints (``agent_dna.checkpoint``). Record envelopes,
 permits, receipts, approvals and revocation lists stay Ed25519. A
@@ -50,7 +58,7 @@ import os
 import re
 import secrets
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +77,14 @@ HYBRID_ENVELOPE_FIELDS = ED25519_ENVELOPE_FIELDS | {
     "pq_key_id",
     "pq_signature",
 }
+# Bound envelope (ADR 0051): both halves sign one message that names the
+# hash, the Ed25519 key and the ML-DSA key, so neither half can be stripped
+# off or paired with another key. ML-DSA signs it with an EMPTY context: the
+# domain separation is the prefix, which a KMS or HSM key can also sign.
+BOUND_BINDING = "pv-hybrid-envelope/2"
+BOUND_ENVELOPE_FIELDS = HYBRID_ENVELOPE_FIELDS | {"binding"}
+BOUND_PREFIX = BOUND_BINDING.encode() + b"\x00"
+BOUND_MESSAGE_BYTES = len(BOUND_PREFIX) + 3 * 32
 
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 _SEED = re.compile(r"[0-9a-fA-F]{64}\Z")
@@ -126,8 +142,11 @@ def _public_key_type() -> Any:
     return MLDSA65PublicKey
 
 
-def verify_pq_signature(public_key: bytes, signature: bytes, message: bytes) -> bool:
-    """ML-DSA-65 over ``message`` under PQ_CONTEXT. Raises PQUnavailableError
+def verify_pq_signature(
+    public_key: bytes, signature: bytes, message: bytes, context: bytes = PQ_CONTEXT
+) -> bool:
+    """ML-DSA-65 over ``message`` under ``context`` (PQ_CONTEXT for the
+    parallel envelope, empty for the bound one). Raises PQUnavailableError
     when this build cannot check; never answers "valid" by default."""
     if len(public_key) != PQ_PUBLIC_KEY_BYTES or len(signature) != PQ_SIGNATURE_BYTES:
         return False
@@ -137,7 +156,7 @@ def verify_pq_signature(public_key: bytes, signature: bytes, message: bytes) -> 
 
     try:
         _public_key_type().from_public_bytes(public_key).verify(
-            signature, message, PQ_CONTEXT
+            signature, message, context
         )
     except (InvalidSignature, ValueError):
         return False
@@ -163,9 +182,9 @@ class MLDSASigner:
         self.public_key: bytes = self._key.public_key().public_bytes_raw()
         self.key_id: str = pq_key_id(self.public_key)
 
-    def sign(self, message: bytes) -> bytes:
-        signature: bytes = self._key.sign(message, PQ_CONTEXT)
-        if not verify_pq_signature(self.public_key, signature, message):
+    def sign(self, message: bytes, context: bytes = PQ_CONTEXT) -> bytes:
+        signature: bytes = self._key.sign(message, context)
+        if not verify_pq_signature(self.public_key, signature, message, context):
             raise RuntimeError(
                 "ML-DSA signature did not verify against its own key; refusing it"
             )
@@ -199,6 +218,130 @@ def hybrid_envelope(
     return envelope
 
 
+def bound_message(
+    signed_hash: str, ed25519_public_key: str, pq_key_id_hex: str
+) -> bytes:
+    """The bytes BOTH halves of a bound hybrid signature sign (ADR 0051).
+
+        "pv-hybrid-envelope/2" 0x00 || hash (32) || Ed25519 key (32) || ML-DSA key id (32)
+
+    Every field after the fixed prefix has a fixed length, so no two inputs
+    encode to the same message. The ML-DSA key enters through its sha256,
+    the same value verifiers pin."""
+    for name, value in (
+        ("signed_hash", signed_hash),
+        ("public_key", ed25519_public_key),
+        ("pq_key_id", pq_key_id_hex),
+    ):
+        if not isinstance(value, str) or not _HEX64.match(value):
+            raise ValueError(f"{name} must be 64 lowercase hex characters")
+    return (
+        BOUND_PREFIX
+        + bytes.fromhex(signed_hash)
+        + bytes.fromhex(ed25519_public_key)
+        + bytes.fromhex(pq_key_id_hex)
+    )
+
+
+def is_bound(envelope: dict[str, Any]) -> bool:
+    """True for a bound (pv-hybrid-envelope/2) hybrid envelope."""
+    return envelope.get("algorithm") == HYBRID_ALGORITHM and "binding" in envelope
+
+
+def bound_envelope(
+    signed_hash: str,
+    *,
+    ed25519_sign: Callable[[bytes], bytes],
+    ed25519_public_key: str,
+    key_id: str | None,
+    pq_signer: Any,
+    envelope_id: str,
+) -> dict[str, Any]:
+    """A bound hybrid envelope over ``signed_hash`` (ADR 0051).
+
+    ``ed25519_sign`` signs raw bytes with the classical key; ``pq_signer`` is
+    anything with ``public_key``, ``key_id`` and ``sign(message, context)``.
+    Both halves are verified before the envelope is returned."""
+    message = bound_message(signed_hash, ed25519_public_key, pq_signer.key_id)
+    classical = ed25519_sign(message)
+    if not _ed25519_valid(ed25519_public_key, classical, message):
+        raise RuntimeError(
+            "Ed25519 half did not verify against its own key; refusing it"
+        )
+    pq_signature = pq_signer.sign(message, context=b"")
+    if not verify_pq_signature(pq_signer.public_key, pq_signature, message, b""):
+        raise RuntimeError(
+            "ML-DSA half did not verify against its own key; refusing it"
+        )
+    return {
+        "envelope_id": envelope_id,
+        "algorithm": HYBRID_ALGORITHM,
+        "binding": BOUND_BINDING,
+        "signed_hash": signed_hash,
+        "signature": classical.hex(),
+        "public_key": ed25519_public_key,
+        "key_id": key_id,
+        "pq_public_key": pq_signer.public_key.hex(),
+        "pq_key_id": pq_signer.key_id,
+        "pq_signature": pq_signature.hex(),
+    }
+
+
+def _ed25519_valid(public_key_hex: str, signature: bytes, message: bytes) -> bool:
+    from nacl.exceptions import BadSignatureError
+    from nacl.signing import VerifyKey
+
+    try:
+        VerifyKey(bytes.fromhex(public_key_hex)).verify(message, signature)
+    except (BadSignatureError, ValueError):
+        return False
+    return True
+
+
+def bound_problem(
+    envelope: dict[str, Any],
+    signed_hash: str,
+    trusted_keys: Iterable[str],
+    trusted_pq_key_ids: Iterable[str] = (),
+) -> str | None:
+    """None when a bound envelope signs ``signed_hash`` with a trusted Ed25519
+    key and both halves verify over the bound message. With pins, the ML-DSA
+    key must be one of them; without, it is vouched for by the Ed25519 key
+    alone, which a quantum forger of Ed25519 could also do."""
+    problem = pq_shape_problem(envelope)
+    if problem is not None:
+        return problem
+    if envelope.get("signed_hash") != signed_hash:
+        return "signature covers a different hash"
+    public_key = envelope["public_key"]
+    if not isinstance(public_key, str) or not _HEX64.match(public_key):
+        return "public_key is not an Ed25519 public key (64 lowercase hex)"
+    if public_key not in frozenset(trusted_keys):
+        return f"is signed by untrusted key {public_key}"
+    pins = frozenset(trusted_pq_key_ids)
+    if pins and envelope["pq_key_id"] not in pins:
+        return f"is co-signed by untrusted ML-DSA key {envelope['pq_key_id']}"
+    message = bound_message(signed_hash, public_key, envelope["pq_key_id"])
+    try:
+        classical = bytes.fromhex(envelope["signature"])
+    except (TypeError, ValueError):
+        return "has an invalid Ed25519 signature"
+    if not _ed25519_valid(public_key, classical, message):
+        return "has an invalid Ed25519 signature over the bound message"
+    try:
+        valid = verify_pq_signature(
+            bytes.fromhex(envelope["pq_public_key"]),
+            bytes.fromhex(envelope["pq_signature"]),
+            message,
+            b"",
+        )
+    except PQUnavailableError:
+        return "cannot be checked: ML-DSA verification requires cryptography with ML-DSA support"
+    return (
+        None if valid else "has an invalid ML-DSA-65 signature over the bound message"
+    )
+
+
 def pq_shape_problem(envelope: dict[str, Any]) -> str | None:
     """None when a hybrid envelope is well formed, else the reason.
 
@@ -206,7 +349,12 @@ def pq_shape_problem(envelope: dict[str, Any]) -> str | None:
     half is never carried along unread."""
     if envelope.get("algorithm") != HYBRID_ALGORITHM:
         return "is not a hybrid signature"
-    if set(envelope) != HYBRID_ENVELOPE_FIELDS:
+    if "binding" in envelope:
+        if envelope["binding"] != BOUND_BINDING:
+            return f"hybrid signature has an unknown binding {envelope['binding']!r}"
+        if set(envelope) != BOUND_ENVELOPE_FIELDS:
+            return "hybrid signature has unexpected or missing fields"
+    elif set(envelope) != HYBRID_ENVELOPE_FIELDS:
         return "hybrid signature has unexpected or missing fields"
     public_key = envelope["pq_public_key"]
     signature = envelope["pq_signature"]
@@ -222,7 +370,11 @@ def pq_shape_problem(envelope: dict[str, Any]) -> str | None:
 def pq_half_problem(
     envelope: dict[str, Any], signed_hash: str, trusted_pq_key_ids: Iterable[str]
 ) -> str | None:
-    """None when the ML-DSA half is well formed, pinned and valid."""
+    """None when the ML-DSA half of a PARALLEL (pv-hybrid-envelope/1)
+    envelope is well formed, pinned and valid. Bound envelopes are checked
+    whole by ``bound_problem``."""
+    if is_bound(envelope):
+        return "is a bound hybrid signature; check it with bound_problem"
     problem = pq_shape_problem(envelope)
     if problem is not None:
         return problem

@@ -1,0 +1,99 @@
+{
+  "cases": [
+    {
+      "checkpoint": "checkpoint-bound.json",
+      "exit_code": 0,
+      "name": "bound, ML-DSA key pinned",
+      "output_contains": "Ed25519+ML-DSA-65 bound, both halves verified, ML-DSA key pinned",
+      "pin_pq_key_id": true
+    },
+    {
+      "checkpoint": "checkpoint-bound.json",
+      "exit_code": 0,
+      "name": "bound, nothing pinned but Ed25519",
+      "output_contains": "the ML-DSA-65 key is NOT PINNED",
+      "pin_pq_key_id": false
+    },
+    {
+      "checkpoint": "checkpoint-bound-stripped.json",
+      "exit_code": 1,
+      "name": "bound, stripped to its Ed25519 half",
+      "output_contains": "has an invalid Ed25519 signature",
+      "pin_pq_key_id": false
+    },
+    {
+      "checkpoint": "checkpoint-bound-repaired.json",
+      "exit_code": 1,
+      "name": "bound, ML-DSA half re-paired with another key",
+      "output_contains": "has an invalid Ed25519 signature over the bound message",
+      "pin_pq_key_id": false
+    },
+    {
+      "checkpoint": "checkpoint-bound-context.json",
+      "exit_code": 1,
+      "name": "bound, ML-DSA half under a non-empty context",
+      "output_contains": "has an invalid ML-DSA-65 signature over the bound message",
+      "pin_pq_key_id": true
+    },
+    {
+      "checkpoint": "checkpoint-bound-unknown-binding.json",
+      "exit_code": 1,
+      "name": "bound, unknown binding",
+      "output_contains": "unknown binding",
+      "pin_pq_key_id": false
+    },
+    {
+      "checkpoint": "checkpoint-bound-forger-key.json",
+      "exit_code": 1,
+      "name": "bound with another ML-DSA key, that key not pinned",
+      "output_contains": "is co-signed by untrusted ML-DSA key",
+      "pin_pq_key_id": true
+    },
+    {
+      "checkpoint": "checkpoint-bound-forger-key.json",
+      "exit_code": 0,
+      "name": "bound with another ML-DSA key, nothing pinned",
+      "output_contains": "the ML-DSA-65 key is NOT PINNED",
+      "pin_pq_key_id": false
+    },
+    {
+      "checkpoint": "checkpoint-parallel.json",
+      "exit_code": 0,
+      "name": "parallel, ML-DSA key pinned",
+      "output_contains": "Ed25519+ML-DSA-65, both halves verified",
+      "pin_pq_key_id": true
+    },
+    {
+      "checkpoint": "checkpoint-parallel.json",
+      "exit_code": 0,
+      "name": "parallel, nothing pinned",
+      "output_contains": "the ML-DSA-65 half was NOT VERIFIED",
+      "pin_pq_key_id": false
+    },
+    {
+      "checkpoint": "checkpoint-parallel-stripped.json",
+      "exit_code": 1,
+      "name": "parallel, stripped, ML-DSA key pinned",
+      "output_contains": "is signed with Ed25519 only",
+      "pin_pq_key_id": true
+    },
+    {
+      "checkpoint": "checkpoint-parallel-stripped.json",
+      "exit_code": 0,
+      "name": "parallel, stripped, nothing pinned",
+      "output_contains": "signed by a trusted key",
+      "pin_pq_key_id": false
+    },
+    {
+      "checkpoint": "checkpoint-parallel-no-context.json",
+      "exit_code": 1,
+      "name": "parallel, ML-DSA half without its context",
+      "output_contains": "has an invalid ML-DSA-65 signature",
+      "pin_pq_key_id": true
+    }
+  ],
+  "envelopes": "envelopes.jsonl",
+  "records": "records.jsonl",
+  "trusted_key": "255fd92bef1c303aab25fbbd1cacff04c91692afcf7c1815e8bc3c42247ab09d",
+  "trusted_pq_key_id": "1d5c1f00580153c00195fd45f59264859bcdd301da4a5aa4f370f77f42e629e9"
+}

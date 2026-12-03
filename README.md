@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3517+ tests
+python -m pytest -q                    # 3558+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -197,7 +197,10 @@ records it covers keep their proof of origin even against a quantum computer
 that forges Ed25519 (ADR 0050; records themselves are still Ed25519 only).
 Set `PV_RECEIPT_PQ_SIGNING_KEY` to sign them that way, then pin the ML-DSA key
 id that `GET /` reports with `--trusted-pq-key-id`: both halves must verify,
-and a checkpoint stripped back to Ed25519 fails.
+and a checkpoint stripped back to Ed25519 fails. The two halves sign one
+message that names both keys (ADR 0051), so neither half can be stripped off
+or paired with another key, and `spec/test-vectors/hybrid` holds vectors for
+every case.
 `uv run python examples/post_quantum_checkpoint_demo.py` shows it end to
 end: a log forged with the Ed25519 key passes an Ed25519-only check and
 fails once the ML-DSA key is pinned.

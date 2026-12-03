@@ -9,7 +9,7 @@ update BOTH repos in lockstep and re-pin here in the same commit."""
 import hashlib
 from pathlib import Path
 
-PINNED = "751d7d65a88df93194515bfd75214d9407a4108189b2fee6be34656c7fc6d9e1"
+PINNED = "a52c2c86cf580a766bb8bdf8058a6570e87a189a0449e2d6bcb71a6fa80994c5"
 
 
 def test_verifier_matches_drp_spec_copy():

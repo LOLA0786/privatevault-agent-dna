@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-PrivateVault -- post-quantum checkpoint demonstration (ADR 0050)
-================================================================
+PrivateVault -- post-quantum checkpoint demonstration (ADR 0050, 0051)
+======================================================================
 Shor's algorithm, on a large enough quantum computer, recovers an Ed25519
 signing key from its public key. With that key a forger can rewrite an
 audit log end to end -- every record rehashed, every envelope and the
@@ -20,7 +20,7 @@ The demo records two logs of the same three agent actions:
           hands the forger that key, which is what Shor's algorithm would
           supply. The forger has no ML-DSA key.
 
-It then runs the independent verifier (tools/verify_records.py) six ways
+It then runs the independent verifier (tools/verify_records.py) seven ways
 and asserts every verdict: exit 0 means each one came out as expected.
 The files stay in ./pq-demo (or --out), and the last lines printed are
 commands that re-run two of the checks when pasted into a shell as they
@@ -51,6 +51,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from nacl.signing import SigningKey  # noqa: E402
+
 from agent_dna.advisory import AdvisorySignal, Severity  # noqa: E402
 from agent_dna.checkpoint import build_checkpoint  # noqa: E402
 from agent_dna.decision import DecisionEngine  # noqa: E402
@@ -59,8 +61,7 @@ from agent_dna.grants import GrantRegistry  # noqa: E402
 from agent_dna.pq_signing import (  # noqa: E402
     HYBRID_ALGORITHM,
     PQ_PUBLIC_KEY_BYTES,
-    MLDSASigner,
-    hybrid_envelope,
+    bound_message,
     mldsa_available,
 )
 from agent_dna.signer_python import ReceiptSigner, generate_keypair  # noqa: E402
@@ -248,30 +249,38 @@ def main(argv: list[str] | None = None) -> int:
     )
     honest_signature = honest.checkpoint["signature"]
     forged_signature = forged.checkpoint["signature"]
+    # A forger holding the Ed25519 key re-signs the bound message for the
+    # forged hash and keeps the honest ML-DSA half: that half signed the honest
+    # hash, so it cannot cover this one.
+    kept_message = bound_message(
+        forged.checkpoint["checkpoint_hash"], public_key, honest_signature["pq_key_id"]
+    )
     kept = write_json(
         out / "forged" / "checkpoint-with-honest-mldsa.json",
         with_signature(
             forged.checkpoint,
             {
-                **forged_signature,
-                **{
-                    k: honest_signature[k]
-                    for k in ("algorithm", "pq_public_key", "pq_key_id", "pq_signature")
-                },
+                **honest_signature,
+                "signed_hash": forged.checkpoint["checkpoint_hash"],
+                "signature": SigningKey(bytes.fromhex(keys["signing_key"]))
+                .sign(kept_message)
+                .signature.hex(),
             },
         ),
     )
+    # ... or binds an ML-DSA key of its own, which the stolen Ed25519 key
+    # vouches for. Only a pinned ML-DSA key id refuses that.
     own = write_json(
         out / "forged" / "checkpoint-with-forger-mldsa.json",
         with_signature(
             forged.checkpoint,
-            hybrid_envelope(
-                forged_signature, MLDSASigner(secrets.token_bytes(32).hex())
-            ),
+            ReceiptSigner(
+                seed_hex=keys["signing_key"], pq_seed_hex=secrets.token_bytes(32).hex()
+            ).sign_hash_hybrid(forged.checkpoint["checkpoint_hash"]),
         ),
     )
 
-    print("PrivateVault post-quantum checkpoint demo (ADR 0050)\n")
+    print("PrivateVault post-quantum checkpoint demo (ADR 0050, 0051)\n")
     print("Keys made for this run, never written to disk")
     print(f"  Ed25519 public key  {public_key}")
     print(f"  ML-DSA-65 key id    {pq_key_id}")
@@ -304,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
             honest.directory / "checkpoint.json",
             pin_pq=False,
             passes=True,
-            expect="the ML-DSA-65 half was NOT VERIFIED",
+            expect="the ML-DSA-65 key is NOT PINNED",
         ),
         Check(
             "honest log, Ed25519 and ML-DSA-65 keys pinned",
@@ -312,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
             honest.directory / "checkpoint.json",
             pin_pq=True,
             passes=True,
-            expect="both halves verified",
+            expect="both halves verified, ML-DSA key pinned",
         ),
         Check(
             "forged log, Ed25519 key pinned",
@@ -337,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
             kept,
             pin_pq=True,
             passes=False,
-            expect="invalid ML-DSA-65 signature",
+            expect="invalid ML-DSA-65 signature over the bound message",
         ),
         Check(
             "forged log with an ML-DSA-65 key of the forger's own",
@@ -346,6 +355,15 @@ def main(argv: list[str] | None = None) -> int:
             pin_pq=True,
             passes=False,
             expect="untrusted ML-DSA key",
+        ),
+        Check(
+            "forged log with the forger's own ML-DSA-65 key, Ed25519 key pinned",
+            forged,
+            own,
+            pin_pq=False,
+            passes=True,
+            expect="the ML-DSA-65 key is NOT PINNED",
+            remark="why the ML-DSA key id must be pinned",
         ),
     ]
 

@@ -31,7 +31,8 @@ checkpoint signature can never be presented as a record signature: record
 hashes are taken over bare canonical JSON, which never starts with that tag.
 
 With ``PV_RECEIPT_PQ_SIGNING_KEY`` set the signature is hybrid, Ed25519 and
-ML-DSA-65 over that same hash (ADR 0050). A quantum computer that could forge
+ML-DSA-65, both over one message that names that hash and both keys
+(ADR 0050, bound form ADR 0051). A quantum computer that could forge
 Ed25519 could not forge the ML-DSA half, and could not change a record the
 checkpoint covers without breaking SHA-256: every record before a hybrid-
 signed checkpoint someone else holds keeps its proof of origin.
@@ -56,6 +57,8 @@ from typing import Any
 from .pq_signing import (
     HYBRID_ALGORITHM,
     PQ_KEY_ENV,
+    bound_problem,
+    is_bound,
     pq_half_problem,
     pq_shape_problem,
 )
@@ -167,14 +170,21 @@ def signature_problem(
 
     With ``trusted_pq_key_ids`` the signature must be hybrid and BOTH halves
     must verify: pinning an ML-DSA key is how a verifier refuses a checkpoint
-    stripped back to Ed25519. Without them a hybrid signature's ML-DSA half
-    is shape-checked and its Ed25519 half verified, the guarantee every
-    checkpoint had before ADR 0050.
+    stripped back to Ed25519.
+
+    A bound envelope (ADR 0051) is checked whole, pinned or not: both halves
+    sign one message naming the hash and both keys, so both must verify. A
+    parallel envelope (ADR 0050) keeps its rule: without pins its ML-DSA half
+    is shape-checked and its Ed25519 half verified.
     """
     envelope = checkpoint.get("signature")
     if not isinstance(envelope, dict):
         return "is unsigned"
     pq_ids = frozenset(trusted_pq_key_ids)
+    if is_bound(envelope):
+        return bound_problem(
+            envelope, str(checkpoint.get("checkpoint_hash")), trusted_keys, pq_ids
+        )
     algorithm = envelope.get("algorithm")
     if algorithm == "Ed25519":
         if pq_ids:

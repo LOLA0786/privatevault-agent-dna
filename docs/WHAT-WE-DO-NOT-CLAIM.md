@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3517+ automated tests, run in CI on every commit
+- 3558+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1029,9 +1029,13 @@ both halves required, so a checkpoint stripped back to Ed25519 fails. Limits:
   operator holds: changing it needs a SHA-256 second preimage.
 - Records written after the newest held hybrid checkpoint have Ed25519
   alone. The fetch interval is the exposure, as for completeness above.
-- Without `--trusted-pq-key-id` the verifier checks the Ed25519 half only and
-  prints that the ML-DSA half was NOT VERIFIED. The counterparty ledger has
-  no ML-DSA pins yet and checks the Ed25519 half only.
+- New checkpoints are signed bound (ADR 0051): both halves sign one message
+  naming the hash and both keys, so a stripped or re-paired signature fails
+  even unpinned. Without `--trusted-pq-key-id`, though, the ML-DSA key is
+  vouched for by the Ed25519 key alone, which a forger holding the Ed25519
+  key can also do; the verifier says the key is NOT PINNED. Checkpoints
+  signed before ADR 0051 are parallel: unpinned, only their Ed25519 half is
+  checked. The counterparty ledger has no ML-DSA pins yet.
 - The ML-DSA key is a seed in the environment. KMS references are refused,
   the Rust signer refuses to start with a post-quantum key set, and no HSM
   holds it, so the compromised-signer limit above applies to it unchanged.

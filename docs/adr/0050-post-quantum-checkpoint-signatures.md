@@ -2,12 +2,13 @@
 
 Status:     proposed (2026-12-03). Built and off by default: nothing changes
             until an operator sets `PV_RECEIPT_PQ_SIGNING_KEY`. Accept on
-            review.
+            review. The envelope is amended by ADR 0051 (bound halves);
+            checkpoints signed under this ADR keep verifying under its rule.
 Date:       2026-12-03
-Pinned by:  tests/test_pq_checkpoint_signatures.py::test_checkpoint_is_hybrid_and_both_halves_verify;
-            tests/test_pq_checkpoint_signatures.py::test_a_checkpoint_stripped_to_ed25519_fails_when_an_ml_dsa_key_is_pinned;
+Pinned by:  tests/test_pq_checkpoint_signatures.py::test_a_parallel_checkpoint_still_verifies_under_its_own_rule;
+            tests/test_pq_checkpoint_signatures.py::test_a_stripped_parallel_checkpoint_is_refused_only_by_the_pin;
             tests/test_pq_checkpoint_signatures.py::test_claiming_the_pinned_key_id_for_another_key_fails;
-            tests/test_pq_checkpoint_signatures.py::test_an_ml_dsa_signature_without_the_context_string_does_not_verify;
+            tests/test_pq_checkpoint_signatures.py::test_a_parallel_ml_dsa_signature_needs_its_context_string;
             tests/test_pq_checkpoint_signatures.py::test_the_rust_signer_refuses_while_a_pq_key_is_set;
             tests/test_pq_checkpoint_signatures.py::test_the_live_server_signs_checkpoints_hybrid_and_names_the_key
 
@@ -131,8 +132,8 @@ from a shell with only the ML-DSA key exported.
 - PrivateVault does no key exchange of its own. TLS key exchange for the
   receiver kit and the sidecar is whatever the TLS stack negotiates; ML-KEM
   is out of scope here.
-- The published DRP specification does not describe the hybrid envelope
-  yet. This ADR defines it until the specification does.
+- The DRP specification describes the envelope (docs/SIGNING.md Rule 7 in
+  drp-spec) and carries its vectors (test-vectors/hybrid).
 
 ## What would make us revisit
 Hybrid record envelopes, once their size is acceptable or a compact

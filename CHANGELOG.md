@@ -5,6 +5,25 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Hybrid signatures are bound: neither half can be stripped or re-paired (ADR 0051)
+- **The two halves of a hybrid checkpoint signature were separable.** Each
+  signed the bare checkpoint hash, so dropping the ML-DSA half left a valid
+  plain Ed25519 signature, and any ML-DSA key that signed the same hash could
+  sit beside the honest Ed25519 half. Only a pinned ML-DSA key caught either.
+  Both halves now sign one message, `"pv-hybrid-envelope/2" 0x00 || hash ||
+  Ed25519 key || ML-DSA key id`, so a stripped or re-paired signature fails
+  for every verifier, pinned or not. ML-DSA signs it with an empty context,
+  which a KMS or HSM key can produce.
+- Envelopes carry `"binding": "pv-hybrid-envelope/2"`; checkpoints signed
+  before it verify under ADR 0050's rule. Without a pinned ML-DSA key the
+  verifier now verifies both halves of a bound signature and says the key is
+  NOT PINNED.
+- `spec/test-vectors/hybrid/`: a fixed export and a checkpoint for each way a
+  verifier must accept or refuse a hybrid signature, with
+  `tools/check_hybrid_vectors.py` to run any verifier over them
+  (`tests/test_hybrid_vectors.py`). The demo gains a seventh check: a forger
+  holding the Ed25519 key passes when the ML-DSA key is not pinned.
+
 ### Checkpoints can carry a hybrid post-quantum signature (ADR 0050)
 - **Ed25519 alone would not survive a quantum computer.** With
   `PV_RECEIPT_PQ_SIGNING_KEY` set (a 64-hex ML-DSA seed from
