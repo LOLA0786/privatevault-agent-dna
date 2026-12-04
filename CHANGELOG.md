@@ -5,6 +5,39 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Export manifests and counterparty acknowledgements are signed hybrid (ADR 0057)
+- **The evidence kept longest stayed Ed25519.** Checkpoints and witness
+  cosignatures carried a bound Ed25519 + ML-DSA-65 signature; export
+  manifests (this file is the one exported, when, for whom) and
+  counterparty acknowledgements (I hold checkpoint X) did not, though a
+  forger with a future quantum computer could make either then and date it
+  now. Export manifests also had no producer outside tests and no
+  standalone check.
+- `agent_dna.pq_signing.sign_evidence` signs all four: bound hybrid when the
+  signer holds an ML-DSA key, else Ed25519. `agent_dna.checkpoint.envelope_problem`
+  checks any of them under the rules of ADRs 0050 and 0051; a pinned ML-DSA
+  key refuses one stripped back to Ed25519.
+- `GET /v1/audit/export/signed` (audit or full scope) returns one zip:
+  `records.jsonl`, the bytes `GET /v1/audit/export` returns, and
+  `manifest.json` with its SHA-256, record count, time and requesting key,
+  signed by the service. 503 without a signing key.
+- `tools/verify_records.py --manifest` (check 16, CUSTODY) checks the file's
+  SHA-256 and record count and the manifest's signature like a checkpoint's,
+  `--trusted-pq-key-id` included; `--trusted-key` may come with `--manifest`
+  alone. Synced to drp-spec, pin updated.
+- `verify_export_manifest(..., trusted_pq_key_ids=...)` reports
+  `post_quantum_verified`; `verify_acknowledgement(..., holder_pq_key_ids=...)`
+  refuses an Ed25519-only acknowledgement under a pin. Existing Ed25519
+  manifests and acknowledgements still verify unpinned.
+- Measured: about 1 ms to sign one hybrid (median), 11.4 KB instead of
+  about 0.7 KB. Nothing on the decision path changes.
+- `tools/verify_records.py` crashed with a traceback and no verdict on JSON
+  nested too deep to parse (records, envelopes, a checkpoint); every input
+  now fails as invalid.
+- Tests: `tests/test_hybrid_evidence.py` (39: both halves, stripped,
+  re-paired and tampered signatures, edited manifests, the standalone
+  verifier against the library, the route, acknowledgements, nested JSON).
+
 ### Every decision under ML-DSA within a second, decision latency unchanged (ADR 0056)
 - **Checkpoints re-read the whole log.** Each one exported and re-hashed
   every record: 374 ms at 23,000 records with decisions stalling behind it,

@@ -45,7 +45,7 @@ from typing import Any
 
 from .checkpoint import checkpoint_hash, signature_problem
 from .merkle import verify_consistency
-from .pq_signing import parse_trusted_pq_key_ids
+from .pq_signing import parse_trusted_pq_key_ids, sign_evidence
 from .signer_python import ReceiptSigner
 
 COSIGNATURE_SPEC = "pv-witness-cosignature/1"
@@ -205,10 +205,7 @@ class Witness:
         }
         digest = cosignature_hash(cosignature)
         cosignature["cosignature_hash"] = digest
-        if self.signer.pq_signer is not None:
-            cosignature["signature"] = self.signer.sign_hash_hybrid(digest)
-        else:
-            cosignature["signature"] = self.signer.sign_hash(digest).to_dict()
+        cosignature["signature"] = sign_evidence(self.signer, digest)
         return cosignature
 
 

@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3802+ automated tests, run in CI on every commit
+- 3843+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1040,19 +1040,29 @@ decision latency stays within budget on a 100,000-record log. Limits:
   (100,000 records took 0.67 s here), and SQLite indexes record hashes at
   first start.
 
-## Post-quantum signatures cover checkpoints, not every artifact
+## Post-quantum signatures cover the evidence that leaves the operator, not every artifact
 
-With `PV_RECEIPT_PQ_SIGNING_KEY` set, checkpoints carry a hybrid Ed25519 +
-ML-DSA-65 signature (ADR 0050, `tests/test_pq_checkpoint_signatures.py`).
-Pinning the ML-DSA key id (`verify_records.py --trusted-pq-key-id`) makes
-both halves required, so a checkpoint stripped back to Ed25519 fails. Limits:
+With `PV_RECEIPT_PQ_SIGNING_KEY` set, checkpoints, witness cosignatures,
+export manifests and counterparty acknowledgements carry a hybrid Ed25519 +
+ML-DSA-65 signature (ADRs 0050 and 0057, `tests/test_pq_checkpoint_signatures.py`,
+`tests/test_hybrid_evidence.py`). Pinning the ML-DSA key id
+(`verify_records.py --trusted-pq-key-id`) makes both halves required, so one
+stripped back to Ed25519 fails. Limits:
 
-- Only checkpoints. Record envelopes, permits, dispatch witnesses, receiver
-  receipts, approvals, revocation lists, export manifests and counterparty
-  acknowledgements are Ed25519 only, and an adversary with a quantum
-  computer could forge any of them individually. What stays protected is a
-  record covered by a hybrid-signed checkpoint that someone other than the
-  operator holds: changing it needs a SHA-256 second preimage.
+- Only those. Record envelopes, permits, dispatch witnesses, receiver
+  receipts, approvals, revocation lists and backup manifests are Ed25519
+  only, and an adversary with a quantum computer could forge any of them
+  individually. What stays protected is a record covered by a hybrid-signed
+  checkpoint that someone other than the operator holds: changing it needs
+  a SHA-256 second preimage.
+- An export manifest (`GET /v1/audit/export/signed`, `verify_records.py
+  --manifest`) proves custody from export on: that this file is the one
+  the operator exported, when, and for whom. An operator who rewrote the
+  log before exporting can sign a manifest over the rewritten file; origin
+  and completeness still need the envelopes and checkpoints held elsewhere.
+  The signed export does not include the envelopes, which are fetched as
+  before; a decision arriving between the two downloads makes them
+  disagree, and the verifier fails.
 - Records written after the newest held hybrid checkpoint have Ed25519
   alone. The fetch interval is the exposure, as for completeness above;
   the publisher (ADR 0054) makes it the publishing interval.

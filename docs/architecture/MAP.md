@@ -62,7 +62,7 @@ flowchart LR
   n15 -->|14| n0
   n16 -->|8| n0
   n17 -->|2| n0
-  n20 -->|36| n0
+  n20 -->|37| n0
   n20 -->|1| n4
   n20 -->|3| n11
   n20 -->|3| n12
@@ -130,14 +130,14 @@ flowchart LR
 | `agent_dna.advisory` | 17 | 0 |
 | `agent_dna.execution_v01` | 15 | 5 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
+| `agent_dna.checkpoint` | 13 | 6 |
 | `agent_dna.multi_agent.base` | 13 | 1 |
-| `agent_dna.checkpoint` | 12 | 6 |
 | `agent_dna.gateway.errors` | 12 | 0 |
 | `agent_dna.key_custody` | 12 | 0 |
 | `agent_dna.adapters` | 11 | 1 |
 | `agent_dna.apikeys` | 11 | 1 |
+| `agent_dna.pq_signing` | 11 | 0 |
 | `agent_dna.sqlite_store` | 11 | 6 |
-| `agent_dna.decision_record` | 10 | 4 |
 
 ## Import-time cycles
 

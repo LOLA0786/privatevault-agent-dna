@@ -63,6 +63,7 @@ a route is added without a row here.
 | `GET /v1/envelope/{record_hash}` | `api/server.py::envelope` | full | Signed envelope of one record |
 | `GET /v1/verify` | `api/server.py::verify` | audit or full | Re-verify every chain in the store |
 | `GET /v1/audit/export` | `api/server.py::audit_export` | audit or full | All records as JSONL |
+| `GET /v1/audit/export/signed` | `api/server.py::audit_export_signed` | audit or full | The same export and its signed manifest (SHA-256, record count, time, requester; hybrid with an ML-DSA key) as one zip; 503 without a signing key (ADR 0057) |
 | `GET /v1/audit/envelopes` | `api/server.py::audit_envelope_export` | audit or full | All envelopes as JSONL |
 | `GET /v1/audit/checkpoint` | `api/server.py::audit_checkpoint` | audit or full | Signed commitment to every record held now (count, log head, per-agent heads); `?version=2` adds the origin and Merkle root (ADR 0054); from the kept tree, not a re-read of the log (ADR 0056) |
 | `GET /v1/audit/checkpoint/latest` | `api/server.py::audit_latest_checkpoint` | audit or full | The newest scheduled checkpoint (`PV_CHECKPOINT_EVERY`), signed once when made; what `agent_dna.publisher --latest` publishes; 404 until the first (ADR 0056) |

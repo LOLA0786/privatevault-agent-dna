@@ -5,7 +5,7 @@ Independent verifier for decision/execution JSONL audit files.
 Chain verification uses only the Python standard library and does not
 import agent_dna. Trusted signature verification is optional and requires
 PyNaCl, the same maintained Ed25519 implementation used by the signer.
-Checking the post-quantum half of a hybrid checkpoint signature
+Checking the post-quantum half of a hybrid checkpoint or manifest signature
 (--trusted-pq-key-id) requires the cryptography package with ML-DSA, the
 implementation the signer uses (ADR 0050).
 
@@ -49,7 +49,8 @@ Checks:
   11. Duplicate JSON object keys are rejected, and an export with no
       records fails. A number that overflows to infinity (1e999) is
       rejected like the NaN/Infinity literals, and a line that is JSON
-      but not an object fails with a message.
+      but not an object fails with a message. JSON nested too deep to
+      parse, in any input, fails as invalid rather than crashing.
   12. COMPLETENESS: with --checkpoint, the export must EXTEND the
       checkpoint -- its first record_count records must reproduce the
       checkpoint's log_head (sha256 accumulator over record hashes in
@@ -83,6 +84,14 @@ Checks:
       countersigned exactly this checkpoint (origin, size, root, hash), each
       signature checked like a checkpoint's. A witness countersigns only a
       checkpoint that extends the last one it saw.
+  16. CUSTODY: with --manifest (the manifest.json from GET
+      /v1/audit/export/signed), the records file must be exactly the file the
+      manifest describes: its SHA-256 and its record count. With trusted keys
+      the manifest must be signed by one of them, checked like a checkpoint's
+      signature, so --trusted-pq-key-id makes it a hybrid Ed25519+ML-DSA-65
+      signature with both halves valid (ADR 0057). Custody says who exported
+      this file and when; it does not replace origin (check 10) or
+      completeness (check 12). --trusted-key may come with --manifest alone.
 
 The output also states whether ORIGIN was verified: without envelopes and
 a trusted key, a history rewritten and rehashed end to end is internally
@@ -97,6 +106,8 @@ Usage:
   python3 verify_records.py <records.jsonl> \
       --envelopes <envelopes.jsonl> --trusted-key <public-key-hex> \
       --checkpoint <checkpoint.json> --trusted-pq-key-id <ml-dsa-key-id>
+  python3 verify_records.py records.jsonl --manifest manifest.json \
+      --trusted-key <public-key-hex> --trusted-pq-key-id <ml-dsa-key-id>
 """
 
 import argparse
@@ -104,6 +115,7 @@ import hashlib
 import json
 import re
 import sys
+import time
 
 GENESIS_HASH = "0" * 64
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -229,6 +241,16 @@ CHECKPOINT_FIELDS = frozenset(
 CHECKPOINT_SPEC_V2 = "pv-checkpoint/2"
 CHECKPOINT_FIELDS_V2 = CHECKPOINT_FIELDS | {"origin", "root_hash"}
 BUNDLE_FIELDS = frozenset({"checkpoint", "cosignatures"})
+MANIFEST_FIELDS = frozenset(
+    {
+        "manifest_id",
+        "exported_file_hash",
+        "exported_at",
+        "requested_by",
+        "record_count",
+        "signature",
+    }
+)
 COSIGNATURE_SPEC = "pv-witness-cosignature/1"
 COSIGNATURE_FIELDS = frozenset(
     {
@@ -380,6 +402,115 @@ def _witness_summary(
         )
         return failures, summary
     return [], summary
+
+
+def _manifest_shape_problem(manifest) -> str | None:
+    if not isinstance(manifest, dict) or set(manifest) != MANIFEST_FIELDS:
+        return "is not an export manifest (unexpected or missing fields)"
+    if not isinstance(manifest["manifest_id"], str) or not manifest["manifest_id"]:
+        return "has no manifest_id"
+    if not isinstance(manifest["exported_file_hash"], str) or not HEX64.match(
+        manifest["exported_file_hash"]
+    ):
+        return "exported_file_hash is not 64 lowercase hex"
+    if not _is_count(manifest["record_count"]):
+        return "record_count is not a count"
+    exported_at = manifest["exported_at"]
+    if isinstance(exported_at, bool) or not isinstance(exported_at, (int, float)):
+        return "exported_at is not a number"
+    if manifest["requested_by"] is not None and not isinstance(
+        manifest["requested_by"], str
+    ):
+        return "requested_by is neither a string nor null"
+    if manifest["signature"] is not None and not isinstance(
+        manifest["signature"], dict
+    ):
+        return "signature is neither an object nor null"
+    return None
+
+
+def _manifest_hash(manifest: dict) -> str:
+    # agent_dna.export_manifest.ExportManifest._content_hash: every field
+    # but the signature, sorted keys, compact separators, untagged.
+    body = {k: v for k, v in manifest.items() if k != "signature"}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _file_sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _utc(seconds) -> str:
+    try:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+    except (OverflowError, OSError, ValueError):
+        return f"at {seconds!r}"
+
+
+def _verify_manifest(
+    path: str, records_path: str, total: int, trusted_keys, trusted_pq_key_ids
+) -> tuple[list[str], str]:
+    """Check 16, CUSTODY: (failures, summary) for one export manifest."""
+    try:
+        with open(path, encoding="utf-8") as source:
+            manifest = json.loads(
+                source.read(),
+                parse_constant=_reject_nonfinite,
+                parse_float=_finite_float,
+                object_pairs_hook=_reject_duplicate_keys,
+            )
+    except (OSError, ValueError, RecursionError) as exc:
+        return [f"manifest {path}: cannot be read ({exc})"], "manifest unreadable"
+    problem = _manifest_shape_problem(manifest)
+    if problem is not None:
+        return [f"manifest {path} {problem}"], "not an export manifest"
+    name = manifest["manifest_id"]
+    failures = []
+    matches = _file_sha256(records_path) == manifest["exported_file_hash"]
+    if not matches:
+        failures.append(
+            f"manifest {name} describes another file: the records file's "
+            "SHA-256 differs (altered after export, or a different export)"
+        )
+    if manifest["record_count"] != total:
+        matches = False
+        failures.append(
+            f"manifest {name} lists {manifest['record_count']} records; "
+            f"the file has {total}"
+        )
+    if not trusted_keys:
+        signed = (
+            "UNSIGNED -- it proves nothing about who exported the file"
+            if manifest["signature"] is None
+            else "signature NOT VERIFIED -- no --trusted-key supplied"
+        )
+    else:
+        problem, how = _checkpoint_signature(
+            {
+                "checkpoint_hash": _manifest_hash(manifest),
+                "signature": manifest["signature"],
+            },
+            trusted_keys,
+            trusted_pq_key_ids,
+        )
+        if problem is not None:
+            failures.append(f"manifest {name} {problem}")
+            signed = "signature REFUSED"
+        else:
+            signed = "signed by a trusted key (" + (how or "Ed25519 only") + ")"
+    who = manifest["requested_by"] or "an unnamed requester"
+    summary = (
+        f"manifest {name} ({manifest['record_count']} records, exported "
+        f"{_utc(manifest['exported_at'])} for {who}): this file "
+        + ("matches it" if matches else "does NOT match it")
+        + f", {signed}"
+    )
+    return failures, summary
 
 
 def _advance(head: str, record_hash: str) -> str:
@@ -589,7 +720,7 @@ def _verify_checkpoint(  # noqa: C901 - ordered validation checklist
     label = f"checkpoint {path}"
     try:
         checkpoint, cosignatures = _load_checkpoint_file(path)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         return [f"{label}: unreadable ({exc})"], "unreadable"
 
     failures = []
@@ -791,7 +922,7 @@ def _verify_envelopes(  # noqa: C901 - ordered validation checklist
                     parse_float=_finite_float,
                     object_pairs_hook=_reject_duplicate_keys,
                 )
-            except ValueError as exc:
+            except (ValueError, RecursionError) as exc:
                 failures.append(f"envelopes line {lineno}: invalid JSON ({exc})")
                 stats["invalid"] += 1
                 continue
@@ -930,6 +1061,7 @@ def verify(  # noqa: C901 - mirrors the protocol check order
     trusted_pq_key_ids: frozenset[str] = frozenset(),
     witness_keys: dict | None = None,
     min_witnesses: int = 0,
+    manifest_path: str | None = None,
 ) -> int:
     failures = []
     log = []  # (record_hash, kind, agent_id) in file order, for checkpoints
@@ -956,7 +1088,7 @@ def verify(  # noqa: C901 - mirrors the protocol check order
                     parse_float=_finite_float,
                     object_pairs_hook=_reject_duplicate_keys,
                 )
-            except ValueError as e:
+            except (ValueError, RecursionError) as e:
                 failures.append(f"line {lineno}: invalid JSON ({e})")
                 continue
             if not isinstance(rec, dict):
@@ -1203,6 +1335,13 @@ def verify(  # noqa: C901 - mirrors the protocol check order
         failures.extend(checkpoint_failures)
         checkpoint_summaries.append(summary)
 
+    custody = None
+    if manifest_path is not None:
+        manifest_failures, custody = _verify_manifest(
+            manifest_path, path, total, trusted_keys, trusted_pq_key_ids
+        )
+        failures.extend(manifest_failures)
+
     if total == 0:
         failures.append("export contains no records")
 
@@ -1240,6 +1379,8 @@ def verify(  # noqa: C901 - mirrors the protocol check order
             "removed from the end of a chain, whole agents and execution "
             "events can be missing"
         )
+    if custody is not None:
+        print(f"custody         : {custody}")
     print(f"failures        : {len(failures)}")
     for msg in failures:
         print(f"  FAIL {msg}")
@@ -1299,18 +1440,30 @@ def main(argv: list[str] | None = None) -> int:
         help="pinned witnesses that must have countersigned each checkpoint "
         "(a pv-checkpoint/2 bundle from the publisher)",
     )
+    parser.add_argument(
+        "--manifest",
+        help="export manifest (manifest.json from GET /v1/audit/export/signed) "
+        "the records file must match; signed by a --trusted-key when given",
+    )
     args = parser.parse_args(argv)
 
     if args.min_witnesses > len(dict(args.witness_key)):
         parser.error("--min-witnesses is more than the --witness-key values given")
     if (args.witness_key or args.min_witnesses) and not args.checkpoint:
         parser.error("--witness-key and --min-witnesses check --checkpoint bundles")
-    if bool(args.envelopes) != bool(args.trusted_key):
-        parser.error("--envelopes and --trusted-key must be supplied together")
-    if args.trusted_pq_key_id and not (args.trusted_key and args.checkpoint):
+    if (args.envelopes and not args.trusted_key) or (
+        args.trusted_key and not (args.envelopes or args.manifest)
+    ):
         parser.error(
-            "--trusted-pq-key-id checks checkpoint signatures: supply it with "
-            "--checkpoint, --envelopes and --trusted-key"
+            "--envelopes and --trusted-key must be supplied together "
+            "(or --trusted-key with --manifest)"
+        )
+    if args.trusted_pq_key_id and not (
+        args.trusted_key and (args.checkpoint or args.manifest)
+    ):
+        parser.error(
+            "--trusted-pq-key-id checks checkpoint signatures and a manifest's: "
+            "supply it with --trusted-key and --checkpoint or --manifest"
         )
 
     return verify(
@@ -1322,6 +1475,7 @@ def main(argv: list[str] | None = None) -> int:
         trusted_pq_key_ids=frozenset(args.trusted_pq_key_id),
         witness_keys=dict(args.witness_key),
         min_witnesses=args.min_witnesses,
+        manifest_path=args.manifest,
     )
 
 

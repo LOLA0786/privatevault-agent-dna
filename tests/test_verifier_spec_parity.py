@@ -9,7 +9,7 @@ update BOTH repos in lockstep and re-pin here in the same commit."""
 import hashlib
 from pathlib import Path
 
-PINNED = "6ddb544593f15a451da80794403983d55204d1fb3fe5bc74d96b70d7c0a36351"
+PINNED = "66fe3466a1ec08f66bb75fa11823edbd4d44cc139ed74ef531a6469dd42ed919"
 # tools/verify_inclusion.py is vendored beside it (ADR 0054).
 PINNED_INCLUSION = "4b20af3bfc2303bc995789bdad37603ba132b4b7aebf800d93479df053d008f2"
 
