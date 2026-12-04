@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3753+ tests
+python -m pytest -q                    # 3802+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -213,6 +213,16 @@ K pinned witnesses on a checkpoint, and `tools/verify_inclusion.py` proves one
 decision is in a witnessed log without the rest of it.
 `uv run python examples/witnessed_log_demo.py` runs it end to end: two
 witnesses, the operator's rewrite refused, one decision proven.
+
+**A checkpoint every second (ADR 0056).** The log keeps its Merkle tree as
+records arrive, so a checkpoint or a proof costs the same at 100 records or
+a million: on a 100,000-record log a scheduled round takes about 8 ms where
+re-reading the log took 1.3 s. `PV_CHECKPOINT_EVERY=1` signs one every
+second (hybrid with an ML-DSA key), and `python -m agent_dna.publisher
+--latest --every 1` takes each to the witnesses: every decision is under an
+ML-DSA signature someone else holds within about a second. CI's `latency`
+job checks decision latency stays within budget with it on
+(`tools/latency_guard.py`).
 `uv run python examples/post_quantum_checkpoint_demo.py` shows it end to
 end: a log forged with the Ed25519 key passes an Ed25519-only check and
 fails once the ML-DSA key is pinned.

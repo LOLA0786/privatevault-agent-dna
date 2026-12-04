@@ -72,13 +72,13 @@ export at all. Both are standard library plus PyNaCl and `cryptography`.
 What a record gets: its Ed25519 envelope at once, and, from the next
 witnessed checkpoint on, a hybrid-signed Merkle root countersigned by
 parties the operator does not control. The window is the publishing
-interval.
+interval (a second with ADR 0056's scheduled checkpoints).
 
 ## What this costs us
 
-One more service to run per witness, and a publisher. Proofs are computed
-from the store's export on each request, O(n) in the log size. That is
-fine for a checkpoint every few minutes and is the first thing to cache.
+One more service to run per witness, and a publisher. Proofs were computed
+from the store's export on each request, O(n) in the log size; ADR 0056
+replaced that with a tree kept as records arrive.
 
 ## What this does not do
 

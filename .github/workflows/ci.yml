@@ -280,6 +280,29 @@ jobs:
           PV_PROOF_DOCKER_TESTS: "1"
         run: uv run pytest -q tests/proof/test_run_all.py
 
+  # ADR 0056: a checkpoint every second must not cost decisions their
+  # latency. On a 100,000-record log, with and without the checkpointer,
+  # interleaved in one process; fails over budget (tools/latency_guard.py).
+  latency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+      - name: Install locked development environment
+        run: uv sync --locked --extra dev
+      - name: Decision latency with one-second checkpoints, 100,000 records
+        run: uv run python tools/latency_guard.py --records 100000 --out /tmp/latency-guard.json
+      - name: Upload the latency numbers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: latency-guard
+          path: /tmp/latency-guard.json
+          if-no-files-found: error
+
   # Enterprise hardening (2026-10-19): known-vulnerability gate and SBOM for
   # the exact locked dependency set. Fails the build on any known advisory
   # in a runtime or extra dependency (OSV/PyPI advisory database).

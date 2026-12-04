@@ -17,7 +17,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,8 @@ CREATE TABLE IF NOT EXISTS records (
 CREATE INDEX IF NOT EXISTS idx_agent ON records(agent_id);
 CREATE INDEX IF NOT EXISTS idx_capability ON records(capability);
 CREATE INDEX IF NOT EXISTS idx_decision ON records(decision);
+-- A record by its hash (inclusion proofs, ADR 0056), as on PostgreSQL.
+CREATE INDEX IF NOT EXISTS idx_record_hash ON records(record_hash);
 -- Multi-writer safety: at most one decision record per (agent, parent
 -- hash). If two processes race to extend the same agent's chain from
 -- the same prev_hash, the database itself rejects the second insert
@@ -118,6 +121,106 @@ CREATE TABLE IF NOT EXISTS suspensions (
     PRIMARY KEY (scope_kind, scope_id)
 );
 """
+
+
+# ADR 0056: the audit log's Merkle tree, kept as records arrive. The trigger
+# queues every record in its inserting transaction; agent_dna.log_tree gives
+# queued records their leaves under BEGIN IMMEDIATE. Leaves, subtree roots
+# and checkpoints are written once and never changed. Every key below grows
+# in order: an index on the (random) record hash here would dirty a page per
+# leaf and hold the write lock decisions wait on ~10 ms a round; a record is
+# found by hash through records(record_hash) instead.
+_LOG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS log_pending (
+    seq INTEGER PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS log_leaves (
+    leaf_index  INTEGER PRIMARY KEY,
+    seq         INTEGER NOT NULL UNIQUE,
+    record_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS log_nodes (
+    level INTEGER NOT NULL,
+    idx   INTEGER NOT NULL,
+    hash  BLOB NOT NULL,
+    PRIMARY KEY (level, idx)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS log_state (
+    id    INTEGER PRIMARY KEY CHECK (id = 1),
+    state TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS log_checkpoints (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_count    INTEGER NOT NULL,
+    created_at      REAL NOT NULL,
+    checkpoint_hash TEXT NOT NULL,
+    body            TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS log_queue_record AFTER INSERT ON records
+BEGIN
+    INSERT INTO log_pending (seq) VALUES (NEW.seq);
+END;
+"""
+
+# Records written before the trigger existed are queued once, in seq order,
+# so the tree over them is exactly the one earlier checkpoints committed to.
+LOG_BACKFILL = """
+INSERT OR IGNORE INTO log_pending (seq)
+SELECT r.seq FROM records AS r
+WHERE NOT EXISTS (SELECT 1 FROM log_leaves AS l WHERE l.seq = r.seq)
+"""
+
+LOG_PENDING = (
+    "SELECT p.seq, r.record_hash, r.kind, r.agent_id FROM log_pending AS p "
+    "JOIN records AS r ON r.seq = p.seq "
+    "WHERE NOT EXISTS (SELECT 1 FROM log_leaves AS l WHERE l.seq = p.seq) "
+    "ORDER BY p.seq LIMIT {limit}"
+)
+
+# Sequenced records in leaf order, then the rest by seq (ADR 0056).
+EXPORT_IN_LEAF_ORDER = (
+    "SELECT r.body FROM records AS r LEFT JOIN log_leaves AS l ON l.seq = r.seq "
+    "ORDER BY (l.leaf_index IS NULL), l.leaf_index, r.seq"
+)
+
+
+class _SQLiteLogBatch:
+    """One sequencing transaction (BEGIN IMMEDIATE) for agent_dna.log_tree."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def state(self) -> str | None:
+        row = self._conn.execute("SELECT state FROM log_state WHERE id = 1").fetchone()
+        return row[0] if row else None
+
+    def write(
+        self,
+        start: int,
+        leaves: list[tuple[int, int, str]],
+        nodes: list[tuple[int, int, bytes]],
+        state: str,
+    ) -> None:
+        """The leaves from ``start`` on, their subtree roots, the state; and
+        the queue entries of exactly the records just given leaves."""
+        conn = self._conn
+        conn.executemany(
+            "INSERT INTO log_leaves (leaf_index, seq, record_hash) VALUES (?, ?, ?)",
+            leaves,
+        )
+        conn.executemany(
+            "INSERT INTO log_nodes (level, idx, hash) VALUES (?, ?, ?)", nodes
+        )
+        conn.execute(
+            "DELETE FROM log_pending WHERE seq IN "
+            "(SELECT seq FROM log_leaves WHERE leaf_index >= ?)",
+            (start,),
+        )
+        conn.execute(
+            "INSERT INTO log_state (id, state) VALUES (1, ?) "
+            "ON CONFLICT (id) DO UPDATE SET state = excluded.state",
+            (state,),
+        )
 
 
 def _rfc3339_expired(expires_at: str, now: datetime) -> bool:
@@ -216,8 +319,11 @@ class SQLiteDecisionStore:
         self._migrate_add_prev_hash_column()
         self._conn.executescript(_SCHEMA)
         self._conn.executescript(READ_INDEXES)
+        self._conn.executescript(_LOG_SCHEMA)
         self._migrate_mint_trust_bundle_columns()
         self._migrate_approval_not_after_column()
+        if self._conn.execute("SELECT 1 FROM log_state").fetchone() is None:
+            self._conn.execute(LOG_BACKFILL)
         self._conn.commit()
 
     @property
@@ -937,10 +1043,118 @@ class SQLiteDecisionStore:
 
     def export_jsonl(self, path: str | Path) -> Path:
         """Emit the canonical JSONL audit file — byte-identical record
-        serialization — for the independent verifier."""
+        serialization — for the independent verifier, in the log's order:
+        sequenced records by leaf, then the rest by seq (ADR 0056)."""
         path = Path(path)
-        path.write_text("\n".join(self._rows()) + "\n")
+        rows = self._conn.execute(EXPORT_IN_LEAF_ORDER).fetchall()
+        path.write_text("\n".join(r[0] for r in rows) + "\n")
         return path
+
+    # ---- the log's Merkle tree (ADR 0056, agent_dna.log_tree) ----------------
+
+    @contextmanager
+    def log_batch(self) -> Iterator[_SQLiteLogBatch]:
+        conn = self._conn
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield _SQLiteLogBatch(conn)
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
+
+    def log_state(self) -> str | None:
+        row = self._conn.execute("SELECT state FROM log_state WHERE id = 1").fetchone()
+        return row[0] if row else None
+
+    def log_pending_count(self) -> int:
+        return int(self._conn.execute("SELECT count(*) FROM log_pending").fetchone()[0])
+
+    def log_pending_rows(self, limit: int) -> list[tuple[int, str, str, str]]:
+        sql = LOG_PENDING.format(limit=int(limit))
+        return [
+            (int(r[0]), str(r[1]), str(r[2]), str(r[3]))
+            for r in self._conn.execute(sql).fetchall()
+        ]
+
+    def log_leaf_index(self, record_hash: str) -> int | None:
+        row = self._conn.execute(
+            "SELECT min(l.leaf_index) FROM records AS r "
+            "JOIN log_leaves AS l ON l.seq = r.seq WHERE r.record_hash = ?",
+            (record_hash,),
+        ).fetchone()
+        return None if row is None or row[0] is None else int(row[0])
+
+    def log_leaf_hashes(self, indices: Sequence[int]) -> dict[int, str]:
+        out: dict[int, str] = {}
+        wanted = list(indices)
+        for i in range(0, len(wanted), 500):
+            chunk = wanted[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            for index, record_hash in self._conn.execute(
+                f"SELECT leaf_index, record_hash FROM log_leaves "
+                f"WHERE leaf_index IN ({marks})",
+                chunk,
+            ):
+                out[int(index)] = record_hash
+        return out
+
+    def log_nodes(
+        self, keys: Sequence[tuple[int, int]]
+    ) -> dict[tuple[int, int], bytes]:
+        out: dict[tuple[int, int], bytes] = {}
+        wanted = list(keys)
+        for i in range(0, len(wanted), 400):
+            chunk = wanted[i : i + 400]
+            marks = ",".join("(?, ?)" for _ in chunk)
+            params = [v for key in chunk for v in key]
+            for level, idx, node in self._conn.execute(
+                f"SELECT level, idx, hash FROM log_nodes "
+                f"WHERE (level, idx) IN (VALUES {marks})",
+                params,
+            ):
+                out[(int(level), int(idx))] = bytes(node)
+        return out
+
+    def log_store_checkpoint(self, checkpoint: dict[str, Any], keep: int = 100) -> bool:
+        """Keep a scheduled checkpoint unless one as large is already kept;
+        only the newest ``keep`` are kept (the publisher's sinks hold the
+        history)."""
+        conn = self._conn
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT max(record_count) FROM log_checkpoints"
+            ).fetchone()
+            if row[0] is not None and row[0] >= checkpoint["record_count"]:
+                conn.rollback()
+                return False
+            conn.execute(
+                "INSERT INTO log_checkpoints "
+                "(record_count, created_at, checkpoint_hash, body) VALUES (?, ?, ?, ?)",
+                (
+                    checkpoint["record_count"],
+                    checkpoint["created_at"],
+                    checkpoint["checkpoint_hash"],
+                    json.dumps(checkpoint, sort_keys=True),
+                ),
+            )
+            conn.execute(
+                "DELETE FROM log_checkpoints WHERE id NOT IN "
+                "(SELECT id FROM log_checkpoints ORDER BY id DESC LIMIT ?)",
+                (keep,),
+            )
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
+        return True
+
+    def log_latest_checkpoint(self) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT body FROM log_checkpoints ORDER BY record_count DESC, id DESC LIMIT 1"
+        ).fetchone()
+        return None if row is None else json.loads(row[0])
 
     def export_envelopes_jsonl(self, path: str | Path) -> Path:
         """Export detached signature envelopes in deterministic order."""

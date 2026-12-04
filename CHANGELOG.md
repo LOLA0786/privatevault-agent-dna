@@ -5,6 +5,41 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Every decision under ML-DSA within a second, decision latency unchanged (ADR 0056)
+- **Checkpoints re-read the whole log.** Each one exported and re-hashed
+  every record: 374 ms at 23,000 records with decisions stalling behind it,
+  1.2 to 1.4 s at 100,000. ML-DSA covers a decision only from the next
+  checkpoint someone else holds, so the window was the publisher's interval.
+  Signing every decision with ML-DSA instead measured +1.4 ms p50, +4 ms
+  p99 and five times the storage; rejected.
+- `agent_dna/log_tree.py` keeps the RFC 9162 tree as records arrive: a
+  trigger queues each insert, one sequencer gives queued records their
+  leaves and stores every complete subtree's root. Checkpoints and
+  inclusion and consistency proofs come from it at a cost that does not
+  grow with the log; they equal what the export-based code produced.
+- **A latent PostgreSQL bug, fixed.** Sequence numbers are handed out at
+  insert and transactions commit in any order, so a checkpoint could cover
+  seq 101 before 100 committed, and the next one, ordering by seq, read as
+  a rewrite to witnesses and the verifier. Leaf order is now the
+  sequencer's: a late commit takes the next leaf. Exports follow leaf order
+  (on SQLite, unchanged). Existing logs are queued once in seq order, so
+  earlier checkpoints still verify.
+- `PV_CHECKPOINT_EVERY=1` (with `PV_CHECKPOINT_EVERY_RECORDS`, default 1000)
+  signs a version 2 checkpoint every second, served at
+  `GET /v1/audit/checkpoint/latest`; `agent_dna.publisher --latest` takes
+  each to witnesses once. Failing rounds are retried and shown in
+  `GET /v1/runtime`; a malformed value refuses to start.
+- SQLite indexes `records(record_hash)` as PostgreSQL does; the sequencer
+  holds SQLite's write lock for its writes alone (~1.4 ms a round).
+- `tools/latency_guard.py` and CI job `latency`: decisions on a
+  100,000-record log with and without one-second checkpoints, interleaved;
+  over budget fails. Measured: p50 ~2.0 ms either way, p99 within noise
+  (6.7 to 7.5 ms). `tools/prove.py` records a 20,000-record run.
+- Tests: `tests/test_log_tree.py` (hash, statement and read counts that do
+  not grow with the log; proofs against the full-list ones; the late-commit
+  case on PostgreSQL; upgrade of an existing log; concurrent sequencers) and
+  `tests/test_checkpointer.py`.
+
 ### TLS key exchange is post-quantum on OpenSSL 3.5, and says so (ADR 0055)
 - **Traffic recorded today could be decrypted later.** TLS carries amounts,
   payees and permits; its X25519 key exchange falls to a future quantum

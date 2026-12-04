@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import pq_tls
+from . import checkpointer, pq_tls
 from .adapters import synthetic_normal_trace
 from .apikeys import ApiKeyRegistry
 from .circuit_breaker import BreakerConfig, CircuitBreaker, GuardedEngine
@@ -255,6 +255,8 @@ class ProductionRuntime:
     egress_sidecar: ExactByteHttpDispatcher | None = None
     lineage_db: Any = None  # PgCompatConnection on PostgreSQL; else store.path
     agent_baselines: Any = None  # PostgresAgentBaselines; None: per process
+    # ADR 0056: scheduled checkpoints; the API starts the Checkpointer.
+    checkpoint_schedule: checkpointer.Schedule | None = None
 
     def monitor(self) -> RuntimeMonitor:
         """A per-agent monitor bound to this runtime's recorder --
@@ -735,6 +737,14 @@ def _post_quantum_tls() -> dict[str, str]:
     return pq_tls.manifest(report, required=required)
 
 
+def _checkpoint_schedule() -> checkpointer.Schedule | None:
+    """ADR 0056: PV_CHECKPOINT_EVERY; a malformed value refuses to start."""
+    try:
+        return checkpointer.schedule_from_env(os.environ)
+    except ValueError as exc:
+        raise RuntimeError(f"PrivateVault refuses to start: {exc}") from exc
+
+
 def build_production_runtime(
     config: RuntimeConfig | None = None,
 ) -> ProductionRuntime:
@@ -742,6 +752,7 @@ def build_production_runtime(
     _assert_secure_profile_preconditions(cfg)
     # Before anything is opened, so a refusal leaves nothing to close.
     post_quantum_tls = _post_quantum_tls()
+    checkpoint_schedule = _checkpoint_schedule()
     secure = _secure_profile_enabled()
     comp: dict[str, dict[str, Any]] = {
         "secure_profile": _secure_profile_manifest(secure),
@@ -1059,6 +1070,8 @@ def build_production_runtime(
 
     execution_bundle, sidecar = _compose_egress_sidecar(cfg, store, secure, comp)
     comp["post_quantum_tls"] = post_quantum_tls
+    status, detail = checkpointer.describe(checkpoint_schedule, signer)
+    comp["checkpoints"] = {"status": status, "detail": detail}
 
     return ProductionRuntime(
         engine=engine,
@@ -1076,6 +1089,7 @@ def build_production_runtime(
         loop_events_required=loop_events_required,
         execution_trust_bundle=execution_bundle,
         egress_sidecar=sidecar,
+        checkpoint_schedule=checkpoint_schedule,
     )
 
 

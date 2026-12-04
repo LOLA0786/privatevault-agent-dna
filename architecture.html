@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="3753">
+<body data-pytest-collected="3802">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-03T15:23:47Z",
-  "generatorSeconds": 4.03,
+  "generatedAt": "2026-12-04T02:59:32Z",
+  "generatorSeconds": 4.67,
   "pytest": {
-    "collected": 3753,
+    "collected": 3802,
     "ok": true,
-    "lastLine": "3753 tests collected in 2.62s",
-    "collectSeconds": 2.62
+    "lastLine": "3802 tests collected in 2.97s",
+    "collectSeconds": 2.97
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2501,
-  "testFiles": 315,
-  "modules": 196,
+  "astTestNames": 2533,
+  "testFiles": 317,
+  "modules": 198,
   "zeroImportModules": 43,
   "spineCoverage": {
     "imported": 67,
@@ -238,8 +238,8 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1012,
-      "files": 72,
+      "tests": 1060,
+      "files": 74,
       "modules": [
         {
           "name": "agent_dna.apikeys",
@@ -249,7 +249,7 @@ footer {
         {
           "name": "agent_dna.signer",
           "path": "agent_dna/signer.py",
-          "testFileImports": 24
+          "testFileImports": 26
         },
         {
           "name": "agent_dna.signer_python",
@@ -449,13 +449,13 @@ footer {
     },
     {
       "id": "grants",
-      "tests": 680,
-      "files": 32,
+      "tests": 703,
+      "files": 33,
       "modules": [
         {
           "name": "agent_dna.grants",
           "path": "agent_dna/grants.py",
-          "testFileImports": 22
+          "testFileImports": 23
         },
         {
           "name": "agent_dna.open_authorizer",
@@ -492,13 +492,13 @@ footer {
     },
     {
       "id": "anomaly",
-      "tests": 848,
-      "files": 54,
+      "tests": 871,
+      "files": 55,
       "modules": [
         {
           "name": "agent_dna.advisory",
           "path": "agent_dna/advisory.py",
-          "testFileImports": 49
+          "testFileImports": 50
         },
         {
           "name": "agent_dna.runtime",
@@ -770,18 +770,18 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 2994,
-    "files": 202,
+    "tests": 3043,
+    "files": 204,
     "modules": [
       {
         "name": "agent_dna.trace",
         "path": "agent_dna/trace.py",
-        "testFileImports": 63
+        "testFileImports": 64
       },
       {
         "name": "agent_dna.decision",
         "path": "agent_dna/decision.py",
-        "testFileImports": 62
+        "testFileImports": 63
       },
       {
         "name": "api.server",
@@ -789,14 +789,14 @@ footer {
         "testFileImports": 56
       },
       {
-        "name": "agent_dna.decision_recorder",
-        "path": "agent_dna/decision_recorder.py",
-        "testFileImports": 35
-      },
-      {
         "name": "agent_dna.sqlite_store",
         "path": "agent_dna/sqlite_store.py",
-        "testFileImports": 35
+        "testFileImports": 37
+      },
+      {
+        "name": "agent_dna.decision_recorder",
+        "path": "agent_dna/decision_recorder.py",
+        "testFileImports": 36
       },
       {
         "name": "agent_dna.decision_record",
@@ -834,6 +834,16 @@ footer {
         "testFileImports": 9
       },
       {
+        "name": "agent_dna.pg_store",
+        "path": "agent_dna/pg_store.py",
+        "testFileImports": 9
+      },
+      {
+        "name": "agent_dna.checkpoint",
+        "path": "agent_dna/checkpoint.py",
+        "testFileImports": 8
+      },
+      {
         "name": "agent_dna.multi_agent",
         "path": "agent_dna/multi_agent/__init__.py",
         "testFileImports": 8
@@ -842,16 +852,6 @@ footer {
         "name": "agent_dna.multi_agent_security",
         "path": "agent_dna/multi_agent_security/__init__.py",
         "testFileImports": 8
-      },
-      {
-        "name": "agent_dna.pg_store",
-        "path": "agent_dna/pg_store.py",
-        "testFileImports": 8
-      },
-      {
-        "name": "agent_dna.checkpoint",
-        "path": "agent_dna/checkpoint.py",
-        "testFileImports": 6
       },
       {
         "name": "agent_dna.consensus",
@@ -949,6 +949,11 @@ footer {
         "testFileImports": 3
       },
       {
+        "name": "agent_dna.merkle",
+        "path": "agent_dna/merkle.py",
+        "testFileImports": 3
+      },
+      {
         "name": "agent_dna.multi_agent.events",
         "path": "agent_dna/multi_agent/events.py",
         "testFileImports": 3
@@ -1024,8 +1029,8 @@ footer {
         "testFileImports": 2
       },
       {
-        "name": "agent_dna.merkle",
-        "path": "agent_dna/merkle.py",
+        "name": "agent_dna.log_tree",
+        "path": "agent_dna/log_tree.py",
         "testFileImports": 2
       },
       {
@@ -1054,6 +1059,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.publisher",
+        "path": "agent_dna/publisher.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.quickstart.sandbox",
         "path": "agent_dna/quickstart/sandbox.py",
         "testFileImports": 2
@@ -1071,6 +1081,11 @@ footer {
       {
         "name": "agent_dna.shell_pin",
         "path": "agent_dna/shell_pin.py",
+        "testFileImports": 2
+      },
+      {
+        "name": "agent_dna.witness",
+        "path": "agent_dna/witness.py",
         "testFileImports": 2
       },
       {
@@ -1101,6 +1116,11 @@ footer {
       {
         "name": "agent_dna.backup",
         "path": "agent_dna/backup.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.checkpointer",
+        "path": "agent_dna/checkpointer.py",
         "testFileImports": 1
       },
       {
@@ -1169,11 +1189,6 @@ footer {
         "testFileImports": 1
       },
       {
-        "name": "agent_dna.publisher",
-        "path": "agent_dna/publisher.py",
-        "testFileImports": 1
-      },
-      {
         "name": "agent_dna.quickstart.approvals",
         "path": "agent_dna/quickstart/approvals.py",
         "testFileImports": 1
@@ -1196,11 +1211,6 @@ footer {
       {
         "name": "agent_dna.scan.replay",
         "path": "agent_dna/scan/replay.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.witness",
-        "path": "agent_dna/witness.py",
         "testFileImports": 1
       },
       {
@@ -1304,19 +1314,19 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 106,
+    "moduleCount": 108,
     "zeroImportCount": 20
   },
   "loadBearing": [
     {
       "name": "agent_dna.trace",
       "path": "agent_dna/trace.py",
-      "testFileImports": 63
+      "testFileImports": 64
     },
     {
       "name": "agent_dna.decision",
       "path": "agent_dna/decision.py",
-      "testFileImports": 62
+      "testFileImports": 63
     },
     {
       "name": "api.server",
@@ -1324,14 +1334,19 @@ footer {
       "testFileImports": 56
     },
     {
+      "name": "agent_dna.advisory",
+      "path": "agent_dna/advisory.py",
+      "testFileImports": 50
+    },
+    {
       "name": "agent_dna.authority_v01",
       "path": "agent_dna/authority_v01.py",
       "testFileImports": 50
     },
     {
-      "name": "agent_dna.advisory",
-      "path": "agent_dna/advisory.py",
-      "testFileImports": 49
+      "name": "agent_dna.sqlite_store",
+      "path": "agent_dna/sqlite_store.py",
+      "testFileImports": 37
     },
     {
       "name": "agent_dna.apikeys",
@@ -1341,12 +1356,7 @@ footer {
     {
       "name": "agent_dna.decision_recorder",
       "path": "agent_dna/decision_recorder.py",
-      "testFileImports": 35
-    },
-    {
-      "name": "agent_dna.sqlite_store",
-      "path": "agent_dna/sqlite_store.py",
-      "testFileImports": 35
+      "testFileImports": 36
     },
     {
       "name": "agent_dna.execution_v01",
@@ -1356,12 +1366,12 @@ footer {
     {
       "name": "agent_dna.signer",
       "path": "agent_dna/signer.py",
-      "testFileImports": 24
+      "testFileImports": 26
     },
     {
       "name": "agent_dna.grants",
       "path": "agent_dna/grants.py",
-      "testFileImports": 22
+      "testFileImports": 23
     },
     {
       "name": "agent_dna.decision_record",
@@ -1439,6 +1449,16 @@ footer {
       "testFileImports": 9
     },
     {
+      "name": "agent_dna.pg_store",
+      "path": "agent_dna/pg_store.py",
+      "testFileImports": 9
+    },
+    {
+      "name": "agent_dna.checkpoint",
+      "path": "agent_dna/checkpoint.py",
+      "testFileImports": 8
+    },
+    {
       "name": "agent_dna.multi_agent",
       "path": "agent_dna/multi_agent/__init__.py",
       "testFileImports": 8
@@ -1449,11 +1469,6 @@ footer {
       "testFileImports": 8
     },
     {
-      "name": "agent_dna.pg_store",
-      "path": "agent_dna/pg_store.py",
-      "testFileImports": 8
-    },
-    {
       "name": "agent_dna.gateway.errors",
       "path": "agent_dna/gateway/errors.py",
       "testFileImports": 7
@@ -1461,11 +1476,6 @@ footer {
     {
       "name": "agent_dna.action_v01",
       "path": "agent_dna/action_v01.py",
-      "testFileImports": 6
-    },
-    {
-      "name": "agent_dna.checkpoint",
-      "path": "agent_dna/checkpoint.py",
       "testFileImports": 6
     },
     {
@@ -1649,6 +1659,11 @@ footer {
       "testFileImports": 3
     },
     {
+      "name": "agent_dna.merkle",
+      "path": "agent_dna/merkle.py",
+      "testFileImports": 3
+    },
+    {
       "name": "agent_dna.multi_agent.events",
       "path": "agent_dna/multi_agent/events.py",
       "testFileImports": 3
@@ -1774,8 +1789,8 @@ footer {
       "testFileImports": 2
     },
     {
-      "name": "agent_dna.merkle",
-      "path": "agent_dna/merkle.py",
+      "name": "agent_dna.log_tree",
+      "path": "agent_dna/log_tree.py",
       "testFileImports": 2
     },
     {
@@ -1804,6 +1819,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.publisher",
+      "path": "agent_dna/publisher.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.quickstart.sandbox",
       "path": "agent_dna/quickstart/sandbox.py",
       "testFileImports": 2
@@ -1826,6 +1846,11 @@ footer {
     {
       "name": "agent_dna.shell_pin",
       "path": "agent_dna/shell_pin.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.witness",
+      "path": "agent_dna/witness.py",
       "testFileImports": 2
     },
     {
@@ -1886,6 +1911,11 @@ footer {
     {
       "name": "agent_dna.backup",
       "path": "agent_dna/backup.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.checkpointer",
+      "path": "agent_dna/checkpointer.py",
       "testFileImports": 1
     },
     {
@@ -2024,11 +2054,6 @@ footer {
       "testFileImports": 1
     },
     {
-      "name": "agent_dna.publisher",
-      "path": "agent_dna/publisher.py",
-      "testFileImports": 1
-    },
-    {
       "name": "agent_dna.quickstart.approvals",
       "path": "agent_dna/quickstart/approvals.py",
       "testFileImports": 1
@@ -2066,11 +2091,6 @@ footer {
     {
       "name": "agent_dna.signer_bridge",
       "path": "agent_dna/signer_bridge.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.witness",
-      "path": "agent_dna/witness.py",
       "testFileImports": 1
     }
   ],
@@ -3878,6 +3898,31 @@ footer {
         "agent_dna.decision",
         "agent_dna.decision_recorder",
         "agent_dna.grants",
+        "agent_dna.log_tree",
+        "agent_dna.merkle",
+        "agent_dna.pg_store",
+        "agent_dna.signer",
+        "agent_dna.sqlite_store",
+        "agent_dna.trace"
+      ],
+      "files": [
+        {
+          "path": "tests/test_log_tree.py",
+          "doc": "The audit log's Merkle tree, kept as records arrive (ADR 0056).",
+          "collected": 23,
+          "astNames": 17
+        }
+      ]
+    },
+    {
+      "label": "Decision-record family",
+      "isolated": false,
+      "imports": [
+        "agent_dna.advisory",
+        "agent_dna.checkpoint",
+        "agent_dna.decision",
+        "agent_dna.decision_recorder",
+        "agent_dna.grants",
         "agent_dna.signer",
         "agent_dna.sqlite_store",
         "agent_dna.trace"
@@ -5355,6 +5400,27 @@ footer {
       "isolated": false,
       "imports": [
         "agent_dna.checkpoint",
+        "agent_dna.checkpointer",
+        "agent_dna.log_tree",
+        "agent_dna.publisher",
+        "agent_dna.signer",
+        "agent_dna.sqlite_store",
+        "agent_dna.witness"
+      ],
+      "files": [
+        {
+          "path": "tests/test_checkpointer.py",
+          "doc": "Checkpoints on a schedule (ADR 0056).",
+          "collected": 25,
+          "astNames": 14
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.checkpoint",
         "agent_dna.merkle",
         "agent_dna.pq_signing",
         "agent_dna.publisher",
@@ -6498,8 +6564,8 @@ footer {
         {
           "path": "tests/test_pq_tls.py",
           "doc": "Post-quantum key exchange in TLS, checked rather than assumed (ADR 0055).",
-          "collected": 75,
-          "astNames": 45
+          "collected": 76,
+          "astNames": 46
         }
       ]
     },
@@ -6828,6 +6894,16 @@ footer {
         "limits",
         "anomaly",
         "permit mint"
+      ],
+      "collected": 23
+    },
+    {
+      "path": "tests/test_log_tree.py",
+      "doc": "The audit log's Merkle tree, kept as records arrive (ADR 0056).",
+      "stages": [
+        "identity",
+        "grants",
+        "anomaly"
       ],
       "collected": 23
     },

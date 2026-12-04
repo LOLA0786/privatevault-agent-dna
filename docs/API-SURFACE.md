@@ -234,6 +234,13 @@ A checkpoint can: `verify_records.py --checkpoint` fails any export that
 does not extend it. It only helps if someone other than the operator keeps
 it, so fetch it on a schedule into storage this service cannot write.
 
+With `PV_CHECKPOINT_EVERY=1` the service also makes a version 2 checkpoint
+every second, or as soon as `PV_CHECKPOINT_EVERY_RECORDS` records wait
+(default 1000), signed once, hybrid with an ML-DSA key: `GET
+/v1/audit/checkpoint/latest` returns the newest, 404 until the first. Both
+come from a tree kept as records arrive, so their cost does not grow with
+the log (ADR 0056).
+
 Signatures are over the `record_hash`, never over a re-serialized
 body. Rationale in `drp-spec/docs/SIGNING.md`.
 
