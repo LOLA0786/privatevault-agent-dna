@@ -124,7 +124,7 @@ from a shell with only the ML-DSA key exported.
   approvals, revocation lists, export manifests and counterparty
   acknowledgements are still Ed25519 only. A quantum forger could forge any
   of them on its own; the records a held hybrid checkpoint covers stay
-  pinned.
+  pinned. (ADR 0057 signs export manifests and acknowledgements hybrid.)
 - ML-DSA keys cannot live in AWS KMS or Google Cloud KMS through
   `agent_dna.key_custody` yet.
 - The counterparty ledger verifies only the Ed25519 half of a hybrid

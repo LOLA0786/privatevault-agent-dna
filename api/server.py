@@ -11,6 +11,7 @@ response is returned — no decision without a record.
 
 Audit surface:
   GET /v1/audit/export  -> canonical JSONL (feed to tools/verify_records.py)
+  GET /v1/audit/export/signed -> that export and its signed manifest, one zip
   GET /v1/audit/checkpoint -> signed commitment to the whole log (completeness)
   GET /v1/audit/checkpoint/latest -> newest scheduled checkpoint (ADR 0056)
   GET /v1/verify        -> in-process chain verification per agent
@@ -22,11 +23,13 @@ import hashlib
 import json as _pv_json
 import math as _math
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
 import time as _time
 import uuid as _uuid
+import zipfile
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC
@@ -1951,6 +1954,55 @@ def audit_envelope_export():
     )
 
 
+@app.get("/v1/audit/export/signed")
+def audit_export_signed(
+    principal: Annotated[Principal, Depends(require_audit_or_full_key)],
+):
+    """The audit export and its signed manifest, as one zip (ADR 0057).
+
+    ``records.jsonl`` is what ``GET /v1/audit/export`` returns; ``manifest.json``
+    names its SHA-256, its record count, when and for whom it was exported,
+    signed with the runtime's key: hybrid Ed25519 + ML-DSA-65 when
+    ``PV_RECEIPT_PQ_SIGNING_KEY`` is set. ``verify_records.py records.jsonl
+    --manifest manifest.json --trusted-key ...`` checks it. Refused without a
+    signing key: an unsigned manifest proves nothing about custody."""
+    from agent_dna.export_manifest import create_export_manifest
+
+    signer = state.get("signer")
+    if signer is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "no signing key: a signed export needs PV_RECEIPT_SIGNING_KEY "
+                "(and PV_RECEIPT_PQ_SIGNING_KEY for a post-quantum signature)"
+            ),
+        )
+    workdir = Path(tempfile.mkdtemp(prefix="pv-signed-export-"))
+    try:
+        records = Path(state["store"].export_jsonl(workdir / "records.jsonl"))
+        with open(records, encoding="utf-8") as handle:
+            count = sum(1 for line in handle if line.strip())
+        manifest = create_export_manifest(
+            records, count, requested_by=principal.agent_id, signer=signer
+        )
+        bundle = workdir / "privatevault_audit_signed.zip"
+        with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as out:
+            out.write(records, "records.jsonl")
+            out.writestr(
+                "manifest.json",
+                _pv_json.dumps(manifest.to_dict(), indent=2, sort_keys=True) + "\n",
+            )
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    return FileResponse(
+        bundle,
+        media_type="application/zip",
+        filename=bundle.name,
+        background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True),
+    )
+
+
 @app.get(
     "/v1/audit/checkpoint",
     dependencies=[Depends(require_audit_or_full_key)],
@@ -2062,13 +2114,15 @@ def root():
             {
                 "algorithm": "Ed25519",
                 "public_key": state["signer"].public_key,
-                # ADR 0050: what an auditor pins as --trusted-pq-key-id
+                # ADR 0050: what an auditor pins as --trusted-pq-key-id;
+                # export manifests are signed the same way (ADR 0057)
                 **(
                     {
-                        "checkpoints": {
+                        kind: {
                             "algorithm": "Ed25519+ML-DSA-65",
                             "pq_key_id": state["signer"].pq_key_id,
                         }
+                        for kind in ("checkpoints", "export_manifests")
                     }
                     if getattr(state["signer"], "pq_key_id", None)
                     else {}

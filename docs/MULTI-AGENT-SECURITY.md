@@ -260,13 +260,17 @@ store of the other's checkpoints (`GET /v1/audit/checkpoint`):
   (`pq_pins()` lists both; ADR 0052);
 - `acknowledge(checkpoint, signer)` returns a signed `pv-checkpoint-ack/1`
   receipt built from the validated stored checkpoint, not the caller's count;
+  hybrid Ed25519 + ML-DSA-65 when the signer holds an ML-DSA key (ADR 0057);
 - `audit(export_lines)` recomputes every record hash from its contents, then
   checks the ordered export against every checkpoint held. Malformed JSON,
   duplicate keys, non-finite numbers and corrupt held checkpoints fail closed;
-- `verify_acknowledgement(ack, checkpoint, holder_keys)` recomputes the
-  checkpoint hash, requires matching record counts and verifies the holder's
-  signature. This authenticates the holder's acknowledgement; authenticate
-  the checkpoint's issuer separately when needed.
+- `verify_acknowledgement(ack, checkpoint, holder_keys, holder_pq_key_ids)`
+  recomputes the checkpoint hash, requires matching record counts and
+  verifies the holder's signature; with `holder_pq_key_ids` it must be
+  hybrid, co-signed by a pinned ML-DSA key, both halves valid, so one
+  stripped back to Ed25519 is refused. This authenticates the holder's
+  acknowledgement; authenticate the checkpoint's issuer separately when
+  needed.
 
 The raw-record hash algorithm matches `tools/verify_records.py`, with a
 parity regression on real decision and execution exports. The standalone

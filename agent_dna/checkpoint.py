@@ -63,6 +63,7 @@ from .pq_signing import (
     is_bound,
     pq_half_problem,
     pq_shape_problem,
+    sign_evidence,
 )
 
 SPEC = "pv-checkpoint/1"
@@ -177,12 +178,7 @@ def assemble_checkpoint(
         checkpoint["root_hash"] = root_hash.hex()
     digest = checkpoint_hash(checkpoint)
     checkpoint["checkpoint_hash"] = digest
-    if signer is None:
-        checkpoint["signature"] = None
-    elif getattr(signer, "pq_signer", None) is not None:
-        checkpoint["signature"] = signer.sign_hash_hybrid(digest)
-    else:
-        checkpoint["signature"] = signer.sign_hash(digest).to_dict()
+    checkpoint["signature"] = None if signer is None else sign_evidence(signer, digest)
     return checkpoint
 
 
@@ -229,10 +225,10 @@ def build_checkpoint(
 
 
 def _ed25519_half_problem(
-    envelope: dict[str, Any], checkpoint: dict[str, Any], trusted_keys: Iterable[str]
+    envelope: dict[str, Any], signed_hash: str, trusted_keys: Iterable[str]
 ) -> str | None:
-    """None when the Ed25519 half signs this checkpoint with a trusted key."""
-    if envelope.get("signed_hash") != checkpoint.get("checkpoint_hash"):
+    """None when the Ed25519 half signs ``signed_hash`` with a trusted key."""
+    if envelope.get("signed_hash") != signed_hash:
         return "signature covers a different hash"
     public_key = envelope.get("public_key")
     signature = envelope.get("signature")
@@ -258,10 +254,28 @@ def signature_problem(
     trusted_keys: Iterable[str],
     trusted_pq_key_ids: Iterable[str] = (),
 ) -> str | None:
-    """None when the checkpoint is signed by a trusted key, else the reason.
+    """None when the checkpoint is signed by a trusted key, else the reason
+    (``envelope_problem`` over its ``checkpoint_hash``)."""
+    return envelope_problem(
+        checkpoint.get("signature"),
+        str(checkpoint.get("checkpoint_hash")),
+        trusted_keys,
+        trusted_pq_key_ids,
+    )
+
+
+def envelope_problem(
+    envelope: Any,
+    signed_hash: str,
+    trusted_keys: Iterable[str],
+    trusted_pq_key_ids: Iterable[str] = (),
+) -> str | None:
+    """None when ``envelope`` signs ``signed_hash`` with a trusted key, else
+    the reason. One rule for every artifact ``sign_evidence`` signs:
+    checkpoints, cosignatures, export manifests, acknowledgements (ADR 0057).
 
     With ``trusted_pq_key_ids`` the signature must be hybrid and BOTH halves
-    must verify: pinning an ML-DSA key is how a verifier refuses a checkpoint
+    must verify: pinning an ML-DSA key is how a verifier refuses a signature
     stripped back to Ed25519.
 
     A bound envelope (ADR 0051) is checked whole, pinned or not: both halves
@@ -269,14 +283,11 @@ def signature_problem(
     parallel envelope (ADR 0050) keeps its rule: without pins its ML-DSA half
     is shape-checked and its Ed25519 half verified.
     """
-    envelope = checkpoint.get("signature")
     if not isinstance(envelope, dict):
         return "is unsigned"
     pq_ids = frozenset(trusted_pq_key_ids)
     if is_bound(envelope):
-        return bound_problem(
-            envelope, str(checkpoint.get("checkpoint_hash")), trusted_keys, pq_ids
-        )
+        return bound_problem(envelope, signed_hash, trusted_keys, pq_ids)
     algorithm = envelope.get("algorithm")
     if algorithm == "Ed25519":
         if pq_ids:
@@ -290,7 +301,7 @@ def signature_problem(
             return shape
     else:
         return "has an unsupported signature algorithm"
-    problem = _ed25519_half_problem(envelope, checkpoint, trusted_keys)
+    problem = _ed25519_half_problem(envelope, signed_hash, trusted_keys)
     if problem is not None or algorithm != HYBRID_ALGORITHM or not pq_ids:
         return problem
     return pq_half_problem(envelope, envelope["signed_hash"], pq_ids)

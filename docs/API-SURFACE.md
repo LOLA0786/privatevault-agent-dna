@@ -36,7 +36,7 @@ Two scopes:
 | Scope | Grants |
 |---|---|
 | `full` | Every endpoint, including enforcement |
-| `audit` | Read-only audit endpoints only (`/v1/verify`, `/v1/audit/export`, `/v1/audit/checkpoint`) |
+| `audit` | Read-only audit endpoints only (`/v1/verify`, `/v1/audit/export`, `/v1/audit/export/signed`, `/v1/audit/checkpoint`) |
 
 An `audit` key is explicitly rejected on enforcement endpoints. Full
 scope satisfies audit requirements; the reverse does not.
@@ -224,6 +224,13 @@ baseline; auditors must be able to see when it is active.
 wire format. `GET /v1/envelope/{record_hash}` returns the Ed25519
 signature envelope for a sealed record. Export and verify require
 `audit` or `full` scope.
+
+`GET /v1/audit/export/signed` returns a zip of that export (`records.jsonl`)
+and `manifest.json`: the file's SHA-256, its record count, when and for
+which key it was exported, signed with the service's key, hybrid with an
+ML-DSA key (ADR 0057). `verify_records.py records.jsonl --manifest
+manifest.json --trusted-key ...` checks the file is the one exported. It is
+refused (503) without a signing key.
 
 `GET /v1/audit/checkpoint` returns a signed `pv-checkpoint/1` commitment to
 every record the store holds at that moment: the record count, a running

@@ -33,10 +33,13 @@ Its halves are separable, which is why only a pinned ML-DSA key protects it.
 Either way the envelope is valid only when BOTH halves verify against keys
 the verifier trusts. Without a pinned ML-DSA key id a verifier must say so.
 
-Scope today is checkpoints (``agent_dna.checkpoint``). Record envelopes,
-permits, receipts, approvals and revocation lists stay Ed25519. A
-hybrid-signed checkpoint kept outside the operator's reach commits to every
-record it covers through SHA-256, and that is what protects them.
+Scope today is the evidence that leaves the operator and has to hold up
+for years (``sign_evidence``): checkpoints (``agent_dna.checkpoint``),
+witness cosignatures, export manifests and counterparty acknowledgements
+(ADR 0057). Record envelopes, permits, receipts, approvals and revocation
+lists stay Ed25519. A hybrid-signed checkpoint kept outside the operator's
+reach commits to every record it covers through SHA-256, and that is what
+protects them.
 
 Fail closed:
   * ``PV_RECEIPT_PQ_SIGNING_KEY`` is a 64-hex ML-DSA seed (32 bytes, the
@@ -290,6 +293,21 @@ def bound_envelope(
         "pq_key_id": pq_signer.key_id,
         "pq_signature": pq_signature.hex(),
     }
+
+
+def sign_evidence(signer: Any, signed_hash: str) -> dict[str, Any]:
+    """The signature on evidence that leaves the operator: checkpoints,
+    witness cosignatures, export manifests, counterparty acknowledgements.
+
+    Bound hybrid (ADR 0051) when ``signer`` holds an ML-DSA key, else
+    Ed25519. ``signer`` is a ReceiptSigner: anything with ``sign_hash`` and,
+    for the hybrid form, ``pq_signer`` and ``sign_hash_hybrid``. One helper,
+    so no artifact signs classically by oversight once the key is set."""
+    if getattr(signer, "pq_signer", None) is not None:
+        result: dict[str, Any] = signer.sign_hash_hybrid(signed_hash)
+        return result
+    classical: dict[str, Any] = signer.sign_hash(signed_hash).to_dict()
+    return classical
 
 
 def _ed25519_valid(public_key_hex: str, signature: bytes, message: bytes) -> bool:

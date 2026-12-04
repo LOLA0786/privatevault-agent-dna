@@ -1136,8 +1136,13 @@
   ],
   [
    "agent_dna.export_manifest",
-   "agent_dna.signer",
-   "lazy"
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.export_manifest",
+   "agent_dna.pq_signing",
+   "top"
   ],
   [
    "agent_dna.fingerprint",
@@ -2661,6 +2666,11 @@
   ],
   [
    "api.server",
+   "agent_dna.export_manifest",
+   "lazy"
+  ],
+  [
+   "api.server",
    "agent_dna.fact_sources",
    "top"
   ],
@@ -3963,7 +3973,7 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 12,
+  "agent_dna.checkpoint": 13,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.closure_v01": 3,
@@ -4003,6 +4013,7 @@
   "agent_dna.evidence": 3,
   "agent_dna.execution_record": 6,
   "agent_dna.execution_v01": 15,
+  "agent_dna.export_manifest": 1,
   "agent_dna.fact_sources": 1,
   "agent_dna.fingerprint": 5,
   "agent_dna.gateway": 1,
@@ -4074,7 +4085,7 @@
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
   "agent_dna.pq_custody": 1,
-  "agent_dna.pq_signing": 10,
+  "agent_dna.pq_signing": 11,
   "agent_dna.pq_tls": 1,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
@@ -4104,7 +4115,7 @@
   "agent_dna.security": 1,
   "agent_dna.security.loop_discovery": 4,
   "agent_dna.shell_guard": 2,
-  "agent_dna.signer": 10,
+  "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
   "agent_dna.signer_python": 10,
   "agent_dna.similarity": 3,
@@ -4196,7 +4207,7 @@
   "agent_dna.eav.invariant_engine": 1,
   "agent_dna.economics": 1,
   "agent_dna.execution_v01": 5,
-  "agent_dna.export_manifest": 1,
+  "agent_dna.export_manifest": 2,
   "agent_dna.fingerprint": 2,
   "agent_dna.gateway": 3,
   "agent_dna.gateway.__main__": 8,
@@ -4290,7 +4301,7 @@
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
   "agent_dna.witness": 4,
-  "api.server": 44,
+  "api.server": 45,
   "examples.amlsim.run_amlsim_sample": 6,
   "examples.authority_blast_radius_demo": 1,
   "examples.authority_derivation_demo": 1,

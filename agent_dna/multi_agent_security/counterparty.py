@@ -29,6 +29,11 @@ Ed25519 key vouches for the ML-DSA key it names) and from then on refuses an
 Ed25519-only checkpoint or any other ML-DSA key. A new ML-DSA key from the
 counterparty is refused until it is pinned.
 
+Acknowledgements are signed the same way (ADR 0057): hybrid when the
+holder's signer has an ML-DSA key. An acknowledgement is the issuer's proof,
+possibly for years, that it disclosed; ``verify_acknowledgement`` given
+``holder_pq_key_ids`` refuses one signed with Ed25519 alone.
+
 Limits:
     * Only records that existed when a checkpoint was exchanged are
       covered. The exchange interval is the exposure.
@@ -55,8 +60,13 @@ from typing import Any
 
 from ..checkpoint import SPEC as CHECKPOINT_SPEC
 from ..checkpoint import SPEC_V2 as CHECKPOINT_SPEC_V2
-from ..checkpoint import checkpoint_hash, export_failures, signature_problem
-from ..pq_signing import is_bound, parse_trusted_pq_key_ids
+from ..checkpoint import (
+    checkpoint_hash,
+    envelope_problem,
+    export_failures,
+    signature_problem,
+)
+from ..pq_signing import is_bound, parse_trusted_pq_key_ids, sign_evidence
 
 ACK_SPEC = "pv-checkpoint-ack/1"
 _ACK_TAG = b"pv-checkpoint-ack/1:"
@@ -262,7 +272,8 @@ class CounterpartyLedger:
         return checkpoint
 
     def acknowledge(self, checkpoint: dict[str, Any], signer: Any) -> dict[str, Any]:
-        """Signed receipt made from the validated, stored checkpoint."""
+        """Signed receipt made from the validated, stored checkpoint: hybrid
+        Ed25519 + ML-DSA-65 when ``signer`` holds an ML-DSA key (ADR 0057)."""
         self._validate(checkpoint)
         digest = checkpoint["checkpoint_hash"]
         with self._lock:
@@ -278,7 +289,7 @@ class CounterpartyLedger:
             "acknowledged_at": time.time(),
         }
         ack["ack_hash"] = _ack_hash(ack)
-        ack["signature"] = signer.sign_hash(ack["ack_hash"]).to_dict()
+        ack["signature"] = sign_evidence(signer, ack["ack_hash"])
         return ack
 
     def audit(self, lines: Iterable[str]) -> list[str]:
@@ -300,12 +311,19 @@ class CounterpartyLedger:
 
 
 def verify_acknowledgement(
-    ack: Any, checkpoint: dict[str, Any], holder_keys: Iterable[str]
+    ack: Any,
+    checkpoint: dict[str, Any],
+    holder_keys: Iterable[str],
+    holder_pq_key_ids: Iterable[str] = (),
 ) -> str | None:
     """None when a pinned holder acknowledges this checkpoint's contents.
 
     This authenticates the holder. Authenticate the checkpoint issuer
     separately (e.g. with ``CounterpartyLedger.accept``) when required.
+
+    ``holder_pq_key_ids`` pins the holder's ML-DSA keys (ADR 0057): the
+    acknowledgement must then be hybrid, co-signed by one of them, both
+    halves valid, so one stripped back to Ed25519 is refused.
     """
     if not isinstance(ack, dict) or ack.get("spec") != ACK_SPEC:
         return f"not a {ACK_SPEC} acknowledgement"
@@ -331,7 +349,9 @@ def verify_acknowledgement(
     envelope = ack.get("signature")
     if not isinstance(envelope, dict) or envelope.get("signed_hash") != ack["ack_hash"]:
         return "signature covers a different hash"
-    return signature_problem(
-        {"checkpoint_hash": ack["ack_hash"], "signature": envelope},
+    return envelope_problem(
+        envelope,
+        ack["ack_hash"],
         frozenset(holder_keys),
+        parse_trusted_pq_key_ids(holder_pq_key_ids),
     )

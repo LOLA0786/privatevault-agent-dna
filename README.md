@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3802+ tests
+python -m pytest -q                    # 3843+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -200,7 +200,11 @@ id that `GET /` reports with `--trusted-pq-key-id`: both halves must verify,
 and a checkpoint stripped back to Ed25519 fails. The two halves sign one
 message that names both keys (ADR 0051), so neither half can be stripped off
 or paired with another key, and `spec/test-vectors/hybrid` holds vectors for
-every case.
+every case. Export manifests and counterparty acknowledgements are signed
+the same way (ADR 0057): `GET /v1/audit/export/signed` returns the export with
+a manifest of its SHA-256, record count, time and requester, and
+`verify_records.py records.jsonl --manifest manifest.json --trusted-key ...
+--trusted-pq-key-id ...` checks that the file is the one exported.
 
 **Independent log (ADR 0054).** `GET /v1/audit/checkpoint?version=2` adds a
 Merkle root over the same records, with inclusion and consistency proofs.
