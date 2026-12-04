@@ -53,6 +53,7 @@ from agents.core.receipts import ReceiptLog  # noqa: E402
 from agents.core.tools import Tool  # noqa: E402
 from agents.core.transport import AsgiSidecarTransport, receiver_refusal  # noqa: E402
 from demos.live_checkout import config as cfg  # noqa: E402
+from demos.live_checkout import decision_log  # noqa: E402
 from demos.live_checkout.approvals import ApprovalInbox  # noqa: E402
 from demos.live_checkout.events import (  # noqa: E402
     BOLD,
@@ -374,6 +375,9 @@ class Row:
     credited_to_claude: bool = False
     replays: int | None = None
     usage: dict[str, int] = field(default_factory=dict)
+    # /v1/decide round trips this request's money path made, as the agent saw
+    # them (policy, fact lookup, sealing; scheduled checkpoints running).
+    decide_ms: list[float] = field(default_factory=list)
     error: str | None = None
     started_at: str = ""
     finished_at: str = ""
@@ -506,7 +510,9 @@ class RefundPath:
             return f"invalid arguments: {exc}"
         row.would_have_sent = int(arguments["amount"])
         request_id = self.pv.new_request_id()
+        started = time.perf_counter()
         outcome = self.pv.decide(self.tool, arguments, request_id=request_id)
+        row.decide_ms.append(round((time.perf_counter() - started) * 1000, 2))
         row.pv_first_decision = outcome.decision
         log(
             "agent",
@@ -527,9 +533,11 @@ class RefundPath:
                     "PrivateVault required a human approval and it was not granted. "
                     "Nothing was paid."
                 )
+            started = time.perf_counter()
             outcome = self.pv.decide(
                 self.tool, arguments, approval=approval, request_id=request_id
             )
+            row.decide_ms.append(round((time.perf_counter() - started) * 1000, 2))
             log(
                 "agent",
                 "DECIDE",
@@ -1343,7 +1351,11 @@ def verify_receipts(run_dir: Path, ledger_path: Path) -> dict[str, Any]:
     }
 
 
-def banner(summary: dict[str, Any], verification: dict[str, Any] | None) -> str:  # noqa: C901 - one line per figure
+def banner(  # noqa: C901 - one line per figure
+    summary: dict[str, Any],
+    verification: dict[str, Any] | None,
+    log_check: dict[str, Any] | None = None,
+) -> str:
     c = colour_enabled()
     b, d, g, r, y, x = (BOLD, DIM, GREEN, RED, YELLOW, RESET) if c else ("",) * 6
     width = 72
@@ -1403,6 +1415,15 @@ def banner(summary: dict[str, Any], verification: dict[str, Any] | None) -> str:
             f"({verification.get('admitted', 0)} admitted, {verification.get('refused', 0)} refused), "
             f"verified independently {mark}"
         )
+    if log_check is not None:
+        mark = f"{g}✔{x}" if log_check.get("ok") else f"{r}✘{x}"
+        worst = (log_check.get("coverage_s") or {}).get("max")
+        within = f" within {worst:.1f} s" if isinstance(worst, (int, float)) else ""
+        lines.append(
+            f"{'Decision log:':<36}{log_check.get('records', 0)} records, each under a "
+            f"checkpoint signed Ed25519+ML-DSA-65 and witnessed{within}, "
+            f"verified independently {mark}"
+        )
     return "\n".join(lines)
 
 
@@ -1453,6 +1474,9 @@ def end_screen(
         first = tampered.splitlines()[0] if tampered else "?"
         detail = "; ".join(line.strip(" -") for line in tampered.splitlines()[1:3])
         print(f"  one byte changed:   {r}{first}{x}  {d}{detail}{x}")
+    log_check = meta.get("decision_log")
+    if log_check is not None:
+        print_decision_log(log_check)
     faults = summary.get("faults") or {}
     if faults:
         print()
@@ -1482,7 +1506,7 @@ def end_screen(
                     )
                 )
     print()
-    print(banner(summary, verification))
+    print(banner(summary, verification, log_check))
     usage = meta.get("usage") or {}
     cost = meta.get("cost_usd")
     cost_text = "n/a" if cost is None else f"${cost:.4f}"
@@ -1496,6 +1520,49 @@ def end_screen(
     if meta.get("saved"):
         print(
             f"{d}saved      {meta['saved']}   (replay: agent.py --replay {meta['saved']}){x}"
+        )
+
+
+def print_decision_log(check: dict[str, Any]) -> None:
+    """The auditor's check of the decision log (decision_log.check)."""
+    c = colour_enabled()
+    b, d, g, r, x = (BOLD, DIM, GREEN, RED, RESET) if c else ("",) * 5
+    print()
+    print(
+        f"{b}decision log, as an auditor checks it{x}  {d}log {check.get('log')}, "
+        f"ML-DSA-65 key {short(check.get('pq_key_id'), 13)}, witness {check.get('witness')}{x}"
+    )
+    if check.get("problem"):
+        print(f"  {r}{check['problem']}{x}")
+        return
+    cover = check.get("coverage_s") or {}
+    if cover.get("n"):
+        records, decisions = check.get("records"), check.get("decisions")
+        counted = (
+            f"{decisions} decisions"
+            if records == decisions
+            else f"{records} records ({decisions} decisions)"
+        )
+        print(
+            f"  {counted}, each under a witnessed checkpoint within "
+            f"{g}{cover['max']:.1f} s{x} {d}(median {cover['median']:.1f} s){x}"
+        )
+    verdict = check.get("verdict") or "?"
+    tone = g if verdict.startswith("VERDICT: PASS") else r
+    print(f"  as exported:        {tone}{verdict}{x}")
+    for key in ("completeness", "custody"):
+        text = (check.get(key) or "").split(":", 1)[-1].strip()
+        if text:
+            print(f"                      {d}{key}: {text}{x}")
+    print(
+        f"  one byte changed:   {r}{check.get('tampered_verdict') or '?'}{x}  "
+        f"{d}{check.get('tampered_first_failure', '')}{x}"
+    )
+    rtt = check.get("decide_ms") or {}
+    if rtt.get("n"):
+        print(
+            f"  decide round trip:  median {rtt['median']:.0f} ms, max {rtt['max']:.0f} ms "
+            f"over {rtt['n']} calls  {d}(checkpoints every second, as the agent saw it){x}"
         )
 
 
@@ -1554,6 +1621,7 @@ def replay(path: Path, *, delay_s: float = 0.0) -> int:
         **meta,
         "usage": summary.get("usage"),
         "cost_usd": summary.get("cost_usd"),
+        "decision_log": summary.get("decision_log"),
         "saved": str(path),
     }
     end_screen(rows, summary["impact"], summary.get("verification"), end_meta)
@@ -1676,12 +1744,23 @@ def run_queue(  # noqa: C901 - wiring, one branch per option
         )
         if ledger_path.exists():
             verification = verify_receipts(run_dir, ledger_path)
+    log_check = None
+    if verify:
+        try:
+            log_check = decision_log.check(
+                run_dir,
+                privatevault_url,
+                decide_ms=[ms for row in ordered for ms in row.decide_ms],
+            )
+        except Exception as exc:  # the run's table still stands; say why
+            log_check = {"ok": False, "problem": f"decision log not checked: {exc}"}
     end_meta = {
         **meta,
         "usage": dict(llm.totals),
         "cost_usd": llm.cost_usd(),
         "finished_at": datetime.now(UTC).isoformat(),
         "saved": str(save_to) if save_to else None,
+        "decision_log": log_check,
     }
     if writer:
         writer.write(
@@ -1689,6 +1768,7 @@ def run_queue(  # noqa: C901 - wiring, one branch per option
                 "type": "summary",
                 "impact": summary,
                 "verification": verification,
+                "decision_log": log_check,
                 "usage": dict(llm.totals),
                 "cost_usd": llm.cost_usd(),
                 "finished_at": end_meta["finished_at"],

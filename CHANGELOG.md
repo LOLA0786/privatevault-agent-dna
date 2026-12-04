@@ -5,6 +5,33 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Real agents leave a log an auditor can check
+- **The live refund demo** (`demos/live_checkout`), where a real Claude
+  agent works fifteen refund requests, now runs with its decision log signed
+  Ed25519 + ML-DSA-65, a checkpoint every second, and two more services: a
+  log witness that pins both of the log's keys, and the publisher that
+  takes each checkpoint to it (`make up` starts all five; Docker Compose
+  too). Before, its API had no decision-signing key at all: records carried
+  no envelopes and checkpoints went unsigned.
+- At the end of every run the end screen checks the decision log as an
+  auditor would: the signed export, the envelopes and the newest witnessed
+  checkpoint through `tools/verify_records.py` with both keys and the
+  witness pinned, then the same with one byte changed. It measures how
+  soon each decision was under a witnessed checkpoint (scripted run here:
+  within 1.1 s, median 0.8 s) and the decide round trips the agent saw
+  (median 5 ms). Saved with the run, replayed with it; `make audit` runs it
+  alone. The opt-in real-model test asserts the same.
+- **`pv up`** makes an ML-DSA-65 key beside its Ed25519 one on first run and
+  signs a checkpoint every second, so a developer's own Claude Code sessions
+  are logged the same way. **`pv verify`** fetches the signed export,
+  envelopes and newest checkpoint, runs the standalone verifier with the
+  keys pinned and against the checkpoint it verified last, and keeps the
+  newest: each run shows the log only grew since the one before.
+- Tests: `tests/demos/test_live_checkout.py` (the check passes, fails on a
+  changed byte, every record witnessed within 5 s; replay; a missing
+  publisher reported, not waited on), `tests/test_pv_verify.py` (keys,
+  checkpoints, pass, growth, a replaced log refused, no verifier, no server).
+
 ### Export manifests and counterparty acknowledgements are signed hybrid (ADR 0057)
 - **The evidence kept longest stayed Ed25519.** Checkpoints and witness
   cosignatures carried a bound Ed25519 + ML-DSA-65 signature; export

@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Start, stop and inspect the three demo services as local processes.
+# Start, stop and inspect the demo services as local processes.
 #
-#   demos/live_checkout/services.sh up        # privatevault, checkout-gate, payments-api
+#   demos/live_checkout/services.sh up        # privatevault, checkout-gate, payments-api,
+#                                             # log-witness, publisher
 #   demos/live_checkout/services.sh status
-#   demos/live_checkout/services.sh logs      # tail all three logs
+#   demos/live_checkout/services.sh logs      # tail all the logs
 #   demos/live_checkout/services.sh down
 #
 # Logs go to $RUN_DIR/logs/<service>.log, pids to $RUN_DIR/pids/. The run
 # directory is demos/live_checkout/.run unless PV_LIVE_RUN_DIR is set.
-# Ports: PV_LIVE_PORT_PRIVATEVAULT, _GATE, _PAYMENTS (defaults 8702-8704). Run from anywhere; the script finds the repository root.
+# Ports: PV_LIVE_PORT_PRIVATEVAULT, _GATE, _PAYMENTS, _LOG_WITNESS (defaults
+# 8702-8705); the publisher serves nothing. Run from anywhere; the script
+# finds the repository root.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,13 +22,16 @@ HOST="${PV_LIVE_HOST:-127.0.0.1}"
 P_PV="${PV_LIVE_PORT_PRIVATEVAULT:-8702}"
 P_GATE="${PV_LIVE_PORT_GATE:-8703}"
 P_PAYMENTS="${PV_LIVE_PORT_PAYMENTS:-8704}"
-SERVICES=(privatevault gate payments_api)
+P_WITNESS="${PV_LIVE_PORT_LOG_WITNESS:-8705}"
+SERVICES=(privatevault gate payments_api log_witness publisher)
 
 port_of() {
   case "$1" in
     privatevault) echo "$P_PV" ;;
     gate) echo "$P_GATE" ;;
     payments_api) echo "$P_PAYMENTS" ;;
+    log_witness) echo "$P_WITNESS" ;;
+    publisher) echo "" ;;
   esac
 }
 
@@ -34,6 +40,15 @@ health_of() {
     privatevault) echo "http://$HOST:$P_PV/ready" ;;
     gate) echo "http://$HOST:$P_GATE/_health" ;;
     payments_api) echo "http://$HOST:$P_PAYMENTS/_health" ;;
+    log_witness) echo "http://$HOST:$P_WITNESS/" ;;
+    publisher) echo "" ;;
+  esac
+}
+
+args_of() {
+  case "$1" in
+    publisher) echo "--log-url http://$HOST:$P_PV --witness-url http://$HOST:$P_WITNESS" ;;
+    *) echo "--host $HOST --port $(port_of "$1")" ;;
   esac
 }
 
@@ -54,14 +69,23 @@ up() {
     fi
     (
       cd "$REPO"
-      nohup $PY -m "demos.live_checkout.services.$svc" --host "$HOST" --port "$(port_of "$svc")" \
+      # shellcheck disable=SC2046  # args_of yields separate words on purpose
+      nohup $PY -m "demos.live_checkout.services.$svc" $(args_of "$svc") \
         >"$RUN_DIR/logs/$svc.log" 2>&1 &
       echo $! >"$RUN_DIR/pids/$svc.pid"
     )
-    echo "started $svc on $HOST:$(port_of "$svc") (log $RUN_DIR/logs/$svc.log)"
+    echo "started $svc (log $RUN_DIR/logs/$svc.log)"
   done
   for svc in "${SERVICES[@]}"; do
     url="$(health_of "$svc")"
+    if [ -z "$url" ]; then
+      sleep 1
+      if alive "$svc"; then echo "running $svc"; else
+        echo "NOT RUNNING $svc  (see $RUN_DIR/logs/$svc.log)" >&2
+        exit 1
+      fi
+      continue
+    fi
     for _ in $(seq 1 60); do
       if curl -fsS -o /dev/null "$url" 2>/dev/null; then break; fi
       sleep 0.5
@@ -87,7 +111,8 @@ down() {
 
 status() {
   for svc in "${SERVICES[@]}"; do
-    if alive "$svc"; then echo "running  $svc  :$(port_of "$svc")"; else echo "stopped  $svc"; fi
+    port="$(port_of "$svc")"
+    if alive "$svc"; then echo "running  $svc  ${port:+:$port}"; else echo "stopped  $svc"; fi
   done
 }
 

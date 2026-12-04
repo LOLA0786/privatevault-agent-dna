@@ -9,6 +9,14 @@ State lives in ``~/.privatevault``:
     ledger.db      sealed, hash-chained decisions
     policy.json    rules (copied from the starter on first run, then yours)
     grants.json    what the agent may do at all (likewise)
+    signing.key, pq-signing.key
+                   the Ed25519 and ML-DSA-65 seeds the log is signed with,
+                   made on first run; decision-key.pub and decision-pq-key.id
+                   are what a verifier pins
+
+Every decision is signed Ed25519, and a checkpoint covering the whole log
+is signed Ed25519 + ML-DSA-65 every second (ADRs 0050, 0056); ``pv verify``
+checks the log against them the way an auditor would.
 
 Files you have edited are never overwritten. The server runs WITHOUT
 authentication (``PV_ALLOW_NO_AUTH=1``), so it binds to loopback only and
@@ -75,6 +83,7 @@ def prepare_home(home: Path) -> dict[str, Path]:
         check_private(target, directory=False)
         paths[name] = target
     ensure_signing_key(home)
+    ensure_pq_signing_key(home)
     return paths
 
 
@@ -163,12 +172,25 @@ def server_environment(
     if signing is not None:
         # ADR 0035: every decision is signed; the plugin pins the public key.
         base["PV_RECEIPT_SIGNING_KEY"], base["PV_TRUSTED_PUBLIC_KEYS"] = signing
+        # ADR 0056: a checkpoint every second, beside the request path; with
+        # an ML-DSA key it is signed hybrid (ADRs 0050, 0051), so the whole
+        # log is under a post-quantum signature within about a second.
+        base["PV_CHECKPOINT_EVERY"] = "1"
+        pq = read_pq_signing_key(home)
+        if pq is not None:
+            base["PV_RECEIPT_PQ_SIGNING_KEY"] = pq[0]
     return base, dropped
 
 
 SIGNING_KEY_FILE = "signing.key"
 PUBLIC_KEY_FILE = "decision-key.pub"
-SECRET_SETTINGS = frozenset({"PV_RECEIPT_SIGNING_KEY"})
+PQ_SIGNING_KEY_FILE = "pq-signing.key"
+PQ_KEY_ID_FILE = "decision-pq-key.id"
+# setting -> the file holding it, named instead of the value by --print-env
+SECRET_SETTINGS = {
+    "PV_RECEIPT_SIGNING_KEY": SIGNING_KEY_FILE,
+    "PV_RECEIPT_PQ_SIGNING_KEY": PQ_SIGNING_KEY_FILE,
+}
 
 
 def ensure_signing_key(home: Path) -> str:
@@ -192,6 +214,52 @@ def ensure_signing_key(home: Path) -> str:
         pub_path.chmod(0o644)
     check_private(pub_path, directory=False)
     return public
+
+
+def ensure_pq_signing_key(home: Path) -> str | None:
+    """Create the ML-DSA-65 seed on first run (owner-only) and the key id
+    file a verifier pins. Returns the key id, or None where this Python's
+    ``cryptography`` has no ML-DSA: checkpoints are then Ed25519 only."""
+    from agent_dna.pq_signing import mldsa_available
+
+    seed_path, id_path = home / PQ_SIGNING_KEY_FILE, home / PQ_KEY_ID_FILE
+    if not os.path.lexists(seed_path):
+        if not mldsa_available():
+            return None
+        import secrets
+
+        fd = os.open(seed_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="ascii") as fh:
+            fh.write(secrets.token_bytes(32).hex() + "\n")
+    check_private(seed_path, directory=False)
+    pq = read_pq_signing_key(home)
+    if pq is None:
+        raise QuickstartError(
+            f"{seed_path} does not hold a 64-hex ML-DSA-65 seed, or this Python's "
+            "cryptography has no ML-DSA (it needs OpenSSL 3.5)"
+        )
+    if not os.path.lexists(id_path) or id_path.read_text().strip() != pq[1]:
+        id_path.write_text(pq[1] + "\n")
+        id_path.chmod(0o644)
+    check_private(id_path, directory=False)
+    return pq[1]
+
+
+def read_pq_signing_key(home: Path) -> tuple[str, str] | None:
+    """(seed, ML-DSA key id) from the state folder, or None if there is none
+    or ML-DSA is unavailable here."""
+    try:
+        seed = (home / PQ_SIGNING_KEY_FILE).read_text(encoding="ascii").strip()
+    except (OSError, ValueError):
+        return None
+    try:
+        from agent_dna.pq_signing import MLDSASigner, mldsa_available
+
+        if not mldsa_available():
+            return None
+        return seed, MLDSASigner(seed).key_id
+    except (ValueError, TypeError):
+        return None
 
 
 def read_signing_key(home: Path) -> tuple[str, str] | None:
@@ -234,6 +302,13 @@ def _banner(host: str, port: int, home: Path, workdir: Path, dropped: list[str])
         f"  grants     {home / 'grants.json'}",
         f"  project    {workdir}   (the shell guard may read files here)",
         f"  signing    every decision; the plugin checks it with {home / PUBLIC_KEY_FILE}",
+        (
+            "  log        a checkpoint every second, signed Ed25519 + ML-DSA-65 "
+            f"(key id in {home / PQ_KEY_ID_FILE})"
+            if read_pq_signing_key(home) is not None
+            else "  log        a checkpoint every second, signed Ed25519 only: this "
+            "Python's cryptography has no ML-DSA"
+        ),
     ]
     if dropped:
         lines.append(f"  ignored    {', '.join(dropped)} (pv up sets its own)")
@@ -264,6 +339,8 @@ def _banner(host: str, port: int, home: Path, workdir: Path, dropped: list[str])
         "",
         f"Review decisions:  curl -s {url}/v1/records/claude-code",
         f"Verify the chain:  curl -s {url}/v1/verify",
+        "Check the log as an auditor would:  pv verify"
+        + ("" if port == 8000 else f" --url {url}"),
         "Stop: Ctrl-C",
         "",
     ]
@@ -324,7 +401,7 @@ def cmd_up(args: argparse.Namespace) -> int:
         if args.print_env:
             for name in sorted(k for k in env if k.startswith("PV_")):
                 shown = (
-                    f"<{home / SIGNING_KEY_FILE}>"
+                    f"<{home / SECRET_SETTINGS[name]}>"
                     if name in SECRET_SETTINGS
                     else env[name]
                 )

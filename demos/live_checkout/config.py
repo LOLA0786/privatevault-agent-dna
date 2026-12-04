@@ -31,7 +31,39 @@ UNPROTECTED_OPERATIONS = "GET /_health;GET /refunds"
 APPROVER_PRINCIPAL = "payments-lead@buyer.example"
 APPROVER_KEY_ID = "approver-payments-lead"
 
-PORTS = {"privatevault": 8702, "gate": 8703, "payments": 8704}
+# The decision log's name in its checkpoints (PV_LOG_ORIGIN), and the witness
+# that countersigns them. In production the witness is someone else's: the
+# customer's, an auditor's (ADR 0054). Here it runs beside the demo.
+LOG_ORIGIN = "refunds.buyer.example"
+LOG_WITNESS_NAME = "auditor-witness"
+
+PORTS = {"privatevault": 8702, "gate": 8703, "payments": 8704, "log_witness": 8705}
+
+# The services in start order: module under services/, its port's key in
+# PORTS, its health path. The publisher serves nothing.
+SERVICES = (
+    ("privatevault", "privatevault", "/ready"),
+    ("gate", "gate", "/_health"),
+    ("payments_api", "payments", "/_health"),
+    ("log_witness", "log_witness", "/"),
+    ("publisher", None, None),
+)
+
+
+def service_args(
+    name: str, ports: dict[str, int], host: str = "127.0.0.1"
+) -> list[str]:
+    """One service's command-line arguments for these ports."""
+    if name == "publisher":
+        return [
+            "--log-url",
+            f"http://{host}:{ports['privatevault']}",
+            "--witness-url",
+            f"http://{host}:{ports['log_witness']}",
+        ]
+    port_key = next(key for svc, key, _ in SERVICES if svc == name and key)
+    return ["--host", host, "--port", str(ports[port_key])]
+
 
 # LIVE_CHECKOUT_QUEUE_FILE swaps in another order book (the challenger's
 # synthetic one). No PV_ prefix: start_world() passes it to the services.

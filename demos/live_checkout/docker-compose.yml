@@ -1,11 +1,13 @@
-# The three demo services under Docker Compose. The agent and the approver run
-# on the host and reach the published ports.
+# The demo services under Docker Compose. The agent and the approver run on
+# the host and reach the published ports.
 #
 #   uv run python demos/live_checkout/bootstrap.py      # keys and config into .run/
 #   docker compose -f demos/live_checkout/docker-compose.yml up --build -d
 #
 # .run/ is bind-mounted read-only at /run/pv; services.docker.env points at
-# it. Ledgers and the decision store live in the named volume.
+# it. Ledgers, the decision store and the witness's state live in the named
+# volume. The publisher writes witnessed checkpoints to .run/checkpoints,
+# bind-mounted read-write, where the agent's end screen reads them.
 
 services:
   privatevault-api:
@@ -68,6 +70,45 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
+
+  log-witness:
+    build:
+      context: ../..
+      dockerfile: demos/live_checkout/Dockerfile
+    command: ["python", "-m", "demos.live_checkout.services.log_witness", "--host", "0.0.0.0", "--port", "8705"]
+    environment:
+      PV_LIVE_RUN_DIR: /run/pv
+      PV_WITNESS_STATE: /data/witness.db
+    ports:
+      - "8705:8705"
+    volumes:
+      - ./.run:/run/pv:ro
+      - data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8705/')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  publisher:
+    build:
+      context: ../..
+      dockerfile: demos/live_checkout/Dockerfile
+    command: ["python", "-m", "demos.live_checkout.services.publisher",
+              "--log-url", "http://privatevault-api:8702",
+              "--witness-url", "http://log-witness:8705",
+              "--sink-dir", "/run/pv-checkpoints"]
+    depends_on:
+      privatevault-api:
+        condition: service_healthy
+      log-witness:
+        condition: service_healthy
+    environment:
+      PV_LIVE_RUN_DIR: /run/pv
+    volumes:
+      - ./.run:/run/pv:ro
+      - ./.run/checkpoints:/run/pv-checkpoints
 
 volumes:
   data:

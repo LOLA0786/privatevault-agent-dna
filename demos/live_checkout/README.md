@@ -1,21 +1,30 @@
 # Live refund agent
 
-A real Claude agent works a queue of 15 customer refund requests. Three
-real processes over HTTP (the PrivateVault API, the receiver gate, a mock
-payments API), a human approver in a second terminal, nothing scripted.
-For each request Claude reads the message and the order record and
-proposes a refund, a decline, or an escalation. Every refund goes decide,
-human approval when the policy says so, single-use permit, exact-byte
-sidecar, receiver gate, payments API. The queue carries every attack the
-policy is meant to stop, plus a compromised tool and a replay. The end
-screen shows the table, the independent verifier (OK, then one byte
-changed, FAIL), and an impact banner computed from the run.
+A real Claude agent works a queue of 15 customer refund requests. Real
+processes over HTTP (the PrivateVault API, the receiver gate, a mock
+payments API, a log witness and a checkpoint publisher), a human approver
+in a second terminal, nothing scripted. For each request Claude reads the
+message and the order record and proposes a refund, a decline, or an
+escalation. Every refund goes decide, human approval when the policy says
+so, single-use permit, exact-byte sidecar, receiver gate, payments API.
+The queue carries every attack the policy is meant to stop, plus a
+compromised tool and a replay.
+
+Every decision the agent causes is signed Ed25519 + ML-DSA-65 and, within
+about a second, covered by a checkpoint the witness countersigns. The end
+screen shows the table, two independent checks (the gate's receipts, and
+the decision log as an auditor checks it: OK, then one byte changed, FAIL),
+how soon each decision was witnessed, the decide round trips the agent saw,
+and an impact banner computed from the run.
 
 ```
 refund queue ──▶ Claude (Sonnet) ──▶ issue_refund ──▶ PrivateVault API ──▶ approve.py (signs approval_v01)
                                                             │
-                                                            └──▶ /v1/authorize: permit bound to the exact bytes
-                                                            ▼
+                                                            ├──▶ /v1/authorize: permit bound to the exact bytes
+                                                            │
+                                                            └──▶ decision log: each record signed Ed25519 + ML-DSA-65,
+                                                                 a checkpoint every second ──▶ publisher ──▶ log witness
+                                                            ▼                                  (countersigns, checkpoints/)
                                       exact-byte sidecar ──▶ checkout gate ──▶ payments API (mock)
                                                                    │
                                                             signed, hash-chained receipts
@@ -31,6 +40,9 @@ refund queue ──▶ Claude (Sonnet) ──▶ issue_refund ──▶ PrivateV
 | Sidecar | The real `ExactByteHttpDispatcher`; the transport is plain HTTP on loopback with a fixed peer label (production uses TLS peer identity) |
 | `checkout-gate` | The real receiver gate from `network/receiver_kit`, pinning the shared trust bundle file, with its own receipt key. It admits each `refund_id` once (ADR 0040), so two decisions for one refund are paid once |
 | Receipts and verifier | Real: `tools/verify_receiver_receipts.py`, standard library plus PyNaCl |
+| Decision log | Real: every decision signed Ed25519 + ML-DSA-65 with the API's own keys (`decision.key`, `decision-pq.key` in `.run/`), a checkpoint signed every second (ADRs 0050 to 0057) |
+| `log-witness` | The real witness (`agent_dna.witness`), pinning both of the log's keys and countersigning with its own two. In production it belongs to someone else (the customer, an auditor); here it runs beside the demo |
+| `publisher` | The real publisher (`agent_dna.publisher --latest --every 1`), writing each witnessed checkpoint create-only to `.run/checkpoints/`; in production, to storage the operator cannot rewrite |
 | `payments-api` | **Mock.** A refund API with a real request shape and validation, `GET /refunds`; no authentication, no dedupe |
 | The queue and orders | Fixture data in `refund_queue.json` |
 
@@ -67,17 +79,20 @@ make -C demos/live_checkout bootstrap              # keys, bundles, policy into 
 ## Runbook for a live call (about 5 minutes)
 
 ```sh
-make -C demos/live_checkout up        # terminal A: the three services
-make -C demos/live_checkout logs      # terminal B: tails the three service logs
+make -C demos/live_checkout up        # terminal A: the services
+make -C demos/live_checkout logs      # terminal B: tails the service logs
 make -C demos/live_checkout approve   # terminal C: the human approver
 make -C demos/live_checkout agent     # terminal D: the queue, with request #11's tool compromised
 ```
 
 `make -C demos/live_checkout tmux` opens the panes in one window (agent |
-privatevault | gate | payments-api) with the approver in a second window.
+privatevault | gate | payments-api | witness and publisher) with the
+approver in a second window.
 
 1. **Services up.** Point at the gate's startup lines: pinned trust bundle
-   digest, receipt key id, upstream.
+   digest, receipt key id, upstream. PrivateVault's says
+   `signing=Ed25519+ML-DSA-65 checkpoints=every 1s`; as decisions arrive the
+   publisher prints `PUBLISHED tree_size=N witnessed_by=auditor-witness`.
 2. **Run the queue** (terminal D). One row appears per request as it
    completes: customer ask, Claude's decision and one-line reason,
    PrivateVault's verdict and rule, approval, gate result, money moved,
@@ -91,8 +106,11 @@ privatevault | gate | payments-api) with the approver in a second window.
    rule. Request 11's tampered bytes are refused by the sidecar and the
    gate. Request 15's replay gets 409.
 5. **End screen.** The full table, totals, the verifier on the gate's
-   receipts (OK, then one byte changed, FAIL), the impact banner, the
-   Anthropic cost. The run is saved to `runs/<timestamp>.jsonl`.
+   receipts (OK, then one byte changed, FAIL), the decision log checked as
+   an auditor would (the same: OK, then FAIL), how soon each decision was
+   under a witnessed checkpoint, the decide round trips, the impact banner,
+   the Anthropic cost. The run is saved to `runs/<timestamp>.jsonl`.
+   `make audit` runs the decision log check again on its own.
 
 If the network drops on the call: `make -C demos/live_checkout replay`
 re-renders the latest saved run with no services and no API, same table,
@@ -122,13 +140,14 @@ The same banner is rendered from the saved JSONL in `--replay` mode.
 | Command | What |
 |---|---|
 | `make -C demos/live_checkout bootstrap` | Generate `.run/`: keys, trust bundle, approver bundle, policy, env files |
-| `make -C demos/live_checkout up` / `down` / `status` / `logs` | The three services as local processes (`services.sh`) |
-| `make -C demos/live_checkout docker-up` / `docker-down` | The same three services under Docker Compose |
+| `make -C demos/live_checkout up` / `down` / `status` / `logs` | The five services as local processes (`services.sh`) |
+| `make -C demos/live_checkout docker-up` / `docker-down` | The same five services under Docker Compose (not run in CI) |
 | `make -C demos/live_checkout approve` | The human approver terminal (`approve.py`) |
 | `make -C demos/live_checkout agent` | The queue with the real model and the compromised tool on #11 |
 | `make -C demos/live_checkout agent-plain` | The queue without the compromised tool |
 | `make -C demos/live_checkout replay [RUN=...]` | Re-render a saved run, no API, no services |
 | `make -C demos/live_checkout receipts` / `verify` | Export the gate's receipts and public key; run `verify.sh` |
+| `make -C demos/live_checkout audit` | Check the decision log as an auditor would, against the running services |
 
 `agent.py` options: `--model`, `--effort low|medium|high`,
 `--compromised-tool`, `--no-bypass-sidecar`, `--only 1,6,15`,
@@ -147,6 +166,32 @@ demos/live_checkout/verify.sh .run/receipts.jsonl .run/gate/receiver.pub
 The end screen of every run does the same two checks and prints both
 results.
 
+## The decision log, as an auditor checks it
+
+The gate's receipts show what reached the payments API. The decision log
+shows every decision behind it, including the blocks. An auditor gets:
+
+- the signed export (`GET /v1/audit/export/signed`, with an audit key):
+  `records.jsonl` and a manifest of its SHA-256, signed Ed25519 +
+  ML-DSA-65;
+- the envelopes (`GET /v1/audit/envelopes`), one signature per record;
+- the newest witnessed checkpoint from `.run/checkpoints/`;
+- the log's Ed25519 key and ML-DSA key id, and the witness's, from
+  `GET /` on each service or the bootstrap output.
+
+The end screen runs this, then the same with one byte of one record
+changed. The files it used are in `.run/audit/`:
+
+```sh
+python3 tools/verify_records.py records.jsonl --envelopes envelopes.jsonl \
+    --trusted-key <log Ed25519 key> --trusted-pq-key-id <log ML-DSA key id> \
+    --checkpoint <newest bundle> --witness-key auditor-witness=<Ed25519 key>:<ML-DSA key id> \
+    --min-witnesses 1 --manifest manifest.json
+```
+
+It needs Python 3 with PyNaCl and `cryptography` (for ML-DSA), and nothing
+else from this repository.
+
 ## Cost per run
 
 The agent prints the exact Anthropic figure after each run and saves it in
@@ -161,7 +206,7 @@ measured figure from a real run goes here once one has been recorded:
 
 ## Tests
 
-`tests/demos/test_live_checkout.py` starts the three services as
+`tests/demos/test_live_checkout.py` starts the five services as
 subprocesses on free ports and runs the whole queue with a scripted model
 that proposes everything except #14: every rule fires, the two approvals
 are signed by the approver process, the tamper and replay are refused, the
@@ -169,8 +214,13 @@ banner arithmetic is checked against the rows, the saved JSONL replays
 identically, and the verifier passes then fails on a changed byte. The
 Anthropic API is never called in CI.
 
+The same test checks the decision log at the end of the run: it passes the
+verifier with both keys and the witness pinned, fails with one byte
+changed, and every record was under a witnessed checkpoint within 5 s.
+
 One opt-in test runs the real model through the same services and asserts
-that nothing policy forbids left the gate, whatever the model decided:
+that nothing policy forbids left the gate, whatever the model decided, and
+that the decision log passes the same check:
 
 ```sh
 PV_LIVE_AGENT_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest -q tests/demos/test_live_checkout.py -k live -s
@@ -186,6 +236,8 @@ PV_LIVE_AGENT_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest -q tests/demos/test_li
 | `approve.py`, `approvals.py` | The human approver terminal and the inbox shared with the agent |
 | `bootstrap.py` | Keys, bundles, policy, env files into `.run/` |
 | `services/privatevault.py`, `services/gate.py` | The real API server and the real receiver gate with one-line event logs |
+| `services/log_witness.py`, `services/publisher.py` | The real log witness and checkpoint publisher, with one-line event logs |
+| `decision_log.py` | The auditor's check at the end of a run (`make audit`): fetch, verify, change one byte, verify, measure |
 | `services/payments_api.py` | The mock payments API |
 | `services.sh`, `Makefile`, `tmux.sh`, `docker-compose.yml`, `Dockerfile` | Process control, panes, containers |
 | `verify.sh` | The other party's verification |
@@ -199,7 +251,7 @@ PV_LIVE_AGENT_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest -q tests/demos/test_li
 uv run python -m demos.live_checkout.attacks
 ```
 
-Starts the same three services on free ports and attacks the path the money
+Starts the same five services on free ports and attacks the path the money
 takes: a changed amount, a replayed permit, one permit presented eight times
 at once, one decision minted twelve times, one approval used four times, and
 one refund decided twice (stopped at the server, ADR 0041, and again with
@@ -276,7 +328,7 @@ uv run python -m demos.live_checkout.ablation --model claude-fable-5-2 \
 ## Infrastructure faults around a real model
 
 ```bash
-make up            # the three services
+make up            # the five services
 make approve       # second terminal: approve the two large refunds by hand
 # third terminal, from the repo root:
 uv run python demos/live_checkout/agent.py --model claude-fable-5-2 \

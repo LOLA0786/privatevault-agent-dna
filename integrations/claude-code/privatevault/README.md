@@ -65,7 +65,9 @@ uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv up
 This runs the API on `127.0.0.1:8000` with the starter policy and keeps its
 state in `~/.privatevault` (`ledger.db`, `policy.json`, `grants.json`). Edit
 the policy and grants there; restart `pv up` to load them. Your edits are
-never overwritten. Options: `--port`, `--home`, `--workdir` (the folder the
+never overwritten. Every decision is signed Ed25519, and a checkpoint of the
+whole log is signed Ed25519 + ML-DSA-65 every second (the keys are made on
+first run, owner-only); see "Check the log" below. Options: `--port`, `--home`, `--workdir` (the folder the
 shell guard may read to check what a command touches; default: the current
 folder). `pv up --print-env` shows the settings without starting.
 
@@ -102,6 +104,29 @@ still record every decision. See ADR 0034.
 
 If PrivateVault is not running when a session starts, the plugin says so and
 shows the command above; until it is running, checked tool calls are refused.
+
+## Check the log: `pv verify`
+
+While `pv up` runs, check every decision Claude Code's sessions left, the
+way an auditor would:
+
+```bash
+uv run pv verify          # from a clone; see below for uvx
+```
+
+It fetches the signed export (the records and a manifest signed Ed25519 +
+ML-DSA-65), the envelopes and the newest checkpoint into
+`~/.privatevault/audit/`, and runs the standalone verifier with this
+machine's keys pinned. It also checks the log against the checkpoint it
+verified last, so each run shows the log only grew since the one before; a
+record dropped or changed in between fails. Exit 0 is a pass, 1 a failure,
+2 nothing to check (PrivateVault not running, an empty log).
+
+The verifier (`tools/verify_records.py`) ships in the repository, not the
+package. Installed with `uvx`, `pv verify --verifier PATH` takes a copy of
+it; without one, `pv verify` fetches the files and prints the command. The
+keys it pins live beside the seeds in `~/.privatevault`, so this checks the
+log against this machine, not against someone outside it.
 
 ## Keep MCP keys out of Claude's reach: `pv wrap`
 
