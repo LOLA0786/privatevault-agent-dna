@@ -54,11 +54,25 @@ args_of() {
 
 alive() { [ -f "$RUN_DIR/pids/$1.pid" ] && kill -0 "$(cat "$RUN_DIR/pids/$1.pid")" 2>/dev/null; }
 
+# Something already listens on this port.
+port_busy() { (exec 3<>"/dev/tcp/$HOST/$1") 2>/dev/null; }
+
 up() {
   if [ ! -f "$RUN_DIR/READY" ]; then
     (cd "$REPO" && $PY demos/live_checkout/bootstrap.py --run-dir "$RUN_DIR")
   fi
   mkdir -p "$RUN_DIR/logs" "$RUN_DIR/pids"
+  # A port another process holds would let it answer the health checks of
+  # the service that could not bind there: an earlier run's API with older
+  # keys then refuses the agent (401). Refuse to start instead.
+  for svc in "${SERVICES[@]}"; do
+    port="$(port_of "$svc")"
+    if [ -n "$port" ] && ! alive "$svc" && port_busy "$port"; then
+      echo "port $port ($svc) is taken by another process, perhaps an earlier run" >&2
+      echo "whose pid file is gone. See it with: lsof -nP -iTCP:$port -sTCP:LISTEN" >&2
+      exit 1
+    fi
+  done
   # The gate must reach the payments API on the port chosen here.
   export PV_LIVE_RUN_DIR="$RUN_DIR"
   export PV_UPSTREAM="http://$HOST:$P_PAYMENTS"

@@ -27,10 +27,22 @@ and a named test that runs in CI.
   envelopes and newest checkpoint, runs the standalone verifier with the
   keys pinned and against the checkpoint it verified last, and keeps the
   newest: each run shows the log only grew since the one before.
+- Found running it on a Mac: `make up` regenerated a run directory whose
+  services were still running. They kept their ports with the old keys,
+  answered the new services' health checks, and refused the agent's new key
+  (401). Bootstrap now stops a run directory's services before regenerating
+  it (checking each pid is still one of them), and `services.sh` refuses to
+  start while another process holds a demo port, naming the command that
+  finds it. The Anthropic client reads `ANTHROPIC_WORKSPACE_ID` and
+  `ANTHROPIC_EXTRA_HEADERS` itself, so the opt-in real-model tests and the
+  ablation work with a key that needs a workspace, as `agent.py` did.
 - Tests: `tests/demos/test_live_checkout.py` (the check passes, fails on a
   changed byte, every record witnessed within 5 s; replay; a missing
-  publisher reported, not waited on), `tests/test_pv_verify.py` (keys,
-  checkpoints, pass, growth, a replaced log refused, no verifier, no server).
+  publisher reported, not waited on; the client's workspace),
+  `tests/demos/test_live_checkout_bootstrap.py` (old services stopped, a
+  reused pid left alone, a taken port refused), `tests/test_pv_verify.py`
+  (keys, checkpoints, pass, growth, a replaced log refused, no verifier, no
+  server).
 
 ### Export manifests and counterparty acknowledgements are signed hybrid (ADR 0057)
 - **The evidence kept longest stayed Ed25519.** Checkpoints and witness

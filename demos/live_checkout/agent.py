@@ -191,6 +191,14 @@ class AnthropicLLM:
         # gate passes with or without the SDK installed.
         import anthropic  # type: ignore[import-not-found, unused-ignore]
 
+        # ANTHROPIC_WORKSPACE_ID and ANTHROPIC_EXTRA_HEADERS hold for every
+        # caller, as the SDK's own ANTHROPIC_API_KEY does: the opt-in tests
+        # and the ablation build this client themselves, and a key that needs
+        # a workspace worked for the CLI and was refused for them.
+        if workspace_id is None:
+            workspace_id = os.environ.get("ANTHROPIC_WORKSPACE_ID", "").strip() or None
+        if extra_headers is None:
+            extra_headers = extra_headers_from_env()
         self.name = model
         self.effort = effort
         self.workspace_id = workspace_id or None

@@ -50,7 +50,11 @@ Claims -> tests:
     are reported instead of waited on
     -> test_coverage_counts_to_the_first_tree_holding_each_record,
        test_without_a_publisher_the_check_says_so
-  - The real model works the queue through the same path (opt-in)
+  - The Anthropic client reads ANTHROPIC_WORKSPACE_ID and
+    ANTHROPIC_EXTRA_HEADERS whoever builds it
+    -> test_the_anthropic_client_takes_its_workspace_from_the_environment
+  - The real model works the queue through the same path (opt-in; run it
+    with -k real_model: -k live matches this file's name)
     -> test_live_agent_with_real_model
 """
 
@@ -442,6 +446,33 @@ def test_decision_log_checked_as_an_auditor_would(full_run):
     # a checkpoint each second and a publication each second
     assert check["coverage_s"]["n"] == check["records"]
     assert check["coverage_s"]["max"] <= 5.0, check["coverage_s"]
+
+
+def test_the_anthropic_client_takes_its_workspace_from_the_environment(monkeypatch):
+    """The opt-in tests and the ablation build the client themselves; a key
+    that needs a workspace worked for agent.py and was refused for them (400,
+    seen on a Mac)."""
+    import types
+
+    from demos.live_checkout.agent import AnthropicLLM
+
+    made: dict = {}
+
+    class Client:
+        def __init__(self, **kwargs):
+            made.update(kwargs)
+
+    monkeypatch.setitem(
+        sys.modules, "anthropic", types.SimpleNamespace(Anthropic=Client)
+    )
+    monkeypatch.setenv("ANTHROPIC_WORKSPACE_ID", "wrkspc_demo")
+    monkeypatch.setenv("ANTHROPIC_EXTRA_HEADERS", '{"x-example": "1"}')
+    llm = AnthropicLLM("claude-sonnet-5-5")
+    assert llm._request_extras()["workspace_id"] == "wrkspc_demo"
+    assert made["default_headers"] == {"x-example": "1"}
+    monkeypatch.delenv("ANTHROPIC_WORKSPACE_ID")
+    monkeypatch.delenv("ANTHROPIC_EXTRA_HEADERS")
+    assert "workspace_id" not in AnthropicLLM("claude-sonnet-5-5")._request_extras()
 
 
 def test_coverage_counts_to_the_first_tree_holding_each_record():

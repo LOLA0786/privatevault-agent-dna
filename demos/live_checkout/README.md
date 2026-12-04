@@ -223,8 +223,13 @@ that nothing policy forbids left the gate, whatever the model decided, and
 that the decision log passes the same check:
 
 ```sh
-PV_LIVE_AGENT_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest -q tests/demos/test_live_checkout.py -k live -s
+PV_LIVE_AGENT_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest -q tests/demos/test_live_checkout.py -k real_model -s
 ```
+
+It reads the same settings as `agent.py`, `ANTHROPIC_WORKSPACE_ID` included
+for a key that is not scoped to one workspace; `set -a && source
+demos/live_checkout/.env && set +a` loads them from `.env`. (`-k live` would
+select every test in the file: it matches the file's name.)
 
 ## Files
 

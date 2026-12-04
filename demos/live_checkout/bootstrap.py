@@ -37,7 +37,10 @@ import json
 import os
 import secrets
 import shutil
+import signal
+import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -241,6 +244,54 @@ def log_keys(run_dir: Path) -> dict[str, str]:
     return keys
 
 
+def _is_demo_service(pid: int) -> bool:
+    """Is ``pid`` still one of this demo's services, not a process that
+    reused a stale pid?"""
+    try:
+        # -ww: the whole command line; without it ps cuts it to the
+        # terminal's width (COLUMNS), and with it the module name.
+        command = subprocess.run(
+            ["ps", "-ww", "-p", str(pid), "-o", "command="],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+    except OSError:
+        return False
+    return "demos.live_checkout.services." in command
+
+
+def stop_services(run_dir: Path, *, timeout_s: float = 10.0) -> list[str]:
+    """Stop the services ``services.sh`` started from ``run_dir`` before it
+    is regenerated. They hold its old keys, and its pid files are the only
+    record of them: regenerate around them and they keep their ports,
+    answer the health checks the new services fail, and refuse the new
+    keys (401), with nothing left that could stop them."""
+    stopped: dict[str, int] = {}
+    for pid_file in sorted((run_dir / "pids").glob("*.pid")):
+        try:
+            pid = int(pid_file.read_text().strip())
+        except (OSError, ValueError):
+            continue
+        if _is_demo_service(pid):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                continue
+            stopped[pid_file.stem] = pid
+    deadline = time.monotonic() + timeout_s
+    for pid in stopped.values():  # gone, or a zombie no longer running it
+        while time.monotonic() < deadline and _is_demo_service(pid):
+            time.sleep(0.1)
+    if stopped:
+        print(
+            "stopped the services of the old run directory: "
+            + ", ".join(f"{name} (pid {pid})" for name, pid in stopped.items()),
+            file=sys.stderr,
+        )
+    return list(stopped)
+
+
 def bootstrap(
     run_dir: Path, *, force: bool = False, ports: dict[str, int] | None = None
 ) -> dict[str, Any]:
@@ -260,6 +311,7 @@ def bootstrap(
             file=sys.stderr,
         )
     if run_dir.exists():
+        stop_services(run_dir)
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
     (run_dir / "privatevault").mkdir()
