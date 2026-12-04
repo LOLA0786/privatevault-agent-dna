@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3672+ tests
+python -m pytest -q                    # 3753+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -438,6 +438,23 @@ allowed 1 KiB to 64 MiB) and refused with 413 beyond that, with or without a
 32-level bound in the library, so hostile nesting is a format error rather
 than a `RecursionError` (`tests/test_request_bounds.py`,
 `tests/test_json_depth_bound.py`).
+
+## Post-quantum TLS
+
+On OpenSSL 3.5 or later every TLS connection the runtime opens or accepts
+offers hybrid ML-KEM (X25519MLKEM768, FIPS 203) first, so traffic recorded
+today cannot be decrypted later by a quantum computer. The official image is
+built on such a base and its build stops if it is not. At startup a TLS
+handshake inside the process shows the group: `GET /` reports it under
+`post_quantum_tls`, and `PV_REQUIRE_PQ_TLS=1` refuses to start without ML-KEM
+(ADR 0055). TLS usually ends before the API, at an ingress or load balancer.
+The first command below shows this machine's TLS stack; the second, what an
+endpoint actually chooses (any Python 3.12+, standard library only):
+
+```bash
+uv run python -m agent_dna.pq_tls
+python3 tools/check_pq_tls.py api.example.com:443 --require
+```
 
 ## Approvals
 

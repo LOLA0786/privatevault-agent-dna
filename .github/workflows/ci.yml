@@ -175,8 +175,11 @@ jobs:
       - name: Build image
         run: docker build -t privatevault-agent-dna .
       - name: Container smoke test
+        # PV_REQUIRE_PQ_TLS=1: the container refuses to start unless its TLS
+        # negotiates ML-KEM, and GET / must name the hybrid group (ADR 0055).
         run: |
-          docker run -d --name pv -p 8000:8000 -e PV_ALLOW_NO_AUTH=1 privatevault-agent-dna
+          docker run -d --name pv -p 8000:8000 -e PV_ALLOW_NO_AUTH=1 \
+            -e PV_REQUIRE_PQ_TLS=1 privatevault-agent-dna
           for attempt in {1..20}; do
             if curl -sf localhost:8000/health; then break; fi
             if [ "$attempt" = 20 ]; then docker logs pv; exit 1; fi
@@ -186,8 +189,15 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"agent_id":"ci","capability":"crm.read_contact","timestamp":1751700000}')
           test "$code" = "200"
+          curl -sf localhost:8000/ | python3 -c '
+          import json, sys
+          tls = json.load(sys.stdin)["post_quantum_tls"]
+          assert tls == {"ml_kem": True, "self_test_group": "X25519MLKEM768", "required": True}, tls
+          print("post-quantum TLS:", tls)'
           test "$(docker inspect --format '{{.Config.User}}' pv)" = "10001:10001"
           docker stop pv
+      - name: Image TLS negotiates hybrid ML-KEM (ADR 0055)
+        run: docker run --rm privatevault-agent-dna python -m agent_dna.pq_tls --require
       - name: Image carries the PostgreSQL driver and the AWS KMS client
         run: docker run --rm privatevault-agent-dna python -c "import psycopg, psycopg_pool, boto3"
 

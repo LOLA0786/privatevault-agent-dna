@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from . import pq_tls
 from .adapters import synthetic_normal_trace
 from .apikeys import ApiKeyRegistry
 from .circuit_breaker import BreakerConfig, CircuitBreaker, GuardedEngine
@@ -717,11 +718,30 @@ def _share_single_use_ledger(
         comp["delegation"] = delegation.describe()
 
 
+def _post_quantum_tls() -> dict[str, str]:
+    """ADR 0055: what this process's TLS negotiates, from a handshake run
+    inside it. With PV_REQUIRE_PQ_TLS=1 a process that cannot negotiate
+    ML-KEM refuses to start; a malformed value refuses too."""
+    try:
+        required = pq_tls.required(os.environ)
+    except ValueError as exc:
+        raise RuntimeError(f"PrivateVault refuses to start: {exc}") from exc
+    report = pq_tls.self_test()
+    reason = pq_tls.problem(report)
+    if required and reason:
+        raise RuntimeError(
+            f"PrivateVault refuses to start: {pq_tls.REQUIRE_ENV}=1, but {reason}"
+        )
+    return pq_tls.manifest(report, required=required)
+
+
 def build_production_runtime(
     config: RuntimeConfig | None = None,
 ) -> ProductionRuntime:
     cfg = config or RuntimeConfig.from_env()
     _assert_secure_profile_preconditions(cfg)
+    # Before anything is opened, so a refusal leaves nothing to close.
+    post_quantum_tls = _post_quantum_tls()
     secure = _secure_profile_enabled()
     comp: dict[str, dict[str, Any]] = {
         "secure_profile": _secure_profile_manifest(secure),
@@ -1038,6 +1058,7 @@ def build_production_runtime(
     }
 
     execution_bundle, sidecar = _compose_egress_sidecar(cfg, store, secure, comp)
+    comp["post_quantum_tls"] = post_quantum_tls
 
     return ProductionRuntime(
         engine=engine,

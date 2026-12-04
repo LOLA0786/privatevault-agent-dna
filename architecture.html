@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="3672">
+<body data-pytest-collected="3753">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-03T13:48:12Z",
-  "generatorSeconds": 4.25,
+  "generatedAt": "2026-12-03T15:23:47Z",
+  "generatorSeconds": 4.03,
   "pytest": {
-    "collected": 3672,
+    "collected": 3753,
     "ok": true,
-    "lastLine": "3672 tests collected in 2.71s",
-    "collectSeconds": 2.71
+    "lastLine": "3753 tests collected in 2.62s",
+    "collectSeconds": 2.62
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2451,
-  "testFiles": 313,
-  "modules": 195,
+  "astTestNames": 2501,
+  "testFiles": 315,
+  "modules": 196,
   "zeroImportModules": 43,
   "spineCoverage": {
     "imported": 67,
@@ -770,8 +770,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 2916,
-    "files": 201,
+    "tests": 2994,
+    "files": 202,
     "modules": [
       {
         "name": "agent_dna.trace",
@@ -786,7 +786,7 @@ footer {
       {
         "name": "api.server",
         "path": "api/server.py",
-        "testFileImports": 55
+        "testFileImports": 56
       },
       {
         "name": "agent_dna.decision_recorder",
@@ -1049,6 +1049,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.pq_tls",
+        "path": "agent_dna/pq_tls.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.quickstart.sandbox",
         "path": "agent_dna/quickstart/sandbox.py",
         "testFileImports": 2
@@ -1299,7 +1304,7 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 105,
+    "moduleCount": 106,
     "zeroImportCount": 20
   },
   "loadBearing": [
@@ -1316,7 +1321,7 @@ footer {
     {
       "name": "api.server",
       "path": "api/server.py",
-      "testFileImports": 55
+      "testFileImports": 56
     },
     {
       "name": "agent_dna.authority_v01",
@@ -1791,6 +1796,11 @@ footer {
     {
       "name": "agent_dna.pg_compat",
       "path": "agent_dna/pg_compat.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.pq_tls",
+      "path": "agent_dna/pq_tls.py",
       "testFileImports": 2
     },
     {
@@ -2753,6 +2763,12 @@ footer {
           "path": "tests/test_verifier_spec_parity.py",
           "doc": "tools/verify_records.py is vendored into drp-spec as the protocol's",
           "collected": 2,
+          "astNames": 2
+        },
+        {
+          "path": "tests/test_witnessed_log_demo.py",
+          "doc": "The witnessed-log demo runs end to end, every outcome holds, and the two",
+          "collected": 3,
           "astNames": 2
         },
         {
@@ -6457,6 +6473,40 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.pq_tls",
+        "agent_dna.receiver.asgi",
+        "agent_dna.receiver.permit_header",
+        "agent_dna.revocation_list"
+      ],
+      "files": [
+        {
+          "path": "tests/network/test_receiver_hardened.py",
+          "doc": "The receiver kit is hardened by default (external review, 19 October 2026).",
+          "collected": 28,
+          "astNames": 18
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.pq_tls",
+        "api.server"
+      ],
+      "files": [
+        {
+          "path": "tests/test_pq_tls.py",
+          "doc": "Post-quantum key exchange in TLS, checked rather than assumed (ADR 0055).",
+          "collected": 75,
+          "astNames": 45
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.presenter_identity",
         "api.server"
       ],
@@ -6486,23 +6536,6 @@ footer {
           "doc": "One business transaction, one admitted effect (ADR 0030).",
           "collected": 47,
           "astNames": 14
-        }
-      ]
-    },
-    {
-      "label": "",
-      "isolated": false,
-      "imports": [
-        "agent_dna.receiver.asgi",
-        "agent_dna.receiver.permit_header",
-        "agent_dna.revocation_list"
-      ],
-      "files": [
-        {
-          "path": "tests/network/test_receiver_hardened.py",
-          "doc": "The receiver kit is hardened by default (external review, 19 October 2026).",
-          "collected": 25,
-          "astNames": 15
         }
       ]
     },

@@ -131,7 +131,7 @@ from a shell with only the ML-DSA key exported.
   checkpoint; it has no ML-DSA pins yet.
 - PrivateVault does no key exchange of its own. TLS key exchange for the
   receiver kit and the sidecar is whatever the TLS stack negotiates; ML-KEM
-  is out of scope here.
+  is out of scope here. ADR 0055 checks and reports it.
 - The DRP specification describes the envelope (docs/SIGNING.md Rule 7 in
   drp-spec) and carries its vectors (test-vectors/hybrid).
 

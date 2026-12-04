@@ -5,6 +5,32 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### TLS key exchange is post-quantum on OpenSSL 3.5, and says so (ADR 0055)
+- **Traffic recorded today could be decrypted later.** TLS carries amounts,
+  payees and permits; its X25519 key exchange falls to a future quantum
+  computer. OpenSSL 3.5 and later offer hybrid ML-KEM (X25519MLKEM768,
+  FIPS 203) first by default, and every TLS context here is a library
+  default, but nothing said which OpenSSL a deployment had.
+- `agent_dna/pq_tls.py` reads the unencrypted ClientHello and ServerHello
+  for the groups offered and chosen (Python 3.12 cannot report them), and
+  runs one TLS 1.3 handshake inside the process at startup. The result is
+  in the banner either way, in `GET /` (`post_quantum_tls`, without the
+  OpenSSL version) and in `GET /v1/runtime`.
+- `PV_REQUIRE_PQ_TLS=1` refuses to start the API or the receiver gate unless
+  that handshake negotiates ML-KEM; a value other than 0 or 1 refuses too.
+- `tools/check_pq_tls.py host[:port] ...` reports what an endpoint chooses
+  (an ingress, a load balancer, OPA, an upstream, a receiver gate); exit 1
+  with `--require` on a classical choice, 2 when it cannot tell. Standard
+  library only.
+- Both Python images run the check at build time, so a base on OpenSSL 3.0
+  stops the build; CI starts the image with `PV_REQUIRE_PQ_TLS=1` and
+  requires `GET /` to name X25519MLKEM768.
+- Tests: `tests/test_pq_tls.py` reads real OpenSSL 3.5.9 and 3.0.13
+  transcripts (`tests/pq_tls_handshakes.json`), handcrafted TLS 1.2, hello
+  retry, alerts and malformed records, runs the self-test and the tool
+  against loopback servers (classical-only, not TLS, silent, refused), and
+  the startup refusals. Run on OpenSSL 3.0.13 and 3.5.9.
+
 ### An independently witnessed log, with proofs for one decision (ADR 0054)
 - **Merkle checkpoints.** `pv-checkpoint/2` (`?version=2`) adds the log's
   `origin` and the RFC 9162 Merkle root of the record hashes, keeping every
