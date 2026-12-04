@@ -312,6 +312,12 @@ class PostgresDecisionStore:
             cur.execute(_SCHEMA)
             cur.execute(READ_INDEXES)
             cur.execute(_LOG_SCHEMA)
+        # Under the sequencer's lock, which waits out a batch in progress and
+        # lets the check below see what it committed. Without it a store
+        # opening during the first batch queued that batch's records again,
+        # after its delete, where nothing takes them off.
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            _lock(cur, _LOG_LOCK)
             cur.execute("SELECT 1 FROM log_state")
             if cur.fetchone() is None:
                 cur.execute(_LOG_BACKFILL)

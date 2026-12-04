@@ -20,6 +20,9 @@ Claims -> tests:
     -> test_a_late_commit_is_appended_not_inserted
   - Two sequencers at once never give out a leaf twice
     -> test_concurrent_sequencers_agree[*]
+  - A store opening while the first batch is uncommitted queues nothing
+    a second time (on PostgreSQL it did, outside the sequencer's lock)
+    -> test_a_store_opening_mid_batch_queues_nothing_again[*]
   - The cost of sequencing, of a checkpoint's root and of a proof does not
     grow with the log: counted in hashes and stored reads, not timed
     -> test_work_does_not_grow_with_the_log, test_sqlite_statements_do_not_grow_with_the_log
@@ -561,6 +564,51 @@ def test_concurrent_sequencers_agree(make_store):
     assert state.size == 90 and store.log_pending_count() == 0
     hashes = store_record_hashes(store)
     assert state.root() == merkle.root([merkle.leaf_hash(h) for h in hashes])
+
+
+def test_a_store_opening_mid_batch_queues_nothing_again(make_store):
+    """A store opening while the first batch is written but not committed.
+    On PostgreSQL its re-queue of the existing log ran outside the
+    sequencer's lock: it waited on the batch's delete, then put every record
+    back in the queue, where nothing takes it off. Found on a Mac, where
+    test_concurrent_sequencers_agree hit it; here the timing is forced."""
+    store = make_store()
+    Ledger(store).steps(60)
+    opener = threading.Thread(target=make_store)
+    real_batch = store.log_batch
+
+    @contextmanager
+    def batch_held_open():
+        with real_batch() as batch:
+            yield batch
+            if opener.ident is None:  # leaves written, queue emptied, open
+                opener.start()
+                _until_another_session_waits(store)
+
+    store.log_batch = batch_held_open
+    log_tree.sequence(store)
+    opener.join()
+    assert log_tree.current(store).size == 90
+    assert store.log_pending_count() == 0
+
+
+def _until_another_session_waits(store, timeout=10.0):
+    """PostgreSQL: until a session waits on a lock (the opener, on the open
+    batch). SQLite: a moment; the opener's one write waits on the batch's
+    write lock, then sees its leaves."""
+    if not hasattr(store, "_fetchone"):
+        time.sleep(0.3)
+        return
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        (waiting,) = store._fetchone(
+            "SELECT count(*) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+        )
+        if waiting:
+            return
+        time.sleep(0.005)
+    raise AssertionError("the second store never waited on the open batch")
 
 
 def test_kept_checkpoints_only_grow(make_store):

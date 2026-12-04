@@ -6,6 +6,7 @@ Pinned by:  tests/test_log_tree.py::test_work_does_not_grow_with_the_log;
             tests/test_log_tree.py::test_store_checkpoint_matches_the_export;
             tests/test_log_tree.py::test_a_late_commit_is_appended_not_inserted;
             tests/test_log_tree.py::test_an_existing_log_is_queued_in_seq_order;
+            tests/test_log_tree.py::test_a_store_opening_mid_batch_queues_nothing_again;
             tests/test_checkpointer.py::test_the_api_checkpoints_every_decision;
             tests/test_checkpointer.py::test_publisher_latest_publishes_each_checkpoint_once;
             CI job `latency` (tools/latency_guard.py, 100,000 records)
@@ -54,7 +55,11 @@ sequenced records in leaf order, then the rest by seq, so the first
 SQLite, where one writer commits at a time, that is seq order, and exports
 are byte-identical to before. A log written before this change is queued
 once, in seq order, at first start: the tree over it is exactly the one
-earlier checkpoints committed to.
+earlier checkpoints committed to. On PostgreSQL that queueing takes the
+sequencer's lock: a store opening while the first batch was uncommitted
+otherwise queued its records again, after the batch's delete, where
+nothing takes them off. The checkpointer reads the queue's length, so
+those entries would have woken it on every poll for good.
 
 **Hold the database lock for the writes alone.** The sequencer reads the
 queue and computes leaves and subtree roots with no lock held, then takes
