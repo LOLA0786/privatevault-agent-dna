@@ -42,6 +42,20 @@ Code: `agent_dna/sqlite_store.py::SQLiteDecisionStore`,
 together or not at all; on PostgreSQL the per-agent chain head is taken
 under an advisory lock so concurrent instances cannot fork a chain.
 
+## The log's Merkle tree (ADR 0056)
+
+In the decision store's database, beside `records`. Written once and never
+changed, except the queue (emptied as records are sequenced), the single
+state row, and the newest kept checkpoints.
+
+| Table | Written by | Read by | Purpose |
+|---|---|---|---|
+| `log_pending` | a trigger on `records`, in the inserting transaction | `agent_dna/log_tree.py::sequence` | Records not yet given a leaf; one row each, removed when sequenced |
+| `log_leaves` | `agent_dna/log_tree.py::sequence` | `agent_dna/log_tree.py::inclusion`, `/v1/audit/export` (export order) | Each record's leaf index; leaf order is the order of the tree and of exports |
+| `log_nodes` | `agent_dna/log_tree.py::sequence` | `agent_dna/log_tree.py::range_roots` | The root of every complete subtree, so a proof reads about 2 log2(n) stored hashes |
+| `log_state` | `agent_dna/log_tree.py::sequence` | `agent_dna/log_tree.py::current`, `agent_dna/log_tree.py::checkpoint` | The tree's right edge and the checkpoint's counts and agent heads, after the last record sequenced |
+| `log_checkpoints` | `agent_dna/checkpointer.py::Checkpointer.tick` | `GET /v1/audit/checkpoint/latest` | The newest scheduled checkpoints (100 kept; the publisher's sinks hold the history) |
+
 ## Witness state (ADR 0054)
 
 | Table | Written by | Read by | Purpose |

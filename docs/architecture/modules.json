@@ -316,6 +316,11 @@
   ],
   [
    "agent_dna.checkpoint",
+   "agent_dna.log_tree",
+   "lazy"
+  ],
+  [
+   "agent_dna.checkpoint",
    "agent_dna.merkle",
    "top"
   ],
@@ -333,6 +338,21 @@
    "agent_dna.checkpoint",
    "agent_dna.signer_python",
    "lazy"
+  ],
+  [
+   "agent_dna.checkpointer",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.checkpointer",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.checkpointer",
+   "agent_dna.log_tree",
+   "top"
   ],
   [
    "agent_dna.circuit_breaker",
@@ -473,6 +493,11 @@
    "agent_dna.composition",
    "agent_dna.authority_v01",
    "lazy"
+  ],
+  [
+   "agent_dna.composition",
+   "agent_dna.checkpointer",
+   "top"
   ],
   [
    "agent_dna.composition",
@@ -1477,6 +1502,21 @@
   [
    "agent_dna.lineage",
    "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.log_tree",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.log_tree",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.log_tree",
+   "agent_dna.merkle",
    "top"
   ],
   [
@@ -2521,6 +2561,11 @@
   ],
   [
    "api.server",
+   "agent_dna",
+   "lazy"
+  ],
+  [
+   "api.server",
    "agent_dna.action_v01",
    "lazy"
   ],
@@ -2562,6 +2607,11 @@
   [
    "api.server",
    "agent_dna.checkpoint",
+   "lazy"
+  ],
+  [
+   "api.server",
+   "agent_dna.checkpointer",
    "lazy"
   ],
   [
@@ -2633,6 +2683,11 @@
    "api.server",
    "agent_dna.lineage",
    "top"
+  ],
+  [
+   "api.server",
+   "agent_dna.log_tree",
+   "lazy"
   ],
   [
    "api.server",
@@ -3725,6 +3780,46 @@
    "top"
   ],
   [
+   "tools.latency_guard",
+   "agent_dna",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "agent_dna.checkpoint",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "agent_dna.checkpointer",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "agent_dna.decision_record",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "agent_dna.log_tree",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "agent_dna.signer",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "agent_dna.sqlite_store",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "api.server",
+   "lazy"
+  ],
+  [
    "tools.make_evidence_bundle",
    "agent_dna.composition",
    "top"
@@ -3846,7 +3941,7 @@
   ]
  ],
  "fan_in": {
-  "agent_dna": 23,
+  "agent_dna": 27,
   "agent_dna.action_v01": 7,
   "agent_dna.adapters": 11,
   "agent_dna.adapters_framework.base": 1,
@@ -3868,7 +3963,8 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 9,
+  "agent_dna.checkpoint": 12,
+  "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.closure_v01": 3,
   "agent_dna.composition": 6,
@@ -3892,7 +3988,7 @@
   "agent_dna.decide_reservation": 1,
   "agent_dna.decision": 30,
   "agent_dna.decision_graph": 5,
-  "agent_dna.decision_record": 9,
+  "agent_dna.decision_record": 10,
   "agent_dna.decision_recorder": 10,
   "agent_dna.decision_store": 3,
   "agent_dna.diff": 1,
@@ -3935,8 +4031,9 @@
   "agent_dna.key_custody": 12,
   "agent_dna.ledger_reads": 4,
   "agent_dna.lineage": 1,
+  "agent_dna.log_tree": 4,
   "agent_dna.manifold": 7,
-  "agent_dna.merkle": 3,
+  "agent_dna.merkle": 4,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -4007,11 +4104,11 @@
   "agent_dna.security": 1,
   "agent_dna.security.loop_discovery": 4,
   "agent_dna.shell_guard": 2,
-  "agent_dna.signer": 9,
+  "agent_dna.signer": 10,
   "agent_dna.signer_bridge": 1,
   "agent_dna.signer_python": 10,
   "agent_dna.similarity": 3,
-  "agent_dna.sqlite_store": 10,
+  "agent_dna.sqlite_store": 11,
   "agent_dna.store.grants": 1,
   "agent_dna.timeline": 1,
   "agent_dna.trace": 29,
@@ -4022,7 +4119,7 @@
   "agent_dna.validation.report": 1,
   "agent_dna.wire_serialization_v01": 8,
   "agent_dna.witness": 2,
-  "api.server": 4,
+  "api.server": 5,
   "experimental.adapters.git_bundle": 1,
   "experimental.authority_reachability_v01": 2,
   "experimental.authority_reachability_v01.adapters": 1,
@@ -4063,11 +4160,12 @@
   "agent_dna.authorize_binding": 5,
   "agent_dna.backup": 4,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 5,
+  "agent_dna.checkpoint": 6,
+  "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.cli": 13,
   "agent_dna.closure_v01": 4,
-  "agent_dna.composition": 39,
+  "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
   "agent_dna.connector": 2,
   "agent_dna.connector.adapters": 2,
@@ -4120,6 +4218,7 @@
   "agent_dna.key_lifecycle": 3,
   "agent_dna.ledger_reads": 1,
   "agent_dna.lineage": 5,
+  "agent_dna.log_tree": 3,
   "agent_dna.manifold": 1,
   "agent_dna.multi_agent": 15,
   "agent_dna.multi_agent.authority": 2,
@@ -4191,7 +4290,7 @@
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
   "agent_dna.witness": 4,
-  "api.server": 41,
+  "api.server": 44,
   "examples.amlsim.run_amlsim_sample": 6,
   "examples.authority_blast_radius_demo": 1,
   "examples.authority_derivation_demo": 1,
@@ -4260,6 +4359,7 @@
   "tools.init_platform_keys": 1,
   "tools.init_secure_profile": 6,
   "tools.kms_smoke": 1,
+  "tools.latency_guard": 8,
   "tools.make_evidence_bundle": 2,
   "tools.platform_demo": 2,
   "tools.pv_authority_cli": 1,
@@ -4387,6 +4487,10 @@
   "agent_dna.checkpoint": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/checkpoint.py"
+  },
+  "agent_dna.checkpointer": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/checkpointer.py"
   },
   "agent_dna.circuit_breaker": {
    "group": "agent_dna (core modules)",
@@ -4679,6 +4783,10 @@
   "agent_dna.lineage": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/lineage.py"
+  },
+  "agent_dna.log_tree": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/log_tree.py"
   },
   "agent_dna.manifold": {
    "group": "agent_dna (core modules)",
@@ -5531,6 +5639,10 @@
   "tools.kms_smoke": {
    "group": "tools",
    "path": "tools/kms_smoke.py"
+  },
+  "tools.latency_guard": {
+   "group": "tools",
+   "path": "tools/latency_guard.py"
   },
   "tools.make_evidence_bundle": {
    "group": "tools",

@@ -456,8 +456,13 @@ def main(argv: list[str] | None = None) -> int:
     if not args.verbose:
         logging.disable(logging.CRITICAL)
         quiet = contextlib.redirect_stderr(io.StringIO())
-    with quiet:
-        result = run_scenario(run_dir, observer=presenter.show)
+    try:
+        with quiet:
+            result = run_scenario(run_dir, observer=presenter.show)
+    finally:
+        # Logging is process-wide: leave it as it was for whoever called main().
+        if not args.verbose:
+            logging.disable(logging.NOTSET)
     written = write_report(result, report_path)
     # Keep a copy of the receipts next to the report so the verify command
     # in the report works from this directory too.

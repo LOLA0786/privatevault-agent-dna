@@ -25,6 +25,11 @@ reports the shortfall as a failure.
         --witness acme-audit=https://witness.acme.example=<ed25519 hex>:<pq key id> \\
         --min-witnesses 1 --sink dir:/var/lib/pv-checkpoints \\
         --sink s3://acme-pv-checkpoints/prod?retain_days=2555 --every 300
+
+With ``PV_CHECKPOINT_EVERY=1`` on the log (ADR 0056), run it with
+``--latest --every 1``: step 1 fetches the newest scheduled checkpoint
+(GET /v1/audit/checkpoint/latest) instead of asking the log to sign one, and
+a checkpoint already published is skipped. The window is then about a second.
 """
 
 from __future__ import annotations
@@ -195,13 +200,20 @@ class Publisher:
     sinks: list[Sink]
     min_witnesses: int = 0
     http: Http = urllib_http
+    # ADR 0056: publish the log's newest scheduled checkpoint
+    # (PV_CHECKPOINT_EVERY) instead of asking it to sign one per run.
+    latest: bool = False
+    _published: str | None = field(default=None, init=False, repr=False)
 
     def _log(self, path: str) -> Any:
         status, body = self.http(
             "GET", self.log_url.rstrip("/") + path, {"X-API-Key": self.api_key}, None
         )
         if status != 200:
-            raise PublishError(f"log answered {status} for {path}")
+            detail = body.get("detail") if isinstance(body, dict) else None
+            raise PublishError(
+                f"log answered {status} for {path}" + (f": {detail}" if detail else "")
+            )
         return body
 
     def _cosign(
@@ -238,12 +250,23 @@ class Publisher:
         return cosignature
 
     def publish_once(self) -> dict[str, Any]:
-        checkpoint = self._log("/v1/audit/checkpoint?version=2")
+        path = (
+            "/v1/audit/checkpoint/latest"
+            if self.latest
+            else "/v1/audit/checkpoint?version=2"
+        )
+        checkpoint = self._log(path)
         problem = signature_problem(
             checkpoint, self.trusted_keys, self.trusted_pq_key_ids
         )
         if problem is not None:
             raise PublishError(f"the log's checkpoint {problem}; not publishing it")
+        if self.latest and checkpoint["checkpoint_hash"] == self._published:
+            return {
+                "tree_size": checkpoint["record_count"],
+                "checkpoint_hash": checkpoint["checkpoint_hash"],
+                "unchanged": True,
+            }
         cosignatures, errors = [], []
         for target in self.witnesses:
             try:
@@ -264,6 +287,7 @@ class Publisher:
             "written_to": locations,
             "errors": errors,
         }
+        self._published = checkpoint["checkpoint_hash"]
         if len(cosignatures) < self.min_witnesses:
             raise PublishError(
                 f"{len(cosignatures)} of {self.min_witnesses} required witnesses "
@@ -298,6 +322,14 @@ def main(argv: list[str] | None = None) -> int:
         help="dir:/path or s3://bucket/prefix?retain_days=N",
     )
     parser.add_argument("--every", type=float, default=0, help="seconds; 0 runs once")
+    parser.add_argument(
+        "--latest",
+        action="store_true",
+        help=(
+            "publish the log's newest scheduled checkpoint (PV_CHECKPOINT_EVERY on "
+            "the log, ADR 0056), each one once, instead of one signed per run"
+        ),
+    )
     args = parser.parse_args(argv)
     publisher = Publisher(
         log_url=args.log_url,
@@ -307,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
         witnesses=[WitnessTarget.parse(spec) for spec in args.witness],
         sinks=[sink_from_spec(spec) for spec in args.sink],
         min_witnesses=args.min_witnesses,
+        latest=args.latest,
     )
     while True:
         try:

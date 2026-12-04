@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3753+ automated tests, run in CI on every commit
+- 3802+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1006,13 +1006,39 @@ and signature verification.
   interval between fetches is the exposure.
 - It must be kept by a party who cannot rewrite it. A checkpoint fetched
   from the operator together with the export proves only that the two
-  agree. No transparency log or external anchoring is shipped; scheduling
-  the fetch into customer-held storage is the deployment's job.
-- The log head depends on export order. Both stores export in insertion
-  order (`ORDER BY seq`); a store migration that renumbers rows would make
-  old checkpoints unverifiable.
+  agree. Witnesses and the publisher (ADR 0054) are how it leaves the
+  operator's hands; running them is the deployment's job.
+- The log head depends on export order. Both stores export records in the
+  order the log gave them leaves, then any not yet sequenced by seq
+  (ADR 0056). On SQLite that is insertion order; on PostgreSQL a record
+  that committed late follows records numbered after it. A migration that
+  renumbers rows or drops `log_leaves` would make old checkpoints
+  unverifiable.
 - Without `--checkpoint` the verifier prints `completeness : NOT VERIFIED`
   and still returns PASS for a consistent file.
+
+## A checkpoint every second covers decisions only once someone else holds it
+
+`PV_CHECKPOINT_EVERY=1` signs a version 2 checkpoint every second from a
+tree the log keeps as records arrive (ADR 0056); CI's `latency` job shows
+decision latency stays within budget on a 100,000-record log. Limits:
+
+- A scheduled checkpoint shortens the window only when it leaves the
+  operator's hands: the publisher (`--latest --every 1`) to witnesses or
+  create-only storage. Kept only in the log's own database, it proves what
+  any checkpoint fetched from the operator proves.
+- It is off by default. Without it a checkpoint is made only when someone
+  asks, and the window is however often they ask.
+- Each checkpoint lists every agent's chain head, as before. With many
+  agents at one a second, that size is the cost; a round with no new
+  records signs nothing and the publisher publishes each checkpoint once.
+- The latency budget is measured on SQLite, where the sequencer shares the
+  write lock with decisions, on CI runners and a cloud VM, not on your
+  hardware. On PostgreSQL the sequencer does not block inserts, and only
+  correctness is tested there.
+- The first round after upgrading a large log sequences all of it once
+  (100,000 records took 0.67 s here), and SQLite indexes record hashes at
+  first start.
 
 ## Post-quantum signatures cover checkpoints, not every artifact
 

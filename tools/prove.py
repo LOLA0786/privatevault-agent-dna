@@ -37,6 +37,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -248,6 +249,39 @@ def run_audit_verifier() -> dict:
     }
 
 
+def run_latency_guard() -> dict:
+    """tools/latency_guard.py on a 20,000-record log: the numbers, sealed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "latency.json"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "tools" / "latency_guard.py"),
+                "--records",
+                "20000",
+                "--decisions",
+                "500",
+                "--out",
+                str(out),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        if not out.exists():
+            tail = (proc.stdout + proc.stderr).strip().splitlines()[-3:]
+            return {"note": "latency guard did not run: " + " | ".join(tail)}
+        result = json.loads(out.read_text())
+    on, off = result["decide_with_checkpoints"], result["decide_without_checkpoints"]
+    result["summary"] = (
+        f"p99 {off['p99_ms']} ms -> {on['p99_ms']} ms with checkpoints every "
+        f"{result['every_seconds']:g} s on {result['log_size_at_end']:,} records; "
+        f"{'within' if result['within_budget'] else 'OVER'} budget"
+    )
+    return result
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="Re-run every claim gate and seal a pv-proof-of-run/1 envelope."
@@ -275,6 +309,10 @@ def main() -> int:
     print("== 5/5 discovery verifier on canonical vector ==", flush=True)
     discovery = run_discovery_verifier()
     print(f"   {discovery.get('verdict_line', discovery)}")
+
+    print("== latency with one-second checkpoints (recorded, ADR 0056) ==", flush=True)
+    latency = run_latency_guard()
+    print(f"   {latency.get('summary') or latency.get('note')}")
 
     gates_ok = all(
         [
@@ -308,6 +346,9 @@ def main() -> int:
             "discovery_verifier": discovery,
         },
         "all_gates_passed": gates_ok,
+        # Recorded, not gated: a busy laptop must not fail the proof. The
+        # 100,000-record run in CI's latency job is the gate (ADR 0056).
+        "latency_guard": latency,
         "reproduction": "clone the commit above, run: python tools/prove.py",
     }
     envelope = seal(body)

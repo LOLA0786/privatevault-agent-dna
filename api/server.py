@@ -12,6 +12,7 @@ response is returned — no decision without a record.
 Audit surface:
   GET /v1/audit/export  -> canonical JSONL (feed to tools/verify_records.py)
   GET /v1/audit/checkpoint -> signed commitment to the whole log (completeness)
+  GET /v1/audit/checkpoint/latest -> newest scheduled checkpoint (ADR 0056)
   GET /v1/verify        -> in-process chain verification per agent
 """
 
@@ -585,6 +586,19 @@ def _announce_composition(composition: dict[str, dict[str, Any]]) -> None:
         )
 
 
+def _start_checkpointer(runtime: Any) -> Any:
+    """ADR 0056: scheduled checkpoints, beside the request path."""
+    if runtime.checkpoint_schedule is None or not hasattr(runtime.store, "log_batch"):
+        return None
+    from agent_dna.checkpointer import Checkpointer
+
+    checkpointer = Checkpointer(
+        runtime.store, runtime.signer, runtime.checkpoint_schedule
+    )
+    checkpointer.start()
+    return checkpointer
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # One composition root for every transport (audit Commit set 3):
@@ -677,8 +691,11 @@ async def lifespan(app: FastAPI):
         f"runtime_ready auth_enabled={runtime.apikeys.enabled} "
         f"db={getattr(runtime.store, 'path', '')}",
     )
+    state["checkpointer"] = _start_checkpointer(runtime)
     yield
     set_ready(False)
+    if state.get("checkpointer") is not None:
+        state["checkpointer"].stop()
     if state.get("lineage") is not None:
         state["lineage"].close()
     for decide_ledger in ("reservations", "delegation_budgets", "decide_limits"):
@@ -1639,7 +1656,16 @@ def runtime_composition():
     """The composition manifest: which enforcement levels are attached
     and why the rest are not. Honesty surface -- an operator or
     auditor can see exactly what this deployment enforces."""
-    return {"composition": state["runtime"].composition}
+    composition = state["runtime"].composition
+    if state.get("checkpointer") is not None:
+        composition = {
+            **composition,
+            "checkpoints": {
+                **composition["checkpoints"],
+                "live": state["checkpointer"].status(),
+            },
+        }
+    return {"composition": composition}
 
 
 # ---------- query surface ----------------------------------------------------
@@ -1948,6 +1974,31 @@ def audit_checkpoint(version: int = 1):
 
 
 @app.get(
+    "/v1/audit/checkpoint/latest",
+    dependencies=[Depends(require_audit_or_full_key)],
+)
+def audit_latest_checkpoint():
+    """The newest scheduled checkpoint (``PV_CHECKPOINT_EVERY``, ADR 0056),
+    signed once when it was made: what ``agent_dna.publisher --latest``
+    takes to witnesses. Reading it signs nothing. 404 until the first."""
+    store = state["store"]
+    latest = (
+        store.log_latest_checkpoint()
+        if hasattr(store, "log_latest_checkpoint")
+        else None
+    )
+    if latest is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "no scheduled checkpoint yet; set PV_CHECKPOINT_EVERY, or use "
+                "GET /v1/audit/checkpoint for one made now"
+            ),
+        )
+    return latest
+
+
+@app.get(
     "/v1/audit/proof/inclusion",
     dependencies=[Depends(require_audit_or_full_key)],
 )
@@ -1955,11 +2006,15 @@ def audit_inclusion_proof(record_hash: str, tree_size: int):
     """RFC 9162 proof that one record is among the first ``tree_size``,
     checked against a version 2 checkpoint of that size
     (``tools/verify_inclusion.py``)."""
+    from agent_dna import log_tree
     from agent_dna.checkpoint import inclusion_proof_for, store_record_hashes
 
+    store = state["store"]
     try:
+        if hasattr(store, "log_batch"):  # from the kept tree (ADR 0056)
+            return log_tree.inclusion(store, record_hash.lower(), tree_size)
         return inclusion_proof_for(
-            store_record_hashes(state["store"]), record_hash.lower(), tree_size
+            store_record_hashes(store), record_hash.lower(), tree_size
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -1972,10 +2027,14 @@ def audit_inclusion_proof(record_hash: str, tree_size: int):
 def audit_consistency_proof(first: int, second: int):
     """RFC 9162 proof that the first ``first`` records are a prefix of the
     first ``second``: what a witness checks before countersigning."""
+    from agent_dna import log_tree
     from agent_dna.checkpoint import consistency_proof_for, store_record_hashes
 
+    store = state["store"]
     try:
-        return consistency_proof_for(store_record_hashes(state["store"]), first, second)
+        if hasattr(store, "log_batch"):  # from the kept tree (ADR 0056)
+            return log_tree.consistency(store, first, second)
+        return consistency_proof_for(store_record_hashes(store), first, second)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

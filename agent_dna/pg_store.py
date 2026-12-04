@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -121,6 +122,115 @@ CREATE TABLE IF NOT EXISTS suspensions (
 # Any fixed key: serialises schema creation when several instances start.
 _SCHEMA_LOCK = "pv:schema:decision-store"
 
+# ADR 0056: the audit log's Merkle tree, kept as records arrive. The trigger
+# queues every record in its inserting transaction, so a record that commits
+# after a later-numbered one is queued, not lost; agent_dna.log_tree gives
+# queued records their leaves under _LOG_LOCK. Written once, never changed.
+_LOG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS log_pending (
+    seq BIGINT PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS log_leaves (
+    leaf_index  BIGINT PRIMARY KEY,
+    seq         BIGINT NOT NULL UNIQUE,
+    record_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS log_nodes (
+    level SMALLINT NOT NULL,
+    idx   BIGINT NOT NULL,
+    hash  BYTEA NOT NULL,
+    PRIMARY KEY (level, idx)
+);
+CREATE TABLE IF NOT EXISTS log_state (
+    id    SMALLINT PRIMARY KEY CHECK (id = 1),
+    state TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS log_checkpoints (
+    id              BIGSERIAL PRIMARY KEY,
+    record_count    BIGINT NOT NULL,
+    created_at      DOUBLE PRECISION NOT NULL,
+    checkpoint_hash TEXT NOT NULL,
+    body            TEXT NOT NULL
+);
+CREATE OR REPLACE FUNCTION pv_log_queue_record() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO log_pending (seq) VALUES (NEW.seq);
+    RETURN NULL;
+END;
+$$;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgname = 'log_queue_record' AND tgrelid = 'records'::regclass
+    ) THEN
+        CREATE TRIGGER log_queue_record AFTER INSERT ON records
+        FOR EACH ROW EXECUTE FUNCTION pv_log_queue_record();
+    END IF;
+END
+$$;
+"""
+# Records written before the trigger existed are queued once, in seq order,
+# so the tree over them is exactly the one earlier checkpoints committed to.
+_LOG_BACKFILL = """
+INSERT INTO log_pending (seq)
+SELECT r.seq FROM records AS r
+WHERE NOT EXISTS (SELECT 1 FROM log_leaves AS l WHERE l.seq = r.seq)
+ON CONFLICT (seq) DO NOTHING
+"""
+_LOG_LOCK = "pv:log:sequence"
+_LOG_CHECKPOINT_LOCK = "pv:log:checkpoint"
+_LOG_PENDING = (
+    "SELECT p.seq, r.record_hash, r.kind, r.agent_id FROM log_pending AS p "
+    "JOIN records AS r ON r.seq = p.seq "
+    "WHERE NOT EXISTS (SELECT 1 FROM log_leaves AS l WHERE l.seq = p.seq) "
+    "ORDER BY p.seq LIMIT %s"
+)
+_EXPORT_IN_LEAF_ORDER = (
+    "SELECT r.body FROM records AS r LEFT JOIN log_leaves AS l ON l.seq = r.seq "
+    "ORDER BY (l.leaf_index IS NULL), l.leaf_index, r.seq"
+)
+
+
+class _PostgresLogBatch:
+    """One sequencing transaction, under _LOG_LOCK, for agent_dna.log_tree."""
+
+    def __init__(self, cur: Any) -> None:
+        self._cur = cur
+
+    def state(self) -> str | None:
+        self._cur.execute("SELECT state FROM log_state WHERE id = 1")
+        row = self._cur.fetchone()
+        return row[0] if row else None
+
+    def write(
+        self,
+        start: int,
+        leaves: list[tuple[int, int, str]],
+        nodes: list[tuple[int, int, bytes]],
+        state: str,
+    ) -> None:
+        """The leaves from ``start`` on, their subtree roots, the state; and
+        the queue entries of exactly the records just given leaves."""
+        cur = self._cur
+        seqs = [seq for _, seq, _ in leaves]
+        cur.executemany(
+            "INSERT INTO log_leaves (leaf_index, seq, record_hash) VALUES (%s, %s, %s)",
+            leaves,
+        )
+        if nodes:
+            cur.executemany(
+                "INSERT INTO log_nodes (level, idx, hash) VALUES (%s, %s, %s)", nodes
+            )
+        cur.execute("DELETE FROM log_pending WHERE seq = ANY(%s)", (seqs,))
+        cur.execute(
+            "INSERT INTO log_state (id, state) VALUES (1, %s) "
+            "ON CONFLICT (id) DO UPDATE SET state = excluded.state",
+            (state,),
+        )
+
+
 _INSERT_RECORD = (
     "INSERT INTO records (kind, record_id, agent_id, capability, decision, "
     "decision_ref, prev_hash, record_hash, body) "
@@ -201,6 +311,10 @@ class PostgresDecisionStore:
             _lock(cur, _SCHEMA_LOCK)
             cur.execute(_SCHEMA)
             cur.execute(READ_INDEXES)
+            cur.execute(_LOG_SCHEMA)
+            cur.execute("SELECT 1 FROM log_state")
+            if cur.fetchone() is None:
+                cur.execute(_LOG_BACKFILL)
 
     @property
     def pool(self) -> Any:
@@ -680,9 +794,98 @@ class PostgresDecisionStore:
     # ---- audit export -----------------------------------------------------
 
     def export_jsonl(self, path: str | Path) -> Path:
+        """In the log's order: sequenced records by leaf, then the rest by
+        seq (ADR 0056)."""
         path = Path(path)
-        path.write_text("\n".join(self._rows()) + "\n")
+        rows = self._fetchall(_EXPORT_IN_LEAF_ORDER)
+        path.write_text("\n".join(r[0] for r in rows) + "\n")
         return path
+
+    # ---- the log's Merkle tree (ADR 0056, agent_dna.log_tree) ----------------
+
+    @contextmanager
+    def log_batch(self) -> Iterator[_PostgresLogBatch]:
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            _lock(cur, _LOG_LOCK)
+            yield _PostgresLogBatch(cur)
+
+    def log_state(self) -> str | None:
+        row = self._fetchone("SELECT state FROM log_state WHERE id = 1")
+        return row[0] if row else None
+
+    def log_pending_count(self) -> int:
+        return int(self._fetchone("SELECT count(*) FROM log_pending")[0])
+
+    def log_pending_rows(self, limit: int) -> list[tuple[int, str, str, str]]:
+        return [
+            (int(r[0]), str(r[1]), str(r[2]), str(r[3]))
+            for r in self._fetchall(_LOG_PENDING, (int(limit),))
+        ]
+
+    def log_leaf_index(self, record_hash: str) -> int | None:
+        row = self._fetchone(
+            "SELECT min(l.leaf_index) FROM records AS r "
+            "JOIN log_leaves AS l ON l.seq = r.seq WHERE r.record_hash = %s",
+            (record_hash,),
+        )
+        return None if row is None or row[0] is None else int(row[0])
+
+    def log_leaf_hashes(self, indices: Sequence[int]) -> dict[int, str]:
+        if not indices:
+            return {}
+        rows = self._fetchall(
+            "SELECT leaf_index, record_hash FROM log_leaves WHERE leaf_index = ANY(%s)",
+            (list(indices),),
+        )
+        return {int(index): record_hash for index, record_hash in rows}
+
+    def log_nodes(
+        self, keys: Sequence[tuple[int, int]]
+    ) -> dict[tuple[int, int], bytes]:
+        if not keys:
+            return {}
+        rows = self._fetchall(
+            "SELECT n.level, n.idx, n.hash FROM log_nodes AS n "
+            "JOIN unnest(%s::smallint[], %s::bigint[]) AS k(level, idx) "
+            "ON n.level = k.level AND n.idx = k.idx",
+            ([k[0] for k in keys], [k[1] for k in keys]),
+        )
+        return {(int(level), int(idx)): bytes(node) for level, idx, node in rows}
+
+    def log_store_checkpoint(self, checkpoint: dict[str, Any], keep: int = 100) -> bool:
+        """Keep a scheduled checkpoint unless one as large is already kept;
+        only the newest ``keep`` are kept (the publisher's sinks hold the
+        history)."""
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            _lock(cur, _LOG_CHECKPOINT_LOCK)
+            cur.execute("SELECT max(record_count) FROM log_checkpoints")
+            row = cur.fetchone()
+            held = row[0] if row else None
+            if held is not None and held >= checkpoint["record_count"]:
+                return False
+            cur.execute(
+                "INSERT INTO log_checkpoints "
+                "(record_count, created_at, checkpoint_hash, body) "
+                "VALUES (%s, %s, %s, %s)",
+                (
+                    checkpoint["record_count"],
+                    checkpoint["created_at"],
+                    checkpoint["checkpoint_hash"],
+                    json.dumps(checkpoint, sort_keys=True),
+                ),
+            )
+            cur.execute(
+                "DELETE FROM log_checkpoints WHERE id NOT IN "
+                "(SELECT id FROM log_checkpoints ORDER BY id DESC LIMIT %s)",
+                (keep,),
+            )
+            return True
+
+    def log_latest_checkpoint(self) -> dict[str, Any] | None:
+        row = self._fetchone(
+            "SELECT body FROM log_checkpoints ORDER BY record_count DESC, id DESC LIMIT 1"
+        )
+        return None if row is None else json.loads(row[0])
 
     def export_envelopes_jsonl(self, path: str | Path) -> Path:
         path = Path(path)

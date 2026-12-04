@@ -51,6 +51,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,101 @@ def checkpoint_hash(checkpoint: dict[str, Any]) -> str:
     return hashlib.sha256(tag + canonical.encode()).hexdigest()
 
 
+@dataclass
+class Tally:
+    """Everything a checkpoint counts, folded one record at a time.
+
+    ``build_checkpoint`` folds an export; ``agent_dna.log_tree`` folds the
+    log as records are sequenced (ADR 0056). Both use this, so the two can
+    never disagree about a count or a head.
+    """
+
+    record_count: int = 0
+    decision_count: int = 0
+    execution_count: int = 0
+    log_head: str = LOG_GENESIS
+    agents: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def add(self, record_hash: str, kind: str | None, agent_id: Any) -> None:
+        self.log_head = advance(self.log_head, record_hash)
+        self.record_count += 1
+        if (kind or "decision") == "execution":
+            self.execution_count += 1
+            return
+        self.decision_count += 1
+        entry = self.agents.setdefault(str(agent_id), {"decisions": 0, "head": ""})
+        entry["decisions"] += 1
+        entry["head"] = record_hash
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "record_count": self.record_count,
+            "decision_count": self.decision_count,
+            "execution_count": self.execution_count,
+            "log_head": self.log_head,
+            "agents": self.agents,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Tally:
+        return cls(
+            record_count=int(data["record_count"]),
+            decision_count=int(data["decision_count"]),
+            execution_count=int(data["execution_count"]),
+            log_head=str(data["log_head"]),
+            agents={
+                str(k): {"decisions": int(v["decisions"]), "head": str(v["head"])}
+                for k, v in data["agents"].items()
+            },
+        )
+
+
+def assemble_checkpoint(
+    tally: Tally,
+    *,
+    root_hash: bytes | None,
+    signer: Any = None,
+    now: float | None = None,
+    version: int = 1,
+    origin: str | None = None,
+) -> dict[str, Any]:
+    """A checkpoint from its counts and, for version 2, its Merkle root.
+
+    ``signer`` is a ReceiptSigner (anything with ``sign_hash``); without one
+    the checkpoint is unsigned and a verifier given trusted keys rejects it.
+    A signer holding an ML-DSA key signs it hybrid (``sign_hash_hybrid``).
+    """
+    if version not in (1, 2):
+        raise ValueError("checkpoint version is 1 or 2")
+    checkpoint: dict[str, Any] = {
+        "spec": SPEC if version == 1 else SPEC_V2,
+        "checkpoint_id": f"cp-{uuid.uuid4()}",
+        "created_at": time.time() if now is None else float(now),
+        "record_count": tally.record_count,
+        "decision_count": tally.decision_count,
+        "execution_count": tally.execution_count,
+        "log_head": tally.log_head,
+        "agents": {k: dict(v) for k, v in tally.agents.items()},
+    }
+    if version == 2:
+        if root_hash is None:
+            raise ValueError("a version 2 checkpoint needs its Merkle root")
+        name = origin if origin is not None else os.getenv(ORIGIN_ENV, DEFAULT_ORIGIN)
+        if not name or not isinstance(name, str):
+            raise ValueError("a version 2 checkpoint needs a non-empty origin")
+        checkpoint["origin"] = name
+        checkpoint["root_hash"] = root_hash.hex()
+    digest = checkpoint_hash(checkpoint)
+    checkpoint["checkpoint_hash"] = digest
+    if signer is None:
+        checkpoint["signature"] = None
+    elif getattr(signer, "pq_signer", None) is not None:
+        checkpoint["signature"] = signer.sign_hash_hybrid(digest)
+    else:
+        checkpoint["signature"] = signer.sign_hash(digest).to_dict()
+    return checkpoint
+
+
 def build_checkpoint(
     lines: Iterable[str],
     *,
@@ -111,9 +207,7 @@ def build_checkpoint(
     """
     if version not in (1, 2):
         raise ValueError("checkpoint version is 1 or 2")
-    head = LOG_GENESIS
-    total = decisions = executions = 0
-    agents: dict[str, dict[str, Any]] = {}
+    tally = Tally()
     leaves: list[bytes] = []
     for raw in lines:
         line = raw.strip()
@@ -121,45 +215,17 @@ def build_checkpoint(
             continue
         record = json.loads(line)
         record_hash = record["record_hash"]
-        head = advance(head, record_hash)
+        tally.add(record_hash, record.get("kind", "decision"), record.get("agent_id"))
         if version == 2:
             leaves.append(merkle.leaf_hash(record_hash))
-        total += 1
-        if record.get("kind", "decision") == "execution":
-            executions += 1
-        else:
-            decisions += 1
-            entry = agents.setdefault(
-                str(record.get("agent_id")), {"decisions": 0, "head": ""}
-            )
-            entry["decisions"] += 1
-            entry["head"] = record_hash
-
-    checkpoint: dict[str, Any] = {
-        "spec": SPEC if version == 1 else SPEC_V2,
-        "checkpoint_id": f"cp-{uuid.uuid4()}",
-        "created_at": time.time() if now is None else float(now),
-        "record_count": total,
-        "decision_count": decisions,
-        "execution_count": executions,
-        "log_head": head,
-        "agents": agents,
-    }
-    if version == 2:
-        name = origin if origin is not None else os.getenv(ORIGIN_ENV, DEFAULT_ORIGIN)
-        if not name or not isinstance(name, str):
-            raise ValueError("a version 2 checkpoint needs a non-empty origin")
-        checkpoint["origin"] = name
-        checkpoint["root_hash"] = merkle.root(leaves).hex()
-    digest = checkpoint_hash(checkpoint)
-    checkpoint["checkpoint_hash"] = digest
-    if signer is None:
-        checkpoint["signature"] = None
-    elif getattr(signer, "pq_signer", None) is not None:
-        checkpoint["signature"] = signer.sign_hash_hybrid(digest)
-    else:
-        checkpoint["signature"] = signer.sign_hash(digest).to_dict()
-    return checkpoint
+    return assemble_checkpoint(
+        tally,
+        root_hash=merkle.root(leaves) if version == 2 else None,
+        signer=signer,
+        now=now,
+        version=version,
+        origin=origin,
+    )
 
 
 def _ed25519_half_problem(
@@ -269,7 +335,15 @@ def export_failures(
 def checkpoint_for_store(
     store: Any, *, signer: Any = None, version: int = 1, origin: str | None = None
 ) -> dict[str, Any]:
-    """Checkpoint of everything a store would export right now."""
+    """Checkpoint of everything a store would export right now.
+
+    A store that keeps the log's tree (SQLite and PostgreSQL, ADR 0056)
+    answers from it without re-reading the log; any other store is exported
+    and hashed whole, as before."""
+    if hasattr(store, "log_batch"):
+        from . import log_tree
+
+        return log_tree.checkpoint(store, signer=signer, version=version, origin=origin)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(store.export_jsonl(Path(tmp) / "records.jsonl"))
         with open(path, encoding="utf-8") as handle:

@@ -6,7 +6,7 @@ Nodes are directories; numbers are module counts. Solid arrow: imported at impor
 
 ```mermaid
 flowchart LR
-  n0["agent_dna (core modules)<br/>90 modules"]
+  n0["agent_dna (core modules)<br/>92 modules"]
   n1["agent_dna/adapters_framework<br/>2 modules"]
   n2["agent_dna/adapters_policy<br/>5 modules"]
   n3["agent_dna/audit_connector<br/>5 modules"]
@@ -30,7 +30,7 @@ flowchart LR
   n21["examples<br/>32 modules"]
   n22["experimental<br/>62 modules"]
   n23["rust/pv_runtime (PyO3)"]
-  n24["tools<br/>46 modules"]
+  n24["tools<br/>47 modules"]
   n0 -.->|1| n2
   n0 -->|5| n4
   n0 -->|1| n5
@@ -62,7 +62,7 @@ flowchart LR
   n15 -->|14| n0
   n16 -->|8| n0
   n17 -->|2| n0
-  n20 -->|33| n0
+  n20 -->|36| n0
   n20 -->|1| n4
   n20 -->|3| n11
   n20 -->|3| n12
@@ -79,13 +79,13 @@ flowchart LR
   n21 -->|1| n22
   n22 -->|15| n0
   n22 -->|1| n5
-  n24 -->|52| n0
+  n24 -->|59| n0
   n24 -->|3| n4
   n24 -->|3| n11
   n24 -->|1| n13
   n24 -->|3| n15
   n24 -->|3| n16
-  n24 -.->|3| n20
+  n24 -.->|4| n20
   n24 -->|1| n22
   n24 -->|1| n23
 ```
@@ -94,9 +94,9 @@ flowchart LR
 
 | Directory | Modules | Lines |
 |---|---:|---:|
-| `agent_dna (core modules)` | 90 |
+| `agent_dna (core modules)` | 92 |
 | `experimental` | 62 |
-| `tools` | 46 |
+| `tools` | 47 |
 | `examples` | 32 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/gateway` | 15 |
@@ -126,18 +126,18 @@ flowchart LR
 | `agent_dna.authority_v01` | 47 | 1 |
 | `agent_dna.decision` | 30 | 6 |
 | `agent_dna.trace` | 29 | 0 |
-| `agent_dna` | 23 | 21 |
+| `agent_dna` | 27 | 21 |
 | `agent_dna.advisory` | 17 | 0 |
 | `agent_dna.execution_v01` | 15 | 5 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
 | `agent_dna.multi_agent.base` | 13 | 1 |
+| `agent_dna.checkpoint` | 12 | 6 |
 | `agent_dna.gateway.errors` | 12 | 0 |
 | `agent_dna.key_custody` | 12 | 0 |
 | `agent_dna.adapters` | 11 | 1 |
 | `agent_dna.apikeys` | 11 | 1 |
-| `agent_dna.decision_recorder` | 10 | 5 |
-| `agent_dna.pq_signing` | 10 | 0 |
-| `agent_dna.signer_python` | 10 | 3 |
+| `agent_dna.sqlite_store` | 11 | 6 |
+| `agent_dna.decision_record` | 10 | 4 |
 
 ## Import-time cycles
 
