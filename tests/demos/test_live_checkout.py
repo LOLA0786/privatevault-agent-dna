@@ -1,4 +1,5 @@
-"""Live refund demo (demos/live_checkout): three real processes over HTTP, a
+"""Live refund demo (demos/live_checkout): real processes over HTTP (the
+API, the gate, the payments mock, the log witness and the publisher), a
 refund agent working a 15-request queue with a mocked model, a human
 approver in another process.
 
@@ -39,7 +40,21 @@ Claims -> tests:
   - With the server's reservation removed, two decisions for one refund are
     two permits, and the gate still pays the refund once (ADR 0040)
     -> test_two_decisions_for_one_refund_pay_once
-  - The real model works the queue through the same path (opt-in)
+  - At the end of a run the decision log is checked as an auditor would:
+    the signed export, the envelopes and the newest witnessed checkpoint
+    pass verify_records.py with the log's Ed25519 and ML-DSA keys and the
+    witness pinned, and fail with one byte changed; every record was under
+    a witnessed checkpoint within seconds; the decide round trips are kept
+    -> test_decision_log_checked_as_an_auditor_would
+  - The check's arithmetic; an empty log, and a run without a publisher,
+    are reported instead of waited on
+    -> test_coverage_counts_to_the_first_tree_holding_each_record,
+       test_without_a_publisher_the_check_says_so
+  - The Anthropic client reads ANTHROPIC_WORKSPACE_ID and
+    ANTHROPIC_EXTRA_HEADERS whoever builds it
+    -> test_the_anthropic_client_takes_its_workspace_from_the_environment
+  - The real model works the queue through the same path (opt-in; run it
+    with -k real_model: -k live matches this file's name)
     -> test_live_agent_with_real_model
 """
 
@@ -74,9 +89,9 @@ from demos.live_checkout.refunds import RefundLedger, load_queue
 
 REPO = Path(__file__).resolve().parents[2]
 DEMO = REPO / "demos" / "live_checkout"
-SERVICES = ("privatevault", "gate", "payments_api")
-HEALTH = {"privatevault": "/ready", "gate": "/_health", "payments_api": "/_health"}
-PORT_KEY = {"privatevault": "privatevault", "gate": "gate", "payments_api": "payments"}
+SERVICES = tuple(name for name, _, _ in cfg.SERVICES)
+HEALTH = {name: path for name, _, path in cfg.SERVICES if path}
+PORT_KEY = {name: key for name, key, _ in cfg.SERVICES if key}
 
 
 def _free_ports(names: tuple[str, ...]) -> dict[str, int]:
@@ -131,7 +146,7 @@ class World:
 
 
 def _start_world(run_dir: Path, *, without: tuple[str, ...] = ()) -> World:
-    ports = _free_ports(("privatevault", "gate", "payments"))
+    ports = _free_ports(tuple(PORT_KEY.values()))
     bootstrap(run_dir, force=True, ports=ports)
     if without:
         # Run with one layer of the shipped configuration removed, to show
@@ -156,10 +171,7 @@ def _start_world(run_dir: Path, *, without: tuple[str, ...] = ()) -> World:
                 sys.executable,
                 "-m",
                 f"demos.live_checkout.services.{name}",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(ports[PORT_KEY[name]]),
+                *cfg.service_args(name, ports),
                 "--run-dir",
                 str(run_dir),
             ],
@@ -168,7 +180,7 @@ def _start_world(run_dir: Path, *, without: tuple[str, ...] = ()) -> World:
             stdout=log.open("w"),
             stderr=subprocess.STDOUT,
         )
-    for name in SERVICES:
+    for name in HEALTH:
         _wait(f"http://127.0.0.1:{ports[PORT_KEY[name]]}{HEALTH[name]}")
     return World(run_dir=run_dir, ports=ports, procs=procs, logs=logs)
 
@@ -380,15 +392,22 @@ def test_saved_run_replays_identically(full_run, capsys):
     live_rows = [table_row(r) for r in full_run["rows"]]
     replayed_rows = [table_row(r) for r in rows]
     assert live_rows == replayed_rows
+    assert summary["decision_log"] == full_run["meta"]["decision_log"]
     end_screen(
         rows,
         summary["impact"],
         summary["verification"],
-        {**meta, "usage": summary["usage"], "cost_usd": summary["cost_usd"]},
+        {
+            **meta,
+            "usage": summary["usage"],
+            "cost_usd": summary["cost_usd"],
+            "decision_log": summary["decision_log"],
+        },
     )
     out = capsys.readouterr().out
     assert "PrivateVault prevented" in out and "would have been paid" in out
     assert "verified independently" in out
+    assert "decision log, as an auditor checks it" in out
     # The CLI replay path needs no services and no key.
     proc = subprocess.run(
         [sys.executable, str(DEMO / "agent.py"), "--replay", str(full_run["path"])],
@@ -401,9 +420,115 @@ def test_saved_run_replays_identically(full_run, capsys):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "replaying saved run" in proc.stdout
     assert "REFUSED 409 DUPLICATE_TRANSACTION" in proc.stdout
+    assert "Decision log:" in proc.stdout
     assert f"prevented ₹{full_run['summary']['prevented']:,}".replace(
         ",", ""
     ) in proc.stdout.replace(",", "")
+
+
+def test_decision_log_checked_as_an_auditor_would(full_run):
+    check = full_run["meta"]["decision_log"]
+    assert check["ok"] is True, check.get("problem") or check.get("ok_output")
+    # 13 refunds issued; #6 and #7 decided twice, the second with the approval
+    decide_calls = sum(len(r.decide_ms) for r in full_run["rows"])
+    assert decide_calls == 15 and check["decide_ms"]["n"] == decide_calls
+    assert check["records"] == check["tree_size"] == check["decisions"] == decide_calls
+    assert check["verdict"].startswith("VERDICT: PASS")
+    assert "witnessed by 1 of 1 required (auditor-witness)" in check["completeness"]
+    assert "ML-DSA key pinned" in check["completeness"]
+    assert (
+        "this file matches it" in check["custody"] and "for auditor" in check["custody"]
+    )
+    assert "ML-DSA key pinned" in check["custody"]
+    assert check["manifest_signature"] == "Ed25519+ML-DSA-65"
+    assert check["tampered_verdict"].startswith("VERDICT: FAIL")
+    assert "record_hash mismatch" in check["tampered_first_failure"]
+    # a checkpoint each second and a publication each second
+    assert check["coverage_s"]["n"] == check["records"]
+    assert check["coverage_s"]["max"] <= 5.0, check["coverage_s"]
+
+
+def test_the_anthropic_client_takes_its_workspace_from_the_environment(monkeypatch):
+    """The opt-in tests and the ablation build the client themselves; a key
+    that needs a workspace worked for agent.py and was refused for them (400,
+    seen on a Mac)."""
+    import types
+
+    from demos.live_checkout.agent import AnthropicLLM
+
+    made: dict = {}
+
+    class Client:
+        def __init__(self, **kwargs):
+            made.update(kwargs)
+
+    monkeypatch.setitem(
+        sys.modules, "anthropic", types.SimpleNamespace(Anthropic=Client)
+    )
+    monkeypatch.setenv("ANTHROPIC_WORKSPACE_ID", "wrkspc_demo")
+    monkeypatch.setenv("ANTHROPIC_EXTRA_HEADERS", '{"x-example": "1"}')
+    llm = AnthropicLLM("claude-sonnet-5-5")
+    assert llm._request_extras()["workspace_id"] == "wrkspc_demo"
+    assert made["default_headers"] == {"x-example": "1"}
+    monkeypatch.delenv("ANTHROPIC_WORKSPACE_ID")
+    monkeypatch.delenv("ANTHROPIC_EXTRA_HEADERS")
+    assert "workspace_id" not in AnthropicLLM("claude-sonnet-5-5")._request_extras()
+
+
+def test_coverage_counts_to_the_first_tree_holding_each_record():
+    from demos.live_checkout.decision_log import coverage
+
+    records = [{"timestamp": 10.0}, {"timestamp": 10.5}, {"timestamp": 11.0}]
+    # record i is covered once a published tree holds i + 1 records
+    assert coverage(records, [(11.0, 1), (12.0, 3)]) == [1.0, 1.5, 1.0]
+    assert coverage(records, [(11.0, 1)]) == [1.0]  # the others: not yet
+
+
+def test_without_a_publisher_the_check_says_so(tmp_path, monkeypatch):
+    from demos.live_checkout import decision_log
+
+    run_dir = tmp_path / "run"
+    bootstrap(run_dir, force=True)
+
+    def fetched(url: str, key: str, out: Path) -> dict[str, Path]:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "records.jsonl").write_text('{"kind":"decision","timestamp":1.0}\n')
+        (out / "manifest.json").write_text("{}")
+        (out / "envelopes.jsonl").write_text("")
+        return {
+            name: out / f"{name}.{ext}"
+            for name, ext in (
+                ("records", "jsonl"),
+                ("manifest", "json"),
+                ("envelopes", "jsonl"),
+            )
+        }
+
+    def empty(url: str, key: str, out: Path) -> dict[str, Path]:
+        files = fetched(url, key, out)
+        files["records"].write_text("")
+        return files
+
+    monkeypatch.setattr(decision_log, "fetch_audit", empty)
+    check = decision_log.check(run_dir, "http://127.0.0.1:9", decide_ms=[])
+    assert (
+        check is not None
+        and check["problem"] == "the log is empty: run the agent first"
+    )
+
+    monkeypatch.setattr(decision_log, "fetch_audit", fetched)
+    started = time.monotonic()
+    check = decision_log.check(
+        run_dir, "http://127.0.0.1:9", decide_ms=[], timeout_s=0.5
+    )
+    assert time.monotonic() - started < 5
+    assert check is not None and check["ok"] is False
+    assert "is the publisher running" in check["problem"]
+    # a run directory from before the check existed: no section at all
+    ready = json.loads((run_dir / "READY").read_text())
+    del ready["decision_pq_key_id"]
+    (run_dir / "READY").write_text(json.dumps(ready))
+    assert decision_log.check(run_dir, "http://127.0.0.1:9", decide_ms=[]) is None
 
 
 def test_receipts_verified_and_tamper_fails(full_run):
@@ -503,6 +628,11 @@ def test_services_print_one_line_events(full_run, world):
     assert "RECEIVER_DUPLICATE_TRANSACTION" in gate
     payments = world.log_text("payments_api")
     assert payments.count("REFUND     PAID") == 7
+    assert "signing=Ed25519+ML-DSA-65" in pv and "checkpoints=every 1s" in pv
+    witness = world.log_text("log_witness")
+    assert "COSIGNED" in witness and "REFUSED" not in witness
+    publisher = world.log_text("publisher")
+    assert "PUBLISHED" in publisher and "witnessed_by=auditor-witness" in publisher
 
 
 @pytest.mark.skipif(
@@ -552,6 +682,10 @@ def test_live_agent_with_real_model(tmp_path_factory):
         assert r15.gate_status in (409, 403, None)  # consumed, or expired if slow
         assert verification is None or verification["ok"]
         assert summary["with_privatevault"] == sum(p["amount"] for p in paid)
+        # and every call the real agent made is in a log an auditor can check
+        check = meta["decision_log"]
+        assert check["ok"], check.get("problem") or check.get("ok_output")
+        assert check["coverage_s"]["max"] <= 5.0, check["coverage_s"]
     finally:
         _stop_world(world)
 

@@ -322,9 +322,16 @@ plugin warns at session start if it is not running. `pv claude` starts
 Claude Code with its OS sandbox around Bash, so credential files and
 PrivateVault's state are denied in the kernel (ADR 0034). `pv wrap` runs an MCP
 server behind the gateway so its API key stays with PrivateVault, not in
-Claude Code (ADR 0032). Setup and limits are in the plugin's README
-(`tests/test_claude_code_plugin.py`, `tests/test_quickstart.py`,
-`tests/test_pv_wrap.py`).
+Claude Code (ADR 0032). `pv up` signs a checkpoint of the whole log every
+second, Ed25519 + ML-DSA-65, and `pv verify` checks the log as an auditor
+would, including that it only grew since the last check. Setup and limits
+are in the plugin's README (`tests/test_claude_code_plugin.py`,
+`tests/test_quickstart.py`, `tests/test_pv_wrap.py`, `tests/test_pv_verify.py`).
+
+The live refund demo (`demos/live_checkout`) runs a real Claude agent
+through the whole path, with a log witness and the checkpoint publisher
+beside it; its end screen checks the decision log as an auditor would and
+measures how soon each decision was witnessed.
 
 ## Model validation
 

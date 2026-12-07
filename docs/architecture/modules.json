@@ -426,6 +426,11 @@
   ],
   [
    "agent_dna.cli",
+   "agent_dna.quickstart.verify",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
    "agent_dna.quickstart.wrap",
    "lazy"
   ],
@@ -2011,6 +2016,11 @@
   ],
   [
    "agent_dna.quickstart",
+   "agent_dna.pq_signing",
+   "lazy"
+  ],
+  [
+   "agent_dna.quickstart",
    "agent_dna.quickstart.sandbox",
    "lazy"
   ],
@@ -2048,6 +2058,16 @@
    "agent_dna.quickstart.sandbox",
    "agent_dna.quickstart",
    "top"
+  ],
+  [
+   "agent_dna.quickstart.verify",
+   "agent_dna",
+   "lazy"
+  ],
+  [
+   "agent_dna.quickstart.verify",
+   "agent_dna.quickstart",
+   "lazy"
   ],
   [
    "agent_dna.quickstart.wrap",
@@ -3951,7 +3971,7 @@
   ]
  ],
  "fan_in": {
-  "agent_dna": 27,
+  "agent_dna": 28,
   "agent_dna.action_v01": 7,
   "agent_dna.adapters": 11,
   "agent_dna.adapters_framework.base": 1,
@@ -4085,14 +4105,15 @@
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
   "agent_dna.pq_custody": 1,
-  "agent_dna.pq_signing": 11,
+  "agent_dna.pq_signing": 12,
   "agent_dna.pq_tls": 1,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
   "agent_dna.publisher": 1,
-  "agent_dna.quickstart": 4,
+  "agent_dna.quickstart": 5,
   "agent_dna.quickstart.approvals": 2,
   "agent_dna.quickstart.sandbox": 2,
+  "agent_dna.quickstart.verify": 1,
   "agent_dna.quickstart.wrap": 1,
   "agent_dna.rate": 1,
   "agent_dna.rate_limit": 1,
@@ -4174,7 +4195,7 @@
   "agent_dna.checkpoint": 6,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
-  "agent_dna.cli": 13,
+  "agent_dna.cli": 14,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
@@ -4264,9 +4285,10 @@
   "agent_dna.pq_custody": 1,
   "agent_dna.profile_store": 1,
   "agent_dna.publisher": 3,
-  "agent_dna.quickstart": 2,
+  "agent_dna.quickstart": 3,
   "agent_dna.quickstart.approvals": 5,
   "agent_dna.quickstart.sandbox": 1,
+  "agent_dna.quickstart.verify": 2,
   "agent_dna.quickstart.wrap": 9,
   "agent_dna.rate": 1,
   "agent_dna.receiver": 5,
@@ -5006,6 +5028,10 @@
   "agent_dna.quickstart.sandbox": {
    "group": "agent_dna/quickstart",
    "path": "agent_dna/quickstart/sandbox.py"
+  },
+  "agent_dna.quickstart.verify": {
+   "group": "agent_dna/quickstart",
+   "path": "agent_dna/quickstart/verify.py"
   },
   "agent_dna.quickstart.wrap": {
    "group": "agent_dna/quickstart",

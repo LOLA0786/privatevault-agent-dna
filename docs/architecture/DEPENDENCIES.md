@@ -16,7 +16,7 @@ flowchart BT
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>16 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>81 modules"]
   L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>37 modules"]
-  L6["L6 Composition and entry points<br/>22 modules"]
+  L6["L6 Composition and entry points<br/>23 modules"]
   L2 -->|30| L1
   L3 -->|11| L1
   L3 -->|10| L2
@@ -27,7 +27,7 @@ flowchart BT
   L5 -->|23| L2
   L5 -->|4| L3
   L5 -->|11| L4
-  L6 -->|31| L1
+  L6 -->|32| L1
   L6 -->|12| L2
   L6 -->|20| L3
   L6 -->|55| L4
@@ -44,22 +44,23 @@ flowchart BT
 
 | Module | What it is | Depends on (core) | Used by |
 |---|---|---|---|
-| `agent_dna` | Public Python API for PrivateVault Agent DNA | `agent_dna.advisory`, `agent_dna.allowlist`, `agent_dna.authorization`, `agent_dna.change_management`, `agent_dna.confidence`, `agent_dna.decision`, `agent_dna.diff`, `agent_dna.discovery`, `agent_dna.dynamics`, `agent_dna.fingerprint`, `agent_dna.invariant_engine`, `agent_dna.invariants`, `agent_dna.manifold`, `agent_dna.profile_store`, `agent_dna.reference_policies`, `agent_dna.runtime`, `agent_dna.scorer`, `agent_dna.security`, `agent_dna.similarity`, `agent_dna.timeline`, `agent_dna.trace` | 5: `agent_dna.checkpoint`, `agent_dna.checkpointer`, `agent_dna.composition`, `agent_dna.log_tree`, `api.server` |
+| `agent_dna` | Public Python API for PrivateVault Agent DNA | `agent_dna.advisory`, `agent_dna.allowlist`, `agent_dna.authorization`, `agent_dna.change_management`, `agent_dna.confidence`, `agent_dna.decision`, `agent_dna.diff`, `agent_dna.discovery`, `agent_dna.dynamics`, `agent_dna.fingerprint`, `agent_dna.invariant_engine`, `agent_dna.invariants`, `agent_dna.manifold`, `agent_dna.profile_store`, `agent_dna.reference_policies`, `agent_dna.runtime`, `agent_dna.scorer`, `agent_dna.security`, `agent_dna.similarity`, `agent_dna.timeline`, `agent_dna.trace` | 6: `agent_dna.checkpoint`, `agent_dna.checkpointer`, `agent_dna.composition`, `agent_dna.log_tree`, `agent_dna.quickstart.verify`, ... |
 | `agent_dna.audit_connector` | PrivateVault Audit: read-only remote MCP server over the audit-scope API | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.server` | none |
 | `agent_dna.audit_connector.__main__` | Run PrivateVault Audit as a Streamable HTTP MCP server | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.server` | none |
 | `agent_dna.audit_connector.client` | Read-only HTTP client for PrivateVault's audit surface | nothing in the core | 4: `agent_dna.audit_connector`, `agent_dna.audit_connector.__main__`, `agent_dna.audit_connector.oauth`, `agent_dna.audit_connector.server` |
 | `agent_dna.audit_connector.oauth` | OAuth 2.0 for the PrivateVault Audit connector | `agent_dna.audit_connector.client` | 1: `agent_dna.audit_connector.server` |
 | `agent_dna.audit_connector.server` | PrivateVault Audit: a read-only remote MCP server for risk and audit teams | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.oauth` | 2: `agent_dna.audit_connector`, `agent_dna.audit_connector.__main__` |
 | `agent_dna.backup` | Backups of the PrivateVault ledgers, and restores that prove themselves | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.pg_store`, `agent_dna.sqlite_store` | none |
-| `agent_dna.cli` | pv — PrivateVault command line | `agent_dna.authority_v01`, `agent_dna.discovery`, `agent_dna.grant_revocation`, `agent_dna.pg_store`, `agent_dna.policy_gate`, `agent_dna.policy_miner`, `agent_dna.policy_replay`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.sandbox`, `agent_dna.quickstart.wrap`, `agent_dna.security.loop_discovery`, `agent_dna.sqlite_store` | none |
+| `agent_dna.cli` | pv — PrivateVault command line | `agent_dna.authority_v01`, `agent_dna.discovery`, `agent_dna.grant_revocation`, `agent_dna.pg_store`, `agent_dna.policy_gate`, `agent_dna.policy_miner`, `agent_dna.policy_replay`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.sandbox`, `agent_dna.quickstart.verify`, `agent_dna.quickstart.wrap`, `agent_dna.security.loop_discovery`, `agent_dna.sqlite_store` | none |
 | `agent_dna.composition` | Production composition root (audit Commit set 3) | `agent_dna`, `agent_dna.adapters`, `agent_dna.adapters_policy.opa`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.authority_v01`, `agent_dna.checkpointer`, `agent_dna.circuit_breaker`, `agent_dna.connector`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.connector.adapters.execution_trust`, `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.connector.cross_agent`, `agent_dna.consensus`, `agent_dna.decision`, `agent_dna.decision_recorder`, `agent_dna.dynamics`, `agent_dna.economics`, `agent_dna.grant_revocation`, `agent_dna.grant_spend`, `agent_dna.grants`, `agent_dna.key_custody`, `agent_dna.manifold`, `agent_dna.multi_agent_security.gate`, `agent_dna.multi_agent_security.nonce_ledger`, `agent_dna.open_authorizer`, `agent_dna.pg_compat`, `agent_dna.pg_shared_state`, `agent_dna.pg_store`, `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy_replay`, `agent_dna.pq_tls`, `agent_dna.runtime`, `agent_dna.scorer`, `agent_dna.signer_python`, `agent_dna.sqlite_store`, `agent_dna.trace`, `agent_dna.uaal_layer` | 4: `agent_dna.gateway.__main__`, `agent_dna.gateway.runtime`, `agent_dna.quickstart.wrap`, `api.server` |
 | `agent_dna.discovery` | Offline, low-compute discovery loop for PrivateVault controls | `agent_dna.policy.checker`, `agent_dna.policy.schema`, `agent_dna.policy_gate`, `agent_dna.policy_miner`, `agent_dna.security.loop_discovery`, `agent_dna.validation.metrics` | 2: `agent_dna`, `agent_dna.cli` |
 | `agent_dna.gateway.__main__` | Out-of-process MCP / HTTPS-egress gateway | `agent_dna.composition`, `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.http_sse_proxy`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.runtime`, `agent_dna.gateway.stdio_proxy` | none |
 | `agent_dna.key_lifecycle` | Key rotation as a governed action | `agent_dna.decision`, `agent_dna.signer`, `agent_dna.trace` | none |
 | `agent_dna.mcp_public_verifier` | Public MCP server exposing ONLY the independent DRP verifier as a | nothing in the core | none |
-| `agent_dna.quickstart` | ``pv up``: a local PrivateVault for one developer, in one command | `agent_dna.quickstart.sandbox`, `agent_dna.signer` | 4: `agent_dna.cli`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.sandbox`, `agent_dna.quickstart.wrap` |
+| `agent_dna.quickstart` | ``pv up``: a local PrivateVault for one developer, in one command | `agent_dna.pq_signing`, `agent_dna.quickstart.sandbox`, `agent_dna.signer` | 5: `agent_dna.cli`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.sandbox`, `agent_dna.quickstart.verify`, `agent_dna.quickstart.wrap` |
 | `agent_dna.quickstart.approvals` | Human approval for wrapped MCP calls: ``pv approve`` (ADR 0036) | `agent_dna.action_v01`, `agent_dna.approval_v01`, `agent_dna.authority_v01`, `agent_dna.connector.middleware`, `agent_dna.quickstart` | 2: `agent_dna.cli`, `agent_dna.quickstart.wrap` |
 | `agent_dna.quickstart.sandbox` | Claude Code's OS sandbox, configured for PrivateVault (ADR 0034) | `agent_dna.quickstart` | 2: `agent_dna.cli`, `agent_dna.quickstart` |
+| `agent_dna.quickstart.verify` | ``pv verify``: check the decision log of a running ``pv up`` the way an | `agent_dna`, `agent_dna.quickstart` | 1: `agent_dna.cli` |
 | `agent_dna.quickstart.wrap` | ``pv wrap``: run an MCP server behind the PrivateVault gateway | `agent_dna.apikeys`, `agent_dna.composition`, `agent_dna.gateway`, `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.stdio_proxy`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals` | 1: `agent_dna.cli` |
 | `agent_dna.scan` | Read-only analysis of logs a customer already has | `agent_dna.scan.ingest`, `agent_dna.scan.replay` | none |
 | `agent_dna.scan.ingest` | Normalize heterogeneous agent logs into AgentAction | `agent_dna.trace` | 2: `agent_dna.scan`, `agent_dna.scan.replay` |
@@ -260,7 +261,7 @@ flowchart BT
 | `agent_dna.observability.metrics` |  | `agent_dna.observability.prometheus_bridge` | 2: `agent_dna.runtime`, `api.server` |
 | `agent_dna.observability.prometheus_bridge` | Optional Prometheus instrumentation for the decide path | nothing in the core | 2: `agent_dna.observability.metrics`, `api.server` |
 | `agent_dna.pq_custody` | ML-DSA-65 keys that sign but never hand out their seed (ADR 0053) | `agent_dna.pq_signing` | 1: `agent_dna.signer_python` |
-| `agent_dna.pq_signing` | Post-quantum co-signing: ML-DSA-65 next to Ed25519 (ADR 0050) | nothing in the core | 8: `agent_dna.checkpoint`, `agent_dna.export_manifest`, `agent_dna.multi_agent_security.counterparty`, `agent_dna.pq_custody`, `agent_dna.publisher`, ... |
+| `agent_dna.pq_signing` | Post-quantum co-signing: ML-DSA-65 next to Ed25519 (ADR 0050) | nothing in the core | 9: `agent_dna.checkpoint`, `agent_dna.export_manifest`, `agent_dna.multi_agent_security.counterparty`, `agent_dna.pq_custody`, `agent_dna.publisher`, ... |
 | `agent_dna.pq_tls` | Post-quantum key exchange in TLS: what this process offers and gets (ADR 0055) | nothing in the core | 1: `agent_dna.composition` |
 | `agent_dna.presenter_identity` | Presenter identity: who may present a permit to a receiver gate | nothing in the core | 4: `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.receiver.gate`, `agent_dna.receiver.tls`, `api.server` |
 | `agent_dna.rate_limit` | Per-credential request rate limiting for the HTTP API (DoS hardening) | nothing in the core | 1: `api.server` |

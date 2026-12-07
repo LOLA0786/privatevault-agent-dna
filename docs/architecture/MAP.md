@@ -20,7 +20,7 @@ flowchart LR
   n11["agent_dna/multi_agent_security<br/>8 modules"]
   n12["agent_dna/observability<br/>3 modules"]
   n13["agent_dna/policy<br/>4 modules"]
-  n14["agent_dna/quickstart<br/>4 modules"]
+  n14["agent_dna/quickstart<br/>5 modules"]
   n15["agent_dna/receiver<br/>8 modules"]
   n16["agent_dna/scan<br/>4 modules"]
   n17["agent_dna/security<br/>2 modules"]
@@ -40,7 +40,7 @@ flowchart LR
   n0 -->|2| n11
   n0 -->|1| n12
   n0 -->|6| n13
-  n0 -.->|4| n14
+  n0 -.->|5| n14
   n0 -->|3| n17
   n0 -->|1| n18
   n0 -->|1| n19
@@ -56,7 +56,7 @@ flowchart LR
   n8 -->|6| n0
   n8 -->|4| n4
   n11 -->|3| n0
-  n14 -.->|6| n0
+  n14 -.->|8| n0
   n14 -.->|1| n4
   n14 -->|5| n8
   n15 -->|14| n0
@@ -106,9 +106,9 @@ flowchart LR
 | `agent_dna/consensus` | 6 |
 | `agent_dna/adapters_policy` | 5 |
 | `agent_dna/audit_connector` | 5 |
+| `agent_dna/quickstart` | 5 |
 | `agent_dna/validation` | 5 |
 | `agent_dna/policy` | 4 |
-| `agent_dna/quickstart` | 4 |
 | `agent_dna/scan` | 4 |
 | `agent_dna/governance` | 3 |
 | `agent_dna/observability` | 3 |
@@ -126,7 +126,7 @@ flowchart LR
 | `agent_dna.authority_v01` | 47 | 1 |
 | `agent_dna.decision` | 30 | 6 |
 | `agent_dna.trace` | 29 | 0 |
-| `agent_dna` | 27 | 21 |
+| `agent_dna` | 28 | 21 |
 | `agent_dna.advisory` | 17 | 0 |
 | `agent_dna.execution_v01` | 15 | 5 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
@@ -134,9 +134,9 @@ flowchart LR
 | `agent_dna.multi_agent.base` | 13 | 1 |
 | `agent_dna.gateway.errors` | 12 | 0 |
 | `agent_dna.key_custody` | 12 | 0 |
+| `agent_dna.pq_signing` | 12 | 0 |
 | `agent_dna.adapters` | 11 | 1 |
 | `agent_dna.apikeys` | 11 | 1 |
-| `agent_dna.pq_signing` | 11 | 0 |
 | `agent_dna.sqlite_store` | 11 | 6 |
 
 ## Import-time cycles

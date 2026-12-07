@@ -772,6 +772,16 @@ Residual gaps we explicitly do **not** claim closed:
   configured with; the gateway and dispatcher protect only traffic routed
   through them. Full enforcement depends on the agent having no other way
   to act.
+- **`pv verify` checks a log against keys on the same machine.** `pv up`
+  keeps both seeds in `~/.privatevault`, and `pv verify` pins their public
+  halves and the checkpoint it verified last, from the same folder. It shows
+  the files match their signatures and that the log only grew since the last
+  check; it does not stop someone who can write that folder, who could
+  replace the keys and the kept checkpoint together. Checkpoints held by
+  someone else do: a witness and the publisher, as the live refund demo
+  runs them. The standalone verifier ships in the repository, not the
+  package: installed with `uvx`, `pv verify` prints the command instead of
+  running it (`tests/test_pv_verify.py`).
 - **`pv claude` (ADR 0034) relies on Claude Code's own sandbox.** It covers
   Bash and the processes Bash starts, only when Claude Code is started with
   the settings file, and on Linux only where bubblewrap and socat are

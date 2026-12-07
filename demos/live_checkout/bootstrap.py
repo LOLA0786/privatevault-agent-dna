@@ -5,9 +5,18 @@
 Everything lands in one directory (``.run/`` by default, ignored by git):
 
     keys.json, api-key.txt       operator API key for the PrivateVault API
+    api-key-publisher.txt        audit key the checkpoint publisher reads with
+    api-key-auditor.txt          audit key the end screen's auditor reads with
     exec.key                     execution signer (the API mints permits with it)
+    decision.key, decision-pq.key  Ed25519 and ML-DSA-65 seeds the API signs
+                                 decisions, checkpoints and manifests with
     witness.key                  sidecar witness/closure key
-    trust.json                   the one bundle the API, sidecar and gate pin
+    log-witness/                 the log witness: its two seeds, the keys it
+                                 pins (logs.json), its state
+    checkpoints/                 witnessed checkpoints the publisher writes,
+                                 create-only, and published.jsonl: when
+                                 each was written
+    trust.json                  the one bundle the API, sidecar and gate pin
     approver/secret.json         the approver's three keys (approve.py only)
     approvers.json               the approver bundle the API pins
     gate/receiver.key, .pub      the gate's receipt key (never leaves the gate)
@@ -26,8 +35,12 @@ import argparse
 import base64
 import json
 import os
+import secrets
 import shutil
+import signal
+import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +55,7 @@ from agent_dna.authority_v01 import (  # noqa: E402
     encode_public_key,
     sha256_digest,
 )
+from agent_dna.pq_signing import MLDSASigner  # noqa: E402
 from agents.core.approval import ApproverKit  # noqa: E402
 from agents.core.persona import load_persona  # noqa: E402
 from demos.live_checkout import config as cfg  # noqa: E402
@@ -108,10 +122,19 @@ def approver_from_secret(path: Path) -> ApproverKit:
     )
 
 
-def _env_lines(root: str, *, upstream: str, tools: list[str]) -> str:
+def _env_lines(
+    root: str, *, upstream: str, tools: list[str], decision_public_key: str
+) -> str:
     lines = {
         # PrivateVault API
         "PV_DB_PATH": f"{root}/privatevault/pv.db",
+        # ADRs 0050, 0056, 0057: decisions, checkpoints and export manifests
+        # are signed Ed25519 + ML-DSA-65 (the seeds are in decision.key and
+        # decision-pq.key, read by the API process alone), and a checkpoint
+        # is signed every second for the publisher to take to the witness.
+        "PV_TRUSTED_PUBLIC_KEYS": decision_public_key,
+        "PV_CHECKPOINT_EVERY": "1",
+        "PV_LOG_ORIGIN": cfg.LOG_ORIGIN,
         "PV_API_KEYS_FILE": f"{root}/keys.json",
         "PV_EXECUTION_SIGNER_KEY": f"{root}/exec.key",
         "PV_TRUST_BUNDLE": f"{root}/trust.json",
@@ -180,7 +203,93 @@ def _env_lines(root: str, *, upstream: str, tools: list[str]) -> str:
 
 # Raise when services.env or the run layout changes in a way an existing run
 # directory would not have: bootstrap then regenerates it.
-BOOTSTRAP_VERSION = 4
+BOOTSTRAP_VERSION = 5
+
+
+def _seed() -> str:
+    return secrets.token_bytes(32).hex()
+
+
+def _ed25519_hex(seed_hex: str) -> str:
+    return SigningKey(bytes.fromhex(seed_hex)).verify_key.encode().hex()
+
+
+def log_keys(run_dir: Path) -> dict[str, str]:
+    """The decision log's two keys and its witness's two, as hex seeds in
+    owner-only files; returns the public halves the verifiers pin."""
+    decision, decision_pq = _seed(), _seed()
+    witness, witness_pq = _seed(), _seed()
+    _write_private(run_dir / "decision.key", decision.encode())
+    _write_private(run_dir / "decision-pq.key", decision_pq.encode())
+    _write_private(run_dir / "log-witness" / "witness.key", witness.encode())
+    _write_private(run_dir / "log-witness" / "witness-pq.key", witness_pq.encode())
+    keys = {  # hex, the form PV_TRUSTED_PUBLIC_KEYS and the verifiers take
+        "decision_public_key": _ed25519_hex(decision),
+        "decision_pq_key_id": MLDSASigner(decision_pq).key_id,
+        "log_witness_public_key": _ed25519_hex(witness),
+        "log_witness_pq_key_id": MLDSASigner(witness_pq).key_id,
+    }
+    # What the witness pins for this log: both halves of each checkpoint.
+    (run_dir / "log-witness" / "logs.json").write_text(
+        json.dumps(
+            {
+                cfg.LOG_ORIGIN: {
+                    "ed25519": [keys["decision_public_key"]],
+                    "pq_key_ids": [keys["decision_pq_key_id"]],
+                }
+            },
+            indent=2,
+        )
+    )
+    return keys
+
+
+def _is_demo_service(pid: int) -> bool:
+    """Is ``pid`` still one of this demo's services, not a process that
+    reused a stale pid?"""
+    try:
+        # -ww: the whole command line; without it ps cuts it to the
+        # terminal's width (COLUMNS), and with it the module name.
+        command = subprocess.run(
+            ["ps", "-ww", "-p", str(pid), "-o", "command="],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+    except OSError:
+        return False
+    return "demos.live_checkout.services." in command
+
+
+def stop_services(run_dir: Path, *, timeout_s: float = 10.0) -> list[str]:
+    """Stop the services ``services.sh`` started from ``run_dir`` before it
+    is regenerated. They hold its old keys, and its pid files are the only
+    record of them: regenerate around them and they keep their ports,
+    answer the health checks the new services fail, and refuse the new
+    keys (401), with nothing left that could stop them."""
+    stopped: dict[str, int] = {}
+    for pid_file in sorted((run_dir / "pids").glob("*.pid")):
+        try:
+            pid = int(pid_file.read_text().strip())
+        except (OSError, ValueError):
+            continue
+        if _is_demo_service(pid):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                continue
+            stopped[pid_file.stem] = pid
+    deadline = time.monotonic() + timeout_s
+    for pid in stopped.values():  # gone, or a zombie no longer running it
+        while time.monotonic() < deadline and _is_demo_service(pid):
+            time.sleep(0.1)
+    if stopped:
+        print(
+            "stopped the services of the old run directory: "
+            + ", ".join(f"{name} (pid {pid})" for name, pid in stopped.items()),
+            file=sys.stderr,
+        )
+    return list(stopped)
 
 
 def bootstrap(
@@ -202,21 +311,37 @@ def bootstrap(
             file=sys.stderr,
         )
     if run_dir.exists():
+        stop_services(run_dir)
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
     (run_dir / "privatevault").mkdir()
     (run_dir / "gate").mkdir()
     (run_dir / "approvals").mkdir()
     (run_dir / "logs").mkdir()
+    (run_dir / "checkpoints").mkdir()
 
     persona = load_persona(PERSONA)
     compiled = persona.compile(run_dir)
 
     operator = generate_key(persona.agent_id, "full")
+    publisher = generate_key("checkpoint-publisher", "audit")
+    auditor = generate_key("auditor", "audit")
     (run_dir / "keys.json").write_text(
-        json.dumps({operator["hash"]: {"name": operator["name"], "scope": "full"}})
+        json.dumps(
+            {
+                key["hash"]: {"name": key["name"], "scope": scope}
+                for key, scope in (
+                    (operator, "full"),
+                    (publisher, "audit"),
+                    (auditor, "audit"),
+                )
+            }
+        )
     )
     _write_private(run_dir / "api-key.txt", operator["key"].encode())
+    _write_private(run_dir / "api-key-publisher.txt", publisher["key"].encode())
+    _write_private(run_dir / "api-key-auditor.txt", auditor["key"].encode())
+    log = log_keys(run_dir)
 
     signer = SigningKey.generate()
     witness = SigningKey.generate()
@@ -246,12 +371,18 @@ def bootstrap(
     tools = ["payments.issue_refund", "payments.order_history"]
     (run_dir / "services.env").write_text(
         _env_lines(
-            str(run_dir), upstream=f"http://127.0.0.1:{ports['payments']}", tools=tools
+            str(run_dir),
+            upstream=f"http://127.0.0.1:{ports['payments']}",
+            tools=tools,
+            decision_public_key=log["decision_public_key"],
         )
     )
     (run_dir / "services.docker.env").write_text(
         _env_lines(
-            DOCKER_RUN, upstream=f"http://payments-api:{ports['payments']}", tools=tools
+            DOCKER_RUN,
+            upstream=f"http://payments-api:{ports['payments']}",
+            tools=tools,
+            decision_public_key=log["decision_public_key"],
         )
         .replace(
             f"PV_DB_PATH={DOCKER_RUN}/privatevault/pv.db", "PV_DB_PATH=/data/pv.db"
@@ -276,7 +407,10 @@ def bootstrap(
         "receipt_public_key": encode_public_key(receipt_key),
         "policy_file": str(compiled.policy_file),
         "grants_file": str(compiled.grants_file),
-        "ports": ports,
+        "log_origin": cfg.LOG_ORIGIN,
+        "log_witness": cfg.LOG_WITNESS_NAME,
+        **log,
+        "ports": {**cfg.PORTS, **ports},
         "bootstrap_version": BOOTSTRAP_VERSION,
     }
     marker.write_text(json.dumps(summary, indent=2))
@@ -296,6 +430,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"trust bundle digest {summary['trust_bundle_digest']}")
     print(
         f"gate receipt key    {summary['receipt_key_id']} = {summary['receipt_public_key']}"
+    )
+    print(
+        f"decision log        {summary['log_origin']}: Ed25519 "
+        f"{summary['decision_public_key']}, ML-DSA-65 key {summary['decision_pq_key_id']}"
+    )
+    print(
+        f"log witness         {summary['log_witness']}: Ed25519 "
+        f"{summary['log_witness_public_key']}, ML-DSA-65 key {summary['log_witness_pq_key_id']}"
     )
     print(f"ports               {summary['ports']}")
     return 0
