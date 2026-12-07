@@ -9,6 +9,7 @@ on:
       - 'agent_dna/decision_record.py'
       - 'agent_dna/execution_record.py'
       - 'agent_dna/signer*.py'
+      - 'agent_dna/pq_signing.py'
       - 'tools/rust_parity_check.py'
       - 'tests/test_rust_*.py'
       - 'tests/test_nonfinite_guard.py'
@@ -73,8 +74,8 @@ jobs:
         run: python -m pytest tests/test_rust_conformance.py -v
 
       # Gate 3: deterministic Ed25519 signer parity + fail-closed floats.
-      - name: Signer parity + non-finite guard
-        run: python -m pytest tests/test_rust_signer_parity.py tests/test_nonfinite_guard.py -v
+      - name: Signer parity (Ed25519 and ML-DSA-65) + non-finite guard
+        run: python -m pytest tests/test_rust_signer_parity.py tests/test_rust_mldsa_parity.py tests/test_nonfinite_guard.py -v
 
       # Regression guard: the Rust work must never break Python.
       - name: Full Python suite

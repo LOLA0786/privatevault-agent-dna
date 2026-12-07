@@ -52,13 +52,16 @@ class ReceiptSigner:
         key_id: str | None = None,
     ):
         if os.getenv(PQ_KEY_ENV):
-            # The Rust runtime has no ML-DSA. Signing checkpoints with the
-            # Ed25519 half alone while a post-quantum key is configured is
-            # the silent substitution signer.py exists to refuse (ADR 0050).
+            # This Ed25519 signer does not build hybrid envelopes. Signing
+            # checkpoints with the Ed25519 half alone while a post-quantum key
+            # is configured is the silent substitution signer.py exists to
+            # refuse (ADR 0050). The Python backend signs the ML-DSA half in
+            # Rust anyway when this wheel is installed (ADR 0058).
             raise RuntimeError(
-                f"{PQ_KEY_ENV} is set but the Rust signer has no ML-DSA-65 "
-                "support; unset PV_USE_RUST_SIGNER to sign hybrid checkpoints "
-                "with the Python backend, or unset the post-quantum key"
+                f"{PQ_KEY_ENV} is set but the Rust Ed25519 signer does not build "
+                "hybrid Ed25519+ML-DSA-65 envelopes; unset PV_USE_RUST_SIGNER (the "
+                "Python backend signs the ML-DSA half in Rust when pv_runtime is "
+                "installed), or unset the post-quantum key"
             )
         seed = seed_hex or os.getenv(KEY_ENV)
         if not seed:

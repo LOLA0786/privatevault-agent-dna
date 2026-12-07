@@ -3615,6 +3615,46 @@
    "top"
   ],
   [
+   "tools.bench_record_signing",
+   "agent_dna.advisory",
+   "top"
+  ],
+  [
+   "tools.bench_record_signing",
+   "agent_dna.decision",
+   "top"
+  ],
+  [
+   "tools.bench_record_signing",
+   "agent_dna.decision_recorder",
+   "top"
+  ],
+  [
+   "tools.bench_record_signing",
+   "agent_dna.grants",
+   "top"
+  ],
+  [
+   "tools.bench_record_signing",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "tools.bench_record_signing",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "tools.bench_record_signing",
+   "agent_dna.sqlite_store",
+   "top"
+  ],
+  [
+   "tools.bench_record_signing",
+   "agent_dna.trace",
+   "top"
+  ],
+  [
    "tools.benchmark",
    "agent_dna.decision",
    "top"
@@ -3978,7 +4018,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.opa": 2,
   "agent_dna.adapters_policy.skill_adapter": 1,
-  "agent_dna.advisory": 17,
+  "agent_dna.advisory": 18,
   "agent_dna.allowlist": 1,
   "agent_dna.amount": 8,
   "agent_dna.apikeys": 11,
@@ -4016,10 +4056,10 @@
   "agent_dna.control_posture": 5,
   "agent_dna.decide_limits": 1,
   "agent_dna.decide_reservation": 1,
-  "agent_dna.decision": 30,
+  "agent_dna.decision": 31,
   "agent_dna.decision_graph": 5,
   "agent_dna.decision_record": 10,
-  "agent_dna.decision_recorder": 10,
+  "agent_dna.decision_recorder": 11,
   "agent_dna.decision_store": 3,
   "agent_dna.diff": 1,
   "agent_dna.discovery": 2,
@@ -4054,7 +4094,7 @@
   "agent_dna.governance.pack": 2,
   "agent_dna.grant_revocation": 3,
   "agent_dna.grant_spend": 4,
-  "agent_dna.grants": 9,
+  "agent_dna.grants": 10,
   "agent_dna.identity": 6,
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
@@ -4105,7 +4145,7 @@
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
   "agent_dna.pq_custody": 1,
-  "agent_dna.pq_signing": 12,
+  "agent_dna.pq_signing": 13,
   "agent_dna.pq_tls": 1,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
@@ -4138,12 +4178,12 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 10,
+  "agent_dna.signer_python": 11,
   "agent_dna.similarity": 3,
-  "agent_dna.sqlite_store": 11,
+  "agent_dna.sqlite_store": 12,
   "agent_dna.store.grants": 1,
   "agent_dna.timeline": 1,
-  "agent_dna.trace": 29,
+  "agent_dna.trace": 30,
   "agent_dna.uaal_layer": 5,
   "agent_dna.validation.drift": 2,
   "agent_dna.validation.guard": 1,
@@ -4378,6 +4418,7 @@
   "experimental.security_validation.metrics": 1,
   "experimental.security_validation.orchestrator": 3,
   "tools.adversarial_egress_demo": 6,
+  "tools.bench_record_signing": 8,
   "tools.benchmark": 4,
   "tools.check_aat02_analogues": 1,
   "tools.gen_aat02_vectors": 2,
@@ -5585,6 +5626,10 @@
    "group": "tools",
    "path": "tools/archmap.py"
   },
+  "tools.bench_record_signing": {
+   "group": "tools",
+   "path": "tools/bench_record_signing.py"
+  },
   "tools.benchmark": {
    "group": "tools",
    "path": "tools/benchmark.py"
@@ -5767,6 +5812,7 @@
   }
  },
  "rust_bridge": [
+  "agent_dna.pq_signing",
   "agent_dna.signer_bridge",
   "tools.rust_parity_check"
  ]

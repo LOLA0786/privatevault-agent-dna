@@ -17,7 +17,10 @@ _spec.loader.exec_module(archmap)
 ALLOWED_CORE_TO_EXPERIMENTAL = [
     "agent_dna.adapters_policy.git_bundle -> experimental.adapters.git_bundle (top)",
 ]
-RUST_BRIDGE_IN_CORE = ["agent_dna.signer_bridge"]
+# signer_bridge: the Rust Ed25519 signer (PV_USE_RUST_SIGNER). pq_signing:
+# ML-DSA-65 signs in Rust when the wheel is installed, and OpenSSL checks
+# every signature before it is used (ADR 0058).
+RUST_BRIDGE_IN_CORE = ["agent_dna.pq_signing", "agent_dna.signer_bridge"]
 
 GRAPH = archmap.build()
 

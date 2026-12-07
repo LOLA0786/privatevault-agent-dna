@@ -179,6 +179,9 @@ def server_environment(
         pq = read_pq_signing_key(home)
         if pq is not None:
             base["PV_RECEIPT_PQ_SIGNING_KEY"] = pq[0]
+        # Record envelopes stay Ed25519 here (PV_HYBRID_RECORDS, ADR 0058):
+        # the Claude Code plugin before 0.8.0 refuses a hybrid record, and an
+        # installed plugin updates on its own schedule, not with pv up.
     return base, dropped
 
 

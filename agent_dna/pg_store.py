@@ -680,6 +680,10 @@ class PostgresDecisionStore:
             for h, env in self._fetchall("SELECT record_hash, envelope FROM envelopes")
         }
 
+    def envelope_count(self) -> int:
+        row = self._fetchone("SELECT COUNT(*) FROM envelopes")
+        return int(row[0]) if row else 0
+
     def iter_decisions(self, since_ts: float | None = None) -> Iterator[dict[str, Any]]:
         for (body,) in self._fetchall(
             "SELECT body FROM records WHERE kind = 'decision' ORDER BY seq"

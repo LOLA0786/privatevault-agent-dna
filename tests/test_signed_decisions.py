@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from nacl.encoding import HexEncoder
 from nacl.signing import SigningKey
 
 from agent_dna.cli import main as pv
@@ -126,8 +127,7 @@ def test_pv_up_refuses_a_linked_signing_key(tmp_path):
 # ------------------------------------------------------------- the API and hook
 
 
-@pytest.fixture()
-def world(tmp_path, monkeypatch):
+def _world(tmp_path, monkeypatch, *, hybrid_records: bool = False):
     from fastapi.testclient import TestClient
 
     for name in [n for n in os.environ if n.startswith("PV_")]:
@@ -139,6 +139,8 @@ def world(tmp_path, monkeypatch):
     env, _ = server_environment(home, work, {})
     for name, value in env.items():
         monkeypatch.setenv(name, value)
+    if hybrid_records:
+        monkeypatch.setenv("PV_HYBRID_RECORDS", "1")
     import api.server as server
 
     importlib.reload(server)
@@ -152,6 +154,16 @@ def world(tmp_path, monkeypatch):
 
         monkeypatch.setattr(hook, "decide", real)
         yield hook, home, work, real
+
+
+@pytest.fixture()
+def world(tmp_path, monkeypatch):
+    yield from _world(tmp_path, monkeypatch)
+
+
+@pytest.fixture()
+def hybrid_world(tmp_path, monkeypatch):
+    yield from _world(tmp_path, monkeypatch, hybrid_records=True)
 
 
 def _run(hook, event, monkeypatch):
@@ -258,6 +270,49 @@ def test_hook_refuses_a_forged_answer(world, monkeypatch, forge, why):
     elif forge == "body-says-ask":
         forged["decision"] = "require_approval"  # the signed record says allow
         status = 202
+    monkeypatch.setattr(hook, "decide", lambda payload: (status, forged))
+    out = _run(hook, _ls(work, "tu-1"), monkeypatch)
+    assert out["permissionDecision"] == "deny"
+    assert why in out["permissionDecisionReason"]
+
+
+def test_hook_accepts_a_record_signed_hybrid(hybrid_world, monkeypatch):
+    # ADR 0058: the hook checks the Ed25519 half of a hybrid record over the
+    # bound message; pv verify checks the ML-DSA half.
+    hook, home, work, real = hybrid_world
+    _, genuine = _answer_for(real, "tu-1", cwd=work)
+    assert genuine["envelope"]["algorithm"] == "Ed25519+ML-DSA-65"
+    assert _run(hook, _ls(work, "tu-1"), monkeypatch) is None
+
+
+@pytest.mark.parametrize(
+    "forge,why",
+    [
+        ("unbound", "not over this record"),
+        ("other-pq-key", "does not verify"),
+        ("classical-half", "does not verify"),
+        ("bad-signature", "does not verify"),
+    ],
+)
+def test_hook_refuses_a_forged_hybrid_answer(hybrid_world, monkeypatch, forge, why):
+    hook, home, work, real = hybrid_world
+    status, genuine = _answer_for(real, "tu-1", cwd=work)
+    forged = json.loads(json.dumps(genuine))
+    envelope = forged["envelope"]
+    if forge == "unbound":
+        envelope.pop("binding")
+    elif forge == "other-pq-key":
+        envelope["pq_key_id"] = "ab" * 32  # the Ed25519 half names the real one
+    elif forge == "classical-half":
+        # an Ed25519 signature over the bare hash, relabelled hybrid: the
+        # halves no longer name each other
+        sk = SigningKey((home / "signing.key").read_text().strip(), encoder=HexEncoder)
+        h = forged["record"]["record_hash"]
+        envelope["signature"] = sk.sign(h.encode()).signature.hex()
+    elif forge == "bad-signature":
+        sig = bytearray.fromhex(envelope["signature"])
+        sig[5] ^= 1
+        envelope["signature"] = sig.hex()
     monkeypatch.setattr(hook, "decide", lambda payload: (status, forged))
     out = _run(hook, _ls(work, "tu-1"), monkeypatch)
     assert out["permissionDecision"] == "deny"

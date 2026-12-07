@@ -207,6 +207,7 @@ def check(
                 "1",
                 "--manifest",
                 str(files["manifest"]),
+                "--require-hybrid-records",
             ]
         )
 
@@ -219,6 +220,7 @@ def check(
         tree_size=size,
         bundle=str(bundle),
         verdict=_line(ok_out, "VERDICT"),
+        origin=_line(ok_out, "origin"),
         completeness=_line(ok_out, "completeness"),
         custody=_line(ok_out, "custody"),
         ok_output=ok_out,

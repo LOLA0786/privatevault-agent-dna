@@ -40,7 +40,7 @@ refund queue ──▶ Claude (Sonnet) ──▶ issue_refund ──▶ PrivateV
 | Sidecar | The real `ExactByteHttpDispatcher`; the transport is plain HTTP on loopback with a fixed peer label (production uses TLS peer identity) |
 | `checkout-gate` | The real receiver gate from `network/receiver_kit`, pinning the shared trust bundle file, with its own receipt key. It admits each `refund_id` once (ADR 0040), so two decisions for one refund are paid once |
 | Receipts and verifier | Real: `tools/verify_receiver_receipts.py`, standard library plus PyNaCl |
-| Decision log | Real: every decision signed Ed25519 + ML-DSA-65 with the API's own keys (`decision.key`, `decision-pq.key` in `.run/`), a checkpoint signed every second (ADRs 0050 to 0057) |
+| Decision log | Real: every record signed Ed25519 + ML-DSA-65 with the API's own keys (`decision.key`, `decision-pq.key` in `.run/`), the ML-DSA half in Rust when the `pv_runtime` wheel is installed, else OpenSSL; a checkpoint signed every second (ADRs 0050 to 0058) |
 | `log-witness` | The real witness (`agent_dna.witness`), pinning both of the log's keys and countersigning with its own two. In production it belongs to someone else (the customer, an auditor); here it runs beside the demo |
 | `publisher` | The real publisher (`agent_dna.publisher --latest --every 1`), writing each witnessed checkpoint create-only to `.run/checkpoints/`; in production, to storage the operator cannot rewrite |
 | `payments-api` | **Mock.** A refund API with a real request shape and validation, `GET /refunds`; no authentication, no dedupe |
@@ -91,7 +91,8 @@ approver in a second window.
 
 1. **Services up.** Point at the gate's startup lines: pinned trust bundle
    digest, receipt key id, upstream. PrivateVault's says
-   `signing=Ed25519+ML-DSA-65 checkpoints=every 1s`; as decisions arrive the
+   `signing=Ed25519+ML-DSA-65 records=Ed25519+ML-DSA-65 mldsa=rust-libcrux-avx2
+   checkpoints=every 1s` (`mldsa=openssl` without the wheel); as decisions arrive the
    publisher prints `PUBLISHED tree_size=N witnessed_by=auditor-witness`.
 2. **Run the queue** (terminal D). One row appears per request as it
    completes: customer ask, Claude's decision and one-line reason,
@@ -174,7 +175,8 @@ shows every decision behind it, including the blocks. An auditor gets:
 - the signed export (`GET /v1/audit/export/signed`, with an audit key):
   `records.jsonl` and a manifest of its SHA-256, signed Ed25519 +
   ML-DSA-65;
-- the envelopes (`GET /v1/audit/envelopes`), one signature per record;
+- the envelopes (`GET /v1/audit/envelopes`), one Ed25519 + ML-DSA-65
+  signature per record;
 - the newest witnessed checkpoint from `.run/checkpoints/`;
 - the log's Ed25519 key and ML-DSA key id, and the witness's, from
   `GET /` on each service or the bootstrap output.
@@ -186,8 +188,14 @@ changed. The files it used are in `.run/audit/`:
 python3 tools/verify_records.py records.jsonl --envelopes envelopes.jsonl \
     --trusted-key <log Ed25519 key> --trusted-pq-key-id <log ML-DSA key id> \
     --checkpoint <newest bundle> --witness-key auditor-witness=<Ed25519 key>:<ML-DSA key id> \
-    --min-witnesses 1 --manifest manifest.json
+    --min-witnesses 1 --manifest manifest.json --require-hybrid-records
 ```
+
+`--require-hybrid-records` fails any record whose own signature lacks the
+ML-DSA half; the origin line says how many carried both halves (ADR 0058).
+To sign that half in Rust, build the wheel once (needs a Rust toolchain):
+`uv run maturin develop --release -m rust/Cargo.toml`. Without it, OpenSSL
+signs; `python tools/bench_record_signing.py` shows the difference.
 
 It needs Python 3 with PyNaCl and `cryptography` (for ML-DSA), and nothing
 else from this repository.

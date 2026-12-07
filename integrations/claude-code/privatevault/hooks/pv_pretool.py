@@ -40,7 +40,11 @@ Settings (environment):
                      "ask" counts only if the decision record is signed by
                      that key and names this exact call; anything else is
                      refused. Default: PV_HOME/decision-key.pub, which pv up
-                     writes. Neither: every call is refused (ADR 0038).
+                     writes. Neither: every call is refused (ADR 0038). A
+                     record signed Ed25519 + ML-DSA-65 (ADR 0058) is checked
+                     here by its Ed25519 half, over the bound message that
+                     names the ML-DSA key too; its ML-DSA half needs more
+                     than the standard library, and pv verify checks it.
     PV_ALLOW_UNSIGNED  "1": with no key pinned, accept unsigned answers
                      (the old behaviour; for a server that cannot sign)
 
@@ -76,6 +80,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pv_ed25519  # noqa: E402  (beside this file; standard library only)
 
 MAX_INPUT_BYTES = 262_144  # whole MCP/other tool input sent to PrivateVault
+# A hybrid record envelope's halves both sign BOUND_PREFIX || hash || Ed25519
+# key || ML-DSA key id (ADRs 0051, 0058).
+HYBRID_ALGORITHM = "Ed25519+ML-DSA-65"
+BOUND_BINDING = "pv-hybrid-envelope/2"
+_HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 READ_TOOLS = {"Read", "Grep"}
 # Same names as agent_dna.shell_guard._SENSITIVE (tests keep them in step).
@@ -458,8 +467,9 @@ def signature_problem(  # noqa: C901 - one check per line of the contract
     record_hash = record.get("record_hash")
     if not isinstance(record_hash, str) or _record_hash(record) != record_hash:
         return "the decision record does not match its hash"
+    algorithm = envelope.get("algorithm")
     if (
-        envelope.get("algorithm") != "Ed25519"
+        algorithm not in ("Ed25519", HYBRID_ALGORITHM)
         or envelope.get("signed_hash") != record_hash
     ):
         return "the signature is not over this record"
@@ -469,7 +479,21 @@ def signature_problem(  # noqa: C901 - one check per line of the contract
         signature = bytes.fromhex(str(envelope.get("signature", "")))
     except ValueError:
         return "the signature is malformed"
-    if not pv_ed25519.verify(key, record_hash.encode(), signature):
+    signed = record_hash.encode()
+    if algorithm == HYBRID_ALGORITHM:
+        pq_key_id = envelope.get("pq_key_id")
+        if envelope.get("binding") != BOUND_BINDING or not (
+            isinstance(pq_key_id, str) and _HEX64.match(pq_key_id)
+        ):
+            return "the signature is not over this record"
+        signed = (
+            BOUND_BINDING.encode()
+            + b"\x00"
+            + bytes.fromhex(record_hash)
+            + key
+            + bytes.fromhex(pq_key_id)
+        )
+    if not pv_ed25519.verify(key, signed, signature):
         return "the signature does not verify"
     expected = {
         "agent_id": payload.get("agent_id"),

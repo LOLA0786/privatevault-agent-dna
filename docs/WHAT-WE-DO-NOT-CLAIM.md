@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3843+ automated tests, run in CI on every commit
+- 3881+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1055,16 +1055,32 @@ decision latency stays within budget on a 100,000-record log. Limits:
 With `PV_RECEIPT_PQ_SIGNING_KEY` set, checkpoints, witness cosignatures,
 export manifests and counterparty acknowledgements carry a hybrid Ed25519 +
 ML-DSA-65 signature (ADRs 0050 and 0057, `tests/test_pq_checkpoint_signatures.py`,
-`tests/test_hybrid_evidence.py`). Pinning the ML-DSA key id
-(`verify_records.py --trusted-pq-key-id`) makes both halves required, so one
-stripped back to Ed25519 fails. Limits:
+`tests/test_hybrid_evidence.py`), and with `PV_HYBRID_RECORDS=1` every record
+envelope does too (ADR 0058, `tests/test_hybrid_records.py`). Pinning the
+ML-DSA key id (`verify_records.py --trusted-pq-key-id`) makes both halves
+required, so one stripped back to Ed25519 fails. Limits:
 
-- Only those. Record envelopes, permits, dispatch witnesses, receiver
-  receipts, approvals, revocation lists and backup manifests are Ed25519
-  only, and an adversary with a quantum computer could forge any of them
-  individually. What stays protected is a record covered by a hybrid-signed
-  checkpoint that someone other than the operator holds: changing it needs
-  a SHA-256 second preimage.
+- Only those. Permits, dispatch witnesses, receiver receipts, approvals,
+  revocation lists and backup manifests are Ed25519 only, and so are record
+  envelopes unless `PV_HYBRID_RECORDS=1`; an adversary with a quantum
+  computer could forge any of them individually. What stays protected is a
+  record covered by a hybrid-signed checkpoint that someone other than the
+  operator holds: changing it needs a SHA-256 second preimage.
+- `PV_HYBRID_RECORDS` is off by default and `pv up` leaves it off: verifiers
+  before ADR 0058 and the Claude Code plugin before 0.8.0 refuse a hybrid
+  record. A log switched on part-way has Ed25519-only records before the
+  switch; `--require-hybrid-records` fails on them, and without it the
+  verifier says how many record envelopes were hybrid.
+- The Claude Code plugin checks a hybrid record's Ed25519 half only (the
+  hook runs on the standard library); `pv verify` checks the ML-DSA half.
+- ML-DSA signs in Rust (libcrux-ml-dsa, pre-1.0) when the `pv_runtime` wheel
+  is installed. Its README claims formal verification for parts of the
+  portable and AVX2 code, not the whole scheme; OpenSSL checks every
+  signature before it is used, so one OpenSSL rejects is never stored. CI
+  tests the wheel on x86_64 only: the NEON code (Apple silicon, Graviton) is
+  not tested there. The speed-up is measured on one two-core machine
+  (`tools/bench_record_signing.py`), and a hybrid record still stores
+  14.4 KB per decision against 2.3 KB.
 - An export manifest (`GET /v1/audit/export/signed`, `verify_records.py
   --manifest`) proves custody from export on: that this file is the one
   the operator exported, when, and for whom. An operator who rewrote the

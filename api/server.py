@@ -2115,14 +2115,20 @@ def root():
                 "algorithm": "Ed25519",
                 "public_key": state["signer"].public_key,
                 # ADR 0050: what an auditor pins as --trusted-pq-key-id;
-                # export manifests are signed the same way (ADR 0057)
+                # export manifests are signed the same way (ADR 0057), and
+                # with PV_HYBRID_RECORDS=1 every record too (ADR 0058)
                 **(
                     {
-                        kind: {
-                            "algorithm": "Ed25519+ML-DSA-65",
-                            "pq_key_id": state["signer"].pq_key_id,
-                        }
-                        for kind in ("checkpoints", "export_manifests")
+                        **{
+                            kind: {
+                                "algorithm": "Ed25519+ML-DSA-65",
+                                "pq_key_id": state["signer"].pq_key_id,
+                            }
+                            for kind in _hybrid_signed_kinds()
+                        },
+                        "pq_backend": getattr(
+                            state["signer"].pq_signer, "backend", "custody"
+                        ),
                     }
                     if getattr(state["signer"], "pq_key_id", None)
                     else {}
@@ -2135,6 +2141,13 @@ def root():
         "status": "running",
         "started_at": state.get("started_at"),
     }
+
+
+def _hybrid_signed_kinds() -> tuple[str, ...]:
+    """What the ML-DSA-65 key co-signs in this deployment."""
+    recorder = state.get("recorder")
+    records = ("records",) if getattr(recorder, "hybrid_records", False) else ()
+    return ("checkpoints", "export_manifests", *records)
 
 
 def _post_quantum_tls_summary() -> dict[str, Any] | str:

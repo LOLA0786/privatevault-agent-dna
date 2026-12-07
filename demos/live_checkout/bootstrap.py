@@ -128,11 +128,13 @@ def _env_lines(
     lines = {
         # PrivateVault API
         "PV_DB_PATH": f"{root}/privatevault/pv.db",
-        # ADRs 0050, 0056, 0057: decisions, checkpoints and export manifests
-        # are signed Ed25519 + ML-DSA-65 (the seeds are in decision.key and
-        # decision-pq.key, read by the API process alone), and a checkpoint
-        # is signed every second for the publisher to take to the witness.
+        # ADRs 0050, 0056, 0057, 0058: every decision record, checkpoint and
+        # export manifest is signed Ed25519 + ML-DSA-65 (the seeds are in
+        # decision.key and decision-pq.key, read by the API process alone),
+        # and a checkpoint is signed every second for the publisher to take
+        # to the witness.
         "PV_TRUSTED_PUBLIC_KEYS": decision_public_key,
+        "PV_HYBRID_RECORDS": "1",
         "PV_CHECKPOINT_EVERY": "1",
         "PV_LOG_ORIGIN": cfg.LOG_ORIGIN,
         "PV_API_KEYS_FILE": f"{root}/keys.json",
@@ -203,7 +205,7 @@ def _env_lines(
 
 # Raise when services.env or the run layout changes in a way an existing run
 # directory would not have: bootstrap then regenerates it.
-BOOTSTRAP_VERSION = 5
+BOOTSTRAP_VERSION = 6
 
 
 def _seed() -> str:
