@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3881+ tests
+python -m pytest -q                    # 3920+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -313,6 +313,17 @@ Two integration layers:
      `python -m agent_dna.audit_connector --public-url https://audit.example.com --host 0.0.0.0`
      behind your TLS proxy; users add `https://audit.example.com/mcp` to Claude.
    (`tests/audit_connector/`)
+4. MCP Control: which MCP servers a project may run, by their exact files
+   (ADR 0059, `agent_dna/mcp_control/`). AppSec approves a server by a
+   SHA-256 over every file in its install folder (`pv mcp approve`) and
+   signs the list Ed25519 + ML-DSA-65 with its own key (`pv mcp sign`);
+   `pv wrap --name notes --allowlist list.json --trust trust.json` starts the
+   approved command only when the list verifies, is in force and the files on
+   disk match, and seals every launch decision, allowed or refused, in the
+   server's signed ledger. `pv mcp report` writes the client's evidence: the
+   approved catalog, every launch, and the ledgers the standalone verifier
+   checks. `uv run python -m demos.mcp_control` shows it end to end in about
+   15 seconds (`tests/test_mcp_control.py`).
 
 ## Claude Code plugin
 

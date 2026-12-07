@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3881+ automated tests, run in CI on every commit
+- 3920+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1303,3 +1303,26 @@ given; the mint response lists it under `caller_asserted`.
   measured throughput at scale: `/v1/verify`, exports and backups still
   read the whole ledger on purpose, and no multi-host load test has been
   run.
+
+## MCP Control (ADR 0059)
+
+`pv wrap --allowlist` starts an MCP server only if a list signed by a trusted
+issuer, and in force, approves it and its files on disk have the fingerprint
+they were approved with (`tests/test_mcp_control.py`). Limits:
+
+- It holds on the managed launch path only: where Claude Code starts servers
+  through `pv wrap --allowlist` because managed settings fix it, and
+  developers cannot write to the approved folders, the list or the trust
+  file. Someone with administrator rights, or another way to start a program,
+  is outside it. The demo does not configure Claude Code's managed settings.
+- The files are fingerprinted, then the server starts: a change in between is
+  not caught unless the folder is write-protected.
+- The command's program is pinned by path, with its fingerprint recorded, not
+  checked; files the command reads from outside its folder are not covered.
+- Approval fixes which files run, not what they do: no vulnerability or
+  behavior scan is run. A remote MCP server's code is not covered by
+  approving its URL.
+- The report covers one machine's ledgers. Which machines stopped reporting,
+  and rollout through device management, are not built.
+- The fingerprint is of the folder as installed: two installs of one package
+  can differ, so approve the folder you distribute.

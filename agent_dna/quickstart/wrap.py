@@ -22,6 +22,17 @@ server as its child and sits between them (``agent_dna.gateway``):
 - Decisions are sealed in ``~/.privatevault/mcp/<name>.db``, one hash chain
   per server (one process writes each ledger).
 
+With ``--allowlist`` and ``--trust`` (ADR 0059) the server starts only if a
+list signed by a trusted issuer, and still in force, approves it and its files
+on disk have the fingerprint they were approved with; then the approved
+command runs, not one typed after ``--``. Every launch decision, allowed or
+refused, is sealed in the same ledger as ``mcp-launch.<name>``, and variables
+that change what code runs (NODE_OPTIONS, PYTHONPATH, LD_PRELOAD...) are never
+passed to the server.
+
+    pv wrap --name notes --allowlist /etc/pv/mcp-allowlist.json \
+        --trust /etc/pv/mcp-trust.json
+
 The child gets only a short list of ordinary variables (PATH, HOME, locale,
 temp folders), the ones named with ``--pass-env`` (a proxy, a CA bundle) and
 its credentials: not your shell's other secrets.
@@ -229,6 +240,18 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
         help="also give the server this variable from your environment, e.g. "
         "HTTPS_PROXY or NODE_EXTRA_CA_CERTS (not for secrets: use pv secret set)",
     )
+    wrap.add_argument(
+        "--allowlist",
+        type=Path,
+        help="start the server only as a signed MCP allowlist approves it, and run "
+        "its approved command (ADR 0059); needs --trust",
+    )
+    wrap.add_argument(
+        "--trust",
+        type=Path,
+        help="the allowlist issuers this machine accepts (trust.json from "
+        "pv mcp keygen)",
+    )
     wrap.add_argument("command", nargs=argparse.REMAINDER, help="-- server command")
     wrap.set_defaults(func=cmd_wrap)
 
@@ -272,6 +295,62 @@ def cmd_secret_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check_wrap_usage(
+    args: argparse.Namespace, command: list[str], pinned: bool
+) -> None:
+    """QuickstartError for a pv wrap command line that cannot run."""
+    if pinned != (args.trust is not None):
+        raise QuickstartError("--allowlist and --trust go together")
+    if pinned and command:
+        raise QuickstartError(
+            "with --allowlist the approved command runs; remove the command after --"
+        )
+    if not pinned and not command:
+        raise QuickstartError("give the server command after --")
+    if pinned:
+        from agent_dna.mcp_control.launch import CODE_LOADING_VARS
+
+        loaders = sorted(set(args.pass_env) & CODE_LOADING_VARS)
+        if loaders:
+            raise QuickstartError(
+                f"--pass-env {', '.join(loaders)}: with --allowlist, variables that "
+                "change what code runs are never passed to the server"
+            )
+    if not 0 < args.timeout <= 600:
+        raise QuickstartError("--timeout must be between 0 and 600 seconds")
+
+
+def _pinned_command(
+    runtime, name: str, allowlist: Path, trust: Path, env: dict[str, str]
+) -> list[str] | None:
+    """The approved command if the allowlist lets ``name`` start, else None.
+    Either way the decision is sealed in the server's ledger first: a launch
+    that cannot be recorded does not happen."""
+    from agent_dna.mcp_control.launch import check_launch, launch_record
+
+    verdict = check_launch(name, allowlist.expanduser(), trust.expanduser())
+    action, result = launch_record(verdict, AGENT_ID)
+    try:
+        runtime.recorder.record(action, result)
+    except Exception as exc:  # noqa: BLE001 - nothing launches unrecorded
+        print(f"pv wrap: cannot record the launch decision: {exc}", file=sys.stderr)
+        return None
+    if not verdict.allowed:
+        print(
+            f"pv wrap: {name} refused: {verdict.code}: {verdict.message}\n"
+            f"pv wrap: the refusal is recorded in {env['PV_DB_PATH']}",
+            file=sys.stderr,
+        )
+        return None
+    print(
+        f"pv wrap: {name} {verdict.version} starts from its approved files "
+        f"({verdict.approved_digest}) under allowlist {verdict.allowlist_id} "
+        f"revision {verdict.revision}",
+        file=sys.stderr,
+    )
+    return list(verdict.command)
+
+
 def cmd_wrap(args: argparse.Namespace) -> int:
     command = list(args.command)
     if command[:1] == ["--"]:
@@ -282,11 +361,9 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     mcp_out = os.fdopen(os.dup(1), "wb", buffering=0)
     os.dup2(2, 1)
     sys.stdout = sys.stderr
+    pinned = args.allowlist is not None
     try:
-        if not command:
-            raise QuickstartError("give the server command after --")
-        if not 0 < args.timeout <= 600:
-            raise QuickstartError("--timeout must be between 0 and 600 seconds")
+        _check_wrap_usage(args, command, pinned)
         name = _check_name(args.name)
         home = args.home.expanduser().resolve()
         prepare_home(home)
@@ -310,6 +387,15 @@ def cmd_wrap(args: argparse.Namespace) -> int:
 
     try:
         runtime = build_production_runtime(RuntimeConfig.from_env())
+    except (GatewayStartupError, RuntimeError, ValueError, OSError) as exc:
+        print(f"pv wrap: gateway refused to start: {exc}", file=sys.stderr)
+        return 1
+    if pinned:
+        approved = _pinned_command(runtime, name, args.allowlist, args.trust, env)
+        if approved is None:
+            return 3
+        command = approved
+    try:
         gateway = McpGateway.from_stdio_command(
             runtime,
             config=GatewayConfig(
