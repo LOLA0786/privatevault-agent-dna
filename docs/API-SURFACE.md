@@ -18,7 +18,7 @@ Companion documents:
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
-| `GET /` | open | Product summary, signing keys, and `post_quantum_tls`: the key-exchange group a TLS handshake inside the process negotiated, whether it is ML-KEM, and whether `PV_REQUIRE_PQ_TLS` is on (ADR 0055). The OpenSSL version and groups offered are in `GET /v1/runtime` |
+| `GET /` | open | Product summary, signing keys (with an ML-DSA key: the key id for each kind it co-signs, `records` among them with `PV_HYBRID_RECORDS=1`, and `pq_backend`, the ML-DSA code that signs; ADR 0058), and `post_quantum_tls`: the key-exchange group a TLS handshake inside the process negotiated, whether it is ML-KEM, and whether `PV_REQUIRE_PQ_TLS` is on (ADR 0055). The OpenSSL version and groups offered are in `GET /v1/runtime` |
 | `GET /health` | open | Liveness |
 | `GET /ready` | open | Store readiness (orchestration gate) |
 | `GET /metrics` | open | Prometheus text exposition |

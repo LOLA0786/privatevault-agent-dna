@@ -1558,7 +1558,7 @@ def print_decision_log(check: dict[str, Any]) -> None:
     verdict = check.get("verdict") or "?"
     tone = g if verdict.startswith("VERDICT: PASS") else r
     print(f"  as exported:        {tone}{verdict}{x}")
-    for key in ("completeness", "custody"):
+    for key in ("origin", "completeness", "custody"):
         text = (check.get(key) or "").split(":", 1)[-1].strip()
         if text:
             print(f"                      {d}{key}: {text}{x}")

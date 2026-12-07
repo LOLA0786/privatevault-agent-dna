@@ -412,14 +412,21 @@ def test_an_unknown_field_in_a_hybrid_signature_is_refused(world):
 
 
 def test_the_verifier_refuses_a_pq_pin_it_cannot_apply(world):
-    # Without a checkpoint there is nothing post-quantum to check: refuse the
-    # flag rather than let a PASS read as post-quantum verified.
+    # Record envelopes signed Ed25519 alone and no checkpoint: there is
+    # nothing post-quantum to check. Fail rather than let a PASS read as
+    # post-quantum verified (hybrid record envelopes are ADR 0058's).
     command = [sys.executable, VERIFIER, str(world.records)]
     command += ["--envelopes", str(world.envelopes), "--trusted-key"]
     command += [world.keys["public_key"], "--trusted-pq-key-id", world.pq_key_id]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert done.returncode == 1
+    assert "nothing post-quantum was verified" in done.stdout
+    # and with nothing signed to check at all, the flag is a usage error
+    command = [sys.executable, VERIFIER, str(world.records)]
+    command += ["--trusted-pq-key-id", world.pq_key_id]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
     assert done.returncode == 2
-    assert "--trusted-pq-key-id checks checkpoint signatures" in done.stderr
+    assert "--trusted-pq-key-id checks checkpoint, manifest and record" in done.stderr
 
 
 # ---- keys are refused before anything is signed ---------------------------
@@ -454,9 +461,10 @@ def test_the_pq_seed_must_differ_from_the_ed25519_seed():
 
 
 def test_the_rust_signer_refuses_while_a_pq_key_is_set(monkeypatch):
-    # The Rust runtime has no ML-DSA. A stand-in module lets the guard run
-    # whether or not the wheel is built: it must refuse before signing, so
-    # no checkpoint is ever signed Ed25519-only while a PQ key is configured.
+    # The Rust Ed25519 signer does not build hybrid envelopes. A stand-in
+    # module lets the guard run whether or not the wheel is built: it must
+    # refuse before signing, so no checkpoint is ever signed Ed25519-only
+    # while a PQ key is configured.
     fake = types.ModuleType("pv_runtime")
     fake.RustReceiptSigner = lambda seed: pytest.fail("signed without the PQ half")  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "pv_runtime", fake)
@@ -464,7 +472,7 @@ def test_the_rust_signer_refuses_while_a_pq_key_is_set(monkeypatch):
     monkeypatch.delitem(sys.modules, "agent_dna.signer_bridge", raising=False)
     try:
         bridge = importlib.import_module("agent_dna.signer_bridge")
-        with pytest.raises(RuntimeError, match="no ML-DSA-65"):
+        with pytest.raises(RuntimeError, match="does not build hybrid"):
             bridge.ReceiptSigner(seed_hex=generate_keypair()["signing_key"])
     finally:
         # never leave a bridge bound to the stand-in for later tests

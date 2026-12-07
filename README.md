@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3843+ tests
+python -m pytest -q                    # 3881+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -194,7 +194,8 @@ checkpoints where the operator cannot rewrite them, and pass them with
 `--checkpoint`: an export that does not extend every checkpoint fails. A
 checkpoint can also carry a hybrid Ed25519 + ML-DSA-65 signature, so the
 records it covers keep their proof of origin even against a quantum computer
-that forges Ed25519 (ADR 0050; records themselves are still Ed25519 only).
+that forges Ed25519 (ADR 0050; records themselves are Ed25519 unless
+`PV_HYBRID_RECORDS=1`, below).
 Set `PV_RECEIPT_PQ_SIGNING_KEY` to sign them that way, then pin the ML-DSA key
 id that `GET /` reports with `--trusted-pq-key-id`: both halves must verify,
 and a checkpoint stripped back to Ed25519 fails. The two halves sign one
@@ -230,6 +231,18 @@ job checks decision latency stays within budget with it on
 `uv run python examples/post_quantum_checkpoint_demo.py` shows it end to
 end: a log forged with the Ed25519 key passes an Ed25519-only check and
 fails once the ML-DSA key is pinned.
+
+**Every record post-quantum, signed in Rust (ADR 0058).** With the
+`pv_runtime` wheel installed (`maturin build --release -m rust/Cargo.toml`),
+ML-DSA-65 signs in Rust (libcrux, AVX2 or NEON code picked at run time), and
+OpenSSL still checks every signature before it is used. `PV_HYBRID_RECORDS=1`
+then signs every decision record and execution event Ed25519 + ML-DSA-65, so
+each is post-quantum evidence on its own, not only once a checkpoint covers
+it; `verify_records.py --envelopes ... --trusted-pq-key-id ...
+--require-hybrid-records` checks both halves of every one.
+`python tools/bench_record_signing.py` measures what it costs: on a two-core
+2.1 GHz Xeon a hybrid record adds 0.87 ms at the median with the wheel and
+1.45 ms without it, and stores 14.4 KB per decision against 2.3 KB.
 The verifier prints whether origin and completeness were verified, so a PASS
 without them is not misread. Wire format, JSON Schemas, and canonical vectors are
 published

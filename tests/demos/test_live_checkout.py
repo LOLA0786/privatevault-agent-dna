@@ -434,6 +434,11 @@ def test_decision_log_checked_as_an_auditor_would(full_run):
     assert decide_calls == 15 and check["decide_ms"]["n"] == decide_calls
     assert check["records"] == check["tree_size"] == check["decisions"] == decide_calls
     assert check["verdict"].startswith("VERDICT: PASS")
+    # ADR 0058: each record's own signature is hybrid, both halves checked
+    assert (
+        f"{decide_calls} of {decide_calls} record envelopes Ed25519+ML-DSA-65 "
+        "bound, both halves verified, ML-DSA key pinned" in check["origin"]
+    )
     assert "witnessed by 1 of 1 required (auditor-witness)" in check["completeness"]
     assert "ML-DSA key pinned" in check["completeness"]
     assert (

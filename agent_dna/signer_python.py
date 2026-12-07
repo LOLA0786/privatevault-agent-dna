@@ -30,7 +30,7 @@ from nacl.signing import SigningKey, VerifyKey
 
 from .key_custody import Ed25519Signer, signer_from_hex_seed
 from .pq_custody import is_local_seed, pq_signer_from_reference
-from .pq_signing import PQ_KEY_ENV, PQSigner, bound_envelope
+from .pq_signing import PQ_KEY_ENV, PQSigner, bound_envelope, bound_problem, is_bound
 
 KEY_ENV = "PV_RECEIPT_SIGNING_KEY"
 TRUSTED_KEYS_ENV = "PV_TRUSTED_PUBLIC_KEYS"
@@ -151,6 +151,14 @@ class ReceiptSigner:
             key_id=self.key_id,
         )
 
+    def sign_record_hybrid(self, record) -> dict[str, Any]:
+        """A bound Ed25519 + ML-DSA-65 envelope over a sealed record's hash
+        (ADR 0058). Rule 4 as for ``sign_record``: an unsealed or tampered
+        record is refused before anything is signed."""
+        if not record.verify():
+            raise ValueError("record is unsealed or tampered; refusing to sign")
+        return self.sign_hash_hybrid(record.record_hash)
+
     def sign_hash_hybrid(self, hash_hex: str) -> dict[str, Any]:
         """A bound Ed25519 + ML-DSA-65 envelope over ``hash_hex`` (ADR 0050,
         bound form ADR 0051): both halves sign one message naming the hash
@@ -231,7 +239,16 @@ def rotate_key(old_seed_hex: str, new_seed_hex: str | None = None) -> dict[str, 
 
 def verify_envelope(envelope: dict[str, Any], record_hash: str) -> bool:
     """Standalone verification: envelope + the record_hash it claims to
-    sign. No dependency on the signer instance or the record class."""
+    sign. No dependency on the signer instance or the record class.
+
+    A bound hybrid envelope (ADR 0051) is valid only when BOTH halves verify
+    over the bound message, each under the key the envelope names. Whether
+    those keys are trusted is ``verify_trusted_envelope``'s question."""
+    if is_bound(envelope):
+        public_key = envelope.get("public_key")
+        return isinstance(public_key, str) and (
+            bound_problem(envelope, record_hash, {public_key}) is None
+        )
     if envelope.get("algorithm") != "Ed25519":
         return False
     if envelope.get("signed_hash") != record_hash:
@@ -251,8 +268,14 @@ def verify_trusted_envelope(
     record_hash: str,
     *,
     trusted_keys: Collection[str] | None,
+    trusted_pq_key_ids: Collection[str] = (),
 ) -> bool:
-    """Verify a signature only when its public key is explicitly trusted."""
+    """Verify a signature only when its public key is explicitly trusted.
+
+    A bound hybrid envelope must also verify its ML-DSA half, and with
+    ``trusted_pq_key_ids`` its ML-DSA key must be one of them. An Ed25519
+    envelope is still accepted: records signed before hybrid records were
+    switched on carry one (ADR 0058)."""
     if not trusted_keys:
         return False
 
@@ -261,5 +284,8 @@ def verify_trusted_envelope(
 
     if not isinstance(public_key, str) or public_key.lower() not in normalized_trust:
         return False
+    if is_bound(envelope):
+        pins = {key.lower() for key in trusted_pq_key_ids}
+        return bound_problem(envelope, record_hash, normalized_trust, pins) is None
 
     return verify_envelope(envelope, record_hash)

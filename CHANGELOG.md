@@ -5,6 +5,34 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Every record post-quantum, and ML-DSA signs in Rust (ADR 0058)
+- **ML-DSA-65 signs in Rust** when the `pv_runtime` wheel is installed:
+  libcrux-ml-dsa, pinned, with AVX2 or NEON code picked at run time
+  (`rust/src/mldsa.rs`). Measured here, a signature takes 201 µs against
+  OpenSSL's 1,024 µs. The same seed gives the same key in both, OpenSSL
+  checks every signature before it is used, and `PV_MLDSA_BACKEND`
+  (`auto`, `rust`, `openssl`) chooses; `GET /` says which signs.
+  `tests/test_rust_mldsa_parity.py`, `rust/tests/mldsa.rs`.
+- **`PV_HYBRID_RECORDS=1` signs every decision record and execution event
+  Ed25519 + ML-DSA-65** (the bound envelope of ADR 0051), so each record is
+  post-quantum evidence on its own. `verify_records.py` checks both halves
+  of a hybrid record envelope, `--trusted-pq-key-id` pins its ML-DSA key,
+  and `--require-hybrid-records` fails any record signed Ed25519 alone;
+  `/v1/authorize` and `/v1/verify` check both halves too. Off by default.
+  `tests/test_hybrid_records.py`.
+- Measured with `tools/bench_record_signing.py` on a two-core machine: a
+  hybrid record adds 0.87 ms at the median in Rust, 1.45 ms through
+  OpenSSL, and stores 14.4 KB per decision against 2.3 KB.
+- The recorder no longer keeps every envelope in memory: past the 4,096
+  most recent they are read back from the store. A hybrid envelope is about
+  11 KB. `tests/test_hybrid_records.py::test_a_restarted_recorder_loads_no_envelopes_into_memory`.
+- **The live demo signs every record hybrid**, and the auditor's check on its
+  end screen requires it. **The Claude Code plugin (0.8.0)** accepts a
+  hybrid record by its Ed25519 half; `pv up` keeps records Ed25519 until
+  installed plugins are 0.8.0. `tests/test_signed_decisions.py::test_hook_accepts_a_record_signed_hybrid`.
+- Permits stay Ed25519: one use within 60 seconds, and an ML-DSA signature
+  would push the permit header to about 8 KB.
+
 ### Real agents leave a log an auditor can check
 - **The live refund demo** (`demos/live_checkout`), where a real Claude
   agent works fifteen refund requests, now runs with its decision log signed

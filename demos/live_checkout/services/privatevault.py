@@ -130,6 +130,17 @@ def build_app() -> Any:
     return EventLog(server.app, observed)
 
 
+def _mldsa_backend() -> str | None:
+    """The ML-DSA code that will sign: Rust (libcrux, and which CPU path)
+    when pv_runtime is installed, else OpenSSL (ADR 0058)."""
+    seed = os.environ.get("PV_RECEIPT_PQ_SIGNING_KEY")
+    if not seed:
+        return None
+    from agent_dna.pq_signing import MLDSASigner
+
+    return MLDSASigner(seed).backend
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="127.0.0.1")
@@ -157,6 +168,13 @@ def main(argv: list[str] | None = None) -> int:
             if os.environ.get("PV_RECEIPT_SIGNING_KEY")
             else None
         ),
+        records=(
+            "Ed25519+ML-DSA-65"
+            if os.environ.get("PV_HYBRID_RECORDS") == "1"
+            and os.environ.get("PV_RECEIPT_PQ_SIGNING_KEY")
+            else None
+        ),
+        mldsa=_mldsa_backend(),
         checkpoints=(
             f"every {os.environ['PV_CHECKPOINT_EVERY']}s"
             if os.environ.get("PV_CHECKPOINT_EVERY")

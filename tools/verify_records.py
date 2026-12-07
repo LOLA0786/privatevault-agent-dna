@@ -43,9 +43,14 @@ Checks:
       decision was "block" fails -- the runtime refused and the world
       executed anyway.
   10. When detached envelopes and trusted keys are supplied, every decision
-      AND every execution event must have exactly one valid Ed25519
-      envelope signed by a trusted key. (--allow-unsigned-executions
-      relaxes this for legacy exports; signed ones are still checked.)
+      AND every execution event must have exactly one valid envelope signed
+      by a trusted key. (--allow-unsigned-executions relaxes this for legacy
+      exports; signed ones are still checked.) An envelope is Ed25519 over
+      the ASCII hex of the record hash, or bound hybrid Ed25519+ML-DSA-65
+      (binding "pv-hybrid-envelope/2", as in check 13): both halves over one
+      message naming the hash and both keys, checked whole. With
+      --trusted-pq-key-id a hybrid envelope's ML-DSA key must be pinned; with
+      --require-hybrid-records every envelope must be hybrid.
   11. Duplicate JSON object keys are rejected, and an export with no
       records fails. A number that overflows to infinity (1e999) is
       rejected like the NaN/Infinity literals, and a line that is JSON
@@ -108,6 +113,9 @@ Usage:
       --checkpoint <checkpoint.json> --trusted-pq-key-id <ml-dsa-key-id>
   python3 verify_records.py records.jsonl --manifest manifest.json \
       --trusted-key <public-key-hex> --trusted-pq-key-id <ml-dsa-key-id>
+  python3 verify_records.py <records.jsonl> \
+      --envelopes <envelopes.jsonl> --trusted-key <public-key-hex> \
+      --trusted-pq-key-id <ml-dsa-key-id> --require-hybrid-records
 """
 
 import argparse
@@ -606,7 +614,7 @@ def _ed25519_problem(public_key: str, signature: str, message: bytes) -> str | N
 
 
 def _bound_signature(
-    envelope: dict, checkpoint: dict, trusted_keys, trusted_pq_key_ids
+    envelope: dict, covered_hash, trusted_keys, trusted_pq_key_ids
 ) -> tuple[str | None, str]:
     """Check a bound (pv-hybrid-envelope/2) signature whole: both halves over
     one message naming the hash and both keys, pinned or not."""
@@ -614,9 +622,7 @@ def _bound_signature(
     if problem is not None:
         return problem, ""
     signed_hash = envelope.get("signed_hash")
-    if signed_hash != checkpoint.get("checkpoint_hash") or not HEX64.match(
-        str(signed_hash)
-    ):
+    if signed_hash != covered_hash or not HEX64.match(str(signed_hash)):
         return "signature covers a different hash", ""
     public_key = envelope.get("public_key")
     signature = envelope.get("signature")
@@ -664,7 +670,12 @@ def _checkpoint_signature(  # noqa: C901 - ordered validation checklist
         return "is unsigned", ""
     algorithm = envelope.get("algorithm")
     if algorithm == HYBRID_ALGORITHM and "binding" in envelope:
-        return _bound_signature(envelope, checkpoint, trusted_keys, trusted_pq_key_ids)
+        return _bound_signature(
+            envelope,
+            checkpoint.get("checkpoint_hash"),
+            trusted_keys,
+            trusted_pq_key_ids,
+        )
     if algorithm == "Ed25519":
         if trusted_pq_key_ids:
             return (
@@ -884,12 +895,15 @@ def _verify_envelopes(  # noqa: C901 - ordered validation checklist
     decision_hashes: set[str],
     execution_hashes: set[str] | None = None,
     require_execution_envelopes: bool = True,
+    trusted_pq_key_ids: frozenset[str] = frozenset(),
+    require_hybrid: bool = False,
 ) -> tuple[list[str], dict[str, int]]:
     execution_hashes = execution_hashes or set()
     failures = []
     stats = {
         "checked": 0,
         "valid": 0,
+        "hybrid": 0,
         "missing": 0,
         "invalid": 0,
         "untrusted": 0,
@@ -932,8 +946,12 @@ def _verify_envelopes(  # noqa: C901 - ordered validation checklist
                 stats["invalid"] += 1
                 continue
 
-            unknown = set(envelope) - ENVELOPE_FIELDS
-            missing = ENVELOPE_FIELDS - set(envelope)
+            hybrid = (
+                envelope.get("algorithm") == HYBRID_ALGORITHM and "binding" in envelope
+            )
+            fields = BOUND_ENVELOPE_FIELDS if hybrid else ENVELOPE_FIELDS
+            unknown = set(envelope) - fields
+            missing = fields - set(envelope)
 
             if unknown:
                 failures.append(
@@ -958,10 +976,18 @@ def _verify_envelopes(  # noqa: C901 - ordered validation checklist
             else:
                 envelope_ids.add(envelope_id)
 
-            if envelope["algorithm"] != "Ed25519":
+            if envelope["algorithm"] != "Ed25519" and not hybrid:
                 failures.append(
                     f"envelopes line {lineno}: unsupported algorithm "
                     f"{envelope['algorithm']!r}"
+                )
+                stats["invalid"] += 1
+                continue
+
+            if require_hybrid and not hybrid:
+                failures.append(
+                    f"envelopes line {lineno}: signed with Ed25519 alone; "
+                    f"--require-hybrid-records needs {HYBRID_ALGORITHM}"
                 )
                 stats["invalid"] += 1
                 continue
@@ -1023,6 +1049,18 @@ def _verify_envelopes(  # noqa: C901 - ordered validation checklist
                 stats["untrusted"] += 1
                 continue
 
+            if hybrid:
+                problem, _ = _bound_signature(
+                    envelope, signed_hash, trusted_keys, trusted_pq_key_ids
+                )
+                if problem is not None:
+                    failures.append(f"envelopes line {lineno}: {problem}")
+                    stats["invalid"] += 1
+                else:
+                    stats["valid"] += 1
+                    stats["hybrid"] += 1
+                continue
+
             try:
                 VerifyKey(
                     public_key,
@@ -1062,6 +1100,7 @@ def verify(  # noqa: C901 - mirrors the protocol check order
     witness_keys: dict | None = None,
     min_witnesses: int = 0,
     manifest_path: str | None = None,
+    require_hybrid_records: bool = False,
 ) -> int:
     failures = []
     log = []  # (record_hash, kind, agent_id) in file order, for checkpoints
@@ -1319,8 +1358,21 @@ def verify(  # noqa: C901 - mirrors the protocol check order
                 decision_hashes,
                 execution_hashes,
                 require_execution_envelopes=not allow_unsigned_executions,
+                trusted_pq_key_ids=trusted_pq_key_ids,
+                require_hybrid=require_hybrid_records,
             )
             failures.extend(envelope_failures)
+            if (
+                trusted_pq_key_ids
+                and not checkpoint_paths
+                and manifest_path is None
+                and not signature_stats["hybrid"]
+            ):
+                failures.append(
+                    "--trusted-pq-key-id: no record envelope here carries an "
+                    "ML-DSA-65 half and no checkpoint or manifest was given, so "
+                    "nothing post-quantum was verified"
+                )
 
     checkpoint_summaries = []
     for checkpoint_path in checkpoint_paths:
@@ -1357,6 +1409,7 @@ def verify(  # noqa: C901 - mirrors the protocol check order
         print(f"envelopes checked: {signature_stats['checked']}")
         print(f"trusted keys    : {len(trusted_keys or ())}")
         print(f"valid envelopes : {signature_stats['valid']}")
+        print(f"hybrid envelopes: {signature_stats['hybrid']}")
         print(f"missing envelopes: {signature_stats['missing']}")
         print(f"invalid envelopes: {signature_stats['invalid']}")
         print(f"untrusted keys  : {signature_stats['untrusted']}")
@@ -1365,6 +1418,7 @@ def verify(  # noqa: C901 - mirrors the protocol check order
         "origin          : "
         + (
             "verified against trusted key(s)"
+            + _hybrid_origin(signature_stats, trusted_pq_key_ids)
             if signature_stats is not None
             else "NOT VERIFIED -- no envelopes and trusted key supplied; a "
             "history rewritten and rehashed end to end passes"
@@ -1386,6 +1440,22 @@ def verify(  # noqa: C901 - mirrors the protocol check order
         print(f"  FAIL {msg}")
     print("VERDICT:", "PASS" if not failures else "FAIL")
     return 0 if not failures else 1
+
+
+def _hybrid_origin(stats: dict, trusted_pq_key_ids) -> str:
+    """How many record envelopes carried the post-quantum half, and what of
+    it was proven (check 10)."""
+    if not stats["hybrid"]:
+        return "; record envelopes Ed25519 only"
+    pinned = (
+        "ML-DSA key pinned"
+        if trusted_pq_key_ids
+        else "ML-DSA key NOT PINNED (supply --trusted-pq-key-id)"
+    )
+    return (
+        f"; {stats['hybrid']} of {stats['checked']} record envelopes "
+        f"{HYBRID_ALGORITHM} bound, both halves verified, {pinned}"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1445,6 +1515,12 @@ def main(argv: list[str] | None = None) -> int:
         help="export manifest (manifest.json from GET /v1/audit/export/signed) "
         "the records file must match; signed by a --trusted-key when given",
     )
+    parser.add_argument(
+        "--require-hybrid-records",
+        action="store_true",
+        help="every record envelope must be hybrid Ed25519+ML-DSA-65 with a "
+        "pinned ML-DSA key (needs --envelopes and --trusted-pq-key-id)",
+    )
     args = parser.parse_args(argv)
 
     if args.min_witnesses > len(dict(args.witness_key)):
@@ -1459,11 +1535,16 @@ def main(argv: list[str] | None = None) -> int:
             "(or --trusted-key with --manifest)"
         )
     if args.trusted_pq_key_id and not (
-        args.trusted_key and (args.checkpoint or args.manifest)
+        args.trusted_key and (args.checkpoint or args.manifest or args.envelopes)
     ):
         parser.error(
-            "--trusted-pq-key-id checks checkpoint signatures and a manifest's: "
-            "supply it with --trusted-key and --checkpoint or --manifest"
+            "--trusted-pq-key-id checks checkpoint, manifest and record signatures: "
+            "supply it with --trusted-key and --checkpoint, --manifest or --envelopes"
+        )
+    if args.require_hybrid_records and not (args.envelopes and args.trusted_pq_key_id):
+        parser.error(
+            "--require-hybrid-records checks record envelopes against a pinned "
+            "ML-DSA key: supply --envelopes and --trusted-pq-key-id"
         )
 
     return verify(
@@ -1476,6 +1557,7 @@ def main(argv: list[str] | None = None) -> int:
         witness_keys=dict(args.witness_key),
         min_witnesses=args.min_witnesses,
         manifest_path=args.manifest,
+        require_hybrid_records=args.require_hybrid_records,
     )
 
 

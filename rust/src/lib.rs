@@ -9,6 +9,7 @@
 #![deny(clippy::todo)]
 
 mod errors;
+pub mod mldsa;
 pub mod runtime;
 pub mod signer;
 
@@ -24,6 +25,7 @@ fn pv_runtime(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(hello, m)?)?;
 
     signer::register(m)?;
+    mldsa::register(m)?;
     runtime::register(m)?;
 
     Ok(())

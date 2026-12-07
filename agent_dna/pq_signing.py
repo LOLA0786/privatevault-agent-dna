@@ -33,13 +33,20 @@ Its halves are separable, which is why only a pinned ML-DSA key protects it.
 Either way the envelope is valid only when BOTH halves verify against keys
 the verifier trusts. Without a pinned ML-DSA key id a verifier must say so.
 
-Scope today is the evidence that leaves the operator and has to hold up
-for years (``sign_evidence``): checkpoints (``agent_dna.checkpoint``),
-witness cosignatures, export manifests and counterparty acknowledgements
-(ADR 0057). Record envelopes, permits, receipts, approvals and revocation
-lists stay Ed25519. A hybrid-signed checkpoint kept outside the operator's
-reach commits to every record it covers through SHA-256, and that is what
-protects them.
+Scope (``sign_evidence``): checkpoints (``agent_dna.checkpoint``), witness
+cosignatures, export manifests and counterparty acknowledgements (ADR
+0057), and, with ``PV_HYBRID_RECORDS=1``, every decision record and
+execution event (ADR 0058). Permits, receipts, approvals and revocation
+lists stay Ed25519. Records signed Ed25519 alone are still protected by
+the hybrid-signed checkpoint that commits to them through SHA-256, within
+about a second; a hybrid record envelope protects its record on its own.
+
+Where the key is a local seed it signs in Rust when the ``pv_runtime`` wheel
+is installed (libcrux-ml-dsa, AVX2/NEON code picked at run time; ADR 0058),
+else through OpenSSL. ``PV_MLDSA_BACKEND`` = ``auto`` (default), ``rust``
+(refuse to start without the wheel) or ``openssl``; ``MLDSASigner.backend``
+says which runs. Either way the seed gives the same key, and every signature
+is verified by OpenSSL, the implementation verifiers run, before it is used.
 
 Fail closed:
   * ``PV_RECEIPT_PQ_SIGNING_KEY`` is a 64-hex ML-DSA seed (32 bytes, the
@@ -66,6 +73,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 PQ_KEY_ENV = "PV_RECEIPT_PQ_SIGNING_KEY"
+MLDSA_BACKEND_ENV = "PV_MLDSA_BACKEND"
+MLDSA_BACKENDS = ("auto", "rust", "openssl")
 PQ_ALGORITHM = "ML-DSA-65"
 HYBRID_ALGORITHM = "Ed25519+ML-DSA-65"
 PQ_CONTEXT = b"pv-hybrid-envelope/1"
@@ -97,7 +106,10 @@ _PQ_SIGNATURE_HEX = re.compile(rf"[0-9a-f]{{{2 * PQ_SIGNATURE_BYTES}}}\Z")
 
 class PQSigner(Protocol):
     """What a hybrid envelope needs from an ML-DSA-65 key, wherever it lives:
-    a local seed (MLDSASigner) or a custody signer (agent_dna.pq_custody)."""
+    a local seed (MLDSASigner) or a custody signer (agent_dna.pq_custody).
+
+    A signer whose ``sign`` already verifies every signature it returns sets
+    ``verifies_own_signatures = True``; ``bound_envelope`` checks the others."""
 
     public_key: bytes
     key_id: str
@@ -117,6 +129,32 @@ def mldsa_available() -> bool:
         return False
     supported = getattr(backend, "mldsa_supported", None)
     return bool(callable(supported) and supported())
+
+
+def mldsa_backend_choice(value: str | None = None) -> str:
+    """``auto``, ``rust`` or ``openssl``: the argument, else
+    ``PV_MLDSA_BACKEND``, else ``auto``. Anything else is refused."""
+    raw = value if value is not None else os.getenv(MLDSA_BACKEND_ENV, "")
+    choice = raw.strip().lower() or "auto"
+    if choice not in MLDSA_BACKENDS:
+        raise ValueError(
+            f"{MLDSA_BACKEND_ENV} must be auto, rust or openssl, not {raw!r}"
+        )
+    return choice
+
+
+def native_mldsa() -> Any | None:
+    """The ``pv_runtime`` module when it carries the ML-DSA signer (ADR 0058),
+    else None: the wheel is not installed, or was built before it had one."""
+    try:
+        import pv_runtime
+    except ImportError:
+        return None
+    if not all(
+        hasattr(pv_runtime, name) for name in ("RustMlDsa65Signer", "mldsa_backend")
+    ):
+        return None
+    return pv_runtime
 
 
 def pq_key_id(public_key: bytes) -> str:
@@ -177,12 +215,20 @@ def verify_pq_signature(
 
 
 class MLDSASigner:
-    """ML-DSA-65 key derived from a 32-byte FIPS 204 seed."""
+    """ML-DSA-65 key derived from a 32-byte FIPS 204 seed.
+
+    Signs in Rust (``pv_runtime``, libcrux) when that wheel is installed and
+    ``PV_MLDSA_BACKEND`` allows it, else through OpenSSL; ``backend`` says
+    which. The Rust key is refused unless OpenSSL derives the same key from
+    the same seed, and every signature, from either, is verified by OpenSSL
+    before ``sign`` returns it."""
 
     algorithm = PQ_ALGORITHM
+    verifies_own_signatures = True
 
-    def __init__(self, seed_hex: str) -> None:
+    def __init__(self, seed_hex: str, *, backend: str | None = None) -> None:
         seed = _seed_bytes(seed_hex)
+        choice = mldsa_backend_choice(backend)
         if not mldsa_available():
             raise PQUnavailableError(
                 "ML-DSA is not available in this cryptography/OpenSSL build; "
@@ -190,13 +236,32 @@ class MLDSASigner:
             )
         from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
 
-        self._key = MLDSA65PrivateKey.from_seed_bytes(seed)
-        del seed
-        self.public_key: bytes = self._key.public_key().public_bytes_raw()
+        native = None if choice == "openssl" else native_mldsa()
+        if choice == "rust" and native is None:
+            raise PQUnavailableError(
+                f"{MLDSA_BACKEND_ENV}=rust but the pv_runtime wheel with ML-DSA "
+                "is not installed (maturin build --release -m rust/Cargo.toml); "
+                "refusing to fall back to another implementation"
+            )
+        openssl_key = MLDSA65PrivateKey.from_seed_bytes(seed)
+        openssl_public_key: bytes = openssl_key.public_key().public_bytes_raw()
+        self._key: Any = openssl_key
+        self.backend = "openssl"
+        if native is not None:
+            rust_key = native.RustMlDsa65Signer(seed.hex())
+            if bytes(rust_key.public_key) != openssl_public_key:
+                raise RuntimeError(
+                    "pv_runtime derived a different ML-DSA-65 key from the seed "
+                    "than OpenSSL did; refusing to sign with it"
+                )
+            self._key = rust_key
+            self.backend = f"rust-libcrux-{native.mldsa_backend()}"
+        del seed, openssl_key
+        self.public_key: bytes = openssl_public_key
         self.key_id: str = pq_key_id(self.public_key)
 
     def sign(self, message: bytes, context: bytes = PQ_CONTEXT) -> bytes:
-        signature: bytes = self._key.sign(message, context)
+        signature = bytes(self._key.sign(message, context))
         if not verify_pq_signature(self.public_key, signature, message, context):
             raise RuntimeError(
                 "ML-DSA signature did not verify against its own key; refusing it"
@@ -277,7 +342,9 @@ def bound_envelope(
             "Ed25519 half did not verify against its own key; refusing it"
         )
     pq_signature = pq_signer.sign(message, context=b"")
-    if not verify_pq_signature(pq_signer.public_key, pq_signature, message, b""):
+    if not getattr(pq_signer, "verifies_own_signatures", False) and not (
+        verify_pq_signature(pq_signer.public_key, pq_signature, message, b"")
+    ):
         raise RuntimeError(
             "ML-DSA half did not verify against its own key; refusing it"
         )

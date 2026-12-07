@@ -485,6 +485,10 @@ class SQLiteDecisionStore:
             )
         }
 
+    def envelope_count(self) -> int:
+        (count,) = self._conn.execute("SELECT COUNT(*) FROM envelopes").fetchone()
+        return int(count)
+
     def get_decision(self, decision_id: str) -> dict | None:
         """Authoritative decision lookup for multi-writer mode, where
         the in-memory graph is deliberately not populated (audit: the

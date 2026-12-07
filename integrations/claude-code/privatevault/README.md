@@ -39,7 +39,10 @@ ls, git status, reading and writing project files   allowed
 Every decision `pv up` makes is signed, and the plugin accepts an "allow"
 only when it is signed by the key `pv up` created and names that exact tool
 call, so nothing else on the network or the machine can answer for
-PrivateVault.
+PrivateVault. From 0.8.0 it also accepts a decision signed Ed25519 +
+ML-DSA-65 (a server with `PV_HYBRID_RECORDS=1`, ADR 0058) by checking its
+Ed25519 half, which names the ML-DSA key too; `pv verify` checks the ML-DSA
+half.
 
 An action the policy sends for approval is shown to you only in Claude
 Code's default and plan modes. In any other mode (auto, bypass permissions,

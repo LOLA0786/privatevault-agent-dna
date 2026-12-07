@@ -198,6 +198,18 @@ class RuntimeConfig:
         )
 
 
+def _pq_signing_detail(signer: Any, recorder: Any) -> str:
+    """What the ML-DSA-65 key co-signs, and with which implementation."""
+    pq_signer = getattr(signer, "pq_signer", None)
+    if pq_signer is None:
+        return ""
+    signs = "checkpoints, export manifests"
+    if getattr(recorder, "hybrid_records", False):
+        signs += " and every record"
+    backend = getattr(pq_signer, "backend", "custody")
+    return f", ML-DSA-65 co-signing {signs} ({backend})"
+
+
 def _redact_dsn(dsn: str | None) -> str:
     """host:port/db of a PostgreSQL URL, never the password."""
     if not dsn:
@@ -936,18 +948,6 @@ def build_production_runtime(
     # approval in the same durable ledger as permits.
     comp["approvals"] = _attach_approvals(cfg, engine_core, store)
 
-    # An ML-DSA key with no Ed25519 key signs nothing (ADR 0050): say so.
-    unused_pq = pq_key_alone()
-    comp["signing"] = {
-        "status": "attached" if signer else "not_configured",
-        "detail": (
-            f"Ed25519 receipt signing; "
-            f"{len(cfg.trusted_public_keys)} configured trust root(s)"
-            if signer
-            else f"set {KEY_ENV}; decisions will NOT be signed"
-            + (f" ({unused_pq}, so it is unused)" if unused_pq else "")
-        ),
-    }
     # PostgreSQL exists to be shared by several instances, so its chain
     # heads are always read and extended inside the store's transaction.
     multi_writer = cfg.multi_writer or bool(cfg.database_url)
@@ -956,6 +956,18 @@ def build_production_runtime(
         signer=signer,
         multi_writer_safe=multi_writer,
     )
+    # An ML-DSA key with no Ed25519 key signs nothing (ADR 0050): say so.
+    unused_pq = pq_key_alone()
+    comp["signing"] = {
+        "status": "attached" if signer else "not_configured",
+        "detail": (
+            f"Ed25519 receipt signing{_pq_signing_detail(signer, recorder)}; "
+            f"{len(cfg.trusted_public_keys)} configured trust root(s)"
+            if signer
+            else f"set {KEY_ENV}; decisions will NOT be signed"
+            + (f" ({unused_pq}, so it is unused)" if unused_pq else "")
+        ),
+    }
     comp["persistence"] = {
         "status": "attached",
         "detail": (
