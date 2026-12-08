@@ -1585,6 +1585,31 @@
    "lazy"
   ],
   [
+   "agent_dna.mcp_control.fingerprint_log",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.fingerprint_log",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.fingerprint_log",
+   "agent_dna.log_tree",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.fingerprint_log",
+   "agent_dna.mcp_control",
+   "lazy"
+  ],
+  [
+   "agent_dna.mcp_control.fingerprint_log",
+   "agent_dna.mcp_control.keys",
+   "lazy"
+  ],
+  [
    "agent_dna.mcp_control.keys",
    "agent_dna.mcp_control.allowlist",
    "top"
@@ -1630,6 +1655,26 @@
    "top"
   ],
   [
+   "agent_dna.mcp_control.log_check",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.log_check",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.log_check",
+   "agent_dna.mcp_control.fingerprint_log",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.log_check",
+   "agent_dna.merkle",
+   "top"
+  ],
+  [
    "agent_dna.mcp_control.pin_cli",
    "agent_dna.mcp_control.allowlist",
    "top"
@@ -1637,6 +1682,11 @@
   [
    "agent_dna.mcp_control.pin_cli",
    "agent_dna.mcp_control.artifact",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.pin_cli",
+   "agent_dna.mcp_control.log_check",
    "top"
   ],
   [
@@ -1662,6 +1712,11 @@
   [
    "agent_dna.mcp_control.pins",
    "agent_dna.mcp_control.launch",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.pins",
+   "agent_dna.mcp_control.log_check",
    "top"
   ],
   [
@@ -4176,7 +4231,7 @@
   ]
  ],
  "fan_in": {
-  "agent_dna": 28,
+  "agent_dna": 30,
   "agent_dna.action_v01": 7,
   "agent_dna.adapters": 11,
   "agent_dna.adapters_framework.base": 1,
@@ -4198,7 +4253,7 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 14,
+  "agent_dna.checkpoint": 16,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.closure_v01": 3,
@@ -4267,17 +4322,20 @@
   "agent_dna.key_custody": 12,
   "agent_dna.ledger_reads": 4,
   "agent_dna.lineage": 1,
-  "agent_dna.log_tree": 4,
+  "agent_dna.log_tree": 5,
   "agent_dna.manifold": 7,
+  "agent_dna.mcp_control": 1,
   "agent_dna.mcp_control.allowlist": 7,
   "agent_dna.mcp_control.artifact": 6,
   "agent_dna.mcp_control.cli": 1,
-  "agent_dna.mcp_control.keys": 2,
+  "agent_dna.mcp_control.fingerprint_log": 1,
+  "agent_dna.mcp_control.keys": 3,
   "agent_dna.mcp_control.launch": 3,
+  "agent_dna.mcp_control.log_check": 2,
   "agent_dna.mcp_control.pin_cli": 1,
   "agent_dna.mcp_control.pins": 2,
   "agent_dna.mcp_control.report": 1,
-  "agent_dna.merkle": 4,
+  "agent_dna.merkle": 5,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -4467,10 +4525,12 @@
   "agent_dna.manifold": 1,
   "agent_dna.mcp_control.allowlist": 3,
   "agent_dna.mcp_control.cli": 5,
+  "agent_dna.mcp_control.fingerprint_log": 5,
   "agent_dna.mcp_control.keys": 3,
   "agent_dna.mcp_control.launch": 6,
-  "agent_dna.mcp_control.pin_cli": 3,
-  "agent_dna.mcp_control.pins": 4,
+  "agent_dna.mcp_control.log_check": 4,
+  "agent_dna.mcp_control.pin_cli": 4,
+  "agent_dna.mcp_control.pins": 5,
   "agent_dna.mcp_control.report": 3,
   "agent_dna.multi_agent": 15,
   "agent_dna.multi_agent.authority": 2,
@@ -5062,6 +5122,10 @@
    "group": "agent_dna/mcp_control",
    "path": "agent_dna/mcp_control/cli.py"
   },
+  "agent_dna.mcp_control.fingerprint_log": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/fingerprint_log.py"
+  },
   "agent_dna.mcp_control.keys": {
    "group": "agent_dna/mcp_control",
    "path": "agent_dna/mcp_control/keys.py"
@@ -5069,6 +5133,10 @@
   "agent_dna.mcp_control.launch": {
    "group": "agent_dna/mcp_control",
    "path": "agent_dna/mcp_control/launch.py"
+  },
+  "agent_dna.mcp_control.log_check": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/log_check.py"
   },
   "agent_dna.mcp_control.pin_cli": {
    "group": "agent_dna/mcp_control",

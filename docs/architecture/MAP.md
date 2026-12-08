@@ -16,7 +16,7 @@ flowchart LR
   n7["agent_dna/economics<br/>2 modules"]
   n8["agent_dna/gateway<br/>15 modules"]
   n9["agent_dna/governance<br/>3 modules"]
-  n10["agent_dna/mcp_control<br/>9 modules"]
+  n10["agent_dna/mcp_control<br/>11 modules"]
   n11["agent_dna/multi_agent<br/>16 modules"]
   n12["agent_dna/multi_agent_security<br/>8 modules"]
   n13["agent_dna/observability<br/>3 modules"]
@@ -57,7 +57,7 @@ flowchart LR
   n6 -->|1| n0
   n8 -->|6| n0
   n8 -->|4| n4
-  n10 -->|9| n0
+  n10 -->|15| n0
   n10 -.->|1| n15
   n12 -->|3| n0
   n15 -.->|8| n0
@@ -105,8 +105,8 @@ flowchart LR
 | `examples` | 32 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/gateway` | 15 |
+| `agent_dna/mcp_control` | 11 |
 | `agent_dna/connector` | 10 |
-| `agent_dna/mcp_control` | 9 |
 | `agent_dna/multi_agent_security` | 8 |
 | `agent_dna/receiver` | 8 |
 | `agent_dna/consensus` | 6 |
@@ -132,11 +132,11 @@ flowchart LR
 | `agent_dna.authority_v01` | 47 | 1 |
 | `agent_dna.decision` | 32 | 6 |
 | `agent_dna.trace` | 31 | 0 |
-| `agent_dna` | 28 | 21 |
+| `agent_dna` | 30 | 21 |
 | `agent_dna.advisory` | 19 | 0 |
+| `agent_dna.checkpoint` | 16 | 6 |
 | `agent_dna.execution_v01` | 15 | 5 |
 | `agent_dna.pq_signing` | 15 | 0 |
-| `agent_dna.checkpoint` | 14 | 6 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
 | `agent_dna.multi_agent.base` | 13 | 1 |
 | `agent_dna.sqlite_store` | 13 | 6 |

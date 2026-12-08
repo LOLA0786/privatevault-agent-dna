@@ -56,6 +56,18 @@ state row, and the newest kept checkpoints.
 | `log_state` | `agent_dna/log_tree.py::sequence` | `agent_dna/log_tree.py::current`, `agent_dna/log_tree.py::checkpoint` | The tree's right edge and the checkpoint's counts and agent heads, after the last record sequenced |
 | `log_checkpoints` | `agent_dna/checkpointer.py::Checkpointer.tick` | `GET /v1/audit/checkpoint/latest` | The newest scheduled checkpoints (100 kept; the publisher's sinks hold the history) |
 
+## A fingerprint log (ADR 0061)
+
+In the log's own database (`fingerprint_log serve --db`), on the log's host.
+Written once and never changed, except the single state row.
+
+| Table | Written by | Read by | Purpose |
+|---|---|---|---|
+| `fp_entries` | `agent_dna/mcp_control/fingerprint_log.py::LogStore.append` | `agent_dna/mcp_control/fingerprint_log.py::LogStore.find`, `agent_dna/log_tree.py::inclusion` | Each package version's entry (its tarball's hashes, publish time, first seen) and its leaf index; one per version, the first answer kept |
+| `fp_nodes` | `agent_dna/mcp_control/fingerprint_log.py::LogStore.append` | `agent_dna/log_tree.py::range_roots` | The root of every complete subtree, for inclusion and consistency proofs |
+| `fp_state` | `agent_dna/mcp_control/fingerprint_log.py::LogStore.append` | `agent_dna/log_tree.py::current` | The tree's right edge and the checkpoint's counts, after the last entry |
+| `fp_checkpoints` | `agent_dna/mcp_control/fingerprint_log.py::LogStore.append` | `GET /v1/checkpoint`, every lookup's answer | The signed `pv-checkpoint/2` of each tree size the log has had |
+
 ## Witness state (ADR 0054)
 
 | Table | Written by | Read by | Purpose |

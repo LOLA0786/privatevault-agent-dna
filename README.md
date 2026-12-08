@@ -333,6 +333,15 @@ Two integration layers:
    `pv pin update notes` shows what changed and you accept it. Works for
    `uvx` servers too; `pv wrap --name notes --pin -- npx -y @acme/notes-mcp`
    pins on first start (`tests/test_mcp_pins.py`).
+6. A public fingerprint log for MCP packages (ADR 0061), as Go's checksum
+   database is for Go modules: the log records the hash of every npm package
+   version once, fetched from the registry itself, in a Merkle tree under
+   checkpoints signed Ed25519 + ML-DSA-65 that witnesses countersign.
+   `pv pin log https://fingerprints.example --key <hex>` makes every pin
+   check every package in the server's tree against it, with proofs, and
+   refuse bytes that differ from what everyone else got; private packages
+   are never looked up, and `--min-age DAYS` waits for new versions to age
+   (`tests/test_fingerprint_log.py`).
 
 ## Claude Code plugin
 
