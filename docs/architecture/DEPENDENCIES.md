@@ -16,7 +16,7 @@ flowchart BT
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>16 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>81 modules"]
   L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>37 modules"]
-  L6["L6 Composition and entry points<br/>34 modules"]
+  L6["L6 Composition and entry points<br/>35 modules"]
   L2 -->|30| L1
   L3 -->|11| L1
   L3 -->|10| L2
@@ -59,14 +59,15 @@ flowchart BT
 | `agent_dna.mcp_control` | MCP Control: approve MCP servers by their exact files, launch only those (ADR 0059) | nothing in the core | 1: `agent_dna.mcp_control.fingerprint_log` |
 | `agent_dna.mcp_control.allowlist` | A signed list of the MCP servers a project may run (ADR 0059) | `agent_dna.checkpoint`, `agent_dna.mcp_control.artifact`, `agent_dna.pq_signing` | 7: `agent_dna.mcp_control.cli`, `agent_dna.mcp_control.keys`, `agent_dna.mcp_control.launch`, `agent_dna.mcp_control.pin_cli`, `agent_dna.mcp_control.pins`, ... |
 | `agent_dna.mcp_control.artifact` | The exact files an MCP server runs from, as one SHA-256 (ADR 0059) | nothing in the core | 6: `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.cli`, `agent_dna.mcp_control.launch`, `agent_dna.mcp_control.pin_cli`, `agent_dna.mcp_control.pins`, ... |
-| `agent_dna.mcp_control.cli` | ``pv mcp``: approve MCP servers by their exact files, and show the evidence | `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.artifact`, `agent_dna.mcp_control.keys`, `agent_dna.mcp_control.report`, `agent_dna.quickstart.verify` | 1: `agent_dna.cli` |
+| `agent_dna.mcp_control.cli` | ``pv mcp``: approve MCP servers by their exact files, and show the evidence | `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.artifact`, `agent_dna.mcp_control.keys`, `agent_dna.mcp_control.report`, `agent_dna.mcp_control.verify_page`, `agent_dna.quickstart.verify` | 1: `agent_dna.cli` |
 | `agent_dna.mcp_control.fingerprint_log` | A public, append-only log of package fingerprints for MCP servers (ADR 0061) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.log_tree`, `agent_dna.mcp_control`, `agent_dna.mcp_control.keys` | 1: `agent_dna.mcp_control.log_check` |
 | `agent_dna.mcp_control.keys` | The allowlist issuer's keys: AppSec's, never a developer's (ADR 0059) | `agent_dna.mcp_control.allowlist`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 3: `agent_dna.mcp_control.cli`, `agent_dna.mcp_control.fingerprint_log`, `agent_dna.mcp_control.pins` |
 | `agent_dna.mcp_control.launch` | May this MCP server start here, now? (ADR 0059) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.evidence`, `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.artifact`, `agent_dna.trace` | 3: `agent_dna.mcp_control.pins`, `agent_dna.mcp_control.report`, `agent_dna.quickstart.wrap` |
 | `agent_dna.mcp_control.log_check` | What ``pv pin`` installed, checked against a fingerprint log (ADR 0061) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.mcp_control.fingerprint_log`, `agent_dna.merkle` | 2: `agent_dna.mcp_control.pin_cli`, `agent_dna.mcp_control.pins` |
 | `agent_dna.mcp_control.pin_cli` | ``pv pin``: pin MCP servers to the files they first ran from (ADR 0060) | `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.artifact`, `agent_dna.mcp_control.log_check`, `agent_dna.mcp_control.pins` | 1: `agent_dna.cli` |
 | `agent_dna.mcp_control.pins` | Pin each MCP server to the files it first ran from (``pv pin``, ADR 0060) | `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.artifact`, `agent_dna.mcp_control.keys`, `agent_dna.mcp_control.launch`, `agent_dna.mcp_control.log_check` | 2: `agent_dna.mcp_control.pin_cli`, `agent_dna.quickstart.wrap` |
-| `agent_dna.mcp_control.report` | A per-project evidence report of MCP launches (ADR 0059) | `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.launch`, `agent_dna.sqlite_store` | 1: `agent_dna.mcp_control.cli` |
+| `agent_dna.mcp_control.report` | A per-project evidence report of MCP launches (ADR 0059) | `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.launch`, `agent_dna.mcp_control.verify_page`, `agent_dna.sqlite_store` | 1: `agent_dna.mcp_control.cli` |
+| `agent_dna.mcp_control.verify_page` | The report check page: a report folder checked in a browser (ADR 0062) | nothing in the core | 2: `agent_dna.mcp_control.cli`, `agent_dna.mcp_control.report` |
 | `agent_dna.mcp_public_verifier` | Public MCP server exposing ONLY the independent DRP verifier as a | nothing in the core | none |
 | `agent_dna.quickstart` | ``pv up``: a local PrivateVault for one developer, in one command | `agent_dna.pq_signing`, `agent_dna.quickstart.sandbox`, `agent_dna.signer` | 5: `agent_dna.cli`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.sandbox`, `agent_dna.quickstart.verify`, `agent_dna.quickstart.wrap` |
 | `agent_dna.quickstart.approvals` | Human approval for wrapped MCP calls: ``pv approve`` (ADR 0036) | `agent_dna.action_v01`, `agent_dna.approval_v01`, `agent_dna.authority_v01`, `agent_dna.connector.middleware`, `agent_dna.quickstart` | 2: `agent_dna.cli`, `agent_dna.quickstart.wrap` |

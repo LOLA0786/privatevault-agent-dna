@@ -8,6 +8,9 @@ one folder they can keep:
     report.json            the same, for tools
     launches.csv           one row per launch: its full record hash and
                            decision id, and the file and line of its record
+    verify.html            the report check (ADR 0062): opened in a browser
+                           with this folder dropped on it, it runs the checks
+                           below again, with nothing to install
     evidence/
       allowlist.json       the signed list, as the machine used it
       trust.json           the issuer keys it was checked against
@@ -31,7 +34,9 @@ cover.
 
 When the standalone verifier is at hand (tools/verify_records.py) the report
 runs it over every ledger and shows its verdict; the reviewer re-runs the
-same command on their own copy.
+same command on their own copy, or opens verify.html, which runs the same
+checks in the browser and matches launches.csv and report.json to the
+signed records.
 """
 
 from __future__ import annotations
@@ -51,6 +56,7 @@ from typing import Any
 
 from .allowlist import AllowlistError, check, load_json, parse_trust, utc_now
 from .launch import LAUNCH_PREFIX
+from .verify_page import PAGE, write_page
 
 LEDGER_DIR = "mcp"
 DECISION_KEY = "decision-key.pub"
@@ -474,6 +480,7 @@ def build_report(
     page = names.apply({k: v for k, v in summary.items() if k != "shown_as"})
     page["display_names"] = names.used
     (out / "report.html").write_text(render_html(page))
+    write_page(out / PAGE)
     return summary
 
 
@@ -796,9 +803,14 @@ every decision before it. When this report was made, the standalone verifier
 gave:</p>
 <table><thead><tr><th>Ledger</th><th>Records</th><th>What they are</th><th>Verifier</th>
 </tr></thead><tbody>{checks}</tbody></table>
-{beyond_note}<p>To check it yourself, from the <code>evidence</code> folder, with
-<code>tools/verify_records.py</code> from PrivateVault (it needs PyNaCl and
-cryptography):</p>
+{beyond_note}<p>To check it yourself with nothing to install, open <code>{PAGE}</code> in a
+browser and drop this folder on it. It runs the same checks, shows the verifier's
+output line for line, and matches <code>{LAUNCHES_CSV}</code> and <code>report.json</code>
+to the signed records. It is the same file in every report: compare it with
+<code>docs/mcp-control/verify.html</code> in the PrivateVault repository, or keep your
+own copy and drop any report folder on it.</p>
+<p>Or, from the <code>evidence</code> folder, with <code>tools/verify_records.py</code> from
+PrivateVault (it needs PyNaCl and cryptography):</p>
 <pre><code>python3 verify_records.py {_e(first)}.records.jsonl \\
     --envelopes {_e(first)}.envelopes.jsonl --trusted-key "$(cat {DECISION_KEY})"</code></pre>
 <p>and the allowlist's signature and expiry with

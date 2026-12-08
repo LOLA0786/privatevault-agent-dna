@@ -168,6 +168,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     from agent_dna.quickstart.verify import find_verifier
 
     from .report import LAUNCHES_CSV, build_report
+    from .verify_page import PAGE
 
     home = args.home.expanduser().resolve()
     summary = build_report(
@@ -199,6 +200,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     print(
         f"{args.out / LAUNCHES_CSV}: each launch's full record hash, "
         "and the file and line of its record"
+    )
+    print(
+        f"{args.out / PAGE}: open it in a browser and drop this folder on it "
+        "to check the report there, with nothing to install"
     )
     failed = [ledger for ledger in summary["ledgers"] if ledger["passed"] is False]
     return EXIT_FAIL if failed else EXIT_OK

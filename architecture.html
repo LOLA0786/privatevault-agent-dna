@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="3937">
+<body data-pytest-collected="3963">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-08T06:50:58Z",
-  "generatorSeconds": 6.14,
+  "generatedAt": "2026-12-08T10:55:34Z",
+  "generatorSeconds": 7.09,
   "pytest": {
-    "collected": 3937,
+    "collected": 3963,
     "ok": true,
-    "lastLine": "3937 tests collected in 3.72s",
-    "collectSeconds": 3.72
+    "lastLine": "3963 tests collected in 4.20s",
+    "collectSeconds": 4.2
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2642,
-  "testFiles": 324,
-  "modules": 208,
+  "astTestNames": 2668,
+  "testFiles": 327,
+  "modules": 211,
   "zeroImportModules": 47,
   "spineCoverage": {
     "imported": 67,
@@ -238,8 +238,8 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1167,
-      "files": 77,
+      "tests": 1178,
+      "files": 78,
       "modules": [
         {
           "name": "agent_dna.apikeys",
@@ -254,7 +254,7 @@ footer {
         {
           "name": "agent_dna.signer_python",
           "path": "agent_dna/signer_python.py",
-          "testFileImports": 16
+          "testFileImports": 17
         },
         {
           "name": "agent_dna.gateway.credentials",
@@ -770,8 +770,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3176,
-    "files": 210,
+    "tests": 3203,
+    "files": 213,
     "modules": [
       {
         "name": "agent_dna.trace",
@@ -819,14 +819,24 @@ footer {
         "testFileImports": 15
       },
       {
+        "name": "agent_dna.cli",
+        "path": "agent_dna/cli.py",
+        "testFileImports": 13
+      },
+      {
         "name": "agent_dna.consensus.signing",
         "path": "agent_dna/consensus/signing.py",
         "testFileImports": 13
       },
       {
-        "name": "agent_dna.cli",
-        "path": "agent_dna/cli.py",
-        "testFileImports": 12
+        "name": "agent_dna.checkpoint",
+        "path": "agent_dna/checkpoint.py",
+        "testFileImports": 11
+      },
+      {
+        "name": "agent_dna.pq_signing",
+        "path": "agent_dna/pq_signing.py",
+        "testFileImports": 11
       },
       {
         "name": "agent_dna.pg_store",
@@ -834,19 +844,9 @@ footer {
         "testFileImports": 10
       },
       {
-        "name": "agent_dna.pq_signing",
-        "path": "agent_dna/pq_signing.py",
-        "testFileImports": 10
-      },
-      {
         "name": "agent_dna.receiver.ledger",
         "path": "agent_dna/receiver/ledger.py",
         "testFileImports": 10
-      },
-      {
-        "name": "agent_dna.checkpoint",
-        "path": "agent_dna/checkpoint.py",
-        "testFileImports": 9
       },
       {
         "name": "agent_dna.multi_agent_security",
@@ -909,6 +909,11 @@ footer {
         "testFileImports": 4
       },
       {
+        "name": "agent_dna.merkle",
+        "path": "agent_dna/merkle.py",
+        "testFileImports": 4
+      },
+      {
         "name": "agent_dna.multi_agent.base",
         "path": "agent_dna/multi_agent/base.py",
         "testFileImports": 4
@@ -954,8 +959,13 @@ footer {
         "testFileImports": 3
       },
       {
-        "name": "agent_dna.merkle",
-        "path": "agent_dna/merkle.py",
+        "name": "agent_dna.mcp_control.allowlist",
+        "path": "agent_dna/mcp_control/allowlist.py",
+        "testFileImports": 3
+      },
+      {
+        "name": "agent_dna.mcp_control.verify_page",
+        "path": "agent_dna/mcp_control/verify_page.py",
         "testFileImports": 3
       },
       {
@@ -999,6 +1009,11 @@ footer {
         "testFileImports": 3
       },
       {
+        "name": "agent_dna.witness",
+        "path": "agent_dna/witness.py",
+        "testFileImports": 3
+      },
+      {
         "name": "agent_dna.audit_connector.__main__",
         "path": "agent_dna/audit_connector/__main__.py",
         "testFileImports": 2
@@ -1039,13 +1054,23 @@ footer {
         "testFileImports": 2
       },
       {
-        "name": "agent_dna.mcp_control.allowlist",
-        "path": "agent_dna/mcp_control/allowlist.py",
+        "name": "agent_dna.mcp_control.artifact",
+        "path": "agent_dna/mcp_control/artifact.py",
         "testFileImports": 2
       },
       {
-        "name": "agent_dna.mcp_control.artifact",
-        "path": "agent_dna/mcp_control/artifact.py",
+        "name": "agent_dna.mcp_control.keys",
+        "path": "agent_dna/mcp_control/keys.py",
+        "testFileImports": 2
+      },
+      {
+        "name": "agent_dna.mcp_control.pins",
+        "path": "agent_dna/mcp_control/pins.py",
+        "testFileImports": 2
+      },
+      {
+        "name": "agent_dna.mcp_control.report",
+        "path": "agent_dna/mcp_control/report.py",
         "testFileImports": 2
       },
       {
@@ -1096,11 +1121,6 @@ footer {
       {
         "name": "agent_dna.shell_pin",
         "path": "agent_dna/shell_pin.py",
-        "testFileImports": 2
-      },
-      {
-        "name": "agent_dna.witness",
-        "path": "agent_dna/witness.py",
         "testFileImports": 2
       },
       {
@@ -1164,8 +1184,8 @@ footer {
         "testFileImports": 1
       },
       {
-        "name": "agent_dna.mcp_control.keys",
-        "path": "agent_dna/mcp_control/keys.py",
+        "name": "agent_dna.mcp_control.fingerprint_log",
+        "path": "agent_dna/mcp_control/fingerprint_log.py",
         "testFileImports": 1
       },
       {
@@ -1174,13 +1194,8 @@ footer {
         "testFileImports": 1
       },
       {
-        "name": "agent_dna.mcp_control.pins",
-        "path": "agent_dna/mcp_control/pins.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.mcp_control.report",
-        "path": "agent_dna/mcp_control/report.py",
+        "name": "agent_dna.mcp_control.log_check",
+        "path": "agent_dna/mcp_control/log_check.py",
         "testFileImports": 1
       },
       {
@@ -1364,7 +1379,7 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 118,
+    "moduleCount": 121,
     "zeroImportCount": 24
   },
   "loadBearing": [
@@ -1439,13 +1454,13 @@ footer {
       "testFileImports": 17
     },
     {
-      "name": "agent_dna.receiver.permit_header",
-      "path": "agent_dna/receiver/permit_header.py",
-      "testFileImports": 16
-    },
-    {
       "name": "agent_dna.signer_python",
       "path": "agent_dna/signer_python.py",
+      "testFileImports": 17
+    },
+    {
+      "name": "agent_dna.receiver.permit_header",
+      "path": "agent_dna/receiver/permit_header.py",
       "testFileImports": 16
     },
     {
@@ -1459,18 +1474,23 @@ footer {
       "testFileImports": 15
     },
     {
+      "name": "agent_dna.cli",
+      "path": "agent_dna/cli.py",
+      "testFileImports": 13
+    },
+    {
       "name": "agent_dna.consensus.signing",
       "path": "agent_dna/consensus/signing.py",
       "testFileImports": 13
     },
     {
-      "name": "agent_dna.cli",
-      "path": "agent_dna/cli.py",
-      "testFileImports": 12
-    },
-    {
       "name": "agent_dna.authorize_binding",
       "path": "agent_dna/authorize_binding.py",
+      "testFileImports": 11
+    },
+    {
+      "name": "agent_dna.checkpoint",
+      "path": "agent_dna/checkpoint.py",
       "testFileImports": 11
     },
     {
@@ -1479,13 +1499,13 @@ footer {
       "testFileImports": 11
     },
     {
-      "name": "agent_dna.pg_store",
-      "path": "agent_dna/pg_store.py",
-      "testFileImports": 10
-    },
-    {
       "name": "agent_dna.pq_signing",
       "path": "agent_dna/pq_signing.py",
+      "testFileImports": 11
+    },
+    {
+      "name": "agent_dna.pg_store",
+      "path": "agent_dna/pg_store.py",
       "testFileImports": 10
     },
     {
@@ -1496,11 +1516,6 @@ footer {
     {
       "name": "agent_dna.approval_v01",
       "path": "agent_dna/approval_v01.py",
-      "testFileImports": 9
-    },
-    {
-      "name": "agent_dna.checkpoint",
-      "path": "agent_dna/checkpoint.py",
       "testFileImports": 9
     },
     {
@@ -1644,6 +1659,11 @@ footer {
       "testFileImports": 4
     },
     {
+      "name": "agent_dna.merkle",
+      "path": "agent_dna/merkle.py",
+      "testFileImports": 4
+    },
+    {
       "name": "agent_dna.multi_agent.base",
       "path": "agent_dna/multi_agent/base.py",
       "testFileImports": 4
@@ -1714,8 +1734,13 @@ footer {
       "testFileImports": 3
     },
     {
-      "name": "agent_dna.merkle",
-      "path": "agent_dna/merkle.py",
+      "name": "agent_dna.mcp_control.allowlist",
+      "path": "agent_dna/mcp_control/allowlist.py",
+      "testFileImports": 3
+    },
+    {
+      "name": "agent_dna.mcp_control.verify_page",
+      "path": "agent_dna/mcp_control/verify_page.py",
       "testFileImports": 3
     },
     {
@@ -1761,6 +1786,11 @@ footer {
     {
       "name": "agent_dna.wire_serialization_v01",
       "path": "agent_dna/wire_serialization_v01.py",
+      "testFileImports": 3
+    },
+    {
+      "name": "agent_dna.witness",
+      "path": "agent_dna/witness.py",
       "testFileImports": 3
     },
     {
@@ -1849,13 +1879,23 @@ footer {
       "testFileImports": 2
     },
     {
-      "name": "agent_dna.mcp_control.allowlist",
-      "path": "agent_dna/mcp_control/allowlist.py",
+      "name": "agent_dna.mcp_control.artifact",
+      "path": "agent_dna/mcp_control/artifact.py",
       "testFileImports": 2
     },
     {
-      "name": "agent_dna.mcp_control.artifact",
-      "path": "agent_dna/mcp_control/artifact.py",
+      "name": "agent_dna.mcp_control.keys",
+      "path": "agent_dna/mcp_control/keys.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.mcp_control.pins",
+      "path": "agent_dna/mcp_control/pins.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.mcp_control.report",
+      "path": "agent_dna/mcp_control/report.py",
       "testFileImports": 2
     },
     {
@@ -1911,11 +1951,6 @@ footer {
     {
       "name": "agent_dna.shell_pin",
       "path": "agent_dna/shell_pin.py",
-      "testFileImports": 2
-    },
-    {
-      "name": "agent_dna.witness",
-      "path": "agent_dna/witness.py",
       "testFileImports": 2
     },
     {
@@ -2059,8 +2094,8 @@ footer {
       "testFileImports": 1
     },
     {
-      "name": "agent_dna.mcp_control.keys",
-      "path": "agent_dna/mcp_control/keys.py",
+      "name": "agent_dna.mcp_control.fingerprint_log",
+      "path": "agent_dna/mcp_control/fingerprint_log.py",
       "testFileImports": 1
     },
     {
@@ -2069,13 +2104,8 @@ footer {
       "testFileImports": 1
     },
     {
-      "name": "agent_dna.mcp_control.pins",
-      "path": "agent_dna/mcp_control/pins.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.mcp_control.report",
-      "path": "agent_dna/mcp_control/report.py",
+      "name": "agent_dna.mcp_control.log_check",
+      "path": "agent_dna/mcp_control/log_check.py",
       "testFileImports": 1
     },
     {
@@ -2544,16 +2574,16 @@ footer {
           "astNames": 2
         },
         {
-          "path": "tests/demos/test_mcp_control_demo.py",
-          "doc": "The MCP Control demo runs end to end and turns out as it says (ADR 0059).",
-          "collected": 1,
-          "astNames": 1
-        },
-        {
           "path": "tests/demos/test_treasury.py",
           "doc": "Treasury demo (demos/treasury): two agents with their own identities work",
           "collected": 10,
           "astNames": 10
+        },
+        {
+          "path": "tests/fake_npm_registry.py",
+          "doc": "A small npm registry for tests: packuments, version documents and tarballs",
+          "collected": 0,
+          "astNames": 0
         },
         {
           "path": "tests/fake_payments_mcp.py",
@@ -5599,6 +5629,48 @@ footer {
       "isolated": false,
       "imports": [
         "agent_dna.checkpoint",
+        "agent_dna.cli",
+        "agent_dna.mcp_control.fingerprint_log",
+        "agent_dna.mcp_control.keys",
+        "agent_dna.mcp_control.log_check",
+        "agent_dna.mcp_control.pins",
+        "agent_dna.merkle",
+        "agent_dna.signer_python",
+        "agent_dna.witness"
+      ],
+      "files": [
+        {
+          "path": "tests/test_fingerprint_log.py",
+          "doc": "A public fingerprint log for MCP packages, and pv pin checking against it",
+          "collected": 11,
+          "astNames": 11
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.checkpoint",
+        "agent_dna.mcp_control.allowlist",
+        "agent_dna.mcp_control.report",
+        "agent_dna.mcp_control.verify_page",
+        "agent_dna.pq_signing"
+      ],
+      "files": [
+        {
+          "path": "tests/test_browser_check.py",
+          "doc": "The report check page answers as the Python does (ADR 0062).",
+          "collected": 13,
+          "astNames": 13
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.checkpoint",
         "agent_dna.merkle",
         "agent_dna.pq_signing",
         "agent_dna.publisher",
@@ -5812,6 +5884,7 @@ footer {
         "agent_dna.mcp_control.keys",
         "agent_dna.mcp_control.launch",
         "agent_dna.mcp_control.report",
+        "agent_dna.mcp_control.verify_page",
         "agent_dna.pq_signing",
         "agent_dna.quickstart.wrap",
         "agent_dna.signer_python",
@@ -6577,6 +6650,21 @@ footer {
           "doc": "KMS stand-ins backed by a real Ed25519 key, for tests without cloud access.",
           "collected": 0,
           "astNames": 0
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.mcp_control.verify_page"
+      ],
+      "files": [
+        {
+          "path": "tests/demos/test_mcp_control_demo.py",
+          "doc": "The MCP Control demo runs end to end and turns out as it says (ADR 0059).",
+          "collected": 3,
+          "astNames": 3
         }
       ]
     },

@@ -80,6 +80,8 @@ exclude = ["tests*", "examples*", "docs*"]
 
 [tool.setuptools.package-data]
 "agent_dna.quickstart" = ["*.json"]
+# the report check page (ADR 0062), inlined into each report's verify.html
+"agent_dna.mcp_control" = ["browser/*.js", "browser/*.html"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

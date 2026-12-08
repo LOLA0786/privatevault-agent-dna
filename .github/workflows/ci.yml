@@ -51,6 +51,12 @@ jobs:
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
           /usr/lib/postgresql/16/bin/pg_dump --version
 
+      # tests/test_browser_check.py runs the report check page's code under
+      # Node against the Python verifier (ADR 0062); it fails, not skips, in CI
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
       - name: Format gate
         run: >-
           uv run ruff format --check agent_dna api tests tools examples
@@ -145,6 +151,26 @@ jobs:
         env:
           KIND_CLUSTER: pv
         run: uv run bash deploy/helm/privatevault/ci/kind-e2e.sh
+
+  browser-check:
+    # agent_dna/mcp_control/browser/crypto.js is built from pinned noble
+    # libraries in tools/browser_check (ADR 0062): rebuild it, require the
+    # committed bytes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/browser_check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/browser_check/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: git diff --exit-code -- ../../agent_dna/mcp_control/browser/crypto.js
 
   dashboard:
     runs-on: ubuntu-latest

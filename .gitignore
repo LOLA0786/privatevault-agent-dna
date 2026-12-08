@@ -17,6 +17,7 @@ htmlcov/
 # Frontend
 dashboard/node_modules/
 dashboard/dist/
+tools/browser_check/node_modules/
 
 # Generated architecture map (tools/gen_architecture.py)
 architecture.html

@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3937+ tests
+python -m pytest -q                    # 3963+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -342,6 +342,15 @@ Two integration layers:
    refuse bytes that differ from what everyone else got; private packages
    are never looked up, and `--min-age DAYS` waits for new versions to age
    (`tests/test_fingerprint_log.py`).
+7. The report check page (ADR 0062): every `pv mcp report` folder carries
+   `verify.html`. A reviewer opens it, drops the folder on it, and their
+   browser runs the verifier's checks on every ledger (same verdict, same
+   output, line for line), the allowlist's signature and dates, and matches
+   `launches.csv` and `report.json` to the signed records. Nothing to install,
+   and its Content-Security-Policy lets it load and send nothing. Tests run
+   it and the Python on the same inputs, a few thousand of them fuzzed
+   (`tests/test_browser_check.py`); `docs/mcp-control/verify.html` is the
+   published copy.
 
 ## Claude Code plugin
 

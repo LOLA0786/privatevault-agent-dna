@@ -379,7 +379,8 @@ def run(out: Path = RUN) -> int:
     print(
         dim(
             "   Each launch is a signed record in the server's own ledger; the report"
-            " ships them whole."
+            " ships them whole. To check it with nothing installed, open"
+            f" {page.parent / 'verify.html'} and drop the report folder on it."
         )
     )
     all_ok = results == expected and passes and caught
