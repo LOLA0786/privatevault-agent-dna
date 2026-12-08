@@ -7,6 +7,7 @@
     pv mcp sign    --allowlist list.json --keys appsec/ --days 30
     pv mcp check   --allowlist list.json --trust appsec/trust.json
     pv mcp report  --allowlist list.json --trust appsec/trust.json --out evidence-report/
+                   [--other-allowlist old-list.json] [--show-as /real/path=/shown/path]
 
 ``approve`` and ``revoke`` leave the list unsigned (next revision) until
 ``sign``; a machine runs nothing from an unsigned list. ``check`` verifies
@@ -41,6 +42,15 @@ EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
 def _count(number: int, word: str, plural: str | None = None) -> str:
     return f"{number} {word if number == 1 else plural or word + 's'}"
+
+
+def _show_as(text: str) -> tuple[str, str]:
+    from .report import display_name
+
+    try:
+        return display_name(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def _write_json(path: Path, doc: dict) -> None:
@@ -157,7 +167,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_report(args: argparse.Namespace) -> int:
     from agent_dna.quickstart.verify import find_verifier
 
-    from .report import build_report
+    from .report import LAUNCHES_CSV, build_report
 
     home = args.home.expanduser().resolve()
     summary = build_report(
@@ -166,6 +176,8 @@ def cmd_report(args: argparse.Namespace) -> int:
         home,
         args.out,
         verifier=find_verifier(args.verifier),
+        other_allowlists=args.other_allowlist,
+        show_as=args.show_as,
     )
     launches = summary["launches"]
     allowed = sum(1 for launch in launches if launch["decision"] == "allow")
@@ -175,8 +187,19 @@ def cmd_report(args: argparse.Namespace) -> int:
         f"{len(launches) - allowed} refused"
     )
     for ledger in summary["ledgers"]:
+        kinds = [
+            _count(ledger["launches"], "launch", "launches"),
+            _count(ledger["tool_decisions"], "tool-call decision"),
+            _count(ledger["executions"], "execution"),
+            _count(ledger["other"], "other record"),
+        ]
+        counted = ", ".join(kind for kind in kinds if not kind.startswith("0 "))
         records = _count(ledger["records"], "record")
-        print(f"  {ledger['server']}: {records}; {ledger['verdict']}")
+        print(f"  {ledger['server']}: {records} ({counted}); {ledger['verdict']}")
+    print(
+        f"{args.out / LAUNCHES_CSV}: each launch's full record hash, "
+        "and the file and line of its record"
+    )
     failed = [ledger for ledger in summary["ledgers"] if ledger["passed"] is False]
     return EXIT_FAIL if failed else EXIT_OK
 
@@ -255,4 +278,23 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
         help="pv state folder",
     )
     report.add_argument("--verifier", help="path to tools/verify_records.py")
+    report.add_argument(
+        "--other-allowlist",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="another list launches may have been checked against (an earlier "
+        "revision, a copy); it is named on the page and shipped; may be repeated",
+    )
+    report.add_argument(
+        "--show-as",
+        type=_show_as,
+        action="append",
+        default=[],
+        metavar="REAL=SHOWN",
+        help="on the page only, show a path or machine name as another, e.g. "
+        "/Users/me/work=/opt/acme; report.json, launches.csv and the evidence "
+        "keep the real values; may be repeated",
+    )
     report.set_defaults(func=_run(cmd_report))

@@ -71,6 +71,29 @@ file, and each server's ledger whole (the hash chain runs through the
 tool-call records too). The report runs the standalone verifier over each
 ledger and shows its verdict; the client re-runs the same command.
 
+A reviewer reading it must not be able to mistake what they see:
+
+- **Each launch names the list it was checked against**, by the content hash
+  its record carries: "this list", or "a different list" with that list's
+  hash, revision and expiry. A launch refused under an expired copy or an
+  edited one cannot read as the list at the top of the page expiring or
+  failing its signature. Lists given with `--other-allowlist` (an earlier
+  revision, a copy) are named by file, checked again against the trust file,
+  and shipped in `evidence/other-allowlists/`.
+- **Each ledger says what its records are**, as the verifier counts them:
+  launch decisions, the gate's decisions on tool calls made after launch,
+  and execution records of how allowed calls ended. A ledger with more
+  records than launches is then not something missing.
+- **`launches.csv`** gives every launch's full record hash and decision ID,
+  and the file and line of its record, so a row on the page can be found in
+  the ledger the verifier passed. The page shows hashes cut to 12 hex.
+- **`--show-as REAL=SHOWN`** puts a display name in place of a path or
+  machine name, on the page only, and the page says which names are display
+  names. `report.json`, `launches.csv` and the evidence keep what the
+  machine recorded: those are what the signatures cover, and editing them
+  would break the signatures. A path is replaced as a whole path or the
+  start of one; any other name only where a value is exactly it.
+
 **The demo** (`demos/mcp_control`, about 15 seconds, offline) walks through
 an approved launch, a one-byte change, an unapproved server, an expired list,
 an edited list, the report, and a refusal rewritten as an allowance failing

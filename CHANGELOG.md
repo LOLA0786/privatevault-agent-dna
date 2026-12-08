@@ -23,6 +23,19 @@ and a named test that runs in CI.
 - **`pv mcp report`** writes the client's evidence: the approved catalog,
   every launch, and each ledger whole, checked by the standalone verifier.
   `::test_report_shows_every_launch_and_verifies`.
+- **The report cannot be misread.** Each launch names the allowlist it was
+  checked against by content hash, so a refusal under an expired or edited
+  copy shows as such; `--other-allowlist` names and ships those copies.
+  Each ledger says what its records are (launch decisions, tool-call
+  decisions, execution records). `launches.csv` gives each launch's full
+  record hash and decision ID with the file and line of its record.
+  `--show-as REAL=SHOWN` gives a path or machine name a display name on the
+  page only; the evidence keeps the real values. Launches are listed by their
+  records' own time, finer than the second the page shows, so two servers'
+  launches in one second cannot swap.
+  `::test_report_names_the_allowlist_each_launch_was_checked_against`,
+  `::test_report_display_names_change_the_page_only`,
+  `::test_report_orders_launches_by_their_records_time`.
 - **`python -m demos.mcp_control`**: the whole story offline in about 15
   seconds. `tests/demos/test_mcp_control_demo.py`.
 

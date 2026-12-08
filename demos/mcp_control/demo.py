@@ -10,9 +10,12 @@ What it shows, in the order a client's security reviewer asks:
   2. Claude Code starts "notes" through pv wrap: it starts and a tool answers.
   3. One byte of "notes" changes: it does not start.
   4. A server nobody approved: it does not start.
-  5. The allowlist has expired: nothing starts.
-  6. A developer edits the allowlist to approve their own server: nothing starts.
+  5. A copy of the allowlist that has expired: nothing starts.
+  6. A developer edits a copy of the allowlist to approve their own server:
+     nothing starts.
   7. The evidence report for the client, and the auditor's check on it: PASS.
+     The report names the list each launch was checked against, and shows
+     the demo's own paths as /opt/acme/... (the evidence keeps the real ones).
   8. One refusal rewritten as an allowance: the auditor's check FAILS.
 
 The server is a harmless stand-in (servers/notes/server.py) that reads no
@@ -28,6 +31,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 from datetime import timedelta
@@ -192,7 +196,10 @@ def run(out: Path = RUN) -> int:
     keys, home = run_dir / "appsec", run_dir / "pv"
     trust = keys / "trust.json"
     listing = run_dir / "allowlist.json"
-    managed = run_dir / "managed" / "notes" / "1.0.0"
+    # Laid out as a managed machine would be (/opt/acme/mcp/<server>/<version>),
+    # under the run folder; the report shows it as /opt/acme/... (step 7).
+    acme = run_dir / "opt" / "acme"
+    managed = acme / "mcp" / "notes" / "1.0.0"
     managed.mkdir(parents=True)
     shutil.copyfile(SERVER, managed / "server.py")
     _must(pv("up", "--home", str(home), "--print-env"))
@@ -259,7 +266,7 @@ def run(out: Path = RUN) -> int:
     outcome(started, text, code)
     results.append(("unapproved server", started, code))
 
-    step(5, "The allowlist has expired")
+    step(5, "Claude Code is given a copy of the allowlist that has expired")
     doc = json.loads(listing.read_text())
     past = al.utc_now() - timedelta(days=45)
     expired = run_dir / "expired-allowlist.json"
@@ -270,7 +277,7 @@ def run(out: Path = RUN) -> int:
     outcome(started, text, code)
     results.append(("expired allowlist", started, code))
 
-    step(6, "A developer edits the allowlist to approve their own server")
+    step(6, "A developer edits a copy of the allowlist to approve their own server")
     forged_doc = json.loads(listing.read_text())
     mine = dict(
         forged_doc["servers"][0], name="my-server", approved_by="dev@acme.example"
@@ -297,6 +304,20 @@ def run(out: Path = RUN) -> int:
         str(report),
         "--verifier",
         str(VERIFIER),
+        # name the two copies steps 5 and 6 launched with, on the page and in
+        # the evidence, so their refusals cannot read as the real list's
+        "--other-allowlist",
+        str(expired),
+        "--other-allowlist",
+        str(forged),
+        # a sample a client can be shown: neutral paths and machine name on the
+        # page; report.json, launches.csv and the evidence keep the real ones
+        "--show-as",
+        f"{acme}=/opt/acme",
+        "--show-as",
+        f"{sys.executable}=/opt/acme/bin/{Path(sys.executable).name}",
+        "--show-as",
+        f"{socket.gethostname()}=acme-laptop",
     )
     print(
         "   "
