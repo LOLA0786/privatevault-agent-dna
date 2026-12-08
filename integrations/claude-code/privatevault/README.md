@@ -160,6 +160,21 @@ What changes for that server:
  "granted_by": "you@your-company.example", "expires_at": null}
 ```
 
+**Pin the server to the files it first ran from.** Add `--pin` and
+`pv wrap` installs the server into a read-only folder of its own the first
+time it starts, with install scripts off, and from then on runs only those
+files. A newer upload, a changed dependency or a changed file is refused and
+recorded until you accept it with `pv pin update stripe`, which shows what
+changed first (ADR 0060):
+
+```bash
+claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna \
+    pv wrap --name stripe --pin -- npx -y @stripe/mcp
+```
+
+To keep the first start from waiting on the install, pin it beforehand with
+`pv pin add stripe -- npx -y @stripe/mcp`; `pv pin list` shows what is pinned.
+
 **Approve payments one at a time.** Grant the payment tool and add a policy
 rule that sends it for approval (`"outcome": "require_approval"`, for example
 when `arguments.amount >= 0`). Set up an approver once:

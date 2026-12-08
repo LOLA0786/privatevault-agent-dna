@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3920+ automated tests, run in CI on every commit
+- 3937+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1326,3 +1326,25 @@ they were approved with (`tests/test_mcp_control.py`). Limits:
   and rollout through device management, are not built.
 - The fingerprint is of the folder as installed: two installs of one package
   can differ, so approve the folder you distribute.
+
+## pv pin (ADR 0060)
+
+`pv wrap --pin` starts an MCP server only from the read-only folder pv
+installed it into, with the command it was pinned with
+(`tests/test_mcp_pins.py`). Limits:
+
+- Trust on first use: the first install is trusted as found. A package that
+  was already malicious when first pinned runs, as pinned.
+- The pin list's signing keys are in the developer's own account. Anything
+  that runs as the developer can re-pin; pins stop silent updates and
+  tampering by other accounts, not a compromised account.
+- It holds where servers are started with `pv wrap --pin`. A server started
+  another way is not checked.
+- pv installs `npx` and `uvx` servers only; other commands are pinned by a
+  folder the developer names (`--artifact`), and remote servers, `docker
+  run`, `pnpm dlx` and `bunx` are not pinned.
+- Install scripts are off by default; with `--allow-scripts` they run, as the
+  developer, before anything is pinned.
+- Reproducible installs are shown for npm and uv on one machine and one
+  folder layout. Different registries, mirrors or interpreters install
+  different files, and so pin different fingerprints.
