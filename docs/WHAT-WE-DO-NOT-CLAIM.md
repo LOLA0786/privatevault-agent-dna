@@ -1348,3 +1348,21 @@ installed it into, with the command it was pinned with
 - Reproducible installs are shown for npm and uv on one machine and one
   folder layout. Different registries, mirrors or interpreters install
   different files, and so pin different fingerprints.
+
+## The fingerprint log (ADR 0061)
+
+With a log named (`pv pin log`), every npm package in a pinned server's tree
+is checked against what the log recorded from the public registry, with a
+signed checkpoint, an inclusion proof and a consistency proof
+(`tests/test_fingerprint_log.py`). Limits:
+
+- It shows a machine got the same bytes as everyone else, not that the bytes
+  are safe: a version malicious when published is recorded as published.
+- The log fetches from one vantage point. A registry that serves the log bad
+  bytes first has them recorded.
+- PyPI packages are not in the log; `uvx` servers are marked "not checked".
+- The log learns which public packages a machine installs. Packages from
+  other registries and scopes named private are never looked up.
+- Witnesses countersign the log's checkpoints, but clients do not yet
+  require their countersignatures.
+- No public log is configured by default; whoever runs one holds its keys.

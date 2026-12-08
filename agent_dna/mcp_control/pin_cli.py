@@ -8,6 +8,8 @@
     pv pin update notes                            newest files: shows what changed,
                                                    switches when you accept
     pv pin remove notes
+    pv pin log https://fingerprints.example --key <hex>   check every npm install
+                                                   against a fingerprint log
 
 Then start each one as ``pv wrap --name notes --pin``: it runs only from its
 pinned files, with its pinned command. ``pv wrap --name notes --pin -- npx -y
@@ -25,6 +27,7 @@ from pathlib import Path
 
 from .allowlist import AllowlistError, check, load_json, parse_trust
 from .artifact import ArtifactError, fingerprint
+from .log_check import LogCheckError, LogConfig
 from .pins import MANAGED, Change, Pin, PinError, PinStore, check_name
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
@@ -58,6 +61,8 @@ def _show(pin: Pin, verb: str) -> None:
     print(f"  runs: {shlex.join(pin.command)}")
     where = "(read-only, installed by pv)" if pin.kind in MANAGED else "(your folder)"
     print(f"  from: {pin.artifact} {where}")
+    if pin.log:
+        print(f"  log:  {pin.log}")
 
 
 def cmd_add(args: argparse.Namespace) -> int:
@@ -70,6 +75,7 @@ def cmd_add(args: argparse.Namespace) -> int:
         artifact=args.artifact,
         scripts=args.allow_scripts,
         python=args.python,
+        use_log=not args.no_log,
     )
     _show(pin, "pinned")
     print(f"Start it as: pv wrap --name {pin.name} --pin")
@@ -138,6 +144,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         accept=_accept(args),
         scripts=args.allow_scripts,
         python=args.python,
+        use_log=not args.no_log,
     )
     if change.nothing:
         print(f"{change.name}: nothing changed ({change.new_digest})")
@@ -155,11 +162,81 @@ def cmd_remove(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _show_log(store: PinStore) -> int:
+    config = store.log_config()
+    if config is None:
+        print("no fingerprint log; choose one with: pv pin log URL --key HEX")
+        return EXIT_OK
+    held = store.log_client(config).held()
+    print(f"log:      {config.origin} at {config.url}")
+    print(f"keys:     {config.public_key} (ML-DSA {config.pq_key_id or 'not pinned'})")
+    size = held["tree_size"] if held else 0
+    print(
+        f"tree:     {size} {'entry' if size == 1 else 'entries'} seen by this machine"
+    )
+    for label, items in (("mirrors", config.mirrors), ("private", config.private)):
+        if items:
+            print(f"{label + ':':9} {', '.join(items)}")
+    if config.min_age_days:
+        print(f"min age:  {config.min_age_days:g} days")
+    return EXIT_OK
+
+
+def _identified(store: PinStore, args: argparse.Namespace, url: str) -> LogConfig:
+    """The log at ``url``, if it signs with the keys given and has the name."""
+    probe = store.log_client(
+        LogConfig(url, args.key, args.pq_key_id, args.origin or "")
+    )
+    identity = probe.identity()
+    if identity.get("public_key") != args.key:
+        raise PinError(f"{url} signs with another key: {identity.get('public_key')}")
+    if args.pq_key_id and identity.get("pq_key_id") != args.pq_key_id:
+        raise PinError(f"{url} has another ML-DSA key: {identity.get('pq_key_id')}")
+    if args.origin and identity.get("origin") != args.origin:
+        raise PinError(f"{url} is log {identity.get('origin')!r}, not {args.origin!r}")
+    return LogConfig(
+        url=url,
+        public_key=args.key,
+        pq_key_id=args.pq_key_id or identity.get("pq_key_id"),
+        origin=str(identity["origin"]),
+        mirrors=tuple(args.mirror),
+        private=tuple(args.private),
+        min_age_days=args.min_age,
+    )
+
+
+def cmd_log(args: argparse.Namespace) -> int:
+    store = _store(args)
+    if args.off:
+        store.use_log(None)
+        print("pinned installs are no longer checked against a fingerprint log")
+        return EXIT_OK
+    if args.url is None:
+        return _show_log(store)
+    if args.key is None:
+        raise PinError("give the log's Ed25519 key with --key, from its operator")
+    url = args.url.rstrip("/")
+    config = _identified(store, args, url)
+    client = store.log_client(config)
+    status, newest = client.get(f"{url}/v1/checkpoint")
+    size = 0
+    if status == 200:
+        size = client.verified_checkpoint(newest)["record_count"]
+    elif status != 404:  # 404: an empty log, nothing signed yet
+        raise PinError(f"{url} gave no checkpoint ({status})")
+    store.use_log(config)
+    print(
+        f"npm installs are now checked against log {config.origin} at {url} "
+        f"(tree {size}; ML-DSA {'pinned' if config.pq_key_id else 'not pinned'})"
+    )
+    return EXIT_OK
+
+
 def _run(handler):
     def run(args: argparse.Namespace) -> int:
         try:
             return handler(args)
-        except (PinError, AllowlistError, ArtifactError) as exc:
+        except (PinError, AllowlistError, ArtifactError, LogCheckError) as exc:
             print(f"pv pin: {exc}", file=sys.stderr)
             return EXIT_USAGE
 
@@ -208,6 +285,11 @@ def _install_options(parser: argparse.ArgumentParser) -> None:
         "--python",
         help="for uvx servers: the interpreter to install for (default: the "
         "one uv python find gives)",
+    )
+    parser.add_argument(
+        "--no-log",
+        action="store_true",
+        help="do not check this install against the fingerprint log",
     )
 
 
@@ -261,3 +343,36 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     remove.add_argument("name")
     _home(remove)
     remove.set_defaults(func=_run(cmd_remove))
+
+    log = actions.add_parser(
+        "log", help="check every npm install against a fingerprint log (ADR 0061)"
+    )
+    log.add_argument("url", nargs="?", help="the log; none: show the one in use")
+    log.add_argument("--key", help="the log's Ed25519 public key, from its operator")
+    log.add_argument("--pq-key-id", help="the log's ML-DSA-65 key id, to pin it too")
+    log.add_argument("--origin", help="the log's name, to check it")
+    log.add_argument(
+        "--mirror",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="a registry host that serves the public npm packages (your proxy); "
+        "may be repeated",
+    )
+    log.add_argument(
+        "--private",
+        action="append",
+        default=[],
+        metavar="@SCOPE",
+        help="a scope never looked up, so its names stay yours; may be repeated",
+    )
+    log.add_argument(
+        "--min-age",
+        type=float,
+        default=0.0,
+        metavar="DAYS",
+        help="refuse packages published less than DAYS ago",
+    )
+    log.add_argument("--off", action="store_true", help="stop checking against a log")
+    _home(log)
+    log.set_defaults(func=_run(cmd_log))

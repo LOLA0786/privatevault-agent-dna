@@ -51,7 +51,7 @@ import stat
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -71,6 +71,7 @@ from .allowlist import (
 from .artifact import fingerprint
 from .keys import ISSUER_KEY, TRUST_FILE, create_issuer, issuer_signer
 from .launch import LaunchVerdict
+from .log_check import LogCheckError, LogClient, LogConfig, Package
 
 PINS_DIR = "pins"
 META_SPEC = "pv-pins/0.1"
@@ -131,6 +132,9 @@ class Installed:
     command: tuple[str, ...]  # approved argv, with {artifact}
     packages: dict[str, str] = field(default_factory=dict)  # name@version -> integrity
     integrity: str | None = None  # the package's own, as its installer recorded it
+    lock: tuple[Package, ...] = ()  # npm: each package with where it came from
+    log: dict[str, Any] | None = None  # what the fingerprint log said (ADR 0061)
+    log_summary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +148,7 @@ class Pin:
     artifact: str
     command: tuple[str, ...]
     packages: int
+    log: str | None = None  # what the fingerprint log said, for the person
 
     @property
     def summary(self) -> str:
@@ -365,6 +370,25 @@ def _npm_bin(manifest: dict[str, Any], package: str, wanted: str | None) -> str:
     return relative
 
 
+def _lock_entries(lock: dict[str, Any]) -> tuple[Package, ...]:
+    """Every package npm installed, with its hash and where it came from."""
+    out = []
+    for path, entry in (lock.get("packages") or {}).items():
+        if not path or not isinstance(entry, dict) or "node_modules/" not in path:
+            continue
+        version = entry.get("version")
+        if isinstance(version, str):
+            out.append(
+                Package(
+                    name=str(entry.get("name") or path.rsplit("node_modules/", 1)[-1]),
+                    version=version,
+                    integrity=str(entry.get("integrity") or ""),
+                    resolved=str(entry.get("resolved") or ""),
+                )
+            )
+    return tuple(sorted(out, key=lambda p: (p.name, p.version)))
+
+
 def _lock_packages(lock: dict[str, Any]) -> dict[str, str]:
     """name@version -> integrity for every package npm installed."""
     out = {}
@@ -430,6 +454,7 @@ def _install_npm(
         + source.args,
         packages=_lock_packages(lock),
         integrity=top.get("integrity"),
+        lock=_lock_entries(lock),
     )
 
 
@@ -604,6 +629,53 @@ class PinStore:
         self.meta = self.root / "pins.json"
         self.installs = self.root / "installs"
         self.history = self.root / "history"
+        self.log_file = self.root / "log.json"  # the fingerprint log in use
+        self.log_state = self.root / "log-state.json"  # its newest tree seen
+
+    def log_config(self) -> LogConfig | None:
+        if not self.log_file.exists():
+            return None
+        try:
+            return LogConfig.from_dict(_read_json(self.log_file))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise PinError(f"{self.log_file} is not a log setting: {exc}") from exc
+
+    def use_log(self, config: LogConfig | None) -> None:
+        """Check every npm install against ``config``'s log from now on (None:
+        stop). The tree held is kept: a log that later shows this machine a
+        shorter or different history is still refused."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.root.chmod(0o700)
+        if config is None:
+            self.log_file.unlink(missing_ok=True)
+        else:
+            _write_atomic(self.log_file, config.to_dict())
+
+    def log_client(self, config: LogConfig) -> LogClient:
+        return LogClient(config, self.log_state)
+
+    def _checked(self, installed: Installed, kind: str, use_log: bool) -> Installed:
+        """``installed`` with what the log said; PinError when the log could
+        not vouch for it or said otherwise."""
+        config = self.log_config()
+        if config is None:
+            return installed
+        if not use_log:
+            return replace(
+                installed,
+                log={"skipped": "--no-log"},
+                log_summary="not checked: --no-log",
+            )
+        if kind != "npm":
+            note = "PyPI packages are not in the fingerprint log yet"
+            return replace(
+                installed, log={"skipped": note}, log_summary=f"not checked: {note}"
+            )
+        try:
+            report = self.log_client(config).check_npm(installed.lock)
+        except LogCheckError as exc:
+            raise PinError(f"the fingerprint log refuses this install: {exc}") from exc
+        return replace(installed, log=report.to_dict(), log_summary=report.summary())
 
     @contextlib.contextmanager
     def locked(self) -> Iterator[None]:
@@ -683,6 +755,7 @@ class PinStore:
         scripts: bool,
         python: str | None,
         env: Mapping[str, str],
+        use_log: bool = True,
     ) -> tuple[Installed, Path]:
         if source.kind == "local":
             if artifact is None:
@@ -704,6 +777,7 @@ class PinStore:
                 installed = _install_npm(source, staging, env, scripts)
             else:
                 installed = _install_pypi(source, staging, env, python, self.root)
+            installed = self._checked(installed, source.kind, use_log)
             folder = self._settle(staging, name, installed.version).resolve()
         except BaseException:
             self._discard(staging.parent)
@@ -745,8 +819,12 @@ class PinStore:
             "packages": installed.packages,
             "pinned_at": entry["approved_at"],
         }
+        if installed.log is not None:
+            meta["servers"][name]["log"] = installed.log
         _write_atomic(self.meta, meta)
-        return _pin(name, meta["servers"][name], entry)
+        return replace(
+            _pin(name, meta["servers"][name], entry), log=installed.log_summary
+        )
 
     def pin(
         self,
@@ -758,6 +836,7 @@ class PinStore:
         python: str | None = None,
         approved_by: str = ADDED,
         first_use: bool = False,
+        use_log: bool = True,
         env: Mapping[str, str] | None = None,
         now: datetime | None = None,
     ) -> Pin:
@@ -782,6 +861,7 @@ class PinStore:
                 scripts=scripts,
                 python=python,
                 env=environ,
+                use_log=use_log,
             )
             try:
                 return self._approve(name, source, installed, folder, approved_by, now)
@@ -798,6 +878,7 @@ class PinStore:
         accept: Callable[[Change], bool],
         scripts: bool = False,
         python: str | None = None,
+        use_log: bool = True,
         env: Mapping[str, str] | None = None,
         now: datetime | None = None,
     ) -> tuple[Change, Pin | None]:
@@ -819,6 +900,7 @@ class PinStore:
                 scripts=scripts,
                 python=python,
                 env=environ,
+                use_log=use_log,
             )
             managed = source.kind in MANAGED
             try:

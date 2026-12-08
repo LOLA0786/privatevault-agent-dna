@@ -5,6 +5,32 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### A public fingerprint log for MCP packages (ADR 0061)
+- **The log** (`python -m agent_dna.mcp_control.fingerprint_log serve`)
+  records each npm package version once: it fetches the version from the
+  registry itself, checks the tarball against the registry's own integrity
+  and shasum, and appends the entry to an RFC 9162 tree under a
+  `pv-checkpoint/2` signed Ed25519 + ML-DSA-65. Nobody submits hashes; the
+  first answer stands.
+  `tests/test_fingerprint_log.py::test_log_records_what_the_registry_serves_once`,
+  `::test_log_refuses_what_the_registry_cannot_vouch_for`.
+- **Every answer is proved**: an inclusion proof against a signed
+  checkpoint, consistency proofs between trees, up to 2,000 packages per
+  request against one checkpoint; ADR 0054 witnesses countersign the
+  checkpoints and refuse a rewritten history.
+  `::test_log_answers_a_batch_against_one_checkpoint`,
+  `::test_log_is_witnessed_and_a_rewritten_history_refused`.
+- **`pv pin log URL --key HEX`** makes every npm install check every package
+  in its tree against the log, verifying signature, inclusion and that the
+  log only appended since the tree this machine last saw; a different hash
+  is refused and nothing is pinned. Private packages are never looked up;
+  `--min-age DAYS` refuses versions too new; an unreachable log fails
+  closed unless `--no-log`.
+  `::test_pin_refuses_bytes_the_log_did_not_record`,
+  `::test_pin_never_asks_the_log_about_private_packages`,
+  `::test_pin_waits_until_versions_are_old_enough`,
+  `::test_pin_refuses_a_wrong_key_and_fails_closed_without_the_log`.
+
 ### pv pin: each MCP server runs only from the files it was pinned to (ADR 0060)
 - **`pv pin add <name> -- npx -y <package>`** (or `uvx <tool>`) installs the
   server into `~/.privatevault/pins/installs/<name>/<version>/` with install
