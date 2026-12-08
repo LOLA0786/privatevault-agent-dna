@@ -33,6 +33,14 @@ passed to the server.
     pv wrap --name notes --allowlist /etc/pv/mcp-allowlist.json \
         --trust /etc/pv/mcp-trust.json
 
+With ``--pin`` (ADR 0060) the same check runs against the developer's own
+pins (``pv pin``): the server starts only from the files it was pinned to,
+with the command it was pinned with. Given a command after ``--``, ``pv wrap``
+pins the server the first time it starts, and refuses it, recorded, when the
+command is later not the pinned one.
+
+    pv wrap --name notes --pin -- npx -y @acme/notes-mcp
+
 The child gets only a short list of ordinary variables (PATH, HOME, locale,
 temp folders), the ones named with ``--pass-env`` (a proxy, a CA bundle) and
 its credentials: not your shell's other secrets.
@@ -252,6 +260,12 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
         help="the allowlist issuers this machine accepts (trust.json from "
         "pv mcp keygen)",
     )
+    wrap.add_argument(
+        "--pin",
+        action="store_true",
+        help="start the server only from the files pinned for it (pv pin, ADR "
+        "0060); with a command after --, pin it the first time it starts",
+    )
     wrap.add_argument("command", nargs=argparse.REMAINDER, help="-- server command")
     wrap.set_defaults(func=cmd_wrap)
 
@@ -299,56 +313,135 @@ def _check_wrap_usage(
     args: argparse.Namespace, command: list[str], pinned: bool
 ) -> None:
     """QuickstartError for a pv wrap command line that cannot run."""
+    if args.pin and (pinned or args.trust is not None):
+        raise QuickstartError(
+            "--pin starts what you pinned, --allowlist what a signed list "
+            "approves: use one"
+        )
     if pinned != (args.trust is not None):
         raise QuickstartError("--allowlist and --trust go together")
     if pinned and command:
         raise QuickstartError(
             "with --allowlist the approved command runs; remove the command after --"
         )
-    if not pinned and not command:
+    if not (pinned or args.pin) and not command:
         raise QuickstartError("give the server command after --")
-    if pinned:
+    if pinned or args.pin:
         from agent_dna.mcp_control.launch import CODE_LOADING_VARS
 
         loaders = sorted(set(args.pass_env) & CODE_LOADING_VARS)
         if loaders:
+            mode = "--pin" if args.pin else "--allowlist"
             raise QuickstartError(
-                f"--pass-env {', '.join(loaders)}: with --allowlist, variables that "
+                f"--pass-env {', '.join(loaders)}: with {mode}, variables that "
                 "change what code runs are never passed to the server"
             )
     if not 0 < args.timeout <= 600:
         raise QuickstartError("--timeout must be between 0 and 600 seconds")
 
 
-def _pinned_command(
-    runtime, name: str, allowlist: Path, trust: Path, env: dict[str, str]
-) -> list[str] | None:
-    """The approved command if the allowlist lets ``name`` start, else None.
-    Either way the decision is sealed in the server's ledger first: a launch
-    that cannot be recorded does not happen."""
-    from agent_dna.mcp_control.launch import check_launch, launch_record
+def _decided(runtime, verdict, env: dict[str, str]) -> bool:
+    """Seal the launch decision in the server's ledger, then tell the person.
+    True only for an allowed launch that was recorded: a launch that cannot
+    be recorded does not happen."""
+    from agent_dna.mcp_control.launch import launch_record
 
-    verdict = check_launch(name, allowlist.expanduser(), trust.expanduser())
     action, result = launch_record(verdict, AGENT_ID)
     try:
         runtime.recorder.record(action, result)
     except Exception as exc:  # noqa: BLE001 - nothing launches unrecorded
         print(f"pv wrap: cannot record the launch decision: {exc}", file=sys.stderr)
-        return None
+        return False
     if not verdict.allowed:
         print(
-            f"pv wrap: {name} refused: {verdict.code}: {verdict.message}\n"
+            f"pv wrap: {verdict.server} refused: {verdict.code}: {verdict.message}\n"
             f"pv wrap: the refusal is recorded in {env['PV_DB_PATH']}",
             file=sys.stderr,
         )
+    return verdict.allowed
+
+
+def _pinned_command(
+    runtime, name: str, allowlist: Path, trust: Path, env: dict[str, str]
+) -> list[str] | None:
+    """The approved command if the allowlist lets ``name`` start, else None.
+    Either way the decision is sealed in the server's ledger first."""
+    from agent_dna.mcp_control.launch import check_launch
+
+    verdict = check_launch(name, allowlist.expanduser(), trust.expanduser())
+    if not _decided(runtime, verdict, env):
         return None
+    _started(verdict)
+    return list(verdict.command)
+
+
+def _started(verdict) -> None:
     print(
-        f"pv wrap: {name} {verdict.version} starts from its approved files "
-        f"({verdict.approved_digest}) under allowlist {verdict.allowlist_id} "
+        f"pv wrap: {verdict.server} {verdict.version} starts from its approved "
+        f"files ({verdict.approved_digest}) under allowlist {verdict.allowlist_id} "
         f"revision {verdict.revision}",
         file=sys.stderr,
     )
-    return list(verdict.command)
+
+
+# What to do next, after a --pin launch is refused for these reasons.
+PIN_HINTS = {
+    "MCP_NOT_ALLOWLISTED": "to pin it: pv pin add {name} -- COMMAND, or give the "
+    "command after -- to pin it the first time it starts",
+    "MCP_ARTIFACT_CHANGED": "its pinned files changed on disk; to install them "
+    "again and see what differs: pv pin update {name}",
+    "MCP_ARTIFACT_UNREADABLE": "its pinned files cannot be read; to install them "
+    "again: pv pin update {name}",
+}
+
+
+def _launch_command(
+    runtime, args: argparse.Namespace, name: str, command: list[str], env, pins
+) -> list[str] | None:
+    """What starts: the command given, or with --allowlist or --pin the
+    approved one, once its launch decision is recorded; None if refused."""
+    if args.allowlist is not None:
+        return _pinned_command(runtime, name, args.allowlist, args.trust, env)
+    if not args.pin:
+        return command
+    store, refusal = pins
+    if refusal is not None:
+        verdict, lines = refusal
+        _decided(runtime, verdict, env)
+        print("\n".join(f"pv wrap:   {line}" for line in lines), file=sys.stderr)
+        return None
+    from agent_dna.mcp_control.launch import check_launch
+
+    verdict = check_launch(name, store.allowlist, store.trust)
+    if _decided(runtime, verdict, env):
+        _started(verdict)
+        return list(verdict.command)
+    hint = PIN_HINTS.get(verdict.code)
+    if hint:
+        print(f"pv wrap: {hint.format(name=name)}", file=sys.stderr)
+    return None
+
+
+def _prepare_pins(home: Path, name: str, command: list[str]):
+    """(the pin store, a refusal or None) for ``pv wrap --pin``, after pinning
+    ``name`` on first use; None when it cannot be pinned."""
+    from agent_dna.mcp_control.allowlist import AllowlistError
+    from agent_dna.mcp_control.artifact import ArtifactError
+    from agent_dna.mcp_control.pins import PinError, PinStore, prepare_launch
+
+    store = PinStore(home)
+    try:
+        note, refusal = prepare_launch(store, name, command)
+    except (PinError, AllowlistError, ArtifactError) as exc:
+        print(f"pv wrap: cannot pin {name}: {exc}", file=sys.stderr)
+        return None
+    if note:
+        print(
+            f"pv wrap: {note}\npv wrap: from now on it starts only from these "
+            f"files; to accept a change: pv pin update {name}",
+            file=sys.stderr,
+        )
+    return store, refusal
 
 
 def cmd_wrap(args: argparse.Namespace) -> int:
@@ -374,6 +467,9 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     except QuickstartError as exc:
         print(f"pv wrap: {exc}", file=sys.stderr)
         return 2
+    pins = _prepare_pins(home, name, command) if args.pin else None
+    if args.pin and pins is None:
+        return 1
 
     for var in [n for n in os.environ if n.startswith("PV_")]:
         del os.environ[var]
@@ -390,11 +486,10 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     except (GatewayStartupError, RuntimeError, ValueError, OSError) as exc:
         print(f"pv wrap: gateway refused to start: {exc}", file=sys.stderr)
         return 1
-    if pinned:
-        approved = _pinned_command(runtime, name, args.allowlist, args.trust, env)
-        if approved is None:
-            return 3
-        command = approved
+    started = _launch_command(runtime, args, name, command, env, pins)
+    if started is None:
+        return 3
+    command = started
     try:
         gateway = McpGateway.from_stdio_command(
             runtime,

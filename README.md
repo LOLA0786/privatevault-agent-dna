@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3920+ tests
+python -m pytest -q                    # 3937+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -324,6 +324,15 @@ Two integration layers:
    approved catalog, every launch, and the ledgers the standalone verifier
    checks. `uv run python -m demos.mcp_control` shows it end to end in about
    15 seconds (`tests/test_mcp_control.py`).
+5. `pv pin`: the same guarantee for one developer, with nothing to set up
+   (ADR 0060). `pv pin add notes -- npx -y @acme/notes-mcp` installs the
+   server into a read-only folder of its own with install scripts off,
+   fingerprints every file, its dependencies included, and pins it; `pv wrap
+   --name notes --pin` then starts it only from those files, and a changed
+   file, a changed command or a newer upload is refused and recorded until
+   `pv pin update notes` shows what changed and you accept it. Works for
+   `uvx` servers too; `pv wrap --name notes --pin -- npx -y @acme/notes-mcp`
+   pins on first start (`tests/test_mcp_pins.py`).
 
 ## Claude Code plugin
 

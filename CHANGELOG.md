@@ -5,6 +5,31 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### pv pin: each MCP server runs only from the files it was pinned to (ADR 0060)
+- **`pv pin add <name> -- npx -y <package>`** (or `uvx <tool>`) installs the
+  server into `~/.privatevault/pins/installs/<name>/<version>/` with install
+  scripts off, fingerprints every file, its dependencies included, makes the
+  folder read-only and pins it in a list signed Ed25519 + ML-DSA-65 by keys
+  pv makes for the machine.
+  `tests/test_mcp_pins.py::test_pin_npm_installs_read_only_and_starts_only_from_its_files`,
+  `::test_pin_uvx_runs_a_console_script_from_its_folder`,
+  `::test_pin_install_scripts_stay_off`.
+- **`pv wrap --name <name> --pin`** starts it only from those files, with the
+  pinned command; a changed file or command is refused and recorded, the
+  refusal naming no argument. Given a command after `--`, it pins the server
+  the first time it starts.
+  `::test_pin_refuses_a_changed_byte_and_a_changed_command`,
+  `::test_pin_on_first_use_from_pv_wrap`.
+- **`pv pin update <name>`** installs the newest files beside the pinned
+  ones, shows the version, the packages changed, added and removed and both
+  fingerprints, and switches only on consent. The same package installs to
+  the same files, so nothing changed reads as such.
+  `::test_pin_update_shows_the_change_and_needs_consent`,
+  `::test_pin_installs_are_reproducible`.
+- **`pv pin list`, `check`, `remove`**, and `--artifact` for a local server,
+  whose folder pv never deletes. `::test_pin_cli_list_check_remove`,
+  `::test_pin_local_needs_its_folder_and_never_deletes_it`.
+
 ### MCP Control: MCP servers run only as a signed allowlist approves them (ADR 0059)
 - **`pv mcp approve`** fingerprints a server's install folder: a SHA-256 over
   every file, folder, link and executable bit, refusing links that lead
