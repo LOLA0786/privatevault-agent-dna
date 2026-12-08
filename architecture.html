@@ -211,25 +211,25 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="3881">
+<body data-pytest-collected="3920">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-07T06:02:31Z",
-  "generatorSeconds": 6.01,
+  "generatedAt": "2026-12-07T15:23:10Z",
+  "generatorSeconds": 7.61,
   "pytest": {
-    "collected": 3881,
+    "collected": 3920,
     "ok": true,
-    "lastLine": "3881 tests collected in 3.61s",
-    "collectSeconds": 3.61
+    "lastLine": "3920 tests collected in 4.07s",
+    "collectSeconds": 4.07
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2600,
-  "testFiles": 321,
-  "modules": 199,
-  "zeroImportModules": 44,
+  "astTestNames": 2625,
+  "testFiles": 323,
+  "modules": 206,
+  "zeroImportModules": 46,
   "spineCoverage": {
     "imported": 67,
     "total": 90,
@@ -238,8 +238,8 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1124,
-      "files": 76,
+      "tests": 1162,
+      "files": 77,
       "modules": [
         {
           "name": "agent_dna.apikeys",
@@ -254,7 +254,7 @@ footer {
         {
           "name": "agent_dna.signer_python",
           "path": "agent_dna/signer_python.py",
-          "testFileImports": 15
+          "testFileImports": 16
         },
         {
           "name": "agent_dna.gateway.credentials",
@@ -770,8 +770,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3121,
-    "files": 208,
+    "tests": 3159,
+    "files": 209,
     "modules": [
       {
         "name": "agent_dna.trace",
@@ -791,7 +791,7 @@ footer {
       {
         "name": "agent_dna.sqlite_store",
         "path": "agent_dna/sqlite_store.py",
-        "testFileImports": 39
+        "testFileImports": 40
       },
       {
         "name": "agent_dna.decision_recorder",
@@ -826,11 +826,16 @@ footer {
       {
         "name": "agent_dna.cli",
         "path": "agent_dna/cli.py",
-        "testFileImports": 10
+        "testFileImports": 11
       },
       {
         "name": "agent_dna.pg_store",
         "path": "agent_dna/pg_store.py",
+        "testFileImports": 10
+      },
+      {
+        "name": "agent_dna.pq_signing",
+        "path": "agent_dna/pq_signing.py",
         "testFileImports": 10
       },
       {
@@ -846,11 +851,6 @@ footer {
       {
         "name": "agent_dna.multi_agent_security",
         "path": "agent_dna/multi_agent_security/__init__.py",
-        "testFileImports": 9
-      },
-      {
-        "name": "agent_dna.pq_signing",
-        "path": "agent_dna/pq_signing.py",
         "testFileImports": 9
       },
       {
@@ -911,6 +911,11 @@ footer {
       {
         "name": "agent_dna.multi_agent.base",
         "path": "agent_dna/multi_agent/base.py",
+        "testFileImports": 4
+      },
+      {
+        "name": "agent_dna.quickstart.wrap",
+        "path": "agent_dna/quickstart/wrap.py",
         "testFileImports": 4
       },
       {
@@ -976,11 +981,6 @@ footer {
       {
         "name": "agent_dna.multi_agent_security.gate",
         "path": "agent_dna/multi_agent_security/gate.py",
-        "testFileImports": 3
-      },
-      {
-        "name": "agent_dna.quickstart.wrap",
-        "path": "agent_dna/quickstart/wrap.py",
         "testFileImports": 3
       },
       {
@@ -1154,6 +1154,31 @@ footer {
         "testFileImports": 1
       },
       {
+        "name": "agent_dna.mcp_control.allowlist",
+        "path": "agent_dna/mcp_control/allowlist.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.mcp_control.artifact",
+        "path": "agent_dna/mcp_control/artifact.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.mcp_control.keys",
+        "path": "agent_dna/mcp_control/keys.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.mcp_control.launch",
+        "path": "agent_dna/mcp_control/launch.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.mcp_control.report",
+        "path": "agent_dna/mcp_control/report.py",
+        "testFileImports": 1
+      },
+      {
         "name": "agent_dna.multi_agent.authority",
         "path": "agent_dna/multi_agent/authority.py",
         "testFileImports": 1
@@ -1239,6 +1264,16 @@ footer {
         "testFileImports": 0
       },
       {
+        "name": "agent_dna.mcp_control",
+        "path": "agent_dna/mcp_control/__init__.py",
+        "testFileImports": 0
+      },
+      {
+        "name": "agent_dna.mcp_control.cli",
+        "path": "agent_dna/mcp_control/cli.py",
+        "testFileImports": 0
+      },
+      {
         "name": "agent_dna.multi_agent.consensus",
         "path": "agent_dna/multi_agent/consensus.py",
         "testFileImports": 0
@@ -1319,8 +1354,8 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 109,
-    "zeroImportCount": 21
+    "moduleCount": 116,
+    "zeroImportCount": 23
   },
   "loadBearing": [
     {
@@ -1351,7 +1386,7 @@ footer {
     {
       "name": "agent_dna.sqlite_store",
       "path": "agent_dna/sqlite_store.py",
-      "testFileImports": 39
+      "testFileImports": 40
     },
     {
       "name": "agent_dna.decision_recorder",
@@ -1399,6 +1434,11 @@ footer {
       "testFileImports": 16
     },
     {
+      "name": "agent_dna.signer_python",
+      "path": "agent_dna/signer_python.py",
+      "testFileImports": 16
+    },
+    {
       "name": "agent_dna.open_authorizer",
       "path": "agent_dna/open_authorizer.py",
       "testFileImports": 15
@@ -1406,11 +1446,6 @@ footer {
     {
       "name": "agent_dna.receiver.gate",
       "path": "agent_dna/receiver/gate.py",
-      "testFileImports": 15
-    },
-    {
-      "name": "agent_dna.signer_python",
-      "path": "agent_dna/signer_python.py",
       "testFileImports": 15
     },
     {
@@ -1424,18 +1459,23 @@ footer {
       "testFileImports": 11
     },
     {
+      "name": "agent_dna.cli",
+      "path": "agent_dna/cli.py",
+      "testFileImports": 11
+    },
+    {
       "name": "agent_dna.policy.checker",
       "path": "agent_dna/policy/checker.py",
       "testFileImports": 11
     },
     {
-      "name": "agent_dna.cli",
-      "path": "agent_dna/cli.py",
+      "name": "agent_dna.pg_store",
+      "path": "agent_dna/pg_store.py",
       "testFileImports": 10
     },
     {
-      "name": "agent_dna.pg_store",
-      "path": "agent_dna/pg_store.py",
+      "name": "agent_dna.pq_signing",
+      "path": "agent_dna/pq_signing.py",
       "testFileImports": 10
     },
     {
@@ -1466,11 +1506,6 @@ footer {
     {
       "name": "agent_dna.multi_agent_security",
       "path": "agent_dna/multi_agent_security/__init__.py",
-      "testFileImports": 9
-    },
-    {
-      "name": "agent_dna.pq_signing",
-      "path": "agent_dna/pq_signing.py",
       "testFileImports": 9
     },
     {
@@ -1609,6 +1644,11 @@ footer {
       "testFileImports": 4
     },
     {
+      "name": "agent_dna.quickstart.wrap",
+      "path": "agent_dna/quickstart/wrap.py",
+      "testFileImports": 4
+    },
+    {
       "name": "agent_dna.receiver.asgi",
       "path": "agent_dna/receiver/asgi.py",
       "testFileImports": 4
@@ -1696,11 +1736,6 @@ footer {
     {
       "name": "agent_dna.multi_agent_security.gate",
       "path": "agent_dna/multi_agent_security/gate.py",
-      "testFileImports": 3
-    },
-    {
-      "name": "agent_dna.quickstart.wrap",
-      "path": "agent_dna/quickstart/wrap.py",
       "testFileImports": 3
     },
     {
@@ -2004,6 +2039,31 @@ footer {
       "testFileImports": 1
     },
     {
+      "name": "agent_dna.mcp_control.allowlist",
+      "path": "agent_dna/mcp_control/allowlist.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.mcp_control.artifact",
+      "path": "agent_dna/mcp_control/artifact.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.mcp_control.keys",
+      "path": "agent_dna/mcp_control/keys.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.mcp_control.launch",
+      "path": "agent_dna/mcp_control/launch.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.mcp_control.report",
+      "path": "agent_dna/mcp_control/report.py",
+      "testFileImports": 1
+    },
+    {
       "name": "agent_dna.mcp_public_verifier",
       "path": "agent_dna/mcp_public_verifier.py",
       "testFileImports": 1
@@ -2198,6 +2258,16 @@ footer {
     {
       "name": "agent_dna.invariants",
       "path": "agent_dna/invariants.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.mcp_control",
+      "path": "agent_dna/mcp_control/__init__.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.mcp_control.cli",
+      "path": "agent_dna/mcp_control/cli.py",
       "testFileImports": 0
     },
     {
@@ -2452,6 +2522,12 @@ footer {
           "doc": "ADR 0043 on the live refund demo's money path (real services, mock",
           "collected": 2,
           "astNames": 2
+        },
+        {
+          "path": "tests/demos/test_mcp_control_demo.py",
+          "doc": "The MCP Control demo runs end to end and turns out as it says (ADR 0059).",
+          "collected": 1,
+          "astNames": 1
         },
         {
           "path": "tests/demos/test_treasury.py",
@@ -5703,6 +5779,30 @@ footer {
           "doc": "`pv wrap` runs an MCP server behind the PrivateVault gateway.",
           "collected": 24,
           "astNames": 11
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.cli",
+        "agent_dna.mcp_control.allowlist",
+        "agent_dna.mcp_control.artifact",
+        "agent_dna.mcp_control.keys",
+        "agent_dna.mcp_control.launch",
+        "agent_dna.mcp_control.report",
+        "agent_dna.pq_signing",
+        "agent_dna.quickstart.wrap",
+        "agent_dna.signer_python",
+        "agent_dna.sqlite_store"
+      ],
+      "files": [
+        {
+          "path": "tests/test_mcp_control.py",
+          "doc": "MCP Control: launch only the MCP servers a signed allowlist approves (ADR 0059).",
+          "collected": 38,
+          "astNames": 24
         }
       ]
     },

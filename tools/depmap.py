@@ -191,6 +191,8 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.cli",
             "agent_dna.quickstart",
             "agent_dna.quickstart.*",
+            "agent_dna.mcp_control",
+            "agent_dna.mcp_control.*",
             "agent_dna.audit_connector",
             "agent_dna.audit_connector.*",
             "agent_dna.mcp_public_verifier",

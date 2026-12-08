@@ -391,6 +391,11 @@
   ],
   [
    "agent_dna.cli",
+   "agent_dna.mcp_control.cli",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
    "agent_dna.pg_store",
    "lazy"
   ],
@@ -1535,6 +1540,106 @@
    "top"
   ],
   [
+   "agent_dna.mcp_control.allowlist",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.allowlist",
+   "agent_dna.mcp_control.artifact",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.allowlist",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.cli",
+   "agent_dna.mcp_control.allowlist",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.cli",
+   "agent_dna.mcp_control.artifact",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.cli",
+   "agent_dna.mcp_control.keys",
+   "lazy"
+  ],
+  [
+   "agent_dna.mcp_control.cli",
+   "agent_dna.mcp_control.report",
+   "lazy"
+  ],
+  [
+   "agent_dna.mcp_control.cli",
+   "agent_dna.quickstart.verify",
+   "lazy"
+  ],
+  [
+   "agent_dna.mcp_control.keys",
+   "agent_dna.mcp_control.allowlist",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.keys",
+   "agent_dna.pq_signing",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.keys",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.launch",
+   "agent_dna.advisory",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.launch",
+   "agent_dna.decision",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.launch",
+   "agent_dna.evidence",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.launch",
+   "agent_dna.mcp_control.allowlist",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.launch",
+   "agent_dna.mcp_control.artifact",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.launch",
+   "agent_dna.trace",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.report",
+   "agent_dna.mcp_control.allowlist",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.report",
+   "agent_dna.mcp_control.launch",
+   "top"
+  ],
+  [
+   "agent_dna.mcp_control.report",
+   "agent_dna.sqlite_store",
+   "lazy"
+  ],
+  [
    "agent_dna.multi_agent",
    "agent_dna.multi_agent.authority",
    "top"
@@ -2102,6 +2207,11 @@
   [
    "agent_dna.quickstart.wrap",
    "agent_dna.gateway.stdio_proxy",
+   "lazy"
+  ],
+  [
+   "agent_dna.quickstart.wrap",
+   "agent_dna.mcp_control.launch",
    "lazy"
   ],
   [
@@ -4018,7 +4128,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.opa": 2,
   "agent_dna.adapters_policy.skill_adapter": 1,
-  "agent_dna.advisory": 18,
+  "agent_dna.advisory": 19,
   "agent_dna.allowlist": 1,
   "agent_dna.amount": 8,
   "agent_dna.apikeys": 11,
@@ -4033,7 +4143,7 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.checkpoint": 13,
+  "agent_dna.checkpoint": 14,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.closure_v01": 3,
@@ -4056,7 +4166,7 @@
   "agent_dna.control_posture": 5,
   "agent_dna.decide_limits": 1,
   "agent_dna.decide_reservation": 1,
-  "agent_dna.decision": 31,
+  "agent_dna.decision": 32,
   "agent_dna.decision_graph": 5,
   "agent_dna.decision_record": 10,
   "agent_dna.decision_recorder": 11,
@@ -4070,7 +4180,7 @@
   "agent_dna.eav.invariant_engine": 1,
   "agent_dna.economics": 3,
   "agent_dna.economics.cost_check": 1,
-  "agent_dna.evidence": 3,
+  "agent_dna.evidence": 4,
   "agent_dna.execution_record": 6,
   "agent_dna.execution_v01": 15,
   "agent_dna.export_manifest": 1,
@@ -4104,6 +4214,12 @@
   "agent_dna.lineage": 1,
   "agent_dna.log_tree": 4,
   "agent_dna.manifold": 7,
+  "agent_dna.mcp_control.allowlist": 4,
+  "agent_dna.mcp_control.artifact": 3,
+  "agent_dna.mcp_control.cli": 1,
+  "agent_dna.mcp_control.keys": 1,
+  "agent_dna.mcp_control.launch": 2,
+  "agent_dna.mcp_control.report": 1,
   "agent_dna.merkle": 4,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
@@ -4145,7 +4261,7 @@
   "agent_dna.policy_miner": 2,
   "agent_dna.policy_replay": 3,
   "agent_dna.pq_custody": 1,
-  "agent_dna.pq_signing": 13,
+  "agent_dna.pq_signing": 15,
   "agent_dna.pq_tls": 1,
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 1,
@@ -4153,7 +4269,7 @@
   "agent_dna.quickstart": 5,
   "agent_dna.quickstart.approvals": 2,
   "agent_dna.quickstart.sandbox": 2,
-  "agent_dna.quickstart.verify": 1,
+  "agent_dna.quickstart.verify": 2,
   "agent_dna.quickstart.wrap": 1,
   "agent_dna.rate": 1,
   "agent_dna.rate_limit": 1,
@@ -4178,12 +4294,12 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 11,
+  "agent_dna.signer_python": 12,
   "agent_dna.similarity": 3,
-  "agent_dna.sqlite_store": 12,
+  "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,
   "agent_dna.timeline": 1,
-  "agent_dna.trace": 30,
+  "agent_dna.trace": 31,
   "agent_dna.uaal_layer": 5,
   "agent_dna.validation.drift": 2,
   "agent_dna.validation.guard": 1,
@@ -4235,7 +4351,7 @@
   "agent_dna.checkpoint": 6,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
-  "agent_dna.cli": 14,
+  "agent_dna.cli": 15,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
@@ -4292,6 +4408,11 @@
   "agent_dna.lineage": 5,
   "agent_dna.log_tree": 3,
   "agent_dna.manifold": 1,
+  "agent_dna.mcp_control.allowlist": 3,
+  "agent_dna.mcp_control.cli": 5,
+  "agent_dna.mcp_control.keys": 3,
+  "agent_dna.mcp_control.launch": 6,
+  "agent_dna.mcp_control.report": 3,
   "agent_dna.multi_agent": 15,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 1,
@@ -4329,7 +4450,7 @@
   "agent_dna.quickstart.approvals": 5,
   "agent_dna.quickstart.sandbox": 1,
   "agent_dna.quickstart.verify": 2,
-  "agent_dna.quickstart.wrap": 9,
+  "agent_dna.quickstart.wrap": 10,
   "agent_dna.rate": 1,
   "agent_dna.receiver": 5,
   "agent_dna.receiver.asgi": 4,
@@ -4865,6 +4986,34 @@
   "agent_dna.manifold": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/manifold.py"
+  },
+  "agent_dna.mcp_control": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/__init__.py"
+  },
+  "agent_dna.mcp_control.allowlist": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/allowlist.py"
+  },
+  "agent_dna.mcp_control.artifact": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/artifact.py"
+  },
+  "agent_dna.mcp_control.cli": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/cli.py"
+  },
+  "agent_dna.mcp_control.keys": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/keys.py"
+  },
+  "agent_dna.mcp_control.launch": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/launch.py"
+  },
+  "agent_dna.mcp_control.report": {
+   "group": "agent_dna/mcp_control",
+   "path": "agent_dna/mcp_control/report.py"
   },
   "agent_dna.mcp_public_verifier": {
    "group": "agent_dna (core modules)",

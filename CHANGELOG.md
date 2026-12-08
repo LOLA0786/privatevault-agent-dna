@@ -5,6 +5,27 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### MCP Control: MCP servers run only as a signed allowlist approves them (ADR 0059)
+- **`pv mcp approve`** fingerprints a server's install folder: a SHA-256 over
+  every file, folder, link and executable bit, refusing links that lead
+  outside it. **`pv mcp sign`** signs the list Ed25519 + ML-DSA-65 with
+  AppSec's own keys (`pv mcp keygen`), for 30 days by default.
+  `tests/test_mcp_control.py::test_fingerprint_changes_with_any_change`,
+  `::test_allowlist_refuses_the_ed25519_half_alone`.
+- **`pv wrap --allowlist --trust`** starts the approved command only when the
+  list verifies, is in force and the files match. A changed byte, an
+  unlisted server, an expired or edited list, a command typed after `--` and
+  code-loading variables are refused, and the server never starts.
+  `::test_wrap_refuses_a_changed_byte_and_never_starts_it`.
+- **Every launch decision is a signed record** in the server's ledger
+  (`mcp-launch.<name>`), with the reason, both fingerprints, the list's hash
+  and the machine. `::test_wrap_starts_the_approved_server_and_records_it`.
+- **`pv mcp report`** writes the client's evidence: the approved catalog,
+  every launch, and each ledger whole, checked by the standalone verifier.
+  `::test_report_shows_every_launch_and_verifies`.
+- **`python -m demos.mcp_control`**: the whole story offline in about 15
+  seconds. `tests/demos/test_mcp_control_demo.py`.
+
 ### Every record post-quantum, and ML-DSA signs in Rust (ADR 0058)
 - **ML-DSA-65 signs in Rust** when the `pv_runtime` wheel is installed:
   libcrux-ml-dsa, pinned, with AVX2 or NEON code picked at run time
