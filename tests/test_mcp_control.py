@@ -16,15 +16,21 @@ Claims -> tests:
     server's ledger -> test_wrap_*
   - The report shows the catalog and every launch, ships each ledger whole,
     holds no credential, and the standalone verifier passes on it and fails
-    once a record is changed -> test_report_*
-  - pv mcp: keygen never replaces a key, check fails on changed files
-    -> test_cli_*
+    once a record is changed; each launch names the allowlist it was checked
+    against by content hash (and by file, for a list given to the report),
+    each ledger says what its records are, launches.csv points at every
+    launch's record by full hash and line, and display names change the page
+    only -> test_report_*
+  - pv mcp: keygen never replaces a key, check fails on changed files, report
+    checks its options before writing -> test_cli_*
 """
 
 from __future__ import annotations
 
+import csv
 import json
 import os
+import socket
 import subprocess
 import sys
 from datetime import timedelta
@@ -35,7 +41,7 @@ import pytest
 from agent_dna.cli import main as pv
 from agent_dna.mcp_control import allowlist as al
 from agent_dna.mcp_control import artifact, keys, launch
-from agent_dna.mcp_control.report import build_report
+from agent_dna.mcp_control.report import DisplayNames, build_report, display_name
 from agent_dna.pq_signing import HYBRID_ALGORITHM
 from agent_dna.quickstart.wrap import write_secret
 from agent_dna.signer_python import ReceiptSigner, generate_keypair
@@ -495,8 +501,23 @@ def test_report_shows_every_launch_and_verifies(machine):
     assert summary["allowlist"]["check"] == "MCP_ALLOWLIST_OK"
     (ledger,) = summary["ledgers"]
     assert ledger["passed"] is True and ledger["verdict"].startswith("VERDICT: PASS")
+    # two launches, plus the gate's decision on the tool call the first one
+    # served and the record of that call ending: what the other records are
+    assert [ledger[k] for k in ("records", "launches", "tool_decisions")] == [4, 2, 1]
+    assert [ledger[k] for k in ("executions", "other", "tools")] == [
+        1,
+        0,
+        ["get_balance"],
+    ]
+    for started in summary["launches"]:
+        assert started["same_allowlist"] is True
+        assert started["allowlist_file"] == "evidence/allowlist.json"
+        assert started["allowlist_hash"] == al.content_hash(machine["doc"])
     page = (out / "report.html").read_text()
     assert "MCP_ARTIFACT_CHANGED" in page and "acme/client-x" in page
+    assert "1 tool-call decision (get_balance)" in page
+    assert "1 execution record" in page
+    assert "a different list" not in page  # both were checked against this one
     evidence = out / "evidence"
     names = sorted(path.name for path in evidence.iterdir())
     assert names == [
@@ -506,7 +527,30 @@ def test_report_shows_every_launch_and_verifies(machine):
         "pay.records.jsonl",
         "trust.json",
     ]
-    for path in [out / "report.html", out / "report.json", *evidence.iterdir()]:
+
+    # launches.csv: each launch's full record hash and decision id, and the
+    # line of its record in the ledger the verifier checked
+    with (out / "launches.csv").open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [row["code"] for row in rows] == [
+        "MCP_LAUNCH_APPROVED",
+        "MCP_ARTIFACT_CHANGED",
+    ]
+    for row in rows:
+        lines = (out / row["ledger_file"]).read_text().split("\n")
+        record = json.loads(lines[int(row["ledger_line"]) - 1])
+        assert len(row["record_hash"]) == 64
+        assert record["record_hash"] == row["record_hash"]
+        assert record["decision_id"] == row["decision_id"]
+        assert record["capability"] == "mcp-launch.pay"
+        assert row["record_hash"][:12] in page  # the page shows it cut short
+
+    for path in [
+        out / "report.html",
+        out / "report.json",
+        out / "launches.csv",
+        *evidence.iterdir(),
+    ]:
         assert KEY not in path.read_text()  # the credential never leaves the machine
 
     # a refusal rewritten as an allowance fails the auditor's check
@@ -523,6 +567,106 @@ def test_report_shows_every_launch_and_verifies(machine):
         timeout=120,
     )
     assert done.returncode == 1 and "VERDICT: FAIL" in done.stdout
+
+
+def test_report_names_the_allowlist_each_launch_was_checked_against(machine, issuer):
+    assert _wrap(machine).returncode == 0
+    copies = []
+    for name, days in (("stale.json", 60), ("older.json", 90)):
+        then = al.utc_now() - timedelta(days=days)
+        doc = _signed(machine["tmp"] / name.removesuffix(".json"), issuer, now=then)
+        path = machine["tmp"] / name
+        path.write_text(json.dumps(doc))
+        copies.append((path, doc))
+        assert _wrap(machine, listing=path).returncode == 3
+    (stale, stale_doc), (_, older_doc) = copies
+    out = machine["tmp"] / "report"
+    summary = build_report(
+        machine["list"],
+        machine["trust"],
+        machine["home"],
+        out,
+        verifier=VERIFIER,
+        other_allowlists=[stale],
+    )
+    first, second, third = summary["launches"]
+    assert first["code"] == "MCP_LAUNCH_APPROVED" and first["same_allowlist"] is True
+    assert second["code"] == third["code"] == "MCP_ALLOWLIST_EXPIRED"
+    assert second["same_allowlist"] is False
+    assert second["allowlist_hash"] == al.content_hash(stale_doc)
+    assert second["allowlist_file"] == "evidence/other-allowlists/stale.json"
+    assert second["allowlist_expires"] == stale_doc["expires_at"]
+    # a copy the report was not given is still told apart, by its hash
+    assert third["allowlist_hash"] == al.content_hash(older_doc)
+    assert third["allowlist_file"] is None and third["same_allowlist"] is False
+    (other,) = summary["other_allowlists"]
+    assert other["file"] == "evidence/other-allowlists/stale.json"
+    assert (other["check"], other["launches"]) == ("MCP_ALLOWLIST_EXPIRED", 1)
+    assert (out / other["file"]).read_bytes() == stale.read_bytes()
+    assert all(ledger["passed"] for ledger in summary["ledgers"])
+    page = (out / "report.html").read_text()
+    assert "2 of these launches were checked against a different allowlist" in page
+    assert page.count("a different list</span>") == 2
+    assert "stale.json" in page and "not given to this report" in page
+    assert f"sha256:{al.content_hash(stale_doc)[:12]}" in page
+
+    twin = machine["tmp"] / "twin"
+    twin.mkdir()
+    (twin / "stale.json").write_bytes(stale.read_bytes())
+    with pytest.raises(al.AllowlistError, match="named stale.json"):
+        build_report(
+            machine["list"],
+            machine["trust"],
+            machine["home"],
+            machine["tmp"] / "again",
+            other_allowlists=[stale, twin / "stale.json"],
+        )
+    assert not (machine["tmp"] / "again").exists()  # refused before writing
+
+
+def test_report_display_names_change_the_page_only(machine):
+    assert _wrap(machine).returncode == 0
+    out = machine["tmp"] / "report"
+    host = socket.gethostname()
+    shown = [
+        (str(machine["tmp"]), "/opt/acme"),
+        (sys.executable, "/opt/acme/bin/python3"),
+        (host, "acme-laptop"),
+    ]
+    summary = build_report(
+        machine["list"], machine["trust"], machine["home"], out, show_as=shown
+    )
+    page = (out / "report.html").read_text()
+    assert str(machine["tmp"]) not in page and sys.executable not in page
+    assert "/opt/acme/managed/pay/1.0.0" in page
+    assert "/opt/acme/bin/python3 {artifact}/fake_payments_mcp.py" in page
+    assert '<span class="muted">acme-laptop</span>' in page
+    assert "are display names in place of real paths or names" in page
+    # what the signatures cover stays as the machine recorded it
+    assert summary["servers"][0]["artifact"] == str(machine["artifact"])
+    assert summary["launches"][0]["device"] == host
+    assert summary["shown_as"][0] == {"real": str(machine["tmp"]), "shown": "/opt/acme"}
+    evidence = out / "evidence"
+    assert (evidence / "allowlist.json").read_bytes() == machine["list"].read_bytes()
+    with (out / "launches.csv").open(newline="") as handle:
+        assert next(csv.DictReader(handle))["device"] == host
+
+
+def test_report_display_names_replace_whole_paths_and_names():
+    names = DisplayNames([("/a/x/", "/opt"), ("box-1", "laptop")])
+    assert names.text("/a/x") == "/opt"
+    assert names.text("/a/x/y.py") == "/opt/y.py"
+    assert names.text("run /a/x/y, then /a/x.") == "run /opt/y, then /opt."
+    assert names.text("PYTHONPATH=/a/x") == "PYTHONPATH=/opt"
+    for untouched in ("/a/xy", "/a/x.txt", "/a/x-old", "/b/a/x", "on box-1"):
+        assert names.text(untouched) == untouched
+    assert names.text("box-1") == "laptop"  # a name only as a whole value
+    assert names.used == ["/opt", "laptop"]
+    assert display_name("/a/x/=/opt/") == ("/a/x", "/opt")
+    assert display_name("/a=b/c=/opt") == ("/a=b/c", "/opt")
+    for bad in ("no-equals", "/=/opt", "///=/opt", "/a=", "=/opt", "/a=/"):
+        with pytest.raises(ValueError, match="REAL=SHOWN"):
+            display_name(bad)
 
 
 # ---- the commands ------------------------------------------------------------------
@@ -585,3 +729,19 @@ def test_keys_are_the_issuers_not_the_machines(tmp_path):
     doc = al.sign(al.new_allowlist("acme/x", ISSUER), machine)
     trust = al.parse_trust(json.loads((folder / keys.TRUST_FILE).read_text()))
     assert al.check(doc, trust).code == "MCP_ALLOWLIST_SIGNATURE"
+
+
+def test_cli_report_checks_its_options_before_writing(machine, capsys):
+    out = machine["tmp"] / "report"
+    base = ["mcp", "report", "--allowlist", str(machine["list"])]
+    base += ["--trust", str(machine["trust"]), "--home", str(machine["home"])]
+    base += ["--out", str(out)]
+    with pytest.raises(SystemExit) as exited:
+        pv([*base, "--show-as", "no-equals-sign"])
+    assert exited.value.code == 2 and "give REAL=SHOWN" in capsys.readouterr().err
+    assert pv([*base, "--other-allowlist", str(machine["tmp"] / "missing.json")]) == 2
+    assert "cannot read" in capsys.readouterr().err
+    assert not out.exists()
+    assert pv([*base, "--show-as", f"{machine['tmp']}=/opt/acme"]) == 0
+    assert "launches.csv: each launch's full record hash" in capsys.readouterr().out
+    assert str(machine["tmp"]) not in (out / "report.html").read_text()

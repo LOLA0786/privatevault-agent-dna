@@ -22,13 +22,21 @@ out as below.
 3. **One byte of `notes` changes:** refused, `MCP_ARTIFACT_CHANGED`, with
    both fingerprints.
 4. **A server nobody approved:** refused, `MCP_NOT_ALLOWLISTED`.
-5. **The list has expired:** refused, `MCP_ALLOWLIST_EXPIRED`.
-6. **A developer edits the list to approve their own server:** refused,
-   `MCP_ALLOWLIST_SIGNATURE`.
+5. **A copy of the list that has expired:** refused, `MCP_ALLOWLIST_EXPIRED`.
+6. **A developer edits a copy of the list to approve their own server:**
+   refused, `MCP_ALLOWLIST_SIGNATURE`.
 7. **The evidence report** (`pv mcp report`): `report.html` with the approved
-   catalog and every launch, and an `evidence/` folder holding the signed list
-   and each server's whole ledger. The standalone verifier passes on every
-   ledger.
+   catalog and every launch, `launches.csv` with each launch's full record
+   hash and the line of its record in the ledger, and an `evidence/` folder
+   holding the signed list and each server's whole ledger. The standalone
+   verifier passes on every ledger. Each launch names the list it was checked
+   against by content hash, so the expired and edited copies show as such
+   (both ship in `evidence/other-allowlists/`), and each ledger says what its
+   records are: `notes` holds three launch decisions plus the decision on
+   the one tool call made in step 2 and the record of that call ending. The
+   page shows the demo's paths and machine as `/opt/acme/...` and
+   `acme-laptop` (`--show-as`); `report.json`, `launches.csv` and the evidence
+   keep the real values, which are what the signatures cover.
 8. **One refusal rewritten as an allowance** in that evidence: the verifier
    fails it.
 
@@ -59,7 +67,10 @@ out as below.
   Claude Code's documentation for the current managed-settings files on each
   operating system; this demo does not configure them.
 - **For the client:** `pv mcp report --allowlist <list> --trust <trust.json>
-  --out report/` on a machine, and send the `report/` folder.
+  --out report/` on a machine, and send the `report/` folder. Add
+  `--other-allowlist <file>` for each earlier revision still in the ledgers,
+  so launches checked against it are named; `--show-as REAL=SHOWN` changes
+  how a path or machine name reads on the page, never in the evidence.
 
 ## What it does not show
 
