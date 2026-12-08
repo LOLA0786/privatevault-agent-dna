@@ -30,9 +30,12 @@ and a named test that runs in CI.
   decisions, execution records). `launches.csv` gives each launch's full
   record hash and decision ID with the file and line of its record.
   `--show-as REAL=SHOWN` gives a path or machine name a display name on the
-  page only; the evidence keeps the real values.
+  page only; the evidence keeps the real values. Launches are listed by their
+  records' own time, finer than the second the page shows, so two servers'
+  launches in one second cannot swap.
   `::test_report_names_the_allowlist_each_launch_was_checked_against`,
-  `::test_report_display_names_change_the_page_only`.
+  `::test_report_display_names_change_the_page_only`,
+  `::test_report_orders_launches_by_their_records_time`.
 - **`python -m demos.mcp_control`**: the whole story offline in about 15
   seconds. `tests/demos/test_mcp_control_demo.py`.
 

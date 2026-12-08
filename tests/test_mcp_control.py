@@ -41,7 +41,13 @@ import pytest
 from agent_dna.cli import main as pv
 from agent_dna.mcp_control import allowlist as al
 from agent_dna.mcp_control import artifact, keys, launch
-from agent_dna.mcp_control.report import DisplayNames, build_report, display_name
+from agent_dna.mcp_control.report import (
+    DisplayNames,
+    build_report,
+    display_name,
+    in_time_order,
+    launches_in,
+)
 from agent_dna.pq_signing import HYBRID_ALGORITHM
 from agent_dna.quickstart.wrap import write_secret
 from agent_dna.signer_python import ReceiptSigner, generate_keypair
@@ -650,6 +656,41 @@ def test_report_display_names_change_the_page_only(machine):
     assert (evidence / "allowlist.json").read_bytes() == machine["list"].read_bytes()
     with (out / "launches.csv").open(newline="") as handle:
         assert next(csv.DictReader(handle))["device"] == host
+
+
+def _launch_record(server: str, code: str, timestamp: object) -> dict:
+    return {
+        "capability": f"mcp-launch.{server}",
+        "decision": "allow" if code == "MCP_LAUNCH_APPROVED" else "block",
+        "reason": f"{code}: as recorded",
+        "record_hash": code.lower(),
+        "timestamp": timestamp,
+    }
+
+
+def test_report_orders_launches_by_their_records_time():
+    # Two servers' launches inside one shown second, as on a fast CI runner:
+    # weather was refused at .12, the expired list at .83. Ledgers are read
+    # in name order (notes first), so a sort by the shown second kept notes
+    # first and swapped them.
+    notes = [
+        (1, _launch_record("notes", "MCP_LAUNCH_APPROVED", 1796704963.93)),
+        (5, _launch_record("notes", "MCP_ALLOWLIST_EXPIRED", 1796704966.83)),
+        (6, _launch_record("notes", "MCP_ARTIFACT_CHANGED", "not a time")),
+        (7, _launch_record("notes", "MCP_ALLOWLIST_INVALID", 1796704966.83)),
+    ]
+    weather = [(1, _launch_record("weather", "MCP_NOT_ALLOWLISTED", 1796704966.12))]
+    found = launches_in(notes, "notes", "evidence/notes.records.jsonl")
+    found += launches_in(weather, "weather", "evidence/weather.records.jsonl")
+    assert found[1].at == found[4].at  # the page shows the same second
+    assert [launch.code for launch in in_time_order(found)] == [
+        "MCP_LAUNCH_APPROVED",
+        "MCP_NOT_ALLOWLISTED",
+        "MCP_ALLOWLIST_EXPIRED",
+        "MCP_ALLOWLIST_INVALID",  # same time: the ledger's own order
+        "MCP_ARTIFACT_CHANGED",  # no readable time: last, shown as ?
+    ]
+    assert found[2].at == "?" and found[2].timestamp is None
 
 
 def test_report_display_names_replace_whole_paths_and_names():

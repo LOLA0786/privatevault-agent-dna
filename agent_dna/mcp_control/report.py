@@ -88,6 +88,7 @@ class Launch:
     allowlist_expires: str | None = None
     allowlist_file: str | None = None  # that list in the report folder, if it ships
     same_allowlist: bool = False  # it is the list this report is about
+    timestamp: float | None = None  # the record's own time; `at` shows it to the second
 
 
 @dataclass(frozen=True)
@@ -104,12 +105,35 @@ class LedgerCheck:
     records_file: str = ""  # in the report folder
 
 
-def _when(timestamp: Any) -> str:
+def _seconds(timestamp: Any) -> float | None:
     try:
-        moment = datetime.fromtimestamp(float(timestamp), UTC)
-    except (TypeError, ValueError, OverflowError):
+        seconds = float(timestamp)
+        datetime.fromtimestamp(seconds, UTC)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    return seconds
+
+
+def _when(timestamp: Any) -> str:
+    seconds = _seconds(timestamp)
+    if seconds is None:
         return "?"
-    return moment.strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.fromtimestamp(seconds, UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def in_time_order(launches: Sequence[Launch]) -> list[Launch]:
+    """Launches by their records' own time, which is finer than the second the
+    page shows: two servers' launches in one second must not swap. A ledger's
+    own order breaks a tie; a record with no readable time goes last."""
+    return sorted(
+        launches,
+        key=lambda launch: (
+            launch.timestamp is None,
+            launch.timestamp or 0.0,
+            launch.ledger_file,
+            launch.ledger_line,
+        ),
+    )
 
 
 def _evidence(record: dict[str, Any]) -> dict[str, str]:
@@ -168,6 +192,7 @@ def launches_in(
                 allowlist_hash=listed["hash"] if listed else None,
                 allowlist_revision=listed["revision"] if listed else None,
                 allowlist_expires=listed["expires"] if listed else None,
+                timestamp=_seconds(record.get("timestamp")),
             )
         )
     return out
@@ -406,8 +431,8 @@ def build_report(
                 records_file=shipped,
             )
         )
-    launches = sorted(
-        (
+    launches = in_time_order(
+        [
             replace(
                 launch,
                 allowlist_file=known.get(launch.allowlist_hash or ""),
@@ -415,8 +440,7 @@ def build_report(
                 and launch.allowlist_hash == result.content_hash,
             )
             for launch in launches
-        ),
-        key=lambda launch: launch.at,
+        ]
     )
     for entry in other_checks:
         entry["launches"] = sum(
