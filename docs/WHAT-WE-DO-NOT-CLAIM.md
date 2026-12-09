@@ -1044,8 +1044,11 @@ decision latency stays within budget on a 100,000-record log. Limits:
   records signs nothing and the publisher publishes each checkpoint once.
 - The latency budget is measured on SQLite, where the sequencer shares the
   write lock with decisions, on CI runners and a cloud VM, not on your
-  hardware. On PostgreSQL the sequencer does not block inserts, and only
-  correctness is tested there.
+  hardware, and with the log in RAM: the disk syncs a round adds are not in
+  the budget, and on a slow disk they can still lengthen the slowest
+  decisions (`tools/latency_guard.py --on-disk` measures them). On
+  PostgreSQL the sequencer does not block inserts, and only correctness is
+  tested there.
 - The first round after upgrading a large log sequences all of it once
   (100,000 records took 0.67 s here), and SQLite indexes record hashes at
   first start.

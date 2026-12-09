@@ -226,8 +226,8 @@ re-reading the log took 1.3 s. `PV_CHECKPOINT_EVERY=1` signs one every
 second (hybrid with an ML-DSA key), and `python -m agent_dna.publisher
 --latest --every 1` takes each to the witnesses: every decision is under an
 ML-DSA signature someone else holds within about a second. CI's `latency`
-job checks decision latency stays within budget with it on
-(`tools/latency_guard.py`).
+job checks decision latency stays within budget with it on, on a log kept
+in RAM (`tools/latency_guard.py`).
 `uv run python examples/post_quantum_checkpoint_demo.py` shows it end to
 end: a log forged with the Ed25519 key passes an Ed25519-only check and
 fails once the ML-DSA key is pinned.

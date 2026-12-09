@@ -87,7 +87,8 @@ fired, and the store keeps only a checkpoint larger than the largest held.
 Off by default; the banner says so.
 
 **Guard the latency** (`tools/latency_guard.py`, CI job `latency`). On a
-100,000-record SQLite log, with hybrid keys, POST /v1/decide is timed in
+100,000-record SQLite log kept in RAM (`/dev/shm`; amended 2026-12-09, see
+below), with hybrid keys, POST /v1/decide is timed in
 alternating blocks with the checkpointer stopped and running, in one
 process. Over budget fails the job: p99 above 1.2 times plus 1 ms, p50
 above 1.1 times plus 0.3 ms, a round over 250 ms, or a decision not
@@ -126,6 +127,13 @@ first time a checkpoint or round runs, and SQLite builds
   block inserts; the PostgreSQL suite checks correctness, not latency.
 - Rounds run in the API process, beside requests. They release the GIL
   while signing and while SQLite writes; the guard measures what remains.
+- The guard keeps its log in RAM, so the disk syncs a round adds are not
+  measured; on a slow disk they can still lengthen the slowest decisions.
+  It was moved there on 2026-12-09, when one CI runner's decisions reached
+  a p99 of 32 ms with no checkpoints at all and 60 ms with them: on a
+  shared runner the time a commit's sync takes varies far more than any
+  code change does. `tools/latency_guard.py --on-disk` measures with the
+  log on disk.
 - The spec's export order rule is unchanged: a verifier hashes an export's
   first `record_count` records in file order. What changed is how the log
   chooses that order.

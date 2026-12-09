@@ -249,6 +249,17 @@ and a named test that runs in CI.
   not grow with the log; proofs against the full-list ones; the late-commit
   case on PostgreSQL; upgrade of an existing log; concurrent sequencers) and
   `tests/test_checkpointer.py`.
+- **Amended 2026-12-09: the guard keeps its log in RAM.**
+  `tools/latency_guard.py` puts its 100,000-record log in `/dev/shm`, so
+  CI's `latency` job judges what checkpoints cost decisions (CPU, the GIL,
+  SQLite's write lock), not how fast the runner's disk syncs. One runner's
+  decisions had reached a p99 of 32 ms with no checkpoints at all and 60 ms
+  with them, failing a branch that does not touch the checkpointer. The
+  budget is unchanged. `--on-disk` measures on disk; without `/dev/shm`, or
+  without room in it, the guard says so and uses disk. The log is deleted
+  when the run ends.
+  `tests/test_checkpointer.py::test_the_latency_guard_keeps_its_log_in_ram_or_says_why`,
+  `::test_the_latency_guard_runs`.
 
 ### TLS key exchange is post-quantum on OpenSSL 3.5, and says so (ADR 0055)
 - **Traffic recorded today could be decrypted later.** TLS carries amounts,
