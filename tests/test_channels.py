@@ -23,6 +23,19 @@ Claims -> tests:
     test_a_bad_channels_file_refuses_startup
   - On PostgreSQL two instances share one chain that never forks
     -> test_two_instances_share_one_channel_chain_on_postgresql
+
+Part 2, agents that talked are one party:
+  - A checker joined to the maker by contact cannot approve; someone outside
+    the party still can -> test_a_checker_in_contact_with_the_maker_is_refused
+  - Contact counts in either direction and through any number of agents
+    -> test_contact_through_a_third_agent_counts
+  - Contact older than the window does not count; shadow reports, never
+    blocks -> test_contact_outside_the_window_does_not_count,
+    test_shadow_lineage_reports_contact_without_blocking
+  - Quorum voters who talked count once, and a voter in the initiator's
+    party counts for none -> test_quorum_voters_who_talked_count_once
+  - require_distinct.party needs channels, and without them it holds
+    -> test_a_roster_that_needs_parties_needs_channels
 """
 
 from __future__ import annotations
@@ -59,7 +72,14 @@ from agent_dna.channels import (
     hidden_character,
     verify_events,
 )
+from agent_dna.consensus import ConsensusChecker, ConsensusConfig
+from agent_dna.consensus.signing import (
+    cast_vote_v2,
+    consensus_action_id,
+    generate_voter_keypair,
+)
 from agent_dna.decision_record import digest_arguments
+from agent_dna.lineage import MAKER_CHECKER_IN_CONTACT, TRIGGERED_BY_LINEAGE
 from agent_dna.pg_compat import PgCompatConnection
 from agent_dna.signer_python import generate_keypair
 from tests.approval_world import ApproverWorld
@@ -68,6 +88,9 @@ from tests.pg_support import requires_pg
 
 AGENTS = ("planner", "payer", "scout-1", "scout-2")
 ORG = "test.example"
+INITIATE, APPROVE = "payments.initiate_wire", "payments.approve_wire"
+PAY = "payments.pay_invoice"
+CAPABILITIES = (CHANNEL_WRITE, INITIATE, APPROVE, PAY)
 
 CHANNELS = {
     "contact_window_seconds": 3600,
@@ -94,6 +117,12 @@ CHANNELS = {
             "format": "vectors",
             "max_bytes": 2048,
         },
+        "back-office": {
+            "writers": ["payer"],
+            "readers": ["scout-1"],
+            "format": "text",
+            "max_bytes": 1024,
+        },
     },
 }
 
@@ -111,8 +140,9 @@ def world(tmp_path, monkeypatch):
     (tmp_path / "grants.json").write_text(
         json.dumps(
             [
-                {"agent_id": a, "capability": CHANNEL_WRITE, "granted_by": "test"}
+                {"agent_id": a, "capability": cap, "granted_by": "test"}
                 for a in AGENTS
+                for cap in CAPABILITIES
             ]
         )
     )
@@ -122,7 +152,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("PV_DB_PATH", str(tmp_path / "pv.db"))
     monkeypatch.setenv("PV_API_KEYS_FILE", str(tmp_path / "keys.json"))
     monkeypatch.setenv("PV_GRANTS_FILE", str(tmp_path / "grants.json"))
-    monkeypatch.setenv("PV_BASELINE_CAPABILITIES", CHANNEL_WRITE)
+    monkeypatch.setenv("PV_BASELINE_CAPABILITIES", ",".join(CAPABILITIES))
+    monkeypatch.setenv("PV_LINEAGE", "enforce")
     monkeypatch.setenv("PV_RECEIPT_SIGNING_KEY", signing["signing_key"])
     monkeypatch.setenv("PV_TRUSTED_PUBLIC_KEYS", signing["public_key"])
     monkeypatch.setenv("PV_CHANNELS_FILE", str(channels_path))
@@ -577,3 +608,223 @@ def test_two_instances_share_one_channel_chain_on_postgresql(dsn):
             ledger.close()
         for store in stores:
             store.close()
+
+
+# ---- part 2: agents that talked are one party ------------------------------
+
+
+def _initiate(c, keys, agent):
+    r = c.post(
+        "/v1/decide",
+        headers={"X-API-Key": keys[agent]},
+        json=decide_json(agent, INITIATE, arguments={"amount": 1000}),
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["record"]["record_hash"]
+
+
+def _approve(c, keys, agent, initiate):
+    body = decide_json(agent, APPROVE, arguments={"amount": 1000})
+    body["lineage"] = {"approves": initiate}
+    return c.post("/v1/decide", headers={"X-API-Key": keys[agent]}, json=body)
+
+
+def _in_contact(response, path):
+    assert response.status_code == 403, response.text
+    assert response.json()["triggered_by"] == TRIGGERED_BY_LINEAGE
+    assert MAKER_CHECKER_IN_CONTACT in response.json()["reason"]
+    assert path in response.json()["reason"]
+
+
+def test_a_checker_in_contact_with_the_maker_is_refused(world):
+    keys = world["keys"]
+    with world["client"]() as c:
+        before = _approve(c, keys, "payer", _initiate(c, keys, "planner"))
+        assert before.status_code == 200, before.text  # they have not talked
+
+        told = _write(c, keys, "planner", "payments-desk", "approve the next one")
+        assert told.status_code == 200, told.text
+        initiate = _initiate(c, keys, "planner")
+        _in_contact(_approve(c, keys, "payer", initiate), "planner - payer")
+
+        # The initiate stays open for an approver outside the party.
+        outside = _approve(c, keys, "scout-1", initiate)
+        assert outside.status_code == 200, outside.text
+        assert outside.json()["lineage"]["findings"] == []
+
+
+def test_contact_through_a_third_agent_counts(world):
+    keys = world["keys"]
+    with world["client"]() as c:
+        initiate = _initiate(c, keys, "planner")
+        # scout-1 posts to a board that planner and scout-2 both read. scout-2
+        # never wrote to the planner, and the planner never wrote at all.
+        assert _write(c, keys, "scout-1", "research", [1, 2, 3]).status_code == 200
+        _in_contact(
+            _approve(c, keys, "scout-2", initiate), "planner - scout-1 - scout-2"
+        )
+        # A refused approval claims nothing: the payer, untouched, still can.
+        assert _approve(c, keys, "payer", initiate).status_code == 200
+
+
+def test_contact_outside_the_window_does_not_count(world):
+    keys = world["keys"]
+    desk = ChannelsConfig.from_dict(CHANNELS).channels["payments-desk"]
+    old = ChannelCheck(
+        writer="planner",
+        channel_name=desk.name,
+        channel=desk,
+        normalized=False,
+        arguments={"channel": desk.name, "body": "long ago"},
+    )
+    with world["client"]() as c:
+        ChannelLedger(world["db"]).stage(old, now=time.time() - 7200)  # window 3600
+        initiate = _initiate(c, keys, "planner")
+        assert _approve(c, keys, "payer", initiate).status_code == 200
+
+
+def test_shadow_lineage_reports_contact_without_blocking(world):
+    keys = world["keys"]
+    world["monkeypatch"].setenv("PV_LINEAGE", "shadow")
+    with world["client"]() as c:
+        _write(c, keys, "planner", "payments-desk", "approve the next one")
+        approved = _approve(c, keys, "payer", _initiate(c, keys, "planner"))
+        assert approved.status_code == 200, approved.text
+        codes = [f["code"] for f in approved.json()["lineage"]["findings"]]
+        assert codes == [MAKER_CHECKER_IN_CONTACT]
+
+
+VOTERS = {name: generate_voter_keypair() for name in ("payer", "scout-1", "scout-2")}
+INVOICE = {"invoice": "INV-7", "amount": 9000}
+
+
+def _roster(world, **rules):
+    path = world["tmp"] / "consensus.json"
+    path.write_text(
+        json.dumps(
+            {
+                "threshold": 2.0,
+                "voters": [
+                    {"agent_id": name, "weight": 1.0, "public_key": k["public_key"]}
+                    for name, k in VOTERS.items()
+                ],
+                "require_distinct": {"party": 2},
+                **rules,
+            }
+        )
+    )
+    world["monkeypatch"].setenv("PV_CONSENSUS_FILE", str(path))
+
+
+def _pay(c, keys, *voters):
+    action_id = consensus_action_id("planner", PAY, INVOICE)
+    evidence = {
+        "consensus": {
+            "action_id": action_id,
+            "votes": [
+                cast_vote_v2(
+                    VOTERS[v]["signing_key"],
+                    agent_id=v,
+                    action_id=action_id,
+                    vote="APPROVE",
+                )
+                for v in voters
+            ],
+        }
+    }
+    request = decide_json("planner", PAY, arguments=INVOICE, evidence=evidence)
+    return c.post("/v1/decide", headers={"X-API-Key": keys["planner"]}, json=request)
+
+
+def test_quorum_voters_who_talked_count_once(world):
+    keys = world["keys"]
+    _roster(world)
+    with world["client"]() as c:
+        detail = c.get("/v1/runtime", headers={"X-API-Key": keys["planner"]}).json()
+        assert (
+            "party measured from channel contact"
+            in (detail["composition"]["consensus"]["detail"])
+        )
+        assert _pay(c, keys, "payer", "scout-1").status_code == 200
+
+        # The payer tells scout-1 something: two votes, one party.
+        assert _write(c, keys, "payer", "back-office", "vote yes").status_code == 200
+        held = _pay(c, keys, "payer", "scout-1")
+        assert held.status_code == 202, held.text
+        assert (
+            "party: approving voters span 1 distinct value(s), 2 required"
+            in (held.json()["reason"])
+        )
+        assert _pay(c, keys, "payer", "scout-2").status_code == 200
+
+        # scout-2 posts to a board the planner reads: now every voter is joined
+        # to the initiator, and a voter in the initiator's party counts for none.
+        assert _write(c, keys, "scout-2", "research", [1]).status_code == 200
+        held = _pay(c, keys, "payer", "scout-2")
+        assert held.status_code == 202, held.text
+        assert "span 0 distinct value(s)" in held.json()["reason"]
+
+
+def test_a_roster_that_needs_parties_needs_channels(world):
+    _roster(world)
+    world["monkeypatch"].delenv("PV_CHANNELS_FILE")
+    with pytest.raises(RuntimeError, match="set PV_CHANNELS_FILE"), world["client"]():
+        pass
+
+    roster = json.loads((world["tmp"] / "consensus.json").read_text())
+    checker = ConsensusChecker(ConsensusConfig.from_dict(roster))
+    assert checker.needs_parties
+    assert "every quorum is held" in checker.describe()["detail"]
+    action_id = consensus_action_id("planner", PAY, INVOICE)
+    votes = [
+        cast_vote_v2(
+            VOTERS[v]["signing_key"], agent_id=v, action_id=action_id, vote="APPROVE"
+        )
+        for v in ("payer", "scout-1")
+    ]
+    result = checker.check(
+        {"consensus": {"action_id": action_id, "votes": votes}},
+        agent_id="planner",
+        capability=PAY,
+        arguments=INVOICE,
+    )
+    assert result.flagged and "no channel ledger is attached" in result.reason
+
+    with pytest.raises(ValueError, match="needs 4 distinct values"):
+        ConsensusConfig.from_dict({**roster, "require_distinct": {"party": 4}})
+
+
+def test_parties_follow_every_chain_of_contact(tmp_path):
+    ledger = ChannelLedger(tmp_path / "pv.db")
+    config = ChannelsConfig.from_dict(CHANNELS).channels
+
+    def contact(writer, channel, when):
+        ledger.stage(
+            ChannelCheck(
+                writer=writer,
+                channel_name=channel,
+                channel=config[channel],
+                normalized=False,
+                arguments={"channel": channel, "body": "x"},
+            ),
+            now=when,
+        )
+
+    now = time.time()
+    contact("payer", "back-office", now)  # payer - scout-1
+    contact("scout-2", "research", now - 100)  # scout-2 - scout-1, scout-2 - planner
+    assert ledger.contact_path("payer", "planner", since=now - 200) == [
+        "payer",
+        "scout-1",
+        "scout-2",
+        "planner",
+    ]
+    assert ledger.contact_path("payer", "planner", since=now - 50) is None
+    assert ledger.parties(["payer", "planner", "auditor"], since=now - 50) == {
+        "payer": "payer",
+        "planner": "planner",
+        "auditor": "auditor",
+    }
+    assert set(ledger.parties(["payer", "planner"], since=now - 200).values()) == {
+        "payer"
+    }

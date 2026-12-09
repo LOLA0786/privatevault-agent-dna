@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3993+ automated tests, run in CI on every commit
+- 4001+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1389,7 +1389,7 @@ checks 1 to 11, the allowlist check, and the launches the signed records hold
 - A page shipped inside a folder can have been replaced by the folder's
   maker; the published copy, or the reviewer's own, is the one to trust.
 
-## Agent messages (ADR 0063, part 1)
+## Agent messages (ADR 0063)
 
 A write to a channel pinned in `PV_CHANNELS_FILE` is decided on `/v1/decide`
 as `channel.write`, normalized to NFC, held to its channel's format, and
@@ -1407,9 +1407,11 @@ and every reader (`tests/test_channels.py`). Limits:
   deployment has to make channel tools the only way agents reach each other.
 - A `vectors` channel is declared, not checked: the gate cannot tell a vector
   from other bytes.
-- Contact is recorded but not yet used. Until part 2, maker != checker and
-  `require_distinct` still compare identities and the labels the operator
-  declared; two agents that talked through a channel still pass both.
+- Agents joined by channel contact are one party for maker != checker (with
+  `PV_LINEAGE` on) and for `require_distinct.party`, and nowhere else: the
+  other separation rules still compare identities, and `model`, `provider`
+  and `operator` are still what the operator declared. A party is measured
+  when the approval or quorum is checked; contact after that is not seen.
 - Contact counts every reader a channel names, whether or not it read the
   message, and a held write that nobody approves. It is about identities: one
   controller with two keys is two parties unless they write to each other

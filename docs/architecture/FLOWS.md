@@ -119,7 +119,8 @@ inside `api/server.py::decide`:
    `api/server.py::_apply_channel_check`): it can only tighten, and a hold
    it adds is lifted by a signed approval for exactly that write. Then
    lineage escalation (`agent_dna/lineage.py::escalate_with_lineage`); it
-   can only tighten.
+   can only tighten, and with channels a checker joined to the maker by
+   contact is refused (`api/server.py::_lineage_contact`).
 8. The control posture, including the permit evidence (policy bundle and
    grant digests, ADR 0026, `api/server.py::_decided_permit_evidence`), is
    attached to the result as a server-only evidence item. A channel write

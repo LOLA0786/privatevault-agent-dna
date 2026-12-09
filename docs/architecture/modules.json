@@ -896,6 +896,11 @@
   ],
   [
    "agent_dna.consensus.checker",
+   "agent_dna.identity",
+   "top"
+  ],
+  [
+   "agent_dna.consensus.checker",
    "agent_dna.multi_agent_security.independence",
    "top"
   ],
@@ -4341,7 +4346,7 @@
   "agent_dna.grant_revocation": 3,
   "agent_dna.grant_spend": 4,
   "agent_dna.grants": 10,
-  "agent_dna.identity": 7,
+  "agent_dna.identity": 8,
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
   "agent_dna.invariants": 2,
@@ -4508,7 +4513,7 @@
   "agent_dna.connector.middleware": 10,
   "agent_dna.consensus": 3,
   "agent_dna.consensus.byzantine": 2,
-  "agent_dna.consensus.checker": 3,
+  "agent_dna.consensus.checker": 4,
   "agent_dna.consensus.secure_quorum": 1,
   "agent_dna.control_posture": 2,
   "agent_dna.decide_limits": 1,

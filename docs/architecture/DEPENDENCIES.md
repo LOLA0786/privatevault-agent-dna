@@ -20,7 +20,7 @@ flowchart BT
   L2 -->|30| L1
   L3 -->|12| L1
   L3 -->|10| L2
-  L4 -->|51| L1
+  L4 -->|52| L1
   L4 -->|2| L2
   L4 -->|6| L3
   L5 -->|47| L1
@@ -140,7 +140,7 @@ flowchart BT
 | `agent_dna.confidence` | Behavior Profile Confidence | `agent_dna.manifold` | 1: `agent_dna` |
 | `agent_dna.consensus` | Vendored from PrivateVault.ai's pv_runtime_v2 consensus module | `agent_dna.consensus.byzantine`, `agent_dna.consensus.checker`, `agent_dna.consensus.weighted_quorum` | 1: `agent_dna.composition` |
 | `agent_dna.consensus.byzantine` | Byzantine fault-tolerant quorum over legacy-signed votes | `agent_dna.consensus.secure_quorum`, `agent_dna.consensus.signing` | 1: `agent_dna.consensus` |
-| `agent_dna.consensus.checker` | ConsensusChecker -- multi-agent quorum over pv-vote/2 signed votes | `agent_dna.consensus.signing`, `agent_dna.multi_agent_security.independence`, `agent_dna.multi_agent_security.nonce_ledger` | 1: `agent_dna.consensus` |
+| `agent_dna.consensus.checker` | ConsensusChecker -- multi-agent quorum over pv-vote/2 signed votes | `agent_dna.consensus.signing`, `agent_dna.identity`, `agent_dna.multi_agent_security.independence`, `agent_dna.multi_agent_security.nonce_ledger` | 1: `agent_dna.consensus` |
 | `agent_dna.consensus.secure_quorum` | Trust-weighted quorum over pv-vote/1 signed votes | `agent_dna.consensus.signing` | 1: `agent_dna.consensus.byzantine` |
 | `agent_dna.consensus.signing` | HMAC-SHA256 vote signing | nothing in the core | 3: `agent_dna.consensus.byzantine`, `agent_dna.consensus.checker`, `agent_dna.consensus.secure_quorum` |
 | `agent_dna.consensus.weighted_quorum` | Weighted quorum voting | nothing in the core | 1: `agent_dna.consensus` |
@@ -264,7 +264,7 @@ flowchart BT
 | `agent_dna.evidence` | Evidence Engine | nothing in the core | 4: `agent_dna.control_posture`, `agent_dna.decision`, `agent_dna.mcp_control.launch`, `agent_dna.shell_guard` |
 | `agent_dna.execution_record` | ExecutionEvent — append-only executor feedback for a decision | nothing in the core | 5: `agent_dna.decision_graph`, `agent_dna.decision_recorder`, `agent_dna.decision_store`, `agent_dna.pg_store`, `agent_dna.sqlite_store` |
 | `agent_dna.gateway.errors` | Gateway failure modes — all fail closed | nothing in the core | 12: `agent_dna.gateway`, `agent_dna.gateway.__main__`, `agent_dna.gateway.credentials`, `agent_dna.gateway.framing`, `agent_dna.gateway.http_sse_proxy`, ... |
-| `agent_dna.identity` | Agent identity normalization (ADR 0021, PR 1 of the lineage work) | nothing in the core | 7: `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.channels`, `agent_dna.connector.cross_agent`, ... |
+| `agent_dna.identity` | Agent identity normalization (ADR 0021, PR 1 of the lineage work) | nothing in the core | 8: `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.channels`, `agent_dna.connector.cross_agent`, ... |
 | `agent_dna.key_custody` | Where PrivateVault's Ed25519 signing keys live: local or in a KMS | nothing in the core | 11: `agent_dna.authority_v01`, `agent_dna.backup`, `agent_dna.closure_v01`, `agent_dna.composition`, `agent_dna.connector.adapters.exact_byte_http`, ... |
 | `agent_dna.merkle` | A Merkle tree over the audit log (RFC 9162, section 2.1) | nothing in the core | 4: `agent_dna.checkpoint`, `agent_dna.log_tree`, `agent_dna.mcp_control.log_check`, `agent_dna.witness` |
 | `agent_dna.multi_agent.base` | Shared base types for Cross-Agent Behavioral Invariants (CABI) | `agent_dna.multi_agent.interaction_graph` | 13: `agent_dna.connector.cross_agent`, `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |

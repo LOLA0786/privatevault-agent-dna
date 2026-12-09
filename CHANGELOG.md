@@ -5,6 +5,21 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Agents that talked count as one party (ADR 0063, part 2)
+- **A checker in contact with the maker cannot approve.** With lineage on and
+  `PV_CHANNELS_FILE` set, an approve by an agent joined to the maker by any
+  chain of channel contact in the window is refused with
+  `LINEAGE_MAKER_CHECKER_IN_CONTACT`, naming the chain; the initiate stays
+  open for anyone outside the party. Shadow mode reports it.
+  `tests/test_channels.py::test_a_checker_in_contact_with_the_maker_is_refused`,
+  `::test_contact_through_a_third_agent_counts`,
+  `::test_contact_outside_the_window_does_not_count`.
+- **Quorums can require distinct parties.** `"require_distinct": {"party": 2}`
+  is measured, not declared: voters who talked count once, and a voter in
+  the initiator's party counts for none. A roster that needs it without
+  channels refuses startup. `::test_quorum_voters_who_talked_count_once`,
+  `::test_a_roster_that_needs_parties_needs_channels`.
+
 ### Agent messages are actions (ADR 0063, part 1)
 - **`PV_CHANNELS_FILE` pins every channel agents may write to**: a message to
   another agent, a note to a later run, a post to a shared store. A write is

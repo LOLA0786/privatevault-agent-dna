@@ -270,8 +270,17 @@ verdict, findings, whether normalization changed the body, the arguments
 digest and, for a kept message, `kept_until`. `GET /v1/channels/events`
 (audit or full key) exports it without content; `verify_events` re-checks
 the chain. A write that may be delivered records contact between the writer
-and each reader before its decision is sealed. Part 2 will use contact to
-treat agents that talked as one party; part 1 only records it.
+and each reader before its decision is sealed.
+
+Agents joined by any chain of contact within `contact_window_seconds` are one
+party: in either direction, through any number of agents, measured from the
+gate's own rows and never from anything an agent reports. With lineage on,
+an approve by an agent in the maker's party is refused with
+`LINEAGE_MAKER_CHECKER_IN_CONTACT`, naming the chain that joins them; the
+initiate stays open for an approver outside the party or a person. A quorum
+can require `"require_distinct": {"party": 2}`: the approving voters must
+come from two parties, and a voter in the initiator's party counts for none.
+A roster that needs parties without `PV_CHANNELS_FILE` refuses startup.
 
 `"keep": "bytes"` keeps the canonical arguments for `keep_days` (1 to 3650,
 required). `GET` and `DELETE /v1/channels/messages/{record_hash}` read or
@@ -452,8 +461,9 @@ PostgreSQL under attack, the Rust build, the sandbox itself, and the
   120 seconds plus 30 seconds of skew; its single use rests on the ledger.
 - **The signing key is the holder.** A model that can reach the key can
   present. Keep it in a broker the model cannot read.
-- **Independence is declared, not measured.** The rule runs over what the
-  operator wrote in the roster. Labels are normalized (case, whitespace,
+- **Independence is declared, except for parties.** `model`, `provider`
+  and `operator` are what the operator wrote in the roster; only `party`
+  is measured, and only from channel contact (ADR 0063). Labels are normalized (case, whitespace,
   compatibility forms) and non-ASCII labels are refused, so spelling
   variants and look-alikes cannot inflate the count. Nothing checks that a
   voter runs the model it is labelled with, or that two differently
