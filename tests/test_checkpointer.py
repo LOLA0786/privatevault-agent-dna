@@ -24,11 +24,16 @@ Claims -> tests:
   - tools/latency_guard.py runs end to end and reports every number CI's
     latency job judges (the 100,000-record gate itself runs in CI)
     -> test_the_latency_guard_runs
+  - It keeps the log in RAM where it can, says why when it cannot, and
+    deletes the log when the run ends
+    -> test_the_latency_guard_keeps_its_log_in_ram_or_says_why
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -403,3 +408,37 @@ def test_the_latency_guard_runs(tmp_path):
     assert result["limits"]["p99_ms"] == round(
         result["decide_without_checkpoints"]["p99_ms"] * 1.2 + 1.0, 3
     )
+    assert result["database"]["on"] in ("ram", "disk")
+    assert not Path(result["database"]["path"]).parent.exists()  # deleted
+
+
+def _latency_guard():
+    path = Path(__file__).resolve().parents[1] / "tools" / "latency_guard.py"
+    spec = importlib.util.spec_from_file_location("latency_guard", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_latency_guard_keeps_its_log_in_ram_or_says_why(tmp_path):
+    guard = _latency_guard()
+    missing = tmp_path / "missing"
+    assert guard.ram_problem(10, missing) == f"{missing} does not exist here"
+    assert guard.ram_problem(10, tmp_path) == (
+        f"{tmp_path} is not a RAM file system (tmpfs)"
+    )
+    folder, where = guard.workdir_for(10, on_disk=True)
+    try:
+        assert where == "disk" and folder.is_dir()
+    finally:
+        shutil.rmtree(folder)
+    ram = guard.RAM_DIR
+    if guard.ram_problem(10) is None:  # Linux, as on CI
+        assert guard._is_tmpfs(ram)
+        assert "MB is needed" in guard.ram_problem(10**12)
+        folder, where = guard.workdir_for(10, on_disk=False)
+        try:
+            assert where == "ram" and folder.parent == ram
+        finally:
+            shutil.rmtree(folder)
