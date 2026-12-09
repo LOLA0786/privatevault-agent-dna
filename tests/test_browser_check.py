@@ -25,6 +25,7 @@ import shutil
 import struct
 import subprocess
 from datetime import UTC, datetime, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -1347,13 +1348,67 @@ def folder_check(folder: Path, options: dict[str, str] | None = None) -> dict[st
     return answer
 
 
+class _Page(HTMLParser):
+    """The page as an HTML tokenizer reads it: every element with its
+    attributes, and the text of each script and style element."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.elements: list[tuple[str, dict[str, str | None]]] = []
+        self.texts: dict[str, list[str]] = {"script": [], "style": []}
+        self._inside: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.elements.append((tag, dict(attrs)))
+        if tag in self.texts:
+            self._inside = tag
+            self.texts[tag].append("")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.elements.append((tag, dict(attrs)))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == self._inside:
+            self._inside = None
+
+    def handle_data(self, data: str) -> None:
+        if self._inside:
+            self.texts[self._inside][-1] += data
+
+
+# attributes that load, link, submit or run something
+LOADERS = {
+    "src",
+    "srcset",
+    "srcdoc",
+    "href",
+    "action",
+    "formaction",
+    "data",
+    "poster",
+    "style",
+}
+
+
 def test_the_page_can_load_and_send_nothing():
-    html = verify_page.page()
-    policy = re.search(
-        r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', html
+    page = _Page()
+    page.feed(verify_page.page())
+    page.close()
+    tags = [tag for tag, _ in page.elements]
+    policies = [
+        attrs.get("content") or ""
+        for tag, attrs in page.elements
+        if tag == "meta"
+        and (attrs.get("http-equiv") or "").lower() == "content-security-policy"
+    ]
+    assert len(policies) == 1
+    first = next(
+        k
+        for k, (tag, attrs) in enumerate(page.elements)
+        if tag == "meta" and attrs.get("http-equiv")
     )
-    assert policy is not None and html.index(policy.group(0)) < html.index("<style>")
-    directives = dict(part.split(" ", 1) for part in policy.group(1).split("; "))
+    assert first < tags.index("style") < tags.index("script")  # in force before either
+    directives = dict(part.split(" ", 1) for part in policies[0].split("; "))
     assert set(directives) == {
         "default-src",
         "script-src",
@@ -1379,13 +1434,14 @@ def test_the_page_can_load_and_send_nothing():
             + "'"
         )
 
-    scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
-    assert len(scripts) == html.count("<script") == len(verify_page.SCRIPTS)
+    scripts = page.texts["script"]
+    assert len(scripts) == tags.count("script") == len(verify_page.SCRIPTS)
     assert directives["script-src"].split() == [sha(script) for script in scripts]
-    (style,) = re.findall(r"<style>(.*?)</style>", html, re.S)
+    (style,) = page.texts["style"]
     assert directives["style-src"] == sha(style)
-    markup = re.sub(r"<script>.*?</script>", "", html, flags=re.S)
-    assert not re.search(r"\b(src|href|action|style|on[a-z]+)=", markup)
+    for tag, attrs in page.elements:
+        for name in attrs:
+            assert name not in LOADERS and not name.startswith("on"), (tag, name)
     for name in ("check.js", "page.js"):
         source = (BROWSER / name).read_text(encoding="utf-8")
         for word in (

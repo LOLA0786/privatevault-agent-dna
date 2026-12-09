@@ -20,16 +20,14 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
-import re
 import sys
 from importlib.resources import files
 from pathlib import Path
 
 PAGE = "verify.html"
 SCRIPTS = ("crypto.js", "check.js", "page.js")
-_STYLE = re.compile(r"<style>(.*?)</style>", re.S)
-# what would end or confuse an inline <script> element
-_UNSAFE = re.compile(r"</script|<script|<!--", re.I)
+# what would end or confuse an inline <script> element, in any case
+_UNSAFE = ("</script", "<script", "<!--")
 
 
 def _hash(source: str) -> str:
@@ -45,19 +43,20 @@ def page() -> str:
     scripts = []
     for name in SCRIPTS:
         source = (folder / name).read_text(encoding="utf-8")
-        if _UNSAFE.search(source):
+        if any(text in source.lower() for text in _UNSAFE):
             raise ValueError(
                 f"{name} holds text that would break out of an inline script"
             )
         scripts.append("\n" + source.strip("\n") + "\n")
-    styles = _STYLE.findall(template)
-    if len(styles) != 1:
-        raise ValueError("page.html must hold exactly one <style> element")
+    if template.lower().count("<style") != 1 or template.count("<style>") != 1:
+        raise ValueError("page.html must hold exactly one plain <style> element")
+    start = template.index("<style>") + len("<style>")
+    style = template[start : template.index("</style>", start)]
     policy = "; ".join(
         [
             "default-src 'none'",
             "script-src " + " ".join(f"'{_hash(s)}'" for s in scripts),
-            f"style-src '{_hash(styles[0])}'",
+            f"style-src '{_hash(style)}'",
             "img-src data:",
             "base-uri 'none'",
             "form-action 'none'",
