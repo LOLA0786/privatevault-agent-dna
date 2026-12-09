@@ -5,6 +5,31 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Agent messages are actions (ADR 0063, part 1)
+- **`PV_CHANNELS_FILE` pins every channel agents may write to**: a message to
+  another agent, a note to a later run, a post to a shared store. A write is
+  `channel.write` on `/v1/decide`, granted and decided like any action, then
+  checked: unknown channels and writers, oversize bodies, lone surrogates and,
+  on a text channel, JSON numbers past `max_numbers` are refused.
+  `tests/test_channels.py::test_an_unpinned_channel_is_refused`,
+  `::test_numbers_on_a_text_channel_are_refused`, `::test_a_lone_surrogate_is_not_text`.
+- **Text is normalized, not refused**: strings are NFC before anything reads
+  them, and Hindi, Persian and emoji pass; hidden characters, numbers written
+  out by the hundred and long encoded runs are held for a person, and a signed
+  approval for exactly that write lifts the hold once.
+  `::test_hindi_and_emoji_pass_a_text_channel`,
+  `::test_a_hidden_character_is_held_and_a_person_can_approve_it`.
+- **Every write is a signed `pv-channel-event/0.1`** in one hash chain, exported
+  without content by `GET /v1/channels/events`; contact between writer and
+  readers is recorded before the decision is sealed.
+  `::test_every_write_is_a_chained_signed_event`,
+  `::test_contact_is_recorded_for_writes_that_may_be_delivered`.
+- **Kept messages need retention and their own key**: `"keep": "bytes"`
+  requires `keep_days`; kept messages are read or erased one at a time with a
+  new `messages` key scope that full and audit keys do not include, and every
+  read and erasure is an event.
+  `::test_kept_messages_expire_and_need_the_messages_scope`.
+
 ### The report check page (ADR 0062)
 - **`verify.html` in every `pv mcp report` folder**: dropped on it, the folder
   is checked in the reviewer's browser with nothing installed. Every ledger

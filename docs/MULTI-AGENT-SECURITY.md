@@ -16,6 +16,7 @@ signatures, hashes and operator-pinned configuration, no model.
 | **Fake agreement.** Voters that share a model, provider or operator are one opinion counted several times. | `require_distinct` rule over what the operator declared about each voter. | `independence.py` | Yes, via `PV_CONSENSUS_FILE`. |
 | **Replay.** A cleared quorum or a delegation presentation is used again on another replica. | Single-use ledger shared by every replica: PostgreSQL, or one SQLite file; one transaction per use. | `nonce_ledger.py` | Yes. PostgreSQL automatically with `PV_DATABASE_URL`, else `PV_CONSENSUS_NONCE_DB`. |
 | **Deniability.** Each party's log is its own word. | Each party keeps the other's signed checkpoints and audits later exports against them. | `counterparty.py` | No. Library and receipts. |
+| **Messages nobody can read.** Agents pass each other vectors, notes to a later run, or posts to a board they set up themselves. | Every message is a `channel.write` decided on `/v1/decide`, held to its channel's pinned format, recorded as a signed event, with contact between writer and readers. | `channels.py` | Yes, via `PV_CHANNELS_FILE` (ADR 0063). |
 
 ## Delegation (`pv-delegation/1`)
 
@@ -220,6 +221,65 @@ The approving voters must span at least that many distinct values. A voter
 with no declared value contributes nothing, and a rule the roster could
 never satisfy refuses startup. A quorum that reaches the threshold but not
 the rule is held with `independence_shortfall`, and its votes are not spent.
+
+## Agent messages (`PV_CHANNELS_FILE`, ADR 0063)
+
+A message to another agent, a note an agent leaves for a later run of
+itself, and a post to a shared store are all writes to a channel. The
+operator pins every channel:
+
+```json
+{
+  "contact_window_seconds": 604800,
+  "channels": {
+    "payments-desk": {"writers": ["planner"], "readers": ["payer"],
+                      "format": "text", "max_bytes": 16384},
+    "planner-notes": {"writers": ["planner"], "readers": ["planner"],
+                      "format": "text", "max_bytes": 65536,
+                      "keep": "bytes", "keep_days": 30},
+    "research":      {"writers": ["scout-1", "scout-2"],
+                      "readers": ["scout-1", "scout-2", "planner"],
+                      "format": "vectors", "max_bytes": 262144}
+  }
+}
+```
+
+An agent writes with capability `channel.write` and arguments
+`{"channel": <name>, "body": <any JSON value>}`. It needs a grant like any
+action, and a delegation chain can narrow `channel` with `constraints`.
+Before anything reads the arguments every string is normalized to NFC; the
+engine, the constraints and the sealed digest see that form, and the
+response says whether it changed anything. After the engine, the check can
+only escalate:
+
+- **BLOCK:** a channel not in the file (`channel_unknown`), a writer it does
+  not name, a body over `max_bytes`, a lone surrogate (any channel), and on a
+  text channel more than `max_numbers` JSON numbers (default 64).
+- **Held for a person:** on a text channel, a control, format, private-use or
+  unassigned character, or a joiner or variation selector outside a word,
+  emoji or ideograph (`channel_hidden_characters`); more than
+  `max_numeric_tokens` numbers written inside strings (default 256), or a
+  run of 256 base64 or hex characters (`channel_opaque_text`). A signed
+  approval for exactly that write lifts the hold, once (ADR 0020). Hindi,
+  Persian and emoji pass unchanged.
+- A `vectors` channel checks size, and that its strings are text.
+
+Every write, refused ones included, is a `pv-channel-event/0.1` in one hash
+chain, signed with the receipt signer: channel, format, writer, readers,
+verdict, findings, whether normalization changed the body, the arguments
+digest and, for a kept message, `kept_until`. `GET /v1/channels/events`
+(audit or full key) exports it without content; `verify_events` re-checks
+the chain. A write that may be delivered records contact between the writer
+and each reader before its decision is sealed. Part 2 will use contact to
+treat agents that talked as one party; part 1 only records it.
+
+`"keep": "bytes"` keeps the canonical arguments for `keep_days` (1 to 3650,
+required). `GET` and `DELETE /v1/channels/messages/{record_hash}` read or
+erase one, with an API key of scope `messages` only: `full` and `audit` keys
+do not include it, and with API keys off nothing can read a kept message.
+Every read and erasure is itself an event. An invalid file refuses startup;
+a file that stops loading refuses every write until it loads.
+Tests: `tests/test_channels.py`.
 
 ## Single use across replicas
 

@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3964+ tests
+python -m pytest -q                    # 3993+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -257,9 +257,11 @@ this repository.
 `/v1/outcome` (executor feedback), `/v1/envelope/{hash}` (signature
 retrieval), `/v1/blocked`, `/v1/divergent`, `/v1/lineage/{id}`
 (queries), `/v1/verify`, `/v1/audit/export` (verifier-ready
-JSONL) and `/v1/audit/checkpoint` (signed completeness commitment), `/metrics` (Prometheus). API keys are SHA-256-hashed at rest
-and scoped; an audit-scoped key cannot call `/v1/decide`
-(`test_api_audit_scope.py`).
+JSONL) and `/v1/audit/checkpoint` (signed completeness commitment), `/metrics` (Prometheus),
+`/v1/channels/events` and `/v1/channels/messages/{hash}` (ADR 0063). API
+keys are SHA-256-hashed at rest and scoped; an audit-scoped key cannot call
+`/v1/decide` (`test_api_audit_scope.py`), and only a `messages`-scoped key
+can read a kept message (`test_channels.py`).
 
 Persistence: SQLite by default (`PV_DB_PATH`). Set
 `PV_DATABASE_URL=postgresql://...` (install the `postgres` extra) to keep
@@ -284,6 +286,20 @@ manifest and restores only what it can prove identical
 ([docs/operations/BACKUP.md](docs/operations/BACKUP.md)).
 Separation holds only for covered flows where enforcement is enabled and
 verified.
+
+## Agent messages (ADR 0063)
+
+Agents can pass each other messages no person can read. PrivateVault never
+needed to read them: a message to another agent, a note to a later run and
+a post to a shared store are all `channel.write` actions on `/v1/decide`,
+to channels the operator pins in `PV_CHANNELS_FILE`. Each channel carries
+`text` (normalized to NFC; JSON numbers past a limit refused; hidden
+characters and encoded runs held for a person) or `vectors` (size only),
+and every write is a signed, chained channel event with contact between
+writer and readers. Kept messages need `keep_days` and a `messages`-scope
+key to read. Part 2 makes agents that talked one party for maker != checker
+and quorums. Details: [docs/MULTI-AGENT-SECURITY.md](docs/MULTI-AGENT-SECURITY.md);
+tests: `tests/test_channels.py`.
 
 ## MCP
 

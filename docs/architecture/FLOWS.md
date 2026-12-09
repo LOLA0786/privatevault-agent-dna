@@ -60,6 +60,9 @@ a route is added without a row here.
 | `GET /v1/lineage/{decision_id}` | `api/server.py::lineage` | full (own agent) | Server-derived lineage of a decision (ADR 0021) |
 | `GET /v1/revocations` | `api/server.py::revocations` | audit or full | Signed revocation list for receivers |
 | `GET /v1/flows/{flow_id}` | `api/server.py::flow_export` | audit or full | Every record in one multi-agent flow |
+| `GET /v1/channels/events` | `api/server.py::channel_events` | audit or full | The signed channel event chain, oldest first, without message content (ADR 0063) |
+| `GET /v1/channels/messages/{record_hash}` | `api/server.py::channel_message` | messages only | One kept message; the read is itself a signed channel event (ADR 0063) |
+| `DELETE /v1/channels/messages/{record_hash}` | `api/server.py::erase_channel_message` | messages only | Erase one kept message early; the record, digest and write event stay (ADR 0063) |
 | `GET /v1/envelope/{record_hash}` | `api/server.py::envelope` | full | Signed envelope of one record |
 | `GET /v1/verify` | `api/server.py::verify` | audit or full | Re-verify every chain in the store |
 | `GET /v1/audit/export` | `api/server.py::audit_export` | audit or full | All records as JSONL |
@@ -77,7 +80,9 @@ a route is added without a row here.
 
 "full" is an operator or agent key; "own" means the key must own the
 agent. An audit-scoped key reads only the audit routes; it cannot decide,
-mint or report outcomes (`api/server.py::require_api_key`).
+mint or report outcomes (`api/server.py::require_api_key`). "messages only"
+is a key whose scope is exactly `messages`: a full key does not include it,
+and it opens nothing else (`api/server.py::require_messages_key`).
 
 ## Decide
 
@@ -85,8 +90,10 @@ Covered in full in [../../ARCHITECTURE.md](../../ARCHITECTURE.md). The order
 inside `api/server.py::decide`:
 
 1. Key to principal, and the key must own `agent_id`
-   (`api/server.py::_enforce_identity`); DRP 0.2 binding checks
-   (`api/server.py::_validate_decide_binding`).
+   (`api/server.py::_enforce_identity`). With `PV_CHANNELS_FILE` set, a
+   `channel.write` has its strings normalized to NFC before anything reads
+   them (ADR 0063, `api/server.py::_prepare_channel_write`). DRP 0.2 binding
+   checks (`api/server.py::_validate_decide_binding`).
 2. An approval, if one is attached, is checked for whether it can be judged
    at all (`api/server.py::_approval_context_for`).
    A bound request its capability does not declare in the operations
@@ -107,15 +114,22 @@ inside `api/server.py::decide`:
    (ADR 0041, `api/server.py::_reserve_transaction`); daily count and amount
    limits (ADR 0043, `api/server.py::_claim_decide_limit`); the delegation
    chain's budgets (ADR 0042, `api/server.py::_charge_delegation_budget`).
-7. Lineage escalation (`agent_dna/lineage.py::escalate_with_lineage`); it can
-   only tighten.
+7. A `channel.write` is checked against its pinned channel (ADR 0063,
+   `agent_dna/channels.py::ChannelGate.check`,
+   `api/server.py::_apply_channel_check`): it can only tighten, and a hold
+   it adds is lifted by a signed approval for exactly that write. Then
+   lineage escalation (`agent_dna/lineage.py::escalate_with_lineage`); it
+   can only tighten.
 8. The control posture, including the permit evidence (policy bundle and
    grant digests, ADR 0026, `api/server.py::_decided_permit_evidence`), is
-   attached to the result as a server-only evidence item.
+   attached to the result as a server-only evidence item. A channel write
+   that may be delivered records its contact, and its kept message, here,
+   before the seal (`agent_dna/channels.py::ChannelLedger.stage`).
 9. Seal, sign and store record and envelope together
    (`api/server.py::_seal_decision`,
    `agent_dna/decision_recorder.py::DecisionRecorder.record`), then record
-   the lineage event (`agent_dna/lineage.py::LineageLedger.record`). What
+   the channel event (`agent_dna/channels.py::ChannelLedger.record_write`)
+   and the lineage event (`agent_dna/lineage.py::LineageLedger.record`). What
    steps 4 and 6 claimed is kept only by a sealed allow: a refusal, a record
    that cannot be written, or a fault anywhere before the seal releases the
    reservation, the limit claim, the chain-budget charge and the grant spend
