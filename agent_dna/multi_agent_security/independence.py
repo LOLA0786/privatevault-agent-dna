@@ -20,9 +20,19 @@ by omission.
 Labels are normalized when the roster is loaded (``normalize_label``), so
 spelling variants of one provider cannot be counted as several.
 
-Limit: these are the operator's declarations. Nothing here measures whether
-two differently-labelled voters are in fact independent, or whether a voter
-runs the model its roster entry says.
+One attribute is measured, not declared: ``party`` (ADR 0063). Voters
+joined by any chain of channel contact within the contact window are one
+party, and a voter in the initiator's party counts for none, so
+
+    "require_distinct": {"party": 2}
+
+needs approving voters from two parties that never talked to each other or
+to the initiator through a channel. It needs PV_CHANNELS_FILE.
+
+Limit: model, provider and operator are the operator's declarations, and a
+party is only what the channels saw. Nothing here measures whether voters
+talk some other way, or whether a voter runs the model its roster entry
+says.
 """
 
 from __future__ import annotations
@@ -30,6 +40,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 ATTRIBUTES = ("model", "provider", "operator")
+# Measured from channel contact when a quorum is checked, never declared.
+MEASURED_ATTRIBUTES = ("party",)
 
 
 def normalize_label(value: str) -> str:

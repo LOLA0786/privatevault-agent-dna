@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 3993+ tests
+python -m pytest -q                    # 4001+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -297,8 +297,9 @@ to channels the operator pins in `PV_CHANNELS_FILE`. Each channel carries
 characters and encoded runs held for a person) or `vectors` (size only),
 and every write is a signed, chained channel event with contact between
 writer and readers. Kept messages need `keep_days` and a `messages`-scope
-key to read. Part 2 makes agents that talked one party for maker != checker
-and quorums. Details: [docs/MULTI-AGENT-SECURITY.md](docs/MULTI-AGENT-SECURITY.md);
+key to read. Agents joined by contact are one party: a checker that talked
+to the maker cannot approve, and `require_distinct.party` counts voters who
+talked once. Details: [docs/MULTI-AGENT-SECURITY.md](docs/MULTI-AGENT-SECURITY.md);
 tests: `tests/test_channels.py`.
 
 ## MCP

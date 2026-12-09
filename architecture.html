@@ -211,22 +211,22 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="3993">
+<body data-pytest-collected="4001">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-09T11:42:51Z",
-  "generatorSeconds": 6.96,
+  "generatedAt": "2026-12-09T14:19:02Z",
+  "generatorSeconds": 5.75,
   "pytest": {
-    "collected": 3993,
+    "collected": 4001,
     "ok": true,
-    "lastLine": "3993 tests collected in 3.95s",
-    "collectSeconds": 3.95
+    "lastLine": "4001 tests collected in 3.45s",
+    "collectSeconds": 3.45
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2685,
+  "astTestNames": 2693,
   "testFiles": 328,
   "modules": 212,
   "zeroImportModules": 47,
@@ -238,7 +238,7 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1207,
+      "tests": 1215,
       "files": 79,
       "modules": [
         {
@@ -430,7 +430,7 @@ footer {
     },
     {
       "id": "approval",
-      "tests": 166,
+      "tests": 173,
       "files": 10,
       "modules": [
         {
@@ -770,7 +770,7 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3233,
+    "tests": 3241,
     "files": 214,
     "modules": [
       {
@@ -819,13 +819,13 @@ footer {
         "testFileImports": 15
       },
       {
-        "name": "agent_dna.cli",
-        "path": "agent_dna/cli.py",
-        "testFileImports": 13
-      },
-      {
         "name": "agent_dna.consensus.signing",
         "path": "agent_dna/consensus/signing.py",
+        "testFileImports": 14
+      },
+      {
+        "name": "agent_dna.cli",
+        "path": "agent_dna/cli.py",
         "testFileImports": 13
       },
       {
@@ -861,11 +861,16 @@ footer {
       {
         "name": "agent_dna.consensus",
         "path": "agent_dna/consensus/__init__.py",
-        "testFileImports": 6
+        "testFileImports": 7
       },
       {
         "name": "agent_dna.decision_store",
         "path": "agent_dna/decision_store.py",
+        "testFileImports": 6
+      },
+      {
+        "name": "agent_dna.lineage",
+        "path": "agent_dna/lineage.py",
         "testFileImports": 6
       },
       {
@@ -882,11 +887,6 @@ footer {
         "name": "agent_dna.shell_guard",
         "path": "agent_dna/shell_guard.py",
         "testFileImports": 6
-      },
-      {
-        "name": "agent_dna.lineage",
-        "path": "agent_dna/lineage.py",
-        "testFileImports": 5
       },
       {
         "name": "agent_dna.presenter_identity",
@@ -1479,13 +1479,13 @@ footer {
       "testFileImports": 15
     },
     {
-      "name": "agent_dna.cli",
-      "path": "agent_dna/cli.py",
-      "testFileImports": 13
-    },
-    {
       "name": "agent_dna.consensus.signing",
       "path": "agent_dna/consensus/signing.py",
+      "testFileImports": 14
+    },
+    {
+      "name": "agent_dna.cli",
+      "path": "agent_dna/cli.py",
       "testFileImports": 13
     },
     {
@@ -1544,6 +1544,11 @@ footer {
       "testFileImports": 8
     },
     {
+      "name": "agent_dna.consensus",
+      "path": "agent_dna/consensus/__init__.py",
+      "testFileImports": 7
+    },
+    {
       "name": "agent_dna.gateway.errors",
       "path": "agent_dna/gateway/errors.py",
       "testFileImports": 7
@@ -1551,11 +1556,6 @@ footer {
     {
       "name": "agent_dna.action_v01",
       "path": "agent_dna/action_v01.py",
-      "testFileImports": 6
-    },
-    {
-      "name": "agent_dna.consensus",
-      "path": "agent_dna/consensus/__init__.py",
       "testFileImports": 6
     },
     {
@@ -1576,6 +1576,11 @@ footer {
     {
       "name": "agent_dna.gateway.upstream",
       "path": "agent_dna/gateway/upstream.py",
+      "testFileImports": 6
+    },
+    {
+      "name": "agent_dna.lineage",
+      "path": "agent_dna/lineage.py",
       "testFileImports": 6
     },
     {
@@ -1601,11 +1606,6 @@ footer {
     {
       "name": "agent_dna.gateway.framing",
       "path": "agent_dna/gateway/framing.py",
-      "testFileImports": 5
-    },
-    {
-      "name": "agent_dna.lineage",
-      "path": "agent_dna/lineage.py",
       "testFileImports": 5
     },
     {
@@ -4807,7 +4807,10 @@ footer {
         "agent_dna.apikeys",
         "agent_dna.approval_v01",
         "agent_dna.channels",
+        "agent_dna.consensus",
+        "agent_dna.consensus.signing",
         "agent_dna.decision_record",
+        "agent_dna.lineage",
         "agent_dna.pg_compat",
         "agent_dna.pg_store",
         "agent_dna.signer_python",
@@ -4817,8 +4820,8 @@ footer {
         {
           "path": "tests/test_channels.py",
           "doc": "Agent messages are actions (ADR 0063, part 1).",
-          "collected": 29,
-          "astNames": 16
+          "collected": 36,
+          "astNames": 23
         }
       ]
     },
@@ -5651,8 +5654,8 @@ footer {
         {
           "path": "tests/test_checkpointer.py",
           "doc": "Checkpoints on a schedule (ADR 0056).",
-          "collected": 25,
-          "astNames": 14
+          "collected": 26,
+          "astNames": 15
         }
       ]
     },
@@ -7144,6 +7147,15 @@ footer {
       "collected": 37
     },
     {
+      "path": "tests/test_channels.py",
+      "doc": "Agent messages are actions (ADR 0063, part 1).",
+      "stages": [
+        "identity",
+        "approval"
+      ],
+      "collected": 36
+    },
+    {
       "path": "tests/test_decision_record_v02.py",
       "doc": "drp/0.2: a signed decision commits to action + dispatch-context digests.",
       "stages": [
@@ -7191,15 +7203,6 @@ footer {
         "permit mint"
       ],
       "collected": 31
-    },
-    {
-      "path": "tests/test_channels.py",
-      "doc": "Agent messages are actions (ADR 0063, part 1).",
-      "stages": [
-        "identity",
-        "approval"
-      ],
-      "collected": 29
     },
     {
       "path": "tests/test_scan_replay.py",

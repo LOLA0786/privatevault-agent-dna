@@ -38,7 +38,8 @@ import threading
 import time
 import unicodedata
 import uuid
-from collections.abc import Mapping
+from collections import deque
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -1130,6 +1131,50 @@ class ChannelLedger:
             (since,),
         ).fetchall()
         return [(str(writer), str(reader)) for writer, reader in rows]
+
+    # ---- parties (ADR 0063, part 2) ------------------------------------------
+
+    def contact_graph(self, since: float) -> dict[str, set[str]]:
+        """Who wrote to whom at or after ``since``, in both directions: a
+        message either way is a chance to agree."""
+        graph: dict[str, set[str]] = {}
+        for writer, reader in self.contacts_since(since):
+            graph.setdefault(writer, set()).add(reader)
+            graph.setdefault(reader, set()).add(writer)
+        return graph
+
+    def contact_path(
+        self, first: str, second: str, *, since: float
+    ) -> list[str] | None:
+        """The shortest chain of contact from ``first`` to ``second`` (folded
+        identities), or None when nothing joins them."""
+        parents = _reach(self.contact_graph(since), first)
+        if second not in parents:
+            return None
+        path = [second]
+        while path[-1] != first:
+            path.append(parents[path[-1]])
+        return path[::-1]
+
+    def parties(self, agents: Iterable[str], *, since: float) -> dict[str, str]:
+        """Each agent's party: the first name, in sorted order, of everyone
+        joined to it by any chain of contact. An agent nothing joins is a
+        party of one."""
+        graph = self.contact_graph(since)
+        return {agent: min(_reach(graph, agent)) for agent in agents}
+
+
+def _reach(graph: Mapping[str, set[str]], start: str) -> dict[str, str]:
+    """Everyone ``start`` reaches, each mapped to the step before it."""
+    parents = {start: start}
+    queue = deque([start])
+    while queue:
+        here = queue.popleft()
+        for there in sorted(graph.get(here, ())):
+            if there not in parents:
+                parents[there] = here
+                queue.append(there)
+    return parents
 
 
 def verify_events(exported: list[dict[str, Any]], *, start_seq: int = 1) -> list[str]:

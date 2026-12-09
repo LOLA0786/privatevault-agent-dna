@@ -165,6 +165,8 @@ from agent_dna.lineage import (
 )
 from agent_dna.lineage import (
     LINEAGE_EVENT_SPEC,
+    MAKER_CHECKER_IN_CONTACT,
+    LineageContext,
     LineageFinding,
     LineageLedger,
     escalate_with_lineage,
@@ -659,6 +661,52 @@ def _start_channels(runtime: Any) -> None:
         state["channel_sweeper"] = ChannelSweeper(ledger)
         state["channel_sweeper"].start()
     runtime.composition["channels"] = channels_manifest(state["channels"])
+    _attach_parties(runtime)
+
+
+def _attach_parties(runtime: Any) -> None:
+    """ADR 0063, part 2: the quorum's require_distinct.party is measured from
+    channel contact. A roster that needs it without channels refuses startup,
+    rather than holding every quorum."""
+    core = getattr(state.get("engine"), "engine", state.get("engine"))
+    consensus = getattr(core, "consensus", None)
+    if consensus is None or not getattr(consensus, "needs_parties", False):
+        return
+    gate: ChannelGate | None = state.get("channels")
+    ledger: ChannelLedger | None = state.get("channel_ledger")
+    if gate is None or ledger is None:
+        raise RuntimeError(
+            "PV_CONSENSUS_FILE requires distinct parties (require_distinct.party), "
+            f"which are measured from channel contact: set {CHANNELS_ENV}"
+        )
+
+    def parties(agents: list[str]) -> dict[str, str]:
+        window = gate.snapshot()[0].contact_window_seconds
+        return ledger.parties(agents, since=_time.time() - window)
+
+    consensus.use_parties(parties)
+    runtime.composition["consensus"] = consensus.describe()
+
+
+def _lineage_contact(ctx: LineageContext) -> None:
+    """ADR 0063, part 2: a checker joined to the maker by channel contact is
+    in the maker's party, not a second pair of eyes."""
+    gate: ChannelGate | None = state.get("channels")
+    ledger: ChannelLedger | None = state.get("channel_ledger")
+    maker = ctx.maker_norm
+    if gate is None or ledger is None or maker is None or maker == ctx.agent_norm:
+        return
+    window = gate.snapshot()[0].contact_window_seconds
+    path = ledger.contact_path(maker, ctx.agent_norm, since=_time.time() - window)
+    if path is not None:
+        ctx.findings.append(
+            LineageFinding(
+                MAKER_CHECKER_IN_CONTACT,
+                f"maker {maker} and checker {ctx.agent_norm} are one party: "
+                f"{' - '.join(path)} wrote to each other through channels in "
+                f"the last {window} s (ADR 0063)",
+            )
+        )
 
 
 def _stop_channels() -> None:
@@ -1774,6 +1822,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 capability=req.capability,
                 lineage=req.lineage.model_dump() if req.lineage else None,
             )
+            _lineage_contact(lineage_ctx)
             if mode == "enforce":
                 result = escalate_with_lineage(result, lineage_ctx.findings)
                 if (

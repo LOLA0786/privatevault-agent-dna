@@ -118,7 +118,7 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
 | `channel_events` | `agent_dna/channels.py::ChannelLedger.record_write`, `read_message`, `erase_message` | `/v1/channels/events`, `agent_dna/channels.py::verify_events` | One signed hash chain of every write, read and erasure; no message content |
-| `channel_contacts` | `agent_dna/channels.py::ChannelLedger.stage` (before the seal) | `agent_dna/channels.py::ChannelLedger.contacts_since` | Writer and reader of every write that may be delivered |
+| `channel_contacts` | `agent_dna/channels.py::ChannelLedger.stage` (before the seal) | `agent_dna/channels.py::ChannelLedger.contact_path`, `ChannelLedger.parties` | Writer and reader of every write that may be delivered; who is one party |
 | `channel_messages` | `agent_dna/channels.py::ChannelLedger.stage` (channels with `keep: bytes`) | `/v1/channels/messages/{record_hash}` (messages key only) | Kept message content, deleted at `kept_until` or on erasure |
 
 ## Decide-time reservation (opt-in)

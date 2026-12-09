@@ -3,8 +3,9 @@
 Status:     proposed (2026-12-09). Accept on review.
 Date:       2026-12-09
 Pinned by:  tests/test_channels.py::test_numbers_on_a_text_channel_are_refused
-            (part 1); part 2 is pinned by the tests named under "Rollout"
-            when it lands.
+            (part 1) and
+            tests/test_channels.py::test_a_checker_in_contact_with_the_maker_is_refused
+            (part 2)
 
 ## Context
 
@@ -182,15 +183,17 @@ agents in between, computed from the gate's own channel events and never
 from anything an agent reports.
 
 - **Maker and checker.** With lineage on, an approve by an agent in the
-  maker's party is refused with `LINEAGE_MAKER_CHECKER_IN_CONTACT`: a BLOCK
-  in `enforce`, reported in `shadow`. It is found before the approval is
-  claimed, so the initiate stays open for an approver outside the party or a
-  person.
+  maker's party is refused with `LINEAGE_MAKER_CHECKER_IN_CONTACT`, naming
+  the chain of agents that joins them: a BLOCK in `enforce`, reported in
+  `shadow`. It is found before the approval is claimed, so the initiate
+  stays open for an approver outside the party or a person.
 - **Quorum.** `require_distinct` accepts `party`, a measured attribute: the
   approving voters must span that many parties, and a voter in the
   initiator's party counts for none, as a voter with no declared value does
-  today. A consensus file that uses `party` without `PV_CHANNELS_FILE`
-  refuses to load, since there would be nothing to measure.
+  today. A party is measured when the quorum is checked. A consensus file
+  that uses `party` without `PV_CHANNELS_FILE` refuses startup, since there
+  would be nothing to measure; a checker with no contact to measure holds
+  every quorum that needs it.
 
 This is strict on purpose. An orchestrator that writes to both maker and
 checker joins them into one party, because whoever can talk to both can
@@ -201,8 +204,7 @@ or use a person.
 
 1. The channels file, normalization, the `channel.write` checks, channel
    events, contact, kept bytes with retention and the `messages` scope, and
-   `composition.channels` in `GET /v1/runtime`. Contact is recorded but not
-   yet used. Pinned by
+   `composition.channels` in `GET /v1/runtime`. Pinned by
    `tests/test_channels.py::test_numbers_on_a_text_channel_are_refused`,
    `tests/test_channels.py::test_an_unpinned_channel_is_refused`,
    `tests/test_channels.py::test_hindi_and_emoji_pass_a_text_channel` and
