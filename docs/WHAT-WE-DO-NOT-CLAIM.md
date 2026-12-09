@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3964+ automated tests, run in CI on every commit
+- 3993+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1388,3 +1388,38 @@ checks 1 to 11, the allowlist check, and the launches the signed records hold
 - Completeness is not checked: the folder has no checkpoint.
 - A page shipped inside a folder can have been replaced by the folder's
   maker; the published copy, or the reviewer's own, is the one to trust.
+
+## Agent messages (ADR 0063, part 1)
+
+A write to a channel pinned in `PV_CHANNELS_FILE` is decided on `/v1/decide`
+as `channel.write`, normalized to NFC, held to its channel's format, and
+recorded as a signed `pv-channel-event/0.1` with contact between the writer
+and every reader (`tests/test_channels.py`). Limits:
+
+- Nothing reads, translates or scores what a message means. A text channel's
+  checks narrow what it can carry: JSON numbers past a limit and strings
+  that are not text are refused, hidden characters and encoded-looking runs
+  are held for a person. Meaning hidden in word choice, spacing or look-alike
+  letters passes, and so do the few bits a joiner inside a script run or one
+  variation selector per character can carry.
+- Only writes that go through the gate are seen. Agents that share a file, a
+  database, memory or any other route can talk without a record; the
+  deployment has to make channel tools the only way agents reach each other.
+- A `vectors` channel is declared, not checked: the gate cannot tell a vector
+  from other bytes.
+- Contact is recorded but not yet used. Until part 2, maker != checker and
+  `require_distinct` still compare identities and the labels the operator
+  declared; two agents that talked through a channel still pass both.
+- Contact counts every reader a channel names, whether or not it read the
+  message, and a held write that nobody approves. It is about identities: one
+  controller with two keys is two parties unless they write to each other
+  through the gate.
+- Kept messages (`"keep": "bytes"`) are message content, kept for `keep_days`
+  in the decision store's database and protected only as well as it is; the
+  gate adds no encryption. They are deleted at startup, at least hourly while
+  the gate runs and before any read, so one can outlive `kept_until` by up to
+  an hour on disk, never in a read. Backups hold them too: restoring a backup
+  taken before an erasure brings that message back until it expires, so
+  erase it again after a restore.
+- Hidden-character rules follow the Unicode version of the Python running
+  the gate: a character newer than that is unassigned to it, and held.

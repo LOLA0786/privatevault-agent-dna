@@ -22,6 +22,11 @@ SCOPE (added for third-party audit access):
   is the credential an operator hands to a third-party auditor who
   should be able to verify the audit trail without ever being able
   to act as (or impersonate the authority of) the runtime itself.
+* scope="messages" (ADR 0063) is valid ONLY for reading and erasing
+  kept channel messages, one at a time. It is the one scope a "full"
+  key does not include: running the runtime is not a licence to read
+  what agents said to each other, so the operator issues this key to
+  whoever may.
 """
 
 from __future__ import annotations
@@ -35,7 +40,7 @@ from pathlib import Path
 from agent_dna.identity import identity_collisions
 
 KEYS_ENV = "PV_API_KEYS_FILE"
-VALID_SCOPES = {"full", "audit"}
+VALID_SCOPES = {"full", "audit", "messages"}
 
 
 def _hash(key: str) -> str:
@@ -45,7 +50,8 @@ def _hash(key: str) -> str:
 def generate_key(name: str, scope: str = "full") -> dict[str, str]:
     """scope="full": normal operator key, all endpoints.
     scope="audit": read-only, verify/export endpoints only -- the
-    credential to hand a third-party auditor."""
+    credential to hand a third-party auditor.
+    scope="messages": kept channel messages only (ADR 0063)."""
     if scope not in VALID_SCOPES:
         raise ValueError(f"scope must be one of {VALID_SCOPES}, got {scope!r}")
     key = f"pv_{secrets.token_urlsafe(32)}"
@@ -118,3 +124,13 @@ class ApiKeyRegistry:
         if entry["scope"] == required_scope:
             return entry["name"]
         return None
+
+    def verify_exact_scope(self, key: str | None, scope: str) -> str | None:
+        """The key's name if it is valid and its scope is exactly ``scope``.
+
+        For the messages scope (ADR 0063): a "full" key does not satisfy it,
+        unlike every other requirement."""
+        entry = self._verify_entry(key)
+        if entry is None or entry["scope"] != scope:
+            return None
+        return entry["name"]

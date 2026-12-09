@@ -93,6 +93,19 @@ from agent_dna.authorize_binding import (
     bind_authorize_to_sealed_allow,
     mint_bindings_digest,
 )
+from agent_dna.channels import (
+    CHANNEL_WRITE,
+    CHANNELS_ENV,
+    TRIGGERED_BY_CHANNEL,
+    ChannelCheck,
+    ChannelGate,
+    ChannelLedger,
+    ChannelSweeper,
+    Prepared,
+    bare_record_hash,
+    channels_manifest,
+    normalize_json,
+)
 from agent_dna.connector.cross_agent import escalate_with_cross_agent
 from agent_dna.control_posture import (
     AUTHORIZE_LOOP_EVENTS_REQUIRED,
@@ -284,6 +297,31 @@ def require_audit_or_full_key(
 
 
 FullPrincipal = Annotated[Principal, Depends(require_api_key)]
+
+
+def require_messages_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0063: kept channel messages. Only a key whose scope is exactly
+    "messages"; a full key does not include it, and with API keys off
+    nothing can read a kept message."""
+    reg = state.get("apikeys")
+    if not isinstance(reg, ApiKeyRegistry) or not reg.enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="kept messages are read only with a messages-scope key, "
+            "and API keys are off",
+        )
+    name = reg.verify_exact_scope(x_api_key, "messages")
+    if name is None:
+        raise HTTPException(
+            status_code=401,
+            detail="invalid API key, or key scope is not messages",
+        )
+    return Principal(agent_id=name, scope="messages")
+
+
+MessagesPrincipal = Annotated[Principal, Depends(require_messages_key)]
 
 
 def _assert_auth_configured(auth_enabled: bool) -> None:
@@ -602,6 +640,34 @@ def _start_checkpointer(runtime: Any) -> Any:
     return checkpointer
 
 
+def _start_channels(runtime: Any) -> None:
+    """ADR 0063: agent messages are actions. A channels file that does not
+    load refuses startup; one that stops loading later refuses every write."""
+    state["channels"] = ChannelGate.from_env()
+    state["channel_ledger"] = None
+    state["channel_sweeper"] = None
+    if state["channels"] is not None:
+        location = _durable_location(runtime, "channels")
+        if location is None:
+            raise RuntimeError(
+                f"{CHANNELS_ENV} is set but the decision store has no durable "
+                "location for channel events"
+            )
+        ledger = ChannelLedger(location, signer=runtime.signer)
+        ledger.sweep()
+        state["channel_ledger"] = ledger
+        state["channel_sweeper"] = ChannelSweeper(ledger)
+        state["channel_sweeper"].start()
+    runtime.composition["channels"] = channels_manifest(state["channels"])
+
+
+def _stop_channels() -> None:
+    if state.get("channel_sweeper") is not None:
+        state["channel_sweeper"].stop()
+    if state.get("channel_ledger") is not None:
+        state["channel_ledger"].close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # One composition root for every transport (audit Commit set 3):
@@ -654,6 +720,7 @@ async def lifespan(app: FastAPI):
     runtime.composition["lineage"] = lineage_manifest(
         state["lineage_mode"], state["lineage"] is not None
     )
+    _start_channels(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
     # start rather than silently reserving nothing.
@@ -701,6 +768,7 @@ async def lifespan(app: FastAPI):
         state["checkpointer"].stop()
     if state.get("lineage") is not None:
         state["lineage"].close()
+    _stop_channels()
     for decide_ledger in ("reservations", "delegation_budgets", "decide_limits"):
         if state.get(decide_ledger) is not None:
             state[decide_ledger].close()
@@ -1464,9 +1532,150 @@ def _seal_decision(
     return record
 
 
+def _prepare_channel_write(
+    req: DecideRequest,
+) -> tuple[DecideRequest, Prepared | None]:
+    """ADR 0063: a write's strings in NFC before anything reads them, so the
+    engine, delegation constraints, binding and digest all see one form."""
+    gate: ChannelGate | None = state.get("channels")
+    if gate is None or req.capability != CHANNEL_WRITE:
+        return req, None
+    prepared = gate.prepare(req.arguments)
+    if not prepared.normalized:
+        return req, prepared
+    if req.expected_wire_bytes_digest is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{CHANNEL_WRITE} arguments are not in NFC; normalize them "
+            "before computing expected_wire_bytes_digest",
+        )
+    update: dict[str, Any] = {"arguments": prepared.arguments}
+    action = req.execution_action
+    if isinstance(action, dict) and "parameters" in action:
+        try:
+            parameters, _ = normalize_json(action["parameters"])
+        except ValueError:
+            parameters = action["parameters"]  # then refused as not matching
+        update["execution_action"] = {**action, "parameters": parameters}
+    return req.model_copy(update=update), prepared
+
+
+def _channel_result(
+    result: DecisionResult, decision: Decision, reason: str, severity: Severity
+) -> DecisionResult:
+    return DecisionResult(
+        decision=decision,
+        triggered_by=TRIGGERED_BY_CHANNEL,
+        reason=reason,
+        capability=result.capability,
+        agent_id=result.agent_id,
+        drift_score=result.drift_score,
+        severity=severity,
+        advisory_reasons=list(result.advisory_reasons),
+        evidence=result.evidence,
+        grant_id=result.grant_id,
+        policy_id=result.policy_id,
+        delegation_seal=result.delegation_seal,
+    )
+
+
+def _with_note(result: DecisionResult, note: str) -> DecisionResult:
+    """Add to an ALLOW's reason, keeping a delegation seal last."""
+    seal = result.delegation_seal
+    if seal and result.reason.endswith(seal):
+        result.reason = result.reason[: -len(seal)] + note + seal
+    else:
+        result.reason += note
+    return result
+
+
+def _approve_channel_hold(
+    result: DecisionResult,
+    req: DecideRequest,
+    approval_context: ApprovalContext | None,
+    held: str,
+) -> DecisionResult:
+    """A signed approval for exactly this write lifts a channel hold, as
+    ADR 0020 lifts a policy hold; refused, the hold stands and says why."""
+    engine = state.get("engine")
+    approvals = getattr(getattr(engine, "engine", engine), "approvals", None)
+    hold = _channel_result(result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED)
+    if approvals is None or approval_context is None:
+        return hold
+    verdict = approvals.consider(
+        req.approval,
+        context=approval_context,
+        agent_id=req.agent_id,
+        capability=req.capability,
+    )
+    if not verdict.ok:
+        hold.reason += "; " + verdict.refusal
+        return hold
+    return DecisionResult(
+        decision=Decision.ALLOW,
+        triggered_by=TRIGGERED_BY_APPROVAL,
+        reason=f"{verdict.detail}; satisfied: {TRIGGERED_BY_CHANNEL}: {held}; "
+        f"{result.reason}",
+        capability=result.capability,
+        agent_id=result.agent_id,
+        drift_score=result.drift_score,
+        severity=result.severity,
+        invariant_message=result.invariant_message,
+        advisory_reasons=list(result.advisory_reasons),
+        evidence=result.evidence,
+        grant_id=result.grant_id,
+        policy_id=result.policy_id,
+        approval_artifact_digest=verdict.artifact_digest,
+        delegation_seal=result.delegation_seal,
+    )
+
+
+def _apply_channel_check(
+    result: DecisionResult,
+    check: ChannelCheck,
+    req: DecideRequest,
+    approval_context: ApprovalContext | None,
+) -> DecisionResult:
+    """ADR 0063: escalate-only. A limit or a string that is not text blocks;
+    anything that only looks unusual is held for a person."""
+    if not check.findings or result.decision is Decision.BLOCK:
+        return result
+    if check.blocking:
+        return _channel_result(
+            result,
+            Decision.BLOCK,
+            check.reason(check.blocking),
+            Severity.CRITICAL,
+        )
+    held = check.reason()
+    if result.decision is Decision.REQUIRE_APPROVAL:
+        result.reason += f"; also held by {TRIGGERED_BY_CHANNEL}: {held}"
+        return result
+    if result.triggered_by == TRIGGERED_BY_APPROVAL:
+        # The signed approval for exactly this write already lifted a hold.
+        return _with_note(
+            result, f"; {TRIGGERED_BY_CHANNEL} held, satisfied by it too: {held}"
+        )
+    if req.approval is not None:
+        return _approve_channel_hold(result, req, approval_context, held)
+    return _channel_result(result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED)
+
+
+def _stage_channel_write(
+    check: ChannelCheck | None, result: DecisionResult
+) -> str | None:
+    """Contact (and a kept message) before the seal, so a sealed ALLOW never
+    lacks its contact. A blocked write is never delivered: nothing staged."""
+    if check is None or result.decision is Decision.BLOCK:
+        return None
+    ledger: ChannelLedger = state["channel_ledger"]
+    return ledger.stage(check)
+
+
 @app.post("/v1/decide")
 def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     _enforce_identity(principal, req.agent_id)
+    req, channel_prepared = _prepare_channel_write(req)
     execution_action, dispatch_context = _validate_decide_binding(req)
     context = dict(req.context or {})
     execution_id = req.execution_id or context.get("execution_id")
@@ -1510,6 +1719,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     reserved_key: TransactionKey | None = None
     limit_claim: LimitClaim | None = None
     budget_charge: Charge | None = None
+    channel_check: ChannelCheck | None = None
+    channel_staging: str | None = None
     reservation_holder = f"hold-{_uuid.uuid4().hex}"
     try:
         with collect_spend() as grant_spend:
@@ -1545,6 +1756,11 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
             result, execution_action, dispatch_context
         )
         result, budget_charge = _charge_delegation_budget(result, req)
+
+        # ADR 0063: a channel write, checked after the engine. Escalate-only.
+        if channel_prepared is not None:
+            channel_check = state["channels"].check(req.agent_id, channel_prepared)
+            result = _apply_channel_check(result, channel_check, req, approval_context)
 
         # ADR 0021: server-derived lineage. Escalate-only; enforce blocks on
         # any finding, shadow reports without changing the verdict.
@@ -1595,6 +1811,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 PERMIT_EVIDENCE_KEY: _decided_permit_evidence(result),
             },
         )
+        channel_staging = _stage_channel_write(channel_check, result)
     except BaseException:
         _release_claims(
             reserved_key, reservation_holder, budget_charge, limit_claim, grant_spend
@@ -1621,6 +1838,15 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         "record": record.to_dict(),
     }
     _attach_envelope(content, record.record_hash)
+    if channel_check is not None:
+        content["channel"] = state["channel_ledger"].record_write(
+            channel_check,
+            staging_id=channel_staging,
+            record_hash=record.record_hash,
+            decision_id=record.decision_id,
+            decision=result.decision.value,
+            arguments_digest=record.arguments_digest,
+        )
     if ledger is not None and lineage_ctx is not None:
         ledger.record(
             lineage_ctx,
@@ -1660,6 +1886,8 @@ def runtime_composition():
     and why the rest are not. Honesty surface -- an operator or
     auditor can see exactly what this deployment enforces."""
     composition = state["runtime"].composition
+    if state.get("channels") is not None:  # reloads the file if it changed
+        composition = {**composition, "channels": channels_manifest(state["channels"])}
     if state.get("checkpointer") is not None:
         composition = {
             **composition,
@@ -1806,6 +2034,63 @@ def flow_export(flow_id: str):
     if not events:
         raise HTTPException(status_code=404, detail="unknown flow")
     return {"flow_id": flow_id, "spec": LINEAGE_EVENT_SPEC, "events": events}
+
+
+def _channel_ledger() -> ChannelLedger:
+    ledger: ChannelLedger | None = state.get("channel_ledger")
+    if ledger is None:
+        raise HTTPException(
+            status_code=404, detail=f"{CHANNELS_ENV} is not set; there are no channels"
+        )
+    return ledger
+
+
+def _message_hash(record_hash: str) -> str:
+    try:
+        return bare_record_hash(record_hash)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/channels/messages/{record_hash}")
+def channel_message(record_hash: str, principal: MessagesPrincipal):
+    """ADR 0063: one kept message, for a messages-scope key only. The read
+    is itself a signed channel event naming the key."""
+    message = _channel_ledger().read_message(
+        _message_hash(record_hash), reader=principal.agent_id or ""
+    )
+    if message is None:
+        raise HTTPException(
+            status_code=404,
+            detail="no kept message for that record: never kept, expired or erased",
+        )
+    return message
+
+
+@app.delete("/v1/channels/messages/{record_hash}")
+def erase_channel_message(record_hash: str, principal: MessagesPrincipal):
+    """ADR 0063: erase one kept message early. The record, its digest and
+    the write event stay; the erasure is a signed event of its own."""
+    sealed = _channel_ledger().erase_message(
+        _message_hash(record_hash), by=principal.agent_id or ""
+    )
+    if sealed is None:
+        raise HTTPException(
+            status_code=404,
+            detail="no kept message for that record: never kept, expired or erased",
+        )
+    return {"erased": _message_hash(record_hash), "erase_event": sealed}
+
+
+@app.get("/v1/channels/events", dependencies=[Depends(require_audit_or_full_key)])
+def channel_events(after: int = 0, limit: int = 500):
+    """ADR 0063: the channel event chain, oldest first, without content."""
+    if after < 0 or not 1 <= limit <= 1000:
+        raise HTTPException(
+            status_code=422, detail="after must be >= 0 and limit 1 to 1000"
+        )
+    events = _channel_ledger().export_events(after=after, limit=limit)
+    return {"spec": "pv-channel-event/0.1", "events": events}
 
 
 @app.get("/v1/envelope/{record_hash}", dependencies=[Depends(require_api_key)])

@@ -92,6 +92,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.grant_spend",
             "agent_dna.grant_revocation",
             "agent_dna.lineage",
+            "agent_dna.channels",
             "agent_dna.decide_reservation",
             "agent_dna.decide_limits",
             "agent_dna.fact_sources",

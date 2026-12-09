@@ -6,7 +6,7 @@ Nodes are directories; numbers are module counts. Solid arrow: imported at impor
 
 ```mermaid
 flowchart LR
-  n0["agent_dna (core modules)<br/>92 modules"]
+  n0["agent_dna (core modules)<br/>93 modules"]
   n1["agent_dna/adapters_framework<br/>2 modules"]
   n2["agent_dna/adapters_policy<br/>5 modules"]
   n3["agent_dna/audit_connector<br/>5 modules"]
@@ -67,7 +67,7 @@ flowchart LR
   n16 -->|14| n0
   n17 -->|8| n0
   n18 -->|2| n0
-  n21 -->|37| n0
+  n21 -->|38| n0
   n21 -->|1| n4
   n21 -->|3| n12
   n21 -->|3| n13
@@ -99,7 +99,7 @@ flowchart LR
 
 | Directory | Modules | Lines |
 |---|---:|---:|
-| `agent_dna (core modules)` | 92 |
+| `agent_dna (core modules)` | 93 |
 | `experimental` | 62 |
 | `tools` | 48 |
 | `examples` | 32 |
