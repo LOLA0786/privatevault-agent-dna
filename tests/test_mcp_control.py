@@ -40,7 +40,7 @@ import pytest
 
 from agent_dna.cli import main as pv
 from agent_dna.mcp_control import allowlist as al
-from agent_dna.mcp_control import artifact, keys, launch
+from agent_dna.mcp_control import artifact, keys, launch, verify_page
 from agent_dna.mcp_control.report import (
     DisplayNames,
     build_report,
@@ -519,6 +519,8 @@ def test_report_shows_every_launch_and_verifies(machine):
         assert started["same_allowlist"] is True
         assert started["allowlist_file"] == "evidence/allowlist.json"
         assert started["allowlist_hash"] == al.content_hash(machine["doc"])
+    # the report check page (ADR 0062), the same bytes in every report
+    assert (out / verify_page.PAGE).read_text(encoding="utf-8") == verify_page.page()
     page = (out / "report.html").read_text()
     assert "MCP_ARTIFACT_CHANGED" in page and "acme/client-x" in page
     assert "1 tool-call decision (get_balance)" in page

@@ -5,6 +5,31 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The report check page (ADR 0062)
+- **`verify.html` in every `pv mcp report` folder**: dropped on it, the folder
+  is checked in the reviewer's browser with nothing installed. Every ledger
+  gets `tools/verify_records.py` checks 1-11 with the same verdict and output,
+  line for line; the allowlists get `pv mcp check`'s rules, when the report
+  was made and today; `launches.csv` and `report.json` must list exactly the
+  launches the signed records hold. Keys the reviewer holds can replace the
+  folder's.
+  `tests/demos/test_mcp_control_demo.py::test_the_report_check_page_finds_the_report_in_order`,
+  `::test_the_report_check_page_finds_each_change`.
+- **The page answers as the Python does**: its code and the Python run on the
+  same spec vectors, signed and fuzzed ledgers, near-JSON strings, floats,
+  allowlists, envelopes, crafted Ed25519 signatures and altered ML-DSA-65
+  signatures, with the same verdicts and outputs required.
+  `tests/test_browser_check.py::test_fuzzed_ledgers_check_the_same`,
+  `::test_json_is_read_as_python_reads_it`, `::test_ed25519_answers_as_libsodium`,
+  `::test_mldsa_answers_as_cryptography`, `::test_allowlists_check_as_pv_mcp_check`.
+- **It loads and sends nothing**: one file, a Content-Security-Policy of
+  `default-src 'none'` that admits only its own scripts and style by hash, and
+  folder content shown only as text. Its cryptography is @noble/hashes,
+  @noble/curves and @noble/post-quantum at pinned versions, rebuilt in CI to
+  the committed bytes; `docs/mcp-control/verify.html` is the published page.
+  `tests/test_browser_check.py::test_the_page_can_load_and_send_nothing`,
+  `::test_the_published_page_is_this_versions`, `::test_the_bundled_cryptography_is_pinned`.
+
 ### A public fingerprint log for MCP packages (ADR 0061)
 - **The log** (`python -m agent_dna.mcp_control.fingerprint_log serve`)
   records each npm package version once: it fetches the version from the

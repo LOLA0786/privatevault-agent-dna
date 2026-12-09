@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3937+ automated tests, run in CI on every commit
+- 3964+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1366,3 +1366,22 @@ signed checkpoint, an inclusion proof and a consistency proof
 - Witnesses countersign the log's checkpoints, but clients do not yet
   require their countersignatures.
 - No public log is configured by default; whoever runs one holds its keys.
+
+## The report check page (ADR 0062)
+
+`verify.html` checks a report folder in the browser with the verifier's
+checks 1 to 11, the allowlist check, and the launches the signed records hold
+(`tests/test_browser_check.py`). Limits:
+
+- The same verdict and output as `tools/verify_records.py` is shown on the
+  inputs the tests run (vectors, signed and fuzzed ledgers, crafted
+  signatures), not proven for every input. Known differences: JSON nested
+  more than 900 levels deep, characters newer than Unicode 15.0 in a
+  message, a message Python cannot print to UTF-8, and allowlist, trust or
+  report.json files that only Python's lenient JSON reading accepts.
+- It checks what the folder holds against keys the folder holds, unless the
+  reviewer enters their own. A folder made with keys of its maker's choosing
+  passes on its own keys.
+- Completeness is not checked: the folder has no checkpoint.
+- A page shipped inside a folder can have been replaced by the folder's
+  maker; the published copy, or the reviewer's own, is the one to trust.
