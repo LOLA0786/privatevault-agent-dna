@@ -307,7 +307,8 @@ jobs:
         run: uv run pytest -q tests/proof/test_run_all.py
 
   # ADR 0056: a checkpoint every second must not cost decisions their
-  # latency. On a 100,000-record log, with and without the checkpointer,
+  # latency. On a 100,000-record log kept in RAM (/dev/shm), so the runner's
+  # disk is not what is judged, with and without the checkpointer,
   # interleaved in one process; fails over budget (tools/latency_guard.py).
   latency:
     runs-on: ubuntu-24.04
