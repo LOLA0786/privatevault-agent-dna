@@ -62,6 +62,21 @@
   // Lines as universal newlines split them: \r\n, \r and \n end a line.
   const lines = (input) => text(input).split(/\r\n|\r|\n/);
 
+  // A surrogate with no partner: Python's strict UTF-8 output cannot write it.
+  function loneSurrogate(s) {
+    for (let k = 0; k < s.length; k++) {
+      const c = s.charCodeAt(k);
+      if (c >= 0xd800 && c <= 0xdbff) {
+        const d = s.charCodeAt(k + 1);
+        if (!(d >= 0xdc00 && d <= 0xdfff)) return true;
+        k++;
+      } else if (c >= 0xdc00 && c <= 0xdfff) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   const cpLen = (s) => {
     let n = 0;
     for (const _ of s) n++;
@@ -941,7 +956,7 @@
     };
     // print() line by line: a line Python cannot encode stops the script
     const print = (line) => {
-      if (/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(line)) {
+      if (loneSurrogate(line)) {
         throw new Stop("UnicodeEncodeError: the output holds a lone surrogate, which UTF-8 cannot encode");
       }
       printed.push(line);
@@ -1119,8 +1134,14 @@
     const rest = seconds - days * 86400;
     const [y, m, d] = civilFromDays(days);
     const two = (n) => String(n).padStart(2, "0");
-    return `${y}-${two(m)}-${two(d)}T${two(Math.floor(rest / 3600))}:${two(Math.floor(rest / 60) % 60)}:${two(rest % 60)}Z`;
+    const year = String(y).padStart(4, "0");
+    return `${year}-${two(m)}-${two(d)}T${two(Math.floor(rest / 3600))}:${two(Math.floor(rest / 60) % 60)}:${two(rest % 60)}Z`;
   }
+
+  // Two times as strftime("%Y-...") writes them on two platforms: years
+  // before 1000 are "1" in glibc's %Y and "0001" in macOS's (and in Pythons
+  // that pad it themselves), so the year's leading zeros do not count.
+  const sameWhen = (a, b) => isStr(a) && isStr(b) && a.replace(/^0+(?=\d+-)/, "") === b.replace(/^0+(?=\d+-)/, "");
 
   function normpath(path) {
     // posixpath.normpath
@@ -1751,7 +1772,6 @@
     const rows = csvRows(input);
     const header = CSV_COLUMNS.map(([column]) => column);
     if ((rows[0] || []).join(",") !== header.join(",")) csv.problems.push("does not have the report's columns");
-    const years = (when) => when.replace(/^0+(?=\d+-)/, ""); // some platforms pad years before 1000
     compareRows(
       csv.problems,
       rows.slice(1),
@@ -1761,7 +1781,7 @@
         CSV_COLUMNS.forEach(([column, field], c) => {
           const want = cell(field === "ledger_line" ? BigInt(launch[field]) : launch[field]);
           const have = row[c] === undefined ? null : row[c];
-          const same = field === "at" && isStr(have) ? years(have) === years(want) : have === want;
+          const same = field === "at" ? sameWhen(have, want) : have === want;
           if (!same) csv.problems.push(`row ${at + 2}: ${column} is ${pyRepr(have)}; its record gives ${pyRepr(want)}`);
         });
       },
@@ -1791,7 +1811,8 @@
         for (const name of LAUNCH_FIELDS) {
           const want = name === "ledger_line" ? BigInt(launch[name]) : launch[name];
           const have = field(entry, name);
-          if (have === undefined || dumps(have) !== dumps(want)) {
+          const same = name === "at" ? sameWhen(have, want) : have !== undefined && dumps(have) === dumps(want);
+          if (!same) {
             out.problems.push(`launch ${at + 1}: ${name} is ${have === undefined ? "missing" : pyRepr(have)}; its record gives ${pyRepr(want)}`);
           }
         }
@@ -1817,6 +1838,7 @@
     _normpath: normpath,
     _launchWhen: launchWhen,
     _launchSeconds: launchSeconds,
+    _sameWhen: sameWhen,
     _envelopeProblem: envelopeProblem,
     _allowlistProblem: allowlistProblem,
     _JSONError: JSONError,

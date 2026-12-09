@@ -47,6 +47,7 @@ const ops = {
     return { when: PVCheck._launchWhen(value), seconds: PVCheck._launchSeconds(value) };
   },
   normpath: (c) => ({ path: PVCheck._normpath(c.text) }),
+  sameWhen: (c) => ({ same: PVCheck._sameWhen(c.a, c.b) }),
   ed25519: (c) => ({ valid: PVCrypto.ed25519Verify(hex(c.sig), hex(c.msg), hex(c.pub)) }),
   mldsa: (c) => ({ valid: PVCrypto.mldsa65Verify(hex(c.sig), hex(c.msg), hex(c.pub), hex(c.ctx)) }),
   envelope: (c) => ({

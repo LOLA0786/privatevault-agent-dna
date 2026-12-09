@@ -10,6 +10,7 @@
 //    cofactored equation, which accepts some signatures libsodium refuses.)
 //  - mldsa65Verify: ML-DSA-65 (FIPS 204) with a context string, as
 //    cryptography's MLDSA65PublicKey.verify.
+import "./compat.js"; // first: the libraries below need it as they load
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { bytesToNumberLE, equalBytes } from "@noble/curves/utils.js";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";

@@ -123,8 +123,10 @@ Writing the page:
 - **`allowlist.json`, `trust.json` and `report.json`.** The page reads them
   strictly: UTF-8 only, no repeated keys, no NaN. Python's plain `json.loads`
   reads more. A file that only the lenient reading accepts is refused here.
-- **Years before 1000 in `launches.csv`.** Some platforms pad `%Y` to four
-  digits, and the page accepts both forms.
+- **Years before 1000.** strftime's `%Y` writes year 1 as `1` with glibc
+  and as `0001` on macOS (and in Pythons that pad it themselves). The page
+  writes four digits and accepts either form in `launches.csv` and
+  `report.json`.
 
 ## What it does not do
 

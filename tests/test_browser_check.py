@@ -1192,6 +1192,25 @@ def test_envelopes_check_as_envelope_problem():
         assert answer["problem"] == envelope_problem(env, signed_hash, keys, pins), env
 
 
+def test_years_before_1000_compare_as_either_platform_writes_them():
+    pairs = [
+        ("0001-01-01 00:00:00", "1-01-01 00:00:00", True),
+        ("0999-12-31 23:59:59", "999-12-31 23:59:59", True),
+        ("2026-12-08 10:41:30", "2026-12-08 10:41:30", True),
+        ("?", "?", True),
+        ("0001-01-01 00:00:00", "0002-01-01 00:00:00", False),
+        ("1-01-01 00:00:00", "10-01-01 00:00:00", False),
+        ("2026-12-08 10:41:30", "2026-12-08 10:41:31", False),
+    ]
+    answers = js([{"op": "sameWhen", "a": a, "b": b} for a, b, _ in pairs])
+    assert [answer["same"] for answer in answers] == [same for _, _, same in pairs]
+
+
+def years(when: str) -> str:
+    """A time with its year's leading zeros dropped."""
+    return re.sub(r"^0+(?=\d+-)", "", when)
+
+
 def test_times_read_as_python_reads_them():
     rng = random.Random(3)
     texts = [
@@ -1300,11 +1319,14 @@ def test_times_read_as_python_reads_them():
         ), text
     rest = answers[len(texts) :]
     for stamp, answer in zip(stamps, rest, strict=False):
-        assert answer["when"] == rp._when(stamp), stamp
+        # strftime's %Y is "1" in glibc and "0001" on macOS (and in Pythons
+        # that pad it); the page writes "0001" and takes either
+        assert years(answer["when"]) == years(rp._when(stamp)), stamp
         seconds = rp._seconds(stamp)
         assert answer["seconds"] == seconds or (
             seconds is None and answer["seconds"] is None
         ), stamp
+    assert rest[stamps.index(-62135596800.0)]["when"] == "0001-01-01 00:00:00"
     for path, answer in zip(paths, rest[len(stamps) :], strict=True):
         import posixpath
 
