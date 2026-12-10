@@ -1,0 +1,72 @@
+{{- if .Values.agentLockdown.enabled }}
+{{- $gateways := .Values.agentLockdown.gatewaySelector }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "privatevault.fullname" . }}-agent-lockdown
+  labels:
+    {{- include "privatevault.labels" . | nindent 4 }}
+spec:
+  # ADR 0065: the agents reach PrivateVault, the gateways and DNS, and only
+  # the gateways reach them.
+  podSelector:
+    matchLabels:
+      {{- toYaml .Values.agentLockdown.agentSelector | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    {{- if .Values.a2aGateway.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "privatevault.a2aSelectorLabels" . | nindent 14 }}
+    {{- end }}
+    {{- if $gateways }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $gateways | nindent 14 }}
+    {{- end }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "privatevault.selectorLabels" . | nindent 14 }}
+      ports:
+        - port: 8000
+          protocol: TCP
+    {{- if .Values.a2aGateway.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "privatevault.a2aSelectorLabels" . | nindent 14 }}
+      ports:
+        - port: {{ .Values.a2aGateway.port }}
+          protocol: TCP
+    {{- end }}
+    {{- if $gateways }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $gateways | nindent 14 }}
+      ports:
+        {{- range .Values.agentLockdown.gatewayPorts }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+    {{- end }}
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- with .Values.agentLockdown.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

@@ -226,6 +226,8 @@ jobs:
         run: docker run --rm privatevault-agent-dna python -m agent_dna.pq_tls --require
       - name: Image carries the PostgreSQL driver and the AWS KMS client
         run: docker run --rm privatevault-agent-dna python -c "import psycopg, psycopg_pool, boto3"
+      - name: Image runs the A2A gateway (ADR 0065)
+        run: docker run --rm privatevault-agent-dna python -m agent_dna.a2a keygen
 
   gate:
     runs-on: ubuntu-latest

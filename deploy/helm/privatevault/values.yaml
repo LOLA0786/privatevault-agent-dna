@@ -60,6 +60,9 @@ config:
   # The operations each capability may perform (ADR 0025). With the secure
   # profile on and this empty, the API refuses every mint.
   operationsKey: ""
+  # Channels between agents (ADR 0063, 0065): the key holding the channels
+  # file. Empty: channel.write and channel.read are ordinary capabilities.
+  channelsKey: ""
 
 # Signing keys in a KMS (ADR 0023). A reference here replaces the matching
 # seed in the Secret. Give the ServiceAccount KMS sign permission (IRSA /
@@ -117,3 +120,41 @@ topologySpread:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# The A2A gateway (ADR 0065): agents speak A2A to it, never to each other.
+# It runs from the same image, decides on this release's API and holds the
+# peers' credentials.
+a2aGateway:
+  enabled: false
+  replicaCount: 1
+  port: 8090
+  # The key, in the ConfigMap config.name, holding the gateway's JSON file.
+  # Its privatevault.url names this release's Service.
+  configKey: a2a-gateway.json
+  # An existing Secret whose keys become the gateway's environment: each
+  # peer's PrivateVault key and credentials the JSON file names.
+  secretName: ""
+  # The API is reached inside the cluster over plain http on its Service.
+  allowPlainHttpToPrivateVault: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+# Agents locked down to the gateways (ADR 0065): a NetworkPolicy on the agent
+# pods. They reach this API, the gateways and DNS, and nothing else; only the
+# gateways reach them. A message cannot go around the gateway on the network,
+# and one that came some other way carries no permit a receiver accepts.
+agentLockdown:
+  enabled: false
+  # Labels of the agent pods to lock down. Required.
+  agentSelector: {}
+  # Labels of other gateway pods agents use, such as MCP gateways, and their
+  # ports. The A2A gateway above is added when it is enabled.
+  gatewaySelector: {}
+  gatewayPorts: [8088]
+  # More egress rules for what agents still need, such as their model's API
+  # through an egress proxy. Each one is a way out: keep it to what is needed.
+  extraEgress: []
