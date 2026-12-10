@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4001+ automated tests, run in CI on every commit
+- 4035+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1425,3 +1425,36 @@ and every reader (`tests/test_channels.py`). Limits:
   erase it again after a restore.
 - Hidden-character rules follow the Unicode version of the Python running
   the gate: a character newer than that is unassigned to it, and held.
+
+## The only path between agents (ADR 0065)
+
+A message carries its signed decision, and a receiver accepts it only with
+that permit, once, for exactly those bytes; A2A goes through a gateway,
+hand-offs and stores through decisions, agent pods are confined to the
+gateways, and `pv channels coverage` matches deliveries to decisions
+(`tests/test_a2a.py`, `tests/test_coverage.py`). Limits:
+
+- It is the only path only where every piece is deployed. Agents that share
+  a process, a filesystem, a database credential or a network route the
+  operator left open can still talk without a record. The NetworkPolicy
+  confines only the pods it selects, and only on a cluster whose network
+  plugin enforces NetworkPolicy.
+- Hand-offs inside one process (Claude Code subagents, the framework
+  adapters) are decided and recorded, but there is no separate receiver to
+  check a permit: code in the same process can hand an object over
+  directly. The OpenAI Agents SDK, CrewAI and Google ADK adapters are
+  tested against stand-ins with the shape of each framework's documented
+  hook, not against the frameworks; LangGraph runs for real where it is
+  installed.
+- The coverage report covers receivers that keep receipts. A message to an
+  agent that runs no receiver, or one whose operator deleted the receiver's
+  whole ledger, is not in it. It verifies receipts against the receiver
+  keys you pin; unpinned, it says so and uses the key in the export.
+- Only the JSON-RPC binding of A2A goes through the gateway; the agent card
+  it serves drops other transports. A held message or answer is not
+  delivered later by itself.
+- The TypeScript receiver verifies Ed25519 decision signatures only, and
+  refuses a hybrid Ed25519 + ML-DSA-65 envelope; integers past 2^53 lose
+  precision in its parsed body (the decided text keeps them).
+- Each message and answer costs a decision round trip, and A2A a gateway
+  hop; no latency figure is claimed for either.

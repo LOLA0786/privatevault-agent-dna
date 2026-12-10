@@ -22,6 +22,15 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | trunc 63 | trimSuffix "-" }}
 {{- end -}}
 
+{{- define "privatevault.a2aName" -}}
+{{- printf "%s-a2a" (include "privatevault.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "privatevault.a2aSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "privatevault.name" . }}-a2a
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
 {{- define "privatevault.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create -}}
 {{- default (include "privatevault.fullname" .) .Values.serviceAccount.name -}}
@@ -67,5 +76,14 @@ the same rules the API enforces at start-up.
 {{- end -}}
 {{- if and .Values.image.digest (not (hasPrefix "sha256:" .Values.image.digest)) -}}
 {{- fail "image.digest must be sha256:<hex>" -}}
+{{- end -}}
+{{- if and .Values.a2aGateway.enabled (not .Values.a2aGateway.secretName) -}}
+{{- fail "a2aGateway.secretName is required: an existing Secret with each peer's PrivateVault key and credentials" -}}
+{{- end -}}
+{{- if and .Values.agentLockdown.enabled (not .Values.agentLockdown.agentSelector) -}}
+{{- fail "agentLockdown.agentSelector is required: the labels of the agent pods to lock down" -}}
+{{- end -}}
+{{- if and .Values.agentLockdown.enabled (not .Values.agentLockdown.gatewaySelector) (not .Values.a2aGateway.enabled) -}}
+{{- fail "agentLockdown needs gatewaySelector or a2aGateway.enabled: locked-down agents must reach a gateway" -}}
 {{- end -}}
 {{- end -}}

@@ -81,6 +81,7 @@ network lives under `network/`.
 | `docker-compose.yml`, `docker-compose.platform.yml` | runs | Single-host and platform compose files |
 | `network/` | ships | Receiver kit: the system-of-record side of the permit network (`network/receiver_kit`) |
 | `privatevault-gate/` | ships | npm package: MCP gate for coding agents |
+| `sdk/` | ships | `sdk/typescript`: send agent messages through PrivateVault and accept one only with its signed permit (ADR 0065); the Python side is `agent_dna/messages.py` |
 | `distributions/` | ships | Standalone bundles: `pvscan` (read-only agent capability inventory) and a coding-agent evaluation harness |
 | `dashboard/` | ships | Operator console: read-only web view of health, composition, blocked actions, divergence and chain state |
 

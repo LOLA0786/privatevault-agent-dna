@@ -2,9 +2,16 @@
 """PrivateVault gate for Claude Code (PreToolUse hook).
 
 Before Claude Code runs a shell command, reads or writes a file, fetches a
-URL or calls an MCP tool, this hook asks a PrivateVault API (POST
-/v1/decide) whether the action is allowed, and every decision is sealed
-into PrivateVault's hash-chained ledger.
+URL, calls an MCP tool or hands work to a subagent, this hook asks a
+PrivateVault API (POST /v1/decide) whether the action is allowed, and every
+decision is sealed into PrivateVault's hash-chained ledger.
+
+A hand-off to a subagent (the Task or Agent tool) and a message to a running
+one (SendMessage) are messages between agents, so they are decided as
+``channel.write`` to ``subagent.<type>`` (or ``subagent.messages``) with the
+whole tool input as the body, in NFC (ADR 0063). With PV_CHANNELS_FILE set
+on the server those channels are checked like any other; pv_posttool.py
+checks the subagent's answer on its way back.
 
 With each file path it sends the path's zone, and with each URL the kind
 of host, so the policy can tell PrivateVault's own state, Claude Code and
@@ -70,6 +77,7 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -87,6 +95,12 @@ BOUND_BINDING = "pv-hybrid-envelope/2"
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 READ_TOOLS = {"Read", "Grep"}
+# Hand-offs between agents (ADR 0063): Claude Code's subagent tool, by either
+# of its names, and a follow-up message to a running subagent.
+SUBAGENT_TOOLS = {"Task", "Agent"}
+MESSAGE_TOOLS = {"SendMessage"}
+CHANNEL_WRITE = "channel.write"
+DEFAULT_SUBAGENT = "general-purpose"
 # Same names as agent_dna.shell_guard._SENSITIVE (tests keep them in step).
 SENSITIVE = re.compile(
     r"(^|/)(\.env(\.[^/]*)?|\.netrc|\.npmrc|\.pypirc|\.git-credentials|"
@@ -132,8 +146,34 @@ def start_hint() -> str:
     )
 
 
+def nfc(value: Any) -> Any:
+    """Every string in a JSON value in NFC, as the server decides on it."""
+    if isinstance(value, str):
+        return unicodedata.normalize("NFC", value)
+    if isinstance(value, list):
+        return [nfc(item) for item in value]
+    if isinstance(value, dict):
+        return {nfc(key): nfc(item) for key, item in value.items()}
+    return value
+
+
+def subagent_channel(tool_name: str, tool_input: dict[str, Any]) -> str:
+    """The channel a hand-off is written to: one per kind of subagent."""
+    if tool_name in MESSAGE_TOOLS:
+        return "subagent.messages"
+    kind = tool_input.get("subagent_type") or DEFAULT_SUBAGENT
+    return f"subagent.{kind}"
+
+
 def capability_for(tool_name: str, tool_input: dict[str, Any]) -> tuple[str, dict]:
     """Map a Claude Code tool call to a PrivateVault capability and arguments."""
+    if tool_name in SUBAGENT_TOOLS or tool_name in MESSAGE_TOOLS:
+        # A message to another agent is an action (ADR 0063): the whole
+        # input is the body, so the signed decision names every byte of it.
+        return CHANNEL_WRITE, {
+            "channel": subagent_channel(tool_name, tool_input),
+            "body": nfc(tool_input),
+        }
     if tool_name == "Bash":
         return "shell.exec", {"command": str(tool_input.get("command", ""))}
     if tool_name in READ_TOOLS:
@@ -407,7 +447,7 @@ def input_too_large(capability: str, tool_input: dict[str, Any]) -> str | None:
     """Why this input is refused before asking PrivateVault, or None. MCP and
     other tools send their whole input; a preview would let the hidden part
     through unchecked."""
-    if capability.split(".", 1)[0] not in ("mcp", "tool"):
+    if capability.split(".", 1)[0] not in ("mcp", "tool", "channel"):
         return None
     size = len(_canonical(tool_input))
     if size <= MAX_INPUT_BYTES:
@@ -655,7 +695,8 @@ def main() -> int:
         capability, arguments = capability_for(tool_name, tool_input)
         cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else os.getcwd()
         arguments = classify(capability, arguments, cwd)
-        arguments["input_sha256"] = input_sha256(tool_input)
+        if capability != CHANNEL_WRITE:  # a message's body is its whole input
+            arguments["input_sha256"] = input_sha256(tool_input)
         payload = {
             "agent_id": os.environ.get("PV_AGENT_ID", "claude-code"),
             "capability": capability,

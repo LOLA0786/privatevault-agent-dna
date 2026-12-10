@@ -1,0 +1,33 @@
+# CI: the A2A gateway, channels, and agents locked down to the gateways
+# (ADR 0065), on a single SQLite replica
+replicaCount: 1
+postgres:
+  enabled: false
+persistence:
+  enabled: true
+  size: 1Gi
+secrets:
+  name: pv-secrets
+config:
+  name: pv-config
+  presenterBundleKey: presenter-bundle.json
+  channelsKey: channels.json
+signing:
+  trustedPublicKeys: "0000000000000000000000000000000000000000000000000000000000000000"
+a2aGateway:
+  enabled: true
+  secretName: pv-a2a-secrets
+agentLockdown:
+  enabled: true
+  agentSelector:
+    privatevault.ai/agent: "true"
+  gatewaySelector:
+    privatevault.ai/gateway: mcp
+  gatewayPorts: [8088]
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.0/16
+      ports:
+        - port: 3128
+          protocol: TCP

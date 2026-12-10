@@ -44,6 +44,16 @@ command is later not the pinned one.
 The child gets only a short list of ordinary variables (PATH, HOME, locale,
 temp folders), the ones named with ``--pass-env`` (a proxy, a CA bundle) and
 its credentials: not your shell's other secrets.
+
+With ``--store`` (ADR 0065) the server is a store agents share, such as a
+memory server or a vector store, and it becomes a channel: its writes and
+reads are decided as ``channel.write`` and ``channel.read`` on your
+PrivateVault (``PV_ENFORCE_URL``, ``PV_API_KEY``, ``PV_AGENT_ID``) before the
+local decision, and any tool named neither a write nor a read is refused
+(``agent_dna/quickstart/stores.py``).
+
+    pv wrap --name memory --store store.memory --store-writes create_entities,add_observations \
+        --store-reads read_graph,search_nodes,open_nodes -- npx -y @modelcontextprotocol/server-memory
 """
 
 from __future__ import annotations
@@ -57,6 +67,7 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from agent_dna.gateway.credentials import UpstreamCredentials
 from agent_dna.quickstart import (
@@ -266,6 +277,28 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
         help="start the server only from the files pinned for it (pv pin, ADR "
         "0060); with a command after --, pin it the first time it starts",
     )
+    wrap.add_argument(
+        "--store",
+        metavar="CHANNEL",
+        help="the server is a store agents share: decide its writes and reads "
+        "as writes and reads of this channel on your PrivateVault "
+        "(PV_ENFORCE_URL, PV_API_KEY, PV_AGENT_ID; ADR 0065)",
+    )
+    wrap.add_argument(
+        "--store-writes",
+        action="append",
+        default=[],
+        metavar="TOOLS",
+        help="with --store: the tools that put things in the store (comma list)",
+    )
+    wrap.add_argument(
+        "--store-reads",
+        action="append",
+        default=[],
+        metavar="TOOLS",
+        help="with --store: the tools that take things out (comma list); any "
+        "other tool is refused",
+    )
     wrap.add_argument("command", nargs=argparse.REMAINDER, help="-- server command")
     wrap.set_defaults(func=cmd_wrap)
 
@@ -307,6 +340,37 @@ def cmd_secret_list(args: argparse.Namespace) -> int:
         print(f"pv secret: {exc}", file=sys.stderr)
         return 2
     return 0
+
+
+def _store(args: argparse.Namespace) -> tuple[Any, Any] | None:
+    """ADR 0065: the store settings and the agent's own PrivateVault client,
+    read before the PV_* environment is replaced with the gateway's."""
+    from agent_dna.quickstart.stores import store_client, store_config
+
+    settings = store_config(args.store, args.store_writes, args.store_reads)
+    if settings is None:
+        return None
+    return settings, store_client()
+
+
+def _wrap_store(gateway: Any, name: str, store: tuple[Any, Any] | None) -> None:
+    if store is None:
+        return
+    from agent_dna.quickstart.stores import StoreChannelMiddleware
+
+    settings, client = store
+    gateway.wrap_middleware(
+        lambda inner: StoreChannelMiddleware(
+            inner, store=settings, messages=client, prefix=f"mcp.{name}."
+        )
+    )
+    print(
+        f"pv wrap: {name} is the store {settings.channel}: "
+        f"{len(settings.writes)} write tool(s) and {len(settings.reads)} read "
+        f"tool(s) decided on {client.url} as {client.agent_id}; any other "
+        "tool is refused",
+        file=sys.stderr,
+    )
 
 
 def _check_wrap_usage(
@@ -458,6 +522,7 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     try:
         _check_wrap_usage(args, command, pinned)
         name = _check_name(args.name)
+        store = _store(args)
         home = args.home.expanduser().resolve()
         prepare_home(home)
         secrets = read_secrets(secret_file(home, name))
@@ -513,6 +578,7 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     gateway.wrap_middleware(
         lambda inner: ApprovingMiddleware(inner, home, configured=configured)
     )
+    _wrap_store(gateway, name, store)
     unpassed = [
         v for v in PROXY_VARS if os.environ.get(v) and v not in credentials.passthrough
     ]

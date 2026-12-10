@@ -36,4 +36,10 @@ expect_refusal secure-without-trusted-keys "trustedPublicKeys" 'signing: {truste
 expect_refusal secure-without-lineage "lineage=enforce" 'lineage: shadow'
 expect_refusal secure-without-presenters "presenterBundleKey" 'config: {name: c, presenterBundleKey: ""}'
 expect_refusal bad-digest "image.digest must be" 'image: {digest: "latest"}'
+expect_refusal a2a-gateway-without-secret "a2aGateway.secretName is required" \
+  'a2aGateway: {enabled: true}'
+expect_refusal lockdown-without-agents "agentLockdown.agentSelector is required" \
+  'agentLockdown: {enabled: true}'
+expect_refusal lockdown-without-gateway "must reach a gateway" \
+  'agentLockdown: {enabled: true, agentSelector: {app: agent}}'
 echo "all unsafe configurations refused"

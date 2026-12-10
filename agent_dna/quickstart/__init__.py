@@ -126,6 +126,21 @@ def starter_is_current(home: Path) -> bool:
     return mine == resources.files(__package__).joinpath("policy.json").read_bytes()
 
 
+def grants_hand_offs(grants_file: Path) -> bool:
+    """Does the agent hold a grant for channel.write? The plugin decides every
+    hand-off to a subagent as one (ADR 0063); without the grant each asks."""
+    try:
+        grants = json.loads(grants_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return any(
+        isinstance(g, dict)
+        and g.get("agent_id") == AGENT_ID
+        and g.get("capability") == "channel.write"
+        for g in (grants if isinstance(grants, list) else [])
+    )
+
+
 def baseline_capabilities(grants_file: Path) -> str:
     """The drift baseline: the plugin's three capabilities plus every
     capability granted to the agent. Writing a grant is the operator saying
@@ -319,6 +334,12 @@ def _banner(host: str, port: int, home: Path, workdir: Path, dropped: list[str])
         lines.append(
             "  note       your policy.json differs from this version's starter; "
             "to take the new starter, move yours aside and restart"
+        )
+    if not grants_hand_offs(home / "grants.json"):
+        lines.append(
+            "  note       your grants.json has no grant for channel.write, so every "
+            "hand-off to a subagent asks you first (ADR 0063); to allow them, add "
+            '{"agent_id": "claude-code", "capability": "channel.write"} and restart'
         )
     from agent_dna.quickstart.sandbox import SETTINGS_NAME, missing_requirements
 

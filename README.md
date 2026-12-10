@@ -28,7 +28,7 @@ agent ──► POST /v1/decide ──► precedence engine ──► 200 / 202 
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                    # 4001+ tests
+python -m pytest -q                    # 4035+ tests
 ```
 
 Three properties worth checking before reading further:
@@ -301,6 +301,22 @@ key to read. Agents joined by contact are one party: a checker that talked
 to the maker cannot approve, and `require_distinct.party` counts voters who
 talked once. Details: [docs/MULTI-AGENT-SECURITY.md](docs/MULTI-AGENT-SECURITY.md);
 tests: `tests/test_channels.py`.
+
+## The only path between agents (ADR 0065)
+
+A message carries its decision: an allowed `channel.write` comes back with
+its signed record, and the receiving agent accepts the message only with
+that permit, for exactly those bytes, once, recently, from a key it pins,
+keeping a signed receipt of everything it was handed. The paths agents
+actually use go through it: A2A through a gateway (`python -m agent_dna.a2a
+gateway`) that decides every message, task lookup and answer, with
+`A2AReceiver` in front of each agent's A2A server; Claude Code subagent
+hand-offs; OpenAI Agents SDK, LangGraph, CrewAI and Google ADK hand-offs
+(`agent_dna/handoffs.py`); and shared memory and vector stores behind
+`pv wrap --store`. The Helm chart runs the gateway and locks agent pods
+down to it. `pv channels coverage` matches every delivery to its decision:
+"N delivered, N decided, 0 went around". SDKs: `agent_dna/messages.py` and
+`sdk/typescript`. Tests: `tests/test_a2a.py`, `tests/test_coverage.py`.
 
 ## MCP
 

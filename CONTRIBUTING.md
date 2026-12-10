@@ -42,7 +42,8 @@ uv run python tools/verify_records.py /tmp/ci_vecs/clean.jsonl
 
 Dashboard changes: in `dashboard/`, `npm ci`, `npm run test:deps`,
 `npm run audit:check`, `npm run lint` and `npm run build`. Changes to
-`privatevault-gate/`: `npm ci` and `npm test` there. Rust changes:
+`privatevault-gate/` or `sdk/typescript/`: `npm ci` and `npm test` there.
+Rust changes:
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and
 `cargo test` from `rust/`.
 

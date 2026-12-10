@@ -924,6 +924,9 @@ def build_parser() -> argparse.ArgumentParser:
     from agent_dna.mcp_control.pin_cli import add_parser as add_pin_parser
 
     add_pin_parser(sub)
+    from agent_dna.coverage import add_parser as add_channels_parser
+
+    add_channels_parser(sub)
 
     return p
 

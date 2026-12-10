@@ -9,5 +9,6 @@ jsonschema>=4.21
 pynacl>=1.5
 PyYAML>=6.0
 mcp>=2.2,<3
+httpx2>=2.5.0
 prometheus-client>=0.20
 cryptography>=44
