@@ -17,6 +17,7 @@ signatures, hashes and operator-pinned configuration, no model.
 | **Replay.** A cleared quorum or a delegation presentation is used again on another replica. | Single-use ledger shared by every replica: PostgreSQL, or one SQLite file; one transaction per use. | `nonce_ledger.py` | Yes. PostgreSQL automatically with `PV_DATABASE_URL`, else `PV_CONSENSUS_NONCE_DB`. |
 | **Deniability.** Each party's log is its own word. | Each party keeps the other's signed checkpoints and audits later exports against them. | `counterparty.py` | No. Library and receipts. |
 | **Messages nobody can read.** Agents pass each other vectors, notes to a later run, or posts to a board they set up themselves. | Every message is a `channel.write` decided on `/v1/decide`, held to its channel's pinned format, recorded as a signed event, with contact between writer and readers. | `channels.py` | Yes, via `PV_CHANNELS_FILE` (ADR 0063). |
+| **Messages that go around.** An agent calls another directly, hands off inside a framework, or leaves a note in a shared store. | A message carries its decision and the receiver accepts it only with that permit; A2A, framework hand-offs and stores go through decisions; agents are locked down to the gateways; coverage matches every delivery to its decision. | `message_permits.py`, `a2a/`, `handoffs.py`, `quickstart/stores.py`, `coverage.py` | Yes, where each piece is deployed (ADR 0065). |
 
 ## Delegation (`pv-delegation/1`)
 
@@ -289,6 +290,45 @@ do not include it, and with API keys off nothing can read a kept message.
 Every read and erasure is itself an event. An invalid file refuses startup;
 a file that stops loading refuses every write until it loads.
 Tests: `tests/test_channels.py`.
+
+## The only path between agents (ADR 0065)
+
+A channel check only sees the messages sent through it. ADR 0065 makes it
+the only way through:
+
+- **The permit.** An allowed `channel.write` returns its signed decision
+  record: the message's permit. `MessageReceiver`
+  (`agent_dna/message_permits.py`; `sdk/typescript` for Node) accepts a
+  message only with a permit signed by a key it pins, for exactly this
+  channel and body (`arguments_digest`), decided in the last five minutes,
+  and never accepted before. Every request it is handed, accepted or
+  refused, is a `pv-message-receipt/0.1` in one hash chain signed with the
+  receiver's own key. `channel.read` (arguments `{"channel", "query"}`) lets
+  only a reader the channel names read, and is a `channel_read` event.
+- **A2A.** `python -m agent_dna.a2a gateway --config a2a.json` fronts each
+  peer at `/a2a/<peer>`. Messages are `channel.write` on the peer's channel,
+  forwarded with the permit in `params.metadata.privatevault`; task lookups
+  are `channel.read` of its answer channel with only the id passed on; every
+  answer and streamed event is the peer's own `channel.write` on its answer
+  channel; push notification settings are refused. `A2AReceiver` wraps the
+  peer's A2A server: no permit, no request.
+- **Hand-offs.** The Claude Code plugin checks `Task`, `Agent` and
+  `SendMessage`, and the subagent's answer. `agent_dna/handoffs.py` covers
+  OpenAI Agents SDK hand-offs, LangGraph nodes, CrewAI task outputs and
+  Google ADK agents.
+- **Stores.** `pv wrap --store <channel> --store-writes ... --store-reads
+  ...` decides a shared memory or vector store's writes and reads as channel
+  writes and reads; any other tool is refused.
+- **The network.** The Helm chart's `a2aGateway` and `agentLockdown` run the
+  gateway and confine agent pods to the API, the gateways and DNS.
+- **Coverage.** `pv channels coverage` verifies the channel chain and each
+  receiver's receipts and matches every delivery to its decision: "N
+  delivered, N decided, 0 went around", with the refusals at the door by
+  reason.
+
+Tests: `tests/test_message_permits.py`, `tests/test_a2a.py`,
+`tests/test_stores.py`, `tests/test_coverage.py`, `tests/test_handoffs.py`,
+`tests/test_sdk_vectors.py`, and `npm test` in `sdk/typescript`.
 
 ## Single use across replicas
 

@@ -34,7 +34,7 @@ const receiver = new MessageReceiver({
   receiptKey: process.env.PV_RECEIVER_KEY!,  // this receiver's own seed
   ledger: new FileLedger("/var/lib/payments/messages.jsonl"),
 });
-const accepted = receiver.receive(requestBodyText); // throws MessageRefusedError
+const accepted = receiver.receive(requestBodyText); // MessageRefusedError, or JsonError for text that is not JSON
 ```
 
 `receive` takes the message as the text it arrived as. It accepts it only

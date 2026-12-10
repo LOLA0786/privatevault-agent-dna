@@ -5,6 +5,41 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The only path between agents (ADR 0065)
+- **A message carries its decision.** An allowed `channel.write` returns its
+  signed record: the permit. `MessageReceiver` accepts a message only with a
+  permit signed by a pinned key, for exactly that channel and body, decided in
+  the last five minutes and never accepted before, and keeps a signed,
+  hash-chained `pv-message-receipt/0.1` of everything it was handed, in its
+  own key. `channel.read` lets only a reader the channel names read.
+  `tests/test_message_permits.py::test_a_permit_admits_its_message_once`,
+  `::test_a_permit_for_other_bytes_is_refused`,
+  `::test_only_a_named_reader_may_read_a_channel`.
+- **A2A goes through a gateway.** `python -m agent_dna.a2a gateway` decides
+  every message (`channel.write`, forwarded with its permit), task lookup
+  (`channel.read`) and answer, streamed ones one by one (the peer's own
+  write), and refuses push notification settings and unknown methods;
+  `A2AReceiver` in front of the peer refuses anything without a permit.
+  `tests/test_a2a.py::test_a_message_goes_through_the_gateway`,
+  `::test_a_message_around_the_gateway_is_refused_at_the_peer`,
+  `::test_streamed_answers_are_checked_one_by_one`.
+- **Claude Code subagent hand-offs are checked messages** (plugin 0.9.0):
+  `Task`, `Agent` and `SendMessage` are `channel.write`, and the answer is
+  checked on its way back.
+  `tests/test_claude_code_plugin.py::test_a_hand_off_to_a_subagent_is_a_checked_message`.
+- **Shared stores are channels.** `pv wrap --store` decides a memory or
+  vector store's writes and reads as channel writes and reads; other tools
+  are refused. `tests/test_stores.py::test_a_store_is_a_channel_end_to_end`.
+- **Helm locks agents down to the gateway.** `a2aGateway.enabled` runs the
+  gateway; `agentLockdown.enabled` puts a NetworkPolicy on agent pods; both
+  rendered and schema-checked in CI, with their refusals.
+- **`pv channels coverage`**: "N delivered, N decided, 0 went around",
+  verifying both chains. `tests/test_coverage.py`.
+- **SDKs and framework hand-offs.** `sdk/typescript` sends and receives with
+  permits and agrees with Python on real PrivateVault permits; OpenAI Agents
+  SDK, LangGraph, CrewAI and Google ADK hand-offs in `agent_dna/handoffs.py`.
+  `tests/test_sdk_vectors.py`, `tests/test_handoffs.py`.
+
 ### Agents that talked count as one party (ADR 0063, part 2)
 - **A checker in contact with the maker cannot approve.** With lineage on and
   `PV_CHANNELS_FILE` set, an approve by an agent joined to the maker by any
