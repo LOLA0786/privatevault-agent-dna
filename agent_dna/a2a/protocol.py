@@ -59,58 +59,69 @@ def is_push(method: str) -> bool:
     return method.startswith(PUSH_PREFIXES)
 
 
-class ParamsError(ValueError):
-    """params the gateway will not decide on."""
+Problem = tuple[int, str]  # a JSON-RPC error code and its message
 
 
-class GoesAroundError(ParamsError):
-    """params that would have the peer reach the caller outside the gateway."""
+def _normalizes(value: Any) -> bool:
+    try:
+        normalize_json(value)
+    except ValueError:  # two keys that become the same text
+        return False
+    return True
 
 
-def decided_params(params: Any) -> dict[str, Any]:
-    """A message's params in the form PrivateVault decides on and the peer
-    receives: every string in NFC, and no empty ``metadata``. The permit
+def message_problem(params: Any) -> Problem | None:
+    """Why a message's params will not be decided, or None. The permit
     rides in ``metadata.privatevault``, so a caller may not set it."""
     if not isinstance(params, dict):
-        raise ParamsError("params must be an object")
+        return INVALID_PARAMS, "params must be an object"
     metadata = params.get("metadata")
     if metadata is not None and not isinstance(metadata, dict):
-        raise ParamsError("params.metadata must be an object")
+        return INVALID_PARAMS, "params.metadata must be an object"
     if isinstance(metadata, dict) and PERMIT_KEY in metadata:
-        raise ParamsError(f"params.metadata.{PERMIT_KEY} is the gateway's to set")
+        return INVALID_PARAMS, f"params.metadata.{PERMIT_KEY} is the gateway's to set"
     configuration = params.get("configuration")
     if isinstance(configuration, dict) and configuration.get("pushNotificationConfig"):
-        raise GoesAroundError("push notifications go around the gateway")
-    try:
-        normalized, _ = normalize_json(params)
-    except ValueError as exc:
-        raise ParamsError(str(exc)) from exc
+        return GOES_AROUND, "push notifications go around the gateway"
+    if not _normalizes(params):
+        return INVALID_PARAMS, "two keys in params are the same text once normalized"
+    return None
+
+
+def decided_params(params: dict[str, Any]) -> dict[str, Any]:
+    """A message's params in the form PrivateVault decides on and the peer
+    receives: every string in NFC, and no empty ``metadata``. Only for
+    params ``message_problem`` passed."""
+    normalized, _ = normalize_json(params)
     if normalized.get("metadata") in (None, {}):
         normalized.pop("metadata", None)
     return dict(normalized)
 
 
-def task_query(method: str, params: Any) -> dict[str, Any]:
-    """The params of a task method the gateway passes on, and nothing else:
-    an id is a short string, and ``historyLength`` a whole number."""
+def task_problem(method: str, params: Any) -> Problem | None:
+    """Why a task method's params will not be decided, or None."""
     if params is None:
         params = {}
     if not isinstance(params, dict):
-        raise ParamsError("params must be an object")
-    kept: dict[str, Any] = {}
-    for name in TASK_METHODS[method]:
-        if name not in params:
-            continue
-        value = params[name]
-        if name == "id" and not (isinstance(value, str) and 0 < len(value) <= 256):
-            raise ParamsError("params.id must be a task id of 1 to 256 characters")
-        if name == "historyLength" and (
-            isinstance(value, bool) or not isinstance(value, int) or value < 0
-        ):
-            raise ParamsError("params.historyLength must be a whole number")
-        kept[name] = value
-    if "id" in TASK_METHODS[method] and "id" not in kept:
-        raise ParamsError("params.id is required")
+        return INVALID_PARAMS, "params must be an object"
+    wanted = TASK_METHODS[method]
+    task = params.get("id")
+    if "id" in wanted and not (isinstance(task, str) and 0 < len(task) <= 256):
+        return INVALID_PARAMS, "params.id must be a task id of 1 to 256 characters"
+    history = params.get("historyLength", 0)
+    if "historyLength" in wanted and (
+        isinstance(history, bool) or not isinstance(history, int) or history < 0
+    ):
+        return INVALID_PARAMS, "params.historyLength must be a whole number"
+    return None
+
+
+def task_query(method: str, params: Any) -> dict[str, Any]:
+    """The params of a task method the gateway passes on, and nothing else:
+    an id is a short string, and ``historyLength`` a whole number. Only for
+    params ``task_problem`` passed."""
+    given = params if isinstance(params, dict) else {}
+    kept = {name: given[name] for name in TASK_METHODS[method] if name in given}
     normalized, _ = normalize_json(kept)
     return {"method": method, "params": normalized}
 

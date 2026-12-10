@@ -40,6 +40,7 @@ from agent_dna.message_permits import (
     REPLAYED,
     MessageReceiver,
     MessageRefusedError,
+    Refused,
     verify_message_receipts,
 )
 from agent_dna.messages import (
@@ -132,8 +133,11 @@ def test_a_permit_for_other_bytes_is_refused(world, tmp_path):
     )
 
     receiver.accept(DESK, sent.body, permit)  # still unused: every refusal kept it
+    again = receiver.examine(DESK, sent.body, permit)  # the same, without raising
+    assert isinstance(again, Refused) and again.code == REPLAYED
+    assert again.receipt["receipt"]["outcome"] == REFUSED
     kinds = [r["receipt"]["code"] for r in receiver.receipts()]
-    assert kinds[-1] is None and kinds.count(None) == 1
+    assert kinds[-2:] == [None, REPLAYED] and kinds.count(None) == 1
 
 
 def test_held_and_refused_messages_raise(world, tmp_path):

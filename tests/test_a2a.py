@@ -19,6 +19,8 @@ Claims -> tests:
   - Push notifications, unknown methods and batches are refused on both
     sides -> test_ways_around_are_refused
   - The agent card points at the gateway -> test_the_card_points_at_the_gateway
+  - A failure says what failed and nothing more: no exception text reaches a
+    caller -> test_failures_say_what_failed_and_nothing_more
   - A bad gateway file refuses startup -> test_a_bad_gateway_file_refuses_startup
 """
 
@@ -26,7 +28,7 @@ from __future__ import annotations
 
 import json
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -44,6 +46,7 @@ from agent_dna.a2a.protocol import (
     REFUSED,
     REPLY_REFUSED,
     UNAUTHENTICATED,
+    UNAVAILABLE,
 )
 from agent_dna.message_permits import (
     ADMITTED,
@@ -169,8 +172,8 @@ def a2a(world, tmp_path):
     with world.client() as pv:
         app = create_gateway(
             config,
-            pv_transport=httpx.ASGITransport(app=pv.app),
-            peer_transport=httpx.ASGITransport(app=guarded),
+            pv_transport=httpx2.ASGITransport(app=pv.app),
+            peer_transport=httpx2.ASGITransport(app=guarded),
         )
         with TestClient(app) as gateway, TestClient(guarded) as direct:
             yield {
@@ -338,7 +341,7 @@ def test_a_replayed_permit_is_refused_at_the_peer(world, a2a):
 
     guarded = Recorder(A2AReceiver(a2a["peer"].app, inner))
     with TestClient(guarded) as peer:
-        peer_transport = httpx.ASGITransport(app=guarded)
+        peer_transport = httpx2.ASGITransport(app=guarded)
         config = config_from_dict(
             {
                 "privatevault": {"url": "http://127.0.0.1"},
@@ -358,7 +361,7 @@ def test_a_replayed_permit_is_refused_at_the_peer(world, a2a):
         )
         app = create_gateway(
             config,
-            pv_transport=httpx.ASGITransport(app=a2a["pv"].app),
+            pv_transport=httpx2.ASGITransport(app=a2a["pv"].app),
             peer_transport=peer_transport,
         )
         with TestClient(app) as gateway:
@@ -504,3 +507,63 @@ def test_a_bad_gateway_file_refuses_startup(world):
     del no_answer["peers"]["payments"]["answer"]
     with pytest.raises(GatewayConfigError, match="answer must be an object"):
         config_from_dict(no_answer, env={"K": "key"})
+
+
+def test_failures_say_what_failed_and_nothing_more(world, tmp_path):
+    def unreachable(request):
+        raise httpx2.ConnectError("secret-host.internal:8000 refused (errno 111)")
+
+    config = config_from_dict(
+        {
+            "privatevault": {"url": "http://127.0.0.1"},
+            "peers": {
+                "payments": {
+                    "url": "http://payments.internal/",
+                    "channel": DESK,
+                    "answer": {
+                        "channel": ANSWERS,
+                        "agent_id": "payments",
+                        "api_key_env": "K",
+                    },
+                }
+            },
+        },
+        env={"K": world.keys["payments"]},
+    )
+    down = create_gateway(
+        config,
+        pv_transport=httpx2.MockTransport(unreachable),
+        peer_transport=httpx2.MockTransport(unreachable),
+    )
+    with TestClient(down) as gateway:
+        reply = gateway.post(
+            "/a2a/payments", json=_send("hello"), headers=_as(world, "planner")
+        )
+    error = reply.json()["error"]
+    assert error["code"] == UNAVAILABLE
+    assert "could not be asked" in error["message"]
+    assert "secret-host" not in reply.text and "errno" not in reply.text
+
+    with world.client() as pv:
+        peerless = create_gateway(
+            config,
+            pv_transport=httpx2.ASGITransport(app=pv.app),
+            peer_transport=httpx2.MockTransport(unreachable),
+        )
+        with TestClient(peerless) as gateway:
+            reply = gateway.post(
+                "/a2a/payments", json=_send("hello"), headers=_as(world, "planner")
+            )
+            assert reply.json()["error"] == {
+                "code": UNAVAILABLE,
+                "message": "payments could not be reached",
+            }
+            twins = {
+                **_send("x"),
+                "params": {"message": {"e\u0301": 1, "\u00e9": 2}},
+            }
+            reply = gateway.post(
+                "/a2a/payments", json=twins, headers=_as(world, "planner")
+            )
+            assert reply.json()["error"]["code"] == INVALID_PARAMS
+            assert "same text once normalized" in reply.json()["error"]["message"]

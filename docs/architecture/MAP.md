@@ -48,7 +48,7 @@ flowchart LR
   n0 -->|1| n20
   n0 -->|1| n21
   n0 -->|2| n25
-  n1 -->|5| n0
+  n1 -->|6| n0
   n2 -->|2| n0
   n3 -->|3| n15
   n3 -->|1| n24
@@ -135,8 +135,8 @@ flowchart LR
 |---|---:|---:|
 | `agent_dna.authority_v01` | 47 | 1 |
 | `agent_dna.decision` | 32 | 6 |
+| `agent_dna` | 31 | 21 |
 | `agent_dna.trace` | 31 | 0 |
-| `agent_dna` | 30 | 21 |
 | `agent_dna.advisory` | 19 | 0 |
 | `agent_dna.checkpoint` | 16 | 6 |
 | `agent_dna.execution_v01` | 15 | 5 |

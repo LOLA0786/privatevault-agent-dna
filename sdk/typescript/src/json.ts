@@ -175,8 +175,11 @@ export function pythonFloat(x: number): string {
   const fraction = dot < 0 ? "" : mantissa.slice(dot + 1);
   let digits = whole + fraction;
   let point = whole.length + (exponentText ? parseInt(exponentText, 10) : 0);
-  const lead = digits.length - digits.replace(/^0+/, "").length;
-  digits = digits.slice(lead).replace(/0+$/, "");
+  let lead = 0;
+  while (lead < digits.length && digits[lead] === "0") lead += 1;
+  let end = digits.length;
+  while (end > lead && digits[end - 1] === "0") end -= 1;
+  digits = digits.slice(lead, end);
   point -= lead;
   const exponent = point - 1;
   if (exponent < -4 || exponent >= 16) {

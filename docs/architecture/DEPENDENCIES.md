@@ -37,14 +37,14 @@ flowchart BT
   L3 -.->|5 upward| L4
   L3 -.->|1 upward| L5
   L4 -.->|1 upward| L5
-  L5 -.->|2 upward| L6
+  L5 -.->|3 upward| L6
 ```
 
 ## L6: Composition and entry points
 
 | Module | What it is | Depends on (core) | Used by |
 |---|---|---|---|
-| `agent_dna` | Public Python API for PrivateVault Agent DNA | `agent_dna.advisory`, `agent_dna.allowlist`, `agent_dna.authorization`, `agent_dna.change_management`, `agent_dna.confidence`, `agent_dna.decision`, `agent_dna.diff`, `agent_dna.discovery`, `agent_dna.dynamics`, `agent_dna.fingerprint`, `agent_dna.invariant_engine`, `agent_dna.invariants`, `agent_dna.manifold`, `agent_dna.profile_store`, `agent_dna.reference_policies`, `agent_dna.runtime`, `agent_dna.scorer`, `agent_dna.security`, `agent_dna.similarity`, `agent_dna.timeline`, `agent_dna.trace` | 8: `agent_dna.checkpoint`, `agent_dna.checkpointer`, `agent_dna.composition`, `agent_dna.log_tree`, `agent_dna.mcp_control.fingerprint_log`, ... |
+| `agent_dna` | Public Python API for PrivateVault Agent DNA | `agent_dna.advisory`, `agent_dna.allowlist`, `agent_dna.authorization`, `agent_dna.change_management`, `agent_dna.confidence`, `agent_dna.decision`, `agent_dna.diff`, `agent_dna.discovery`, `agent_dna.dynamics`, `agent_dna.fingerprint`, `agent_dna.invariant_engine`, `agent_dna.invariants`, `agent_dna.manifold`, `agent_dna.profile_store`, `agent_dna.reference_policies`, `agent_dna.runtime`, `agent_dna.scorer`, `agent_dna.security`, `agent_dna.similarity`, `agent_dna.timeline`, `agent_dna.trace` | 9: `agent_dna.a2a.gateway`, `agent_dna.checkpoint`, `agent_dna.checkpointer`, `agent_dna.composition`, `agent_dna.log_tree`, ... |
 | `agent_dna.a2a.__main__` | python -m agent_dna.a2a gateway --config a2a.json \| keygen (ADR 0065) | `agent_dna.a2a.gateway`, `agent_dna.signer_python` | none |
 | `agent_dna.audit_connector` | PrivateVault Audit: read-only remote MCP server over the audit-scope API | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.server` | none |
 | `agent_dna.audit_connector.__main__` | Run PrivateVault Audit as a Streamable HTTP MCP server | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.server` | none |
@@ -87,7 +87,7 @@ flowchart BT
 | Module | What it is | Depends on (core) | Used by |
 |---|---|---|---|
 | `agent_dna.a2a` | A2A through PrivateVault (ADR 0065) | `agent_dna.a2a.gateway`, `agent_dna.a2a.receiver` | none |
-| `agent_dna.a2a.gateway` | The A2A gateway: agents speak A2A to it, never to each other (ADR 0065) | `agent_dna.a2a.protocol`, `agent_dna.channels`, `agent_dna.messages` | 2: `agent_dna.a2a`, `agent_dna.a2a.__main__` |
+| `agent_dna.a2a.gateway` | The A2A gateway: agents speak A2A to it, never to each other (ADR 0065) | `agent_dna`, `agent_dna.a2a.protocol`, `agent_dna.channels`, `agent_dna.messages` | 2: `agent_dna.a2a`, `agent_dna.a2a.__main__` |
 | `agent_dna.a2a.protocol` | A2A over JSON-RPC: the methods the gateway and receiver know (ADR 0065) | `agent_dna.channels` | 2: `agent_dna.a2a.gateway`, `agent_dna.a2a.receiver` |
 | `agent_dna.a2a.receiver` | The receiving end: nothing reaches an A2A server without a permit (ADR 0065) | `agent_dna.a2a.protocol`, `agent_dna.message_permits` | 1: `agent_dna.a2a` |
 | `agent_dna.apikeys` | API key auth for the pilot deployment. Deliberately minimal: | `agent_dna.identity` | 4: `agent_dna.composition`, `agent_dna.connector.middleware`, `agent_dna.quickstart.wrap`, `api.server` |
@@ -299,6 +299,7 @@ function (no import-time cycle); top-level ones are candidates to move.
 
 | From | To | Kind |
 |---|---|---|
+| `agent_dna.a2a.gateway` (L5) | `agent_dna` (L6) | import time |
 | `agent_dna.checkpoint` (L2) | `agent_dna` (L6) | import time |
 | `agent_dna.checkpointer` (L5) | `agent_dna` (L6) | import time |
 | `agent_dna.decide_reservation` (L3) | `agent_dna.decision` (L4) | import time |

@@ -44,6 +44,13 @@ export interface MessagesOptions {
 
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
+/** `text` without any run of `ch` at its end, in one pass (no regex). */
+export function withoutTrailing(text: string, ch: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === ch) end -= 1;
+  return text.slice(0, end);
+}
+
 export function urlIsTrustworthy(url: string): boolean {
   const parsed = new URL(url);
   if (parsed.protocol === "https:") return true;
@@ -82,7 +89,7 @@ export class Messages {
   private readonly fetcher: typeof fetch;
 
   constructor(options: MessagesOptions) {
-    this.url = (options.url ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
+    this.url = withoutTrailing(options.url ?? "http://127.0.0.1:8000", "/");
     if (!options.allowInsecureUrl && !urlIsTrustworthy(this.url)) {
       throw new Error(`${this.url} is plain http to another machine; a forged answer could allow anything. Use https.`);
     }

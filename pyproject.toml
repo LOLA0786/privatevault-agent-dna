@@ -26,6 +26,9 @@ dependencies = [
     "pynacl>=1.5",
     "PyYAML>=6.0",
     "mcp>=2.2,<3",
+    # The HTTP client of the A2A gateway, the message SDK and the coverage
+    # report (ADR 0065); already installed through mcp
+    "httpx2>=2.5.0",
     "prometheus-client>=0.20",
     # agent TLS client certificates (tools/init_secure_profile.py, ADR 0028);
     # already installed through mcp -> pyjwt[crypto]

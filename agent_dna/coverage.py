@@ -36,7 +36,7 @@ from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 
 from .channels import bare_record_hash, verify_events
 from .message_permits import (
@@ -266,7 +266,7 @@ or receipts not exported).</p>
 
 
 def fetch_events(
-    url: str, api_key: str, *, client: httpx.Client | None = None
+    url: str, api_key: str, *, client: httpx2.Client | None = None
 ) -> list[dict[str, Any]]:
     """Every channel event, oldest first, from a running PrivateVault."""
     if client is None and not url_is_trustworthy(url):
@@ -274,7 +274,7 @@ def fetch_events(
     events: list[dict[str, Any]] = []
     after = 0
     own = client is None
-    http = client or httpx.Client(timeout=30, trust_env=False)
+    http = client or httpx2.Client(timeout=30, trust_env=False)
     try:
         while True:
             response = http.get(
@@ -335,7 +335,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
             trusted_keys=[k.lower() for k in args.trusted_key],
             receiver_keys=_pins(args.receiver_key),
         )
-    except (OSError, ValueError, KeyError, httpx.HTTPError) as exc:
+    except (OSError, ValueError, KeyError, httpx2.HTTPError) as exc:
         print(f"pv channels coverage: {exc}", file=sys.stderr)
         return 2
     if args.json:

@@ -131,6 +131,11 @@
   ],
   [
    "agent_dna.a2a.gateway",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.gateway",
    "agent_dna.a2a.protocol",
    "top"
   ],
@@ -4391,7 +4396,7 @@
   ]
  ],
  "fan_in": {
-  "agent_dna": 30,
+  "agent_dna": 31,
   "agent_dna.a2a.gateway": 2,
   "agent_dna.a2a.protocol": 2,
   "agent_dna.a2a.receiver": 1,
@@ -4612,7 +4617,7 @@
   "agent_dna": 21,
   "agent_dna.a2a": 2,
   "agent_dna.a2a.__main__": 2,
-  "agent_dna.a2a.gateway": 3,
+  "agent_dna.a2a.gateway": 4,
   "agent_dna.a2a.protocol": 1,
   "agent_dna.a2a.receiver": 2,
   "agent_dna.action_v01": 1,

@@ -27,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 
@@ -184,7 +184,7 @@ def test_a_store_is_a_channel_end_to_end(live, tmp_path):
     assert _seen(log) == ["remember", "recall"]
     assert f"is the store {MEMORY}" in stderr
 
-    events = httpx.get(
+    events = httpx2.get(
         f"{url}/v1/channels/events", headers={"X-API-Key": world.keys["auditor"]}
     ).json()["events"]
     decided = [

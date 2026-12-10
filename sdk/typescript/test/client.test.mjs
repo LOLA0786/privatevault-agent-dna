@@ -62,7 +62,11 @@ test("held, refused and unanswered messages throw", async () => {
 
 test("plain http to another machine is refused, and strings are normalized", () => {
   assert.throws(() => new Messages({ url: "http://pv.example.com", apiKey: "k", agentId: "a" }), /plain http/);
-  new Messages({ url: "https://pv.example.com", apiKey: "k", agentId: "a" });
+  assert.equal(new Messages({ url: "https://pv.example.com///", apiKey: "k", agentId: "a" }).url, "https://pv.example.com");
+  const started = Date.now();
+  const slashes = new Messages({ url: `https://pv.example.com/${"/".repeat(200000)}x`, apiKey: "k", agentId: "a" });
+  assert.ok(slashes.url.endsWith("/x"));
+  assert.ok(Date.now() - started < 1000, "a URL full of slashes is read in one pass");
   assert.deepEqual(normalize({ "café": ["é", 1] }), { "café": ["é", 1] });
   assert.throws(() => normalize({ "é": 1, "é": 2 }), MessageBlockedError);
 });

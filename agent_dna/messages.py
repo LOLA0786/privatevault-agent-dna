@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-import httpx
+import httpx2
 
 from .channels import CHANNEL_READ, CHANNEL_WRITE, normalize_json
 from .message_permits import MESSAGE_PERMIT_SPEC
@@ -143,38 +143,75 @@ def _reason(body: Any) -> str:
             return str(detail)
         if body.get("reason"):
             return str(body["reason"])
+    if isinstance(body, str) and body.strip():
+        return body.strip()[:200]
     return "no reason given"
+
+
+ALLOWED = "allowed"
+HELD = "held"
+BLOCKED = "blocked"
+UNAUTHENTICATED = "unauthenticated"
+UNAVAILABLE = "unavailable"
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """A decide answer, sorted into what the asker does next. ``detail`` and
+    ``findings`` come from PrivateVault's answer, never from an exception."""
+
+    kind: str  # allowed | held | blocked | unauthenticated | unavailable
+    detail: str
+    status: int | None
+    record_hash: str | None = None
+    decision: str | None = None
+    findings: Any = None
+    answer: dict[str, Any] | None = None
+
+
+def verdict(status: int | None, body: Any, *, what: str) -> Verdict:
+    """Sort a decide answer. ``what`` names the request in the detail."""
+    answer = body if isinstance(body, dict) else None
+    record = answer.get("record") if answer is not None else None
+    record_hash = record.get("record_hash") if isinstance(record, dict) else None
+    decision = answer.get("decision") if answer is not None else None
+    channel = answer.get("channel") if answer is not None else None
+    findings = channel.get("findings") if isinstance(channel, dict) else None
+
+    def sorted_as(kind: str, detail: str) -> Verdict:
+        return Verdict(kind, detail, status, record_hash, decision, findings, answer)
+
+    if status == 200 and decision == "allow":
+        return sorted_as(ALLOWED, f"PrivateVault allowed {what}")
+    if status == 202:
+        return sorted_as(
+            HELD, f"PrivateVault held {what} for a person: {_reason(body)}"
+        )
+    if status == 403 and answer is not None and "decision" in answer:
+        return sorted_as(BLOCKED, f"PrivateVault refused {what}: {_reason(body)}")
+    if status is None:
+        return sorted_as(
+            UNAVAILABLE,
+            f"PrivateVault could not be asked about {what}: {_reason(body)}",
+        )
+    kind = UNAUTHENTICATED if status in (401, 403) else UNAVAILABLE
+    return sorted_as(
+        kind, f"PrivateVault answered {status} about {what}: {_reason(body)}"
+    )
 
 
 def outcome(status: int | None, body: Any, *, what: str) -> dict[str, Any]:
     """The decide answer for an allowed request, or the error that says why
     it was not allowed. ``what`` names the request in the error."""
-    record = body.get("record") if isinstance(body, dict) else None
-    record_hash = record.get("record_hash") if isinstance(record, dict) else None
-    if status == 200 and isinstance(body, dict) and body.get("decision") == "allow":
-        return body
-    if status == 202:
-        raise MessageHeldError(
-            f"PrivateVault held {what} for a person: {_reason(body)}",
-            record_hash=record_hash,
-            response=body,
-            status=status,
-        )
-    if status == 403 and isinstance(body, dict) and "decision" in body:
-        raise MessageBlockedError(
-            f"PrivateVault refused {what}: {_reason(body)}",
-            record_hash=record_hash,
-            response=body,
-            status=status,
-        )
-    if status is None:
-        raise PrivateVaultUnavailableError(
-            f"PrivateVault could not be asked about {what}: {_reason(body)}",
-            response=body,
-        )
-    raise PrivateVaultUnavailableError(
-        f"PrivateVault answered {status} about {what}: {_reason(body)}",
-        record_hash=record_hash,
+    sorted_answer = verdict(status, body, what=what)
+    if sorted_answer.kind == ALLOWED and sorted_answer.answer is not None:
+        return sorted_answer.answer
+    error = {HELD: MessageHeldError, BLOCKED: MessageBlockedError}.get(
+        sorted_answer.kind, PrivateVaultUnavailableError
+    )
+    raise error(
+        sorted_answer.detail,
+        record_hash=sorted_answer.record_hash,
         response=body,
         status=status,
     )
@@ -189,22 +226,34 @@ def normalized_body(body: Any) -> Any:
     return normalized
 
 
-def sent_message(channel: str, body: Any, answer: dict[str, Any]) -> SentMessage:
-    """The permit in an ALLOW answer, with the body it covers."""
+UNSIGNED = (
+    "PrivateVault allowed the message but did not sign the decision; a "
+    "receiver could not check it. Set PV_RECEIPT_SIGNING_KEY on PrivateVault."
+)
+
+
+def signed_message(
+    channel: str, body: Any, answer: dict[str, Any]
+) -> SentMessage | None:
+    """The permit in an ALLOW answer, with the body it covers; None when
+    PrivateVault did not sign the decision."""
     record, envelope = answer.get("record"), answer.get("envelope")
     if not isinstance(record, dict) or not isinstance(envelope, dict):
-        raise PrivateVaultUnavailableError(
-            "PrivateVault allowed the message but did not sign the decision; "
-            "a receiver could not check it. Set PV_RECEIPT_SIGNING_KEY on "
-            "PrivateVault.",
-            response=answer,
-        )
+        return None
     return SentMessage(
         channel=channel,
         body=body,
         permit={"spec": MESSAGE_PERMIT_SPEC, "record": record, "envelope": envelope},
         record_hash=str(record.get("record_hash")),
     )
+
+
+def sent_message(channel: str, body: Any, answer: dict[str, Any]) -> SentMessage:
+    """The permit in an ALLOW answer, with the body it covers."""
+    sent = signed_message(channel, body, answer)
+    if sent is None:
+        raise PrivateVaultUnavailableError(UNSIGNED, response=answer)
+    return sent
 
 
 class Messages:
@@ -216,7 +265,7 @@ class Messages:
         *,
         api_key: str,
         agent_id: str,
-        client: httpx.Client | None = None,
+        client: httpx2.Client | None = None,
         timeout: float = 8.0,
     ) -> None:
         if client is None and not url_is_trustworthy(url):
@@ -248,11 +297,11 @@ class Messages:
                 )
             else:
                 # Not through a proxy: the answer decides what is sent.
-                with httpx.Client(timeout=self._timeout, trust_env=False) as client:
+                with httpx2.Client(timeout=self._timeout, trust_env=False) as client:
                     response = client.post(
                         f"{self.url}/v1/decide", json=payload, headers=self._headers
                     )
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             return None, f"{type(exc).__name__}: {exc}"
         try:
             return response.status_code, response.json()

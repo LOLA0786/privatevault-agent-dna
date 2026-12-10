@@ -29,6 +29,7 @@ receivers' permit check are what make this the only path.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -41,26 +42,24 @@ from types import MappingProxyType
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-import httpx
+import httpx2
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from ..channels import CHANNEL_READ, CHANNEL_WRITE
+from .. import messages as sdk
+from ..channels import CHANNEL_READ, CHANNEL_WRITE, normalize_json
 from ..messages import (
-    MessageBlockedError,
-    MessageError,
-    MessageHeldError,
+    UNSIGNED,
+    Verdict,
     decide_payload,
-    normalized_body,
-    outcome,
-    sent_message,
+    signed_message,
     url_is_trustworthy,
+    verdict,
 )
 from .protocol import (
     CARD_PATHS,
     GOES_AROUND,
     HELD,
-    INVALID_PARAMS,
     INVALID_REQUEST,
     MESSAGE_METHODS,
     METHOD_NOT_FOUND,
@@ -71,14 +70,17 @@ from .protocol import (
     TASK_METHODS,
     UNAUTHENTICATED,
     UNAVAILABLE,
-    GoesAroundError,
-    ParamsError,
+    Problem,
     attach_permit,
     decided_params,
     is_push,
+    message_problem,
     rpc_error,
+    task_problem,
     task_query,
 )
+
+_LOG = logging.getLogger("pv.a2a")
 
 DEFAULT_MAX_REQUEST_BYTES = 4 * 1024 * 1024
 CARD_SECONDS = 300.0
@@ -237,25 +239,28 @@ def _parse(body: bytes) -> Any:
     return json.loads(body, parse_constant=_no_constant)
 
 
-def _refusal_data(exc: MessageError) -> dict[str, Any]:
-    data: dict[str, Any] = {"record_hash": exc.record_hash}
-    response = exc.response
-    if isinstance(response, dict):
-        data["decision"] = response.get("decision")
-        channel = response.get("channel")
-        if isinstance(channel, dict):
-            data["findings"] = channel.get("findings")
-    return data
+def _refusal_data(sorted_answer: Verdict) -> dict[str, Any]:
+    return {
+        "record_hash": sorted_answer.record_hash,
+        "decision": sorted_answer.decision,
+        "findings": sorted_answer.findings,
+    }
 
 
-def _caller_error(rpc_id: Any, exc: MessageError) -> dict[str, Any]:
-    if isinstance(exc, MessageHeldError):
-        return rpc_error(rpc_id, HELD, exc.detail, _refusal_data(exc))
-    if isinstance(exc, MessageBlockedError):
-        return rpc_error(rpc_id, REFUSED, exc.detail, _refusal_data(exc))
-    if exc.status in (401, 403):
-        return rpc_error(rpc_id, UNAUTHENTICATED, exc.detail)
-    return rpc_error(rpc_id, UNAVAILABLE, exc.detail)
+def _caller_error(rpc_id: Any, sorted_answer: Verdict) -> dict[str, Any]:
+    """The JSON-RPC error for a decision that did not allow the request.
+    Everything in it comes from PrivateVault's answer."""
+    if sorted_answer.kind == sdk.HELD:
+        return rpc_error(
+            rpc_id, HELD, sorted_answer.detail, _refusal_data(sorted_answer)
+        )
+    if sorted_answer.kind == sdk.BLOCKED:
+        return rpc_error(
+            rpc_id, REFUSED, sorted_answer.detail, _refusal_data(sorted_answer)
+        )
+    if sorted_answer.kind == sdk.UNAUTHENTICATED:
+        return rpc_error(rpc_id, UNAUTHENTICATED, sorted_answer.detail)
+    return rpc_error(rpc_id, UNAVAILABLE, sorted_answer.detail)
 
 
 def _is_reply(reply: Any, upstream_id: str) -> bool:
@@ -272,7 +277,7 @@ def _event(payload: dict[str, Any]) -> bytes:
     return f"data: {json.dumps(payload)}\n\n".encode()
 
 
-async def _sse_data(response: httpx.Response) -> AsyncIterator[str]:
+async def _sse_data(response: httpx2.Response) -> AsyncIterator[str]:
     """The data of each server-sent event. Other fields are dropped."""
     lines: list[str] = []
     async for line in response.aiter_lines():
@@ -316,12 +321,18 @@ def _call(body: bytes) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     return call, None
 
 
+def _params_problem(method: str, params: Any) -> Problem | None:
+    if method in MESSAGE_METHODS:
+        return message_problem(params)
+    return task_problem(method, params)
+
+
 def _arguments(
     peer: Peer, method: str, params: Any
 ) -> tuple[str, str, Any, dict[str, Any], dict[str, Any]]:
     """(channel, capability, what is decided, its arguments, the params that
     go on). A message is a write on the peer's channel; a task lookup a read
-    of its answer channel. ParamsError when the params will not do."""
+    of its answer channel. Only for params ``_params_problem`` passed."""
     if method in MESSAGE_METHODS:
         body = decided_params(params)
         arguments = {"channel": peer.channel, "body": body}
@@ -347,14 +358,14 @@ class _Gateway:
     def __init__(
         self,
         config: GatewayConfig,
-        pv_transport: httpx.AsyncBaseTransport | None,
-        peer_transport: httpx.AsyncBaseTransport | None,
+        pv_transport: httpx2.AsyncBaseTransport | None,
+        peer_transport: httpx2.AsyncBaseTransport | None,
     ) -> None:
         self.config = config
-        self.pv = httpx.AsyncClient(
+        self.pv = httpx2.AsyncClient(
             transport=pv_transport, timeout=config.timeout_s, trust_env=False
         )
-        self.peers = httpx.AsyncClient(
+        self.peers = httpx2.AsyncClient(
             transport=peer_transport, timeout=config.timeout_s, trust_env=False
         )
         self.cards: dict[tuple[str, str], tuple[float, Any]] = {}
@@ -374,12 +385,14 @@ class _Gateway:
                 json=payload,
                 headers={"X-API-Key": api_key},
             )
-        except httpx.HTTPError as exc:
-            return None, f"{type(exc).__name__}: {exc}"
+        except httpx2.HTTPError as exc:
+            # The cause goes to the gateway's log, never to the caller.
+            _LOG.warning("PrivateVault could not be reached: %s", type(exc).__name__)
+            return None, "the connection failed"
         try:
             return response.status_code, response.json()
         except ValueError:
-            return response.status_code, response.text[:500]
+            return response.status_code, "PrivateVault did not answer in JSON"
 
     async def check_answer(
         self, peer: Peer, method: str, rpc_id: Any, answer: dict[str, Any]
@@ -387,9 +400,13 @@ class _Gateway:
         """(the answer as decided, None) or (None, the caller's error)."""
         refused = f"the answer from {peer.name} was not passed on"
         try:
-            body = normalized_body(answer)
-        except MessageError as exc:
-            return None, rpc_error(rpc_id, REPLY_REFUSED, f"{refused}: {exc.detail}")
+            body, _ = normalize_json(answer)
+        except ValueError:  # two keys that become the same text
+            return None, rpc_error(
+                rpc_id,
+                REPLY_REFUSED,
+                f"{refused}: two keys in it are the same text once normalized",
+            )
         status, decided = await self.decide(
             peer.answer.api_key,
             decide_payload(
@@ -399,11 +416,13 @@ class _Gateway:
                 context={"transport": "a2a", "peer": peer.name, "method": method},
             ),
         )
-        try:
-            outcome(status, decided, what=f"the answer from {peer.name}")
-        except MessageError as exc:
+        sorted_answer = verdict(status, decided, what=f"the answer from {peer.name}")
+        if sorted_answer.kind != sdk.ALLOWED:
             return None, rpc_error(
-                rpc_id, REPLY_REFUSED, f"{refused}: {exc.detail}", _refusal_data(exc)
+                rpc_id,
+                REPLY_REFUSED,
+                f"{refused}: {sorted_answer.detail}",
+                _refusal_data(sorted_answer),
             )
         return body, None
 
@@ -419,7 +438,7 @@ class _Gateway:
         method: str,
         rpc_id: Any,
         upstream_id: str,
-        response: httpx.Response,
+        response: httpx2.Response,
         card_url: str,
     ) -> dict[str, Any]:
         try:
@@ -445,7 +464,7 @@ class _Gateway:
         method: str,
         rpc_id: Any,
         upstream_id: str,
-        response: httpx.Response,
+        response: httpx2.Response,
     ) -> AsyncIterator[bytes]:
         """Each streamed answer, decided before it is passed on. A refused
         one ends the stream with an error in its place."""
@@ -497,13 +516,10 @@ class _Gateway:
         )
         try:
             response = await self.peers.send(outgoing, stream=True)
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
+            _LOG.warning("%s could not be reached: %s", peer.name, type(exc).__name__)
             return JSONResponse(
-                rpc_error(
-                    rpc_id,
-                    UNAVAILABLE,
-                    f"{peer.name} could not be reached: {type(exc).__name__}",
-                )
+                rpc_error(rpc_id, UNAVAILABLE, f"{peer.name} could not be reached")
             )
         kind = response.headers.get("content-type", "")
         if stream and kind.startswith("text/event-stream"):
@@ -551,23 +567,22 @@ class _Gateway:
                 )
             )
         context = {"transport": "a2a", "peer": peer.name, "method": method}
-        try:
-            channel, capability, decided, arguments, passed = _arguments(
-                peer, method, call.get("params")
-            )
-        except GoesAroundError as exc:
-            return JSONResponse(rpc_error(rpc_id, GOES_AROUND, str(exc)))
-        except ParamsError as exc:
-            return JSONResponse(rpc_error(rpc_id, INVALID_PARAMS, str(exc)))
+        problem = _params_problem(method, call.get("params"))
+        if problem is not None:
+            return JSONResponse(rpc_error(rpc_id, *problem))
+        channel, capability, decided, arguments, passed = _arguments(
+            peer, method, call.get("params")
+        )
         status, answer = await self.decide(
             api_key,
             decide_payload(agent_id, capability, arguments, context=context),
         )
-        try:
-            allowed = outcome(status, answer, what=f"{method} to {peer.name}")
-            sent = sent_message(channel, decided, allowed)
-        except MessageError as exc:
-            return JSONResponse(_caller_error(rpc_id, exc))
+        sorted_answer = verdict(status, answer, what=f"{method} to {peer.name}")
+        if sorted_answer.kind != sdk.ALLOWED or sorted_answer.answer is None:
+            return JSONResponse(_caller_error(rpc_id, sorted_answer))
+        sent = signed_message(channel, decided, sorted_answer.answer)
+        if sent is None:
+            return JSONResponse(rpc_error(rpc_id, UNAVAILABLE, UNSIGNED))
         permit = {**sent.permit, "channel": channel}
         return await self.forward(
             request, peer, method, rpc_id, attach_permit(passed, permit)
@@ -594,7 +609,7 @@ class _Gateway:
                 urljoin(peer.url, path), headers=dict(peer.headers)
             )
             card = response.json() if response.status_code == 200 else None
-        except (httpx.HTTPError, ValueError):
+        except (httpx2.HTTPError, ValueError):
             card = None
         if not isinstance(card, dict):
             return JSONResponse(
@@ -615,8 +630,8 @@ class _Gateway:
 def create_gateway(
     config: GatewayConfig,
     *,
-    pv_transport: httpx.AsyncBaseTransport | None = None,
-    peer_transport: httpx.AsyncBaseTransport | None = None,
+    pv_transport: httpx2.AsyncBaseTransport | None = None,
+    peer_transport: httpx2.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     """The gateway app. The transports are for tests; by default it reaches
     PrivateVault and the peers over the network, never through a proxy."""

@@ -33,7 +33,7 @@ from typing import Any
 
 import anyio
 
-from ..message_permits import MessageReceiver, MessageRefusedError
+from ..message_permits import MessageReceiver, Refused
 from .protocol import (
     GOES_AROUND,
     INVALID_REQUEST,
@@ -206,17 +206,18 @@ class A2AReceiver:
         channel = permit.get("channel") if isinstance(permit, dict) else None
         reading = method in TASK_METHODS
         payload = {"method": method, "params": params} if reading else params
-        try:
-            accepted = await anyio.to_thread.run_sync(
-                partial(self.receiver.accept, channel, payload, permit, reading=reading)
-            )
-        except MessageRefusedError as exc:
-            receipt = exc.receipt or {}
+        accepted = await anyio.to_thread.run_sync(
+            partial(self.receiver.examine, channel, payload, permit, reading=reading)
+        )
+        if isinstance(accepted, Refused):
             return None, rpc_error(
                 rpc_id,
                 RECEIVER_REFUSED,
-                f"refused: {exc.detail}",
-                {"code": exc.code, "receipt_hash": receipt.get("receipt_hash")},
+                f"refused: {accepted.detail}",
+                {
+                    "code": accepted.code,
+                    "receipt_hash": accepted.receipt["receipt_hash"],
+                },
             )
         passed = dict(call)
         if params is None:

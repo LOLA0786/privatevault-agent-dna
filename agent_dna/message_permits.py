@@ -96,6 +96,13 @@ class Accepted:
     receipt: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class Refused:
+    code: str
+    detail: str
+    receipt: dict[str, Any]
+
+
 def record_hash_of(record: dict[str, Any]) -> str:
     """The hash a decision record seals: its body without ``record_hash``."""
     payload = {k: v for k, v in record.items() if k != "record_hash"}
@@ -111,26 +118,24 @@ def message_digest(channel: Any, payload: Any, *, reading: bool = False) -> str:
     return digest_arguments({"channel": channel, field: payload})
 
 
+Problem = tuple[str, str]  # a refusal code and why
+
+
 def _signed_record(
     permit: Any, trusted_keys: Collection[str], trusted_pq_key_ids: Collection[str]
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any] | None, Problem | None]:
     if not isinstance(permit, dict):
-        raise MessageRefusedError(NO_PERMIT, "the request carries no permit")
+        return None, (NO_PERMIT, "the request carries no permit")
     record, envelope = permit.get("record"), permit.get("envelope")
     if not isinstance(record, dict) or not isinstance(envelope, dict):
-        raise MessageRefusedError(
-            NO_PERMIT, "the permit has no decision record and signature"
-        )
+        return None, (NO_PERMIT, "the permit has no decision record and signature")
     record_hash = record.get("record_hash")
     try:
         intact = isinstance(record_hash, str) and record_hash_of(record) == record_hash
     except (TypeError, ValueError):
         intact = False
-    if not intact:
-        raise MessageRefusedError(
-            PERMIT_TAMPERED, "the decision record does not match its hash"
-        )
-    assert isinstance(record_hash, str)
+    if not intact or not isinstance(record_hash, str):
+        return None, (PERMIT_TAMPERED, "the decision record does not match its hash")
     try:
         trusted = envelope.get("signed_hash") == record_hash and (
             verify_trusted_envelope(
@@ -143,11 +148,64 @@ def _signed_record(
     except (TypeError, ValueError, KeyError):  # a malformed envelope
         trusted = False
     if not trusted:
-        raise MessageRefusedError(
+        return None, (
             PERMIT_UNTRUSTED,
             "the decision is not signed by a PrivateVault key this receiver pins",
         )
-    return record
+    return record, None
+
+
+def permit_problem(
+    channel: Any,
+    payload: Any,
+    permit: Any,
+    *,
+    trusted_keys: Collection[str],
+    accept_channels: Collection[str],
+    trusted_pq_key_ids: Collection[str] = (),
+    max_age_s: float = DEFAULT_MAX_AGE_S,
+    now: float | None = None,
+    reading: bool = False,
+) -> tuple[dict[str, Any] | None, Problem | None]:
+    """(the decision record that permits this request, None), or (None, the
+    refusal code and why). Pure: it does not claim the record.
+    ``payload`` is the body of a write, or the query of a read."""
+    record, problem = _signed_record(permit, trusted_keys, trusted_pq_key_ids)
+    if record is None:
+        return None, problem
+    capability = CHANNEL_READ if reading else CHANNEL_WRITE
+    if record.get("capability") != capability or record.get("decision") != "allow":
+        return None, (
+            NOT_ALLOWED,
+            f"the decision is {record.get('decision')!r} of "
+            f"{record.get('capability')!r}, not an allowed {capability}",
+        )
+    if not isinstance(channel, str) or channel not in accept_channels:
+        return None, (
+            CHANNEL_NOT_ACCEPTED,
+            f"this receiver does not {'answer on' if reading else 'read'} "
+            f"channel {channel!r}",
+        )
+    if record.get("arguments_digest") != message_digest(
+        channel, payload, reading=reading
+    ):
+        return None, (
+            BODY_CHANGED,
+            "the request is not the one PrivateVault decided: its channel or "
+            f"{'query' if reading else 'body'} differs from what the record seals",
+        )
+    moment = time.time() if now is None else now
+    decided = record.get("timestamp")
+    if (
+        not isinstance(decided, int | float)
+        or moment - decided > max_age_s
+        or decided - moment > MAX_FUTURE_SKEW_S
+    ):
+        return None, (
+            PERMIT_STALE,
+            f"the decision is not from the last {max_age_s:g} s",
+        )
+    return record, None
 
 
 def check_permit(
@@ -163,41 +221,21 @@ def check_permit(
     reading: bool = False,
 ) -> dict[str, Any]:
     """The decision record that permits this request, or MessageRefusedError.
-    Pure: it does not claim the record (``MessageReceiver.accept`` does).
-    ``payload`` is the body of a write, or the query of a read."""
-    record = _signed_record(permit, trusted_keys, trusted_pq_key_ids)
-    capability = CHANNEL_READ if reading else CHANNEL_WRITE
-    if record.get("capability") != capability or record.get("decision") != "allow":
-        raise MessageRefusedError(
-            NOT_ALLOWED,
-            f"the decision is {record.get('decision')!r} of "
-            f"{record.get('capability')!r}, not an allowed {capability}",
-        )
-    if not isinstance(channel, str) or channel not in accept_channels:
-        raise MessageRefusedError(
-            CHANNEL_NOT_ACCEPTED,
-            f"this receiver does not {'answer on' if reading else 'read'} "
-            f"channel {channel!r}",
-        )
-    if record.get("arguments_digest") != message_digest(
-        channel, payload, reading=reading
-    ):
-        raise MessageRefusedError(
-            BODY_CHANGED,
-            "the request is not the one PrivateVault decided: its channel or "
-            f"{'query' if reading else 'body'} differs from what the record seals",
-        )
-    moment = time.time() if now is None else now
-    decided = record.get("timestamp")
-    if (
-        not isinstance(decided, int | float)
-        or moment - decided > max_age_s
-        or decided - moment > MAX_FUTURE_SKEW_S
-    ):
-        raise MessageRefusedError(
-            PERMIT_STALE,
-            f"the decision is not from the last {max_age_s:g} s",
-        )
+    Pure: it does not claim the record (``MessageReceiver.accept`` does)."""
+    record, problem = permit_problem(
+        channel,
+        payload,
+        permit,
+        trusted_keys=trusted_keys,
+        accept_channels=accept_channels,
+        trusted_pq_key_ids=trusted_pq_key_ids,
+        max_age_s=max_age_s,
+        now=now,
+        reading=reading,
+    )
+    if record is None:
+        code, detail = problem or (NO_PERMIT, "the request carries no permit")
+        raise MessageRefusedError(code, detail)
     return record
 
 
@@ -331,29 +369,46 @@ class MessageReceiver:
     ) -> Accepted:
         """Accept one request, or raise MessageRefusedError; either way a
         signed receipt is kept."""
+        result = self.examine(channel, payload, permit, reading=reading, now=now)
+        if isinstance(result, Refused):
+            refused = MessageRefusedError(result.code, result.detail)
+            refused.receipt = result.receipt
+            raise refused
+        return result
+
+    def examine(
+        self,
+        channel: Any,
+        payload: Any,
+        permit: Any,
+        *,
+        reading: bool = False,
+        now: float | None = None,
+    ) -> Accepted | Refused:
+        """``accept`` without the exception: what a server answers from."""
         moment = time.time() if now is None else now
         operation = READ if reading else WRITE
         with self._lock:
-            try:
-                record = check_permit(
-                    channel,
-                    payload,
-                    permit,
-                    trusted_keys=self.trusted_keys,
-                    trusted_pq_key_ids=self.trusted_pq_key_ids,
-                    accept_channels=(
-                        self.answer_channels if reading else self.accept_channels
-                    ),
-                    max_age_s=self.max_age_s,
-                    now=moment,
-                    reading=reading,
-                )
-            except MessageRefusedError as exc:
+            record, problem = permit_problem(
+                channel,
+                payload,
+                permit,
+                trusted_keys=self.trusted_keys,
+                trusted_pq_key_ids=self.trusted_pq_key_ids,
+                accept_channels=(
+                    self.answer_channels if reading else self.accept_channels
+                ),
+                max_age_s=self.max_age_s,
+                now=moment,
+                reading=reading,
+            )
+            if record is None:
+                code, detail = problem or (NO_PERMIT, "the request carries no permit")
                 claimed = permit.get("record") if isinstance(permit, dict) else None
-                exc.receipt = self._receipt(
-                    REFUSED, exc.code, claimed, channel, payload, operation, moment
+                receipt = self._receipt(
+                    REFUSED, code, claimed, channel, payload, operation, moment
                 )
-                raise
+                return Refused(code, detail, receipt)
             return self._admit(record, channel, payload, operation, moment)
 
     def _admit(
@@ -363,7 +418,7 @@ class MessageReceiver:
         payload: Any,
         operation: str,
         moment: float,
-    ) -> Accepted:
+    ) -> Accepted | Refused:
         conn = self._conn
         conn.execute("BEGIN IMMEDIATE")
         try:
@@ -374,13 +429,12 @@ class MessageReceiver:
             )
         except sqlite3.IntegrityError:
             conn.rollback()
-            exc = MessageRefusedError(
-                REPLAYED, "this receiver has already accepted that request"
-            )
-            exc.receipt = self._receipt(
+            receipt = self._receipt(
                 REFUSED, REPLAYED, record, channel, payload, operation, moment
             )
-            raise exc from None
+            return Refused(
+                REPLAYED, "this receiver has already accepted that request", receipt
+            )
         try:
             receipt = self._append(
                 ADMITTED, None, record, channel, payload, operation, moment
