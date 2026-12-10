@@ -441,6 +441,11 @@
   ],
   [
    "agent_dna.cli",
+   "agent_dna.coverage",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
    "agent_dna.discovery",
    "lazy"
   ],
@@ -972,6 +977,26 @@
   [
    "agent_dna.control_posture",
    "agent_dna.evidence",
+   "top"
+  ],
+  [
+   "agent_dna.coverage",
+   "agent_dna.channels",
+   "top"
+  ],
+  [
+   "agent_dna.coverage",
+   "agent_dna.message_permits",
+   "top"
+  ],
+  [
+   "agent_dna.coverage",
+   "agent_dna.messages",
+   "top"
+  ],
+  [
+   "agent_dna.coverage",
+   "agent_dna.signer_python",
    "top"
   ],
   [
@@ -4386,7 +4411,7 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.channels": 6,
+  "agent_dna.channels": 7,
   "agent_dna.checkpoint": 16,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
@@ -4408,6 +4433,7 @@
   "agent_dna.consensus.signing": 8,
   "agent_dna.consensus.weighted_quorum": 1,
   "agent_dna.control_posture": 5,
+  "agent_dna.coverage": 1,
   "agent_dna.decide_limits": 1,
   "agent_dna.decide_reservation": 1,
   "agent_dna.decision": 32,
@@ -4471,8 +4497,8 @@
   "agent_dna.mcp_control.report": 1,
   "agent_dna.mcp_control.verify_page": 2,
   "agent_dna.merkle": 5,
-  "agent_dna.message_permits": 2,
-  "agent_dna.messages": 2,
+  "agent_dna.message_permits": 3,
+  "agent_dna.messages": 3,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -4547,7 +4573,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 14,
+  "agent_dna.signer_python": 15,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,
@@ -4610,7 +4636,7 @@
   "agent_dna.checkpoint": 6,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
-  "agent_dna.cli": 16,
+  "agent_dna.cli": 17,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
@@ -4627,6 +4653,7 @@
   "agent_dna.consensus.checker": 4,
   "agent_dna.consensus.secure_quorum": 1,
   "agent_dna.control_posture": 2,
+  "agent_dna.coverage": 4,
   "agent_dna.decide_limits": 1,
   "agent_dna.decide_reservation": 3,
   "agent_dna.decision": 6,
@@ -5064,6 +5091,10 @@
   "agent_dna.control_posture": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/control_posture.py"
+  },
+  "agent_dna.coverage": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/coverage.py"
   },
   "agent_dna.decide_limits": {
    "group": "agent_dna (core modules)",

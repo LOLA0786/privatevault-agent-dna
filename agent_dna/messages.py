@@ -283,16 +283,17 @@ class Messages:
 
     def read(
         self, channel: str, query: Any, *, context: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
-        """Ask before reading a shared channel; the decision record."""
+    ) -> SentMessage:
+        """Ask before reading a shared channel. The permit lets a receiver
+        that answers on the channel check the read (``reading=True``)."""
+        decided = normalized_body(query)
         status, answer = self.decide(
             decide_payload(
                 self.agent_id,
                 CHANNEL_READ,
-                {"channel": channel, "query": normalized_body(query)},
+                {"channel": channel, "query": decided},
                 context=context,
             )
         )
         allowed = outcome(status, answer, what=f"reading {channel!r}")
-        record = allowed.get("record")
-        return record if isinstance(record, dict) else {}
+        return sent_message(channel, decided, allowed)

@@ -157,7 +157,8 @@ Owned by the system of record, not by PrivateVault.
 | `receiver_transactions` | `agent_dna/receiver/ledger.py::ReceiverLedger.record`, `record_outcome`, `resolve_transaction` | `ReceiverLedger.record` (duplicate check), `tools/receiver_transactions.py` | One claim per declared business transaction key and its state (ADR 0030) |
 | `receiver_transaction_events` | the same three methods | `tools/receiver_transactions.py history` | Append-only history of every claim, upstream answer and reconciliation |
 | `message_deliveries` | `agent_dna/message_permits.py::MessageReceiver.accept` | `MessageReceiver.accept` (duplicate check) | A message permit is accepted at most once per receiver (ADR 0065) |
-| `message_receipts` | `agent_dna/message_permits.py::MessageReceiver.accept` | `agent_dna/message_permits.py::verify_message_receipts`, `pv channels coverage` | Signed, hash-chained receipt of every message and task lookup the receiver was handed, accepted or refused (ADR 0065) |
+| `message_receipts` | `agent_dna/message_permits.py::MessageReceiver.accept` | `agent_dna/message_permits.py::export_receipts`, `agent_dna/coverage.py::coverage` (`pv channels coverage`) | Signed, hash-chained receipt of every message and task lookup the receiver was handed, accepted or refused (ADR 0065) |
+| `message_meta` | `agent_dna/message_permits.py::MessageReceiver` (first open) | `MessageReceiver` (every open), `export_receipts` | The one receiver and receipt key a ledger belongs to; another key refuses to open it |
 
 ## Backups
 

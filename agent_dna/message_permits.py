@@ -53,6 +53,7 @@ from .signer_python import verify_trusted_envelope
 
 MESSAGE_PERMIT_SPEC = "pv-message-permit/0.1"
 MESSAGE_RECEIPT_SPEC = "pv-message-receipt/0.1"
+RECEIPTS_EXPORT_SPEC = "pv-message-receipts/0.1"
 RECEIPT_GENESIS = "0" * 64
 _RECEIPT_DOMAIN = b"pv-message-receipt/0.1\n"
 DEFAULT_MAX_AGE_S = 300.0
@@ -211,6 +212,10 @@ CREATE TABLE IF NOT EXISTS message_receipts (
     receipt_json TEXT NOT NULL,
     signature    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS message_meta (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -272,10 +277,40 @@ class MessageReceiver:
         if str(ledger_path) != ":memory:":
             self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(_SCHEMA)
+        self._bind()
         self._conn.commit()
+
+    def _bind(self) -> None:
+        """A ledger belongs to one receiver and one receipt key: its chain
+        is only ever signed by that key."""
+        meta = dict(self._conn.execute("SELECT name, value FROM message_meta"))
+        if not meta:
+            self._conn.executemany(
+                "INSERT INTO message_meta (name, value) VALUES (?, ?)",
+                [("receiver", self.receiver_id), ("public_key", self.public_key)],
+            )
+            return
+        if meta != {"receiver": self.receiver_id, "public_key": self.public_key}:
+            raise ValueError(
+                f"this ledger belongs to receiver {meta.get('receiver')!r} and "
+                f"receipt key {meta.get('public_key')}; start a new ledger for "
+                "another receiver or key"
+            )
 
     def close(self) -> None:
         self._conn.close()
+
+    def export(self) -> dict[str, Any]:
+        """Every receipt, for the coverage report (``pv channels coverage``)."""
+        return {
+            "spec": RECEIPTS_EXPORT_SPEC,
+            "receiver": self.receiver_id,
+            "public_key": self.public_key,
+            "receipts": [
+                {k: v for k, v in item.items() if k != "public_key"}
+                for item in self.receipts()
+            ],
+        }
 
     def accept_message(self, message: Any, *, now: float | None = None) -> Accepted:
         """Accept a ``pv-message/0.1`` object: channel, body and permit."""
@@ -450,6 +485,34 @@ class MessageReceiver:
             }
             for body, digest, signature in rows
         ]
+
+
+def export_receipts(ledger_path: str | Path) -> dict[str, Any]:
+    """A receiver ledger's receipts, read without its key (``pv channels
+    receipts``). Opened read-only."""
+    path = Path(ledger_path)
+    if not path.is_file():
+        raise ValueError(f"{path}: no receiver ledger there")
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        meta = dict(conn.execute("SELECT name, value FROM message_meta"))
+        rows = conn.execute(
+            "SELECT receipt_json, receipt_hash, signature FROM message_receipts "
+            "ORDER BY seq"
+        ).fetchall()
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(f"{path}: not a receiver ledger: {exc}") from exc
+    finally:
+        conn.close()
+    return {
+        "spec": RECEIPTS_EXPORT_SPEC,
+        "receiver": meta.get("receiver"),
+        "public_key": meta.get("public_key"),
+        "receipts": [
+            {"receipt": json.loads(body), "receipt_hash": digest, "signature": sig}
+            for body, digest, sig in rows
+        ],
+    }
 
 
 def verify_message_receipts(

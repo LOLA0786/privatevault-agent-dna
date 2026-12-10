@@ -200,8 +200,8 @@ def test_receipts_are_a_signed_chain(world, tmp_path):
 def test_only_a_named_reader_may_read_a_channel(world):
     with world.client() as c:
         record = world.messages(c, "scout").read(MEMORY, {"search": "invoice"})
-        assert record["capability"] == "channel.read"
-        assert record["decision"] == "allow"
+        assert record.permit["record"]["capability"] == "channel.read"
+        assert record.permit["record"]["decision"] == "allow"
         with pytest.raises(MessageBlockedError) as stranger:
             world.messages(c, "outsider").read(MEMORY, {"search": "invoice"})
         codes = [f["code"] for f in stranger.value.response["channel"]["findings"]]
