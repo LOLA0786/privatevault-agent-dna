@@ -18,6 +18,13 @@ Claims -> tests:
     asks with PV_FAIL_OPEN=1 -> test_failure_modes_*
   - A local API is reached without the environment's proxy
     -> test_local_api_bypasses_the_proxy
+  - A hand-off to a subagent is a signed, checked channel.write with the
+    whole input as its body; an unpinned kind of subagent is refused and
+    hidden characters ask (ADR 0063)
+    -> test_a_hand_off_to_a_subagent_is_a_checked_message
+  - The subagent's answer is checked on its way back, and one PrivateVault
+    refuses or cannot check is flagged to Claude
+    -> test_a_subagent_answer_is_checked_on_its_way_back
 """
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "integrations" / "claude-code" / "privatevault"
 HOOK_PATH = PLUGIN / "hooks" / "pv_pretool.py"
+POST_HOOK_PATH = PLUGIN / "hooks" / "pv_posttool.py"
 
 
 def _hook():
@@ -65,12 +73,27 @@ def test_manifests_and_hook_wiring():
     assert (ROOT / entry["source"]).resolve() == PLUGIN.resolve()
     hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())
     (group,) = hooks["hooks"]["PreToolUse"]
-    for tool in ("Bash", "Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch"):
+    for tool in (
+        "Bash",
+        "Write",
+        "Edit",
+        "MultiEdit",
+        "NotebookEdit",
+        "WebFetch",
+        "Task",
+        "Agent",
+        "SendMessage",
+    ):
         assert tool in group["matcher"].split("|")
     assert "mcp__.*" in group["matcher"].split("|")
     (command,) = group["hooks"]
     assert "${CLAUDE_PLUGIN_ROOT}/hooks/pv_pretool.py" in command["command"]
     assert HOOK_PATH.is_file()
+    (after,) = hooks["hooks"]["PostToolUse"]
+    assert after["matcher"].split("|") == ["Task", "Agent"]
+    (command,) = after["hooks"]
+    assert "${CLAUDE_PLUGIN_ROOT}/hooks/pv_posttool.py" in command["command"]
+    assert POST_HOOK_PATH.is_file()
     for name in ("policy.json", "grants.json"):
         json.loads((PLUGIN / "config" / name).read_text())
 
@@ -102,6 +125,34 @@ def test_manifests_and_hook_wiring():
             {"amount": 5},
             "mcp.stripe.create_refund",
             {"amount": 5},
+        ),
+        (
+            "Agent",
+            {"description": "d", "prompt": "find it", "subagent_type": "Explore"},
+            "channel.write",
+            {
+                "channel": "subagent.Explore",
+                "body": {
+                    "description": "d",
+                    "prompt": "find it",
+                    "subagent_type": "Explore",
+                },
+            },
+        ),
+        (
+            "Task",
+            {"description": "d", "prompt": "cafe\u0301"},
+            "channel.write",
+            {
+                "channel": "subagent.general-purpose",
+                "body": {"description": "d", "prompt": "caf\u00e9"},
+            },
+        ),
+        (
+            "SendMessage",
+            {"to": "a1", "message": "go on"},
+            "channel.write",
+            {"channel": "subagent.messages", "body": {"to": "a1", "message": "go on"}},
         ),
     ],
 )
@@ -300,3 +351,133 @@ def test_local_api_bypasses_the_proxy(monkeypatch):
         assert body["context"]["source"] == "claude-code"
     finally:
         server.shutdown()
+
+
+# ------------------------------------------------- hand-offs (ADR 0063)
+
+
+def _post_hook():
+    sys.path.insert(0, str(POST_HOOK_PATH.parent))
+    try:
+        spec = importlib.util.spec_from_file_location("pv_posttool", POST_HOOK_PATH)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(POST_HOOK_PATH.parent))
+    return module
+
+
+@pytest.fixture()
+def channels_api(tmp_path, monkeypatch):
+    """The real API, signing every decision, with the starter config and a
+    channel pinned for two kinds of subagent; the hook pins the key."""
+    from fastapi.testclient import TestClient
+
+    from agent_dna.signer_python import generate_keypair
+
+    for name in [n for n in os.environ if n.startswith("PV_")]:
+        monkeypatch.delenv(name)
+    keys = generate_keypair()
+    channel = {
+        "writers": ["claude-code"],
+        "readers": ["claude-code"],
+        "format": "text",
+        "max_bytes": 262144,
+    }
+    channels = tmp_path / "channels.json"
+    channels.write_text(
+        json.dumps(
+            {
+                "channels": {
+                    "subagent.general-purpose": channel,
+                    "subagent.Explore": channel,
+                }
+            }
+        )
+    )
+    monkeypatch.setenv("PV_ALLOW_NO_AUTH", "1")
+    monkeypatch.setenv("PV_DB_PATH", str(tmp_path / "pv.db"))
+    monkeypatch.setenv("PV_POLICY_FILE", str(PLUGIN / "config" / "policy.json"))
+    monkeypatch.setenv("PV_GRANTS_FILE", str(PLUGIN / "config" / "grants.json"))
+    monkeypatch.setenv("PV_BASELINE_CAPABILITIES", "channel.write,shell.exec")
+    monkeypatch.setenv("PV_CHANNELS_FILE", str(channels))
+    monkeypatch.setenv("PV_RECEIPT_SIGNING_KEY", keys["signing_key"])
+    monkeypatch.setenv("PV_TRUSTED_PUBLIC_KEYS", keys["public_key"])
+    monkeypatch.setenv("PV_DECISION_KEY", keys["public_key"])
+    import api.server as server
+
+    importlib.reload(server)
+    hook, post = _hook(), _post_hook()
+    with TestClient(server.app) as client:
+
+        def decide(payload):
+            r = client.post("/v1/decide", json=payload)
+            return r.status_code, r.json()
+
+        monkeypatch.setattr(hook, "decide", decide)
+        monkeypatch.setattr(post.pv_pretool, "decide", decide)
+        yield hook, post, client
+
+
+def _hand_off(kind, prompt, use="t1"):
+    return {
+        "tool_name": "Agent",
+        "tool_input": {"description": "look", "prompt": prompt, "subagent_type": kind},
+        "session_id": "s",
+        "tool_use_id": use,
+    }
+
+
+def test_a_hand_off_to_a_subagent_is_a_checked_message(channels_api, monkeypatch):
+    hook, _post, client = channels_api
+    # Signed, for exactly this input: no PV_ALLOW_UNSIGNED here.
+    assert _run(hook, _hand_off("Explore", "find the config"), monkeypatch) is None
+
+    unpinned = _run(hook, _hand_off("unvetted-helper", "do it", "t2"), monkeypatch)
+    assert unpinned["permissionDecision"] == "deny"
+    assert "channel_unknown" in unpinned["permissionDecisionReason"]
+
+    hidden = _run(hook, _hand_off("Explore", "find\u200b it", "t3"), monkeypatch)
+    assert hidden["permissionDecision"] == "ask"
+    assert "channel_hidden_characters" in hidden["permissionDecisionReason"]
+
+    events = client.get("/v1/channels/events").json()["events"]
+    assert [(e["event"]["channel"], e["event"]["decision"]) for e in events] == [
+        ("subagent.Explore", "allow"),
+        ("subagent.unvetted-helper", "block"),
+        ("subagent.Explore", "require_approval"),
+    ]
+
+
+def test_a_subagent_answer_is_checked_on_its_way_back(channels_api, monkeypatch):
+    _hook_, post, client = channels_api
+
+    def run(event):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event)))
+        out = io.StringIO()
+        monkeypatch.setattr(sys, "stdout", out)
+        assert post.main() == 0
+        return json.loads(out.getvalue()) if out.getvalue() else None
+
+    event = {**_hand_off("Explore", "find the config"), "tool_response": "3 files"}
+    assert run(event) is None
+
+    encoded = {**event, "tool_use_id": "t2", "tool_response": "QUJD" * 100}
+    flagged = run(encoded)
+    assert flagged["decision"] == "block"
+    assert "channel_opaque_text" in flagged["reason"]
+    assert "do not act on it" in flagged["reason"]
+
+    assert run({**event, "tool_name": "Bash"}) is None  # not a subagent
+
+    monkeypatch.setattr(post.pv_pretool, "decide", lambda payload: (None, "down"))
+    assert run(event)["decision"] == "block"
+    monkeypatch.setenv("PV_FAIL_OPEN", "1")
+    assert run(event) is None
+
+    answers = [
+        e["event"]
+        for e in client.get("/v1/channels/events").json()["events"]
+        if e["event"]["channel"] == "subagent.Explore"
+    ]
+    assert [a["decision"] for a in answers] == ["allow", "require_approval"]

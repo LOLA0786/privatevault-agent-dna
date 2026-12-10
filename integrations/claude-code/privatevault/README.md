@@ -1,9 +1,10 @@
 # PrivateVault for Claude Code
 
 AI agent security for Claude Code. Before Claude runs a shell command, reads
-or writes a file, fetches a URL or calls an MCP tool, this plugin asks your PrivateVault
-policy whether that exact action is allowed. Every decision is sealed into a
-hash-chained ledger you can verify afterwards.
+or writes a file, fetches a URL, calls an MCP tool or hands work to a
+subagent, this plugin asks your PrivateVault policy whether that exact action
+is allowed. Every decision is sealed into a hash-chained ledger you can
+verify afterwards.
 
 | PrivateVault says | Claude Code does |
 |---|---|
@@ -222,10 +223,33 @@ Set these in the environment Claude Code starts from:
 | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | `fs.write` | the file path and its `zone` |
 | `WebFetch` | `net.fetch` | the URL and its `host_class` |
 | `mcp__<server>__<tool>` | `mcp.<server>.<tool>` | the whole tool input; over 256 KiB it is refused |
+| `Task`, `Agent` (a hand-off to a subagent) | `channel.write` to `subagent.<type>` | the whole tool input as the body, in NFC; over 256 KiB it is refused |
+| `SendMessage` (to a running subagent) | `channel.write` to `subagent.messages` | likewise |
 
 Every call also carries `input_sha256`, the digest of the whole tool input
 (for a write, the new content), so a signed decision covers those exact
-bytes and no others.
+bytes and no others. A hand-off needs no digest: its body is the whole input.
+
+A hand-off to a subagent is a message between agents, so it is decided as one
+(ADR 0063). When the subagent finishes, `hooks/pv_posttool.py` decides its
+answer as a `channel.write` to the same channel. The subagent has already
+run by then; an answer PrivateVault refuses or holds is flagged to Claude,
+with the reason, so it does not act on it. With `PV_CHANNELS_FILE` set on
+the server, pin a channel per kind of subagent you use:
+
+```json
+{"channels": {
+  "subagent.general-purpose": {"writers": ["claude-code"], "readers": ["claude-code"],
+                               "format": "text", "max_bytes": 262144},
+  "subagent.Explore":         {"writers": ["claude-code"], "readers": ["claude-code"],
+                               "format": "text", "max_bytes": 262144}
+}}
+```
+
+A kind of subagent with no channel is then refused, and a hand-off whose text
+carries hidden characters or long encoded runs asks you first. The starter
+grants include `channel.write`; a `grants.json` from before 0.9.0 does not,
+so each hand-off asks you until you add it (`pv up` says so when it starts).
 
 A path's `zone` is one of `privatevault` (PrivateVault's state),
 `claude-config` (`~/.claude`, the project's `.claude/` and `.mcp.json`),
@@ -237,7 +261,8 @@ resolve in time is `private`, never `public`, and carries `host_resolved:
 false`. Policy rules can match these fields.
 
 Edit `config/policy.json` (rules) and `config/grants.json` (what the agent may
-do at all) to fit your project. An MCP tool with no grant asks you first. Add
+do at all) to fit your project. An MCP tool with no grant asks you first, and
+so does a hand-off to a subagent without the `channel.write` grant. Add
 a grant for the tools you trust, or a policy rule to block the ones you don't.
 
 To review the record:
