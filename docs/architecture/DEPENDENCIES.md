@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>16 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>18 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>81 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>43 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>44 modules"]
   L6["L6 Composition and entry points<br/>37 modules"]
   L2 -->|30| L1
   L3 -->|12| L1
@@ -120,7 +120,8 @@ flowchart BT
 | `agent_dna.gateway.session` | Per-connection session identity for bypass measurement | nothing in the core | 2: `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime` |
 | `agent_dna.gateway.stdio_proxy` | Stdio MCP proxy loop — client stdin/stdout speak MCP; we mediate | `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.runtime` | 2: `agent_dna.gateway.__main__`, `agent_dna.quickstart.wrap` |
 | `agent_dna.gateway.upstream` | Upstream transports — the only place credentials are applied | `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing` | 3: `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime` |
-| `agent_dna.messages` | Send and read agent messages through PrivateVault (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits` | 3: `agent_dna.a2a.gateway`, `agent_dna.coverage`, `agent_dna.quickstart.stores` |
+| `agent_dna.handoffs` | Hand-offs inside agent frameworks are messages too (ADR 0065) | `agent_dna.messages` | none |
+| `agent_dna.messages` | Send and read agent messages through PrivateVault (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits` | 4: `agent_dna.a2a.gateway`, `agent_dna.coverage`, `agent_dna.handoffs`, `agent_dna.quickstart.stores` |
 | `agent_dna.publisher` | Publish checkpoints on a schedule to witnesses and to storage the log's | `agent_dna.checkpoint`, `agent_dna.pq_signing`, `agent_dna.witness` | none |
 | `agent_dna.receiver` | Receiver-side enforcement: the system of record refuses unpermitted actions | `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | none |
 | `agent_dna.receiver.asgi` | HTTP deployment shapes for ``ReceiverGate`` | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.tls` | 1: `agent_dna.receiver` |
