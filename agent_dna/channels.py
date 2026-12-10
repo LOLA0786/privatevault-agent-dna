@@ -25,6 +25,11 @@ party.
 ``"keep": "bytes"`` keeps the canonical arguments for ``keep_days``. They
 are read or erased one at a time with a ``messages``-scope key, and every
 read and erasure is itself an event.
+
+ADR 0065 adds ``channel.read`` with arguments ``{"channel": <name>,
+"query": <any JSON value>}``: asked before an agent reads a shared channel,
+such as a memory store. Only a reader the channel names may; every read is
+an event too.
 """
 
 from __future__ import annotations
@@ -50,6 +55,7 @@ from .pg_compat import PgCompatConnection
 
 CHANNELS_ENV = "PV_CHANNELS_FILE"
 CHANNEL_WRITE = "channel.write"
+CHANNEL_READ = "channel.read"
 TRIGGERED_BY_CHANNEL = "channel"
 CHANNEL_EVENT_SPEC = "pv-channel-event/0.1"
 CHANNEL_GENESIS = "0" * 64
@@ -76,6 +82,7 @@ CHANNEL_MALFORMED = "channel_malformed"
 CHANNEL_UNAVAILABLE = "channel_config_unavailable"
 CHANNEL_UNKNOWN = "channel_unknown"
 CHANNEL_WRITER_NOT_PINNED = "channel_writer_not_pinned"
+CHANNEL_READER_NOT_PINNED = "channel_reader_not_pinned"
 CHANNEL_TOO_LARGE = "channel_too_large"
 CHANNEL_NOT_TEXT = "channel_not_text"
 CHANNEL_NUMBERS_ON_TEXT = "channel_numbers_on_text"
@@ -597,12 +604,13 @@ class Prepared:
 
 @dataclass
 class ChannelCheck:
-    writer: str  # folded
+    writer: str  # folded; for a read, the reader
     channel_name: str | None
     channel: Channel | None
     normalized: bool
     arguments: dict[str, Any]
     findings: list[ChannelFinding] = field(default_factory=list)
+    reading: bool = False
 
     @property
     def blocking(self) -> list[ChannelFinding]:
@@ -613,12 +621,48 @@ class ChannelCheck:
         return "; ".join(f"{f.code}: {f.detail}" for f in chosen)
 
     def report(self) -> dict[str, Any]:
-        return {
+        report = {
             "channel": _short(self.channel_name),
             "format": self.channel.format if self.channel else None,
             "normalized": self.normalized,
             "findings": [f.to_dict() for f in self.findings],
         }
+        if self.reading:
+            report["operation"] = "read"
+        return report
+
+
+def _read_findings(
+    channel: Channel, check: ChannelCheck, agent_id: str
+) -> list[ChannelFinding]:
+    """A read: the reader must be one the channel names, and the query must
+    be text within the channel's size limit. Its meaning is not read."""
+    findings: list[ChannelFinding] = []
+    if check.writer not in channel.readers:
+        findings.append(
+            ChannelFinding(
+                CHANNEL_READER_NOT_PINNED,
+                f"{agent_id!r} is not a reader of {channel.name!r}",
+                BLOCK,
+            )
+        )
+    query = check.arguments["query"]
+    size = len(canonical_body(query))
+    if size > channel.max_bytes:
+        findings.append(
+            ChannelFinding(
+                CHANNEL_TOO_LARGE,
+                f"the query is {size} bytes; {channel.name!r} allows "
+                f"{channel.max_bytes}",
+                BLOCK,
+            )
+        )
+    strings: list[str] = []
+    _walk(query, strings)
+    not_text = _not_text(strings)
+    if not_text is not None:
+        findings.append(not_text)
+    return findings
 
 
 def _short(name: str | None) -> str | None:
@@ -687,7 +731,9 @@ class ChannelGate:
         with self._lock:
             return self.config, self.problem
 
-    def check(self, agent_id: str, prepared: Prepared) -> ChannelCheck:
+    def check(
+        self, agent_id: str, prepared: Prepared, *, reading: bool = False
+    ) -> ChannelCheck:
         config, problem = self.snapshot()
         arguments = prepared.arguments
         name = arguments.get("channel")
@@ -697,8 +743,9 @@ class ChannelGate:
             channel=None,
             normalized=prepared.normalized,
             arguments=arguments,
+            reading=reading,
         )
-        refusal = self._refusal(problem, prepared, name)
+        refusal = self._refusal(problem, prepared, name, reading)
         if refusal is not None:
             check.findings.append(refusal)
             return check
@@ -713,6 +760,9 @@ class ChannelGate:
             )
             return check
         check.channel = channel
+        if reading:
+            check.findings.extend(_read_findings(channel, check, agent_id))
+            return check
         if check.writer not in channel.writers:
             check.findings.append(
                 ChannelFinding(
@@ -726,21 +776,23 @@ class ChannelGate:
 
     @staticmethod
     def _refusal(
-        problem: str | None, prepared: Prepared, name: Any
+        problem: str | None, prepared: Prepared, name: Any, reading: bool = False
     ) -> ChannelFinding | None:
         if problem is not None:
             return ChannelFinding(
                 CHANNEL_UNAVAILABLE,
-                f"{CHANNELS_ENV} does not load, so every write is refused: {problem}",
+                f"{CHANNELS_ENV} does not load, so every write and read is "
+                f"refused: {problem}",
                 BLOCK,
             )
         if prepared.problem is not None:
             return ChannelFinding(CHANNEL_MALFORMED, prepared.problem, BLOCK)
-        if set(prepared.arguments) != {"channel", "body"} or not isinstance(name, str):
+        second = "query" if reading else "body"
+        if set(prepared.arguments) != {"channel", second} or not isinstance(name, str):
             return ChannelFinding(
                 CHANNEL_MALFORMED,
-                'arguments must be exactly {"channel": <name>, "body": <any JSON '
-                "value>}",
+                f'arguments must be exactly {{"channel": <name>, "{second}": <any '
+                "JSON value>}",
                 BLOCK,
             )
         return None
@@ -753,13 +805,14 @@ class ChannelGate:
         detail = (
             f"{CHANNELS_ENV}: {len(channels)} channel(s), {text} text and "
             f"{len(channels) - text} vectors, {kept} keeping message bytes; "
-            f"{CHANNEL_WRITE} is normalized to NFC and checked after the engine, "
-            "escalate-only; every write is a signed channel event; contact "
+            f"{CHANNEL_WRITE} and {CHANNEL_READ} are normalized to NFC and checked "
+            "after the engine, escalate-only; every write and read is a signed "
+            "channel event; contact "
             f"window {config.contact_window_seconds} s; the file is reloaded "
             "when it changes"
         )
         if problem is not None:
-            detail += f"; NOT LOADING, every write is refused: {problem}"
+            detail += f"; NOT LOADING, every write and read is refused: {problem}"
         return {"status": "attached", "detail": detail}
 
 
@@ -768,8 +821,9 @@ def channels_manifest(gate: ChannelGate | None) -> dict[str, str]:
     if gate is None:
         return {
             "status": "not_attached",
-            "detail": f"{CHANNELS_ENV} not set; {CHANNEL_WRITE} is an ordinary "
-            "capability and no contact between agents is recorded",
+            "detail": f"{CHANNELS_ENV} not set; {CHANNEL_WRITE} and "
+            f"{CHANNEL_READ} are ordinary capabilities and no contact between "
+            "agents is recorded",
         }
     return gate.describe()
 
@@ -953,6 +1007,43 @@ class ChannelLedger:
             conn.rollback()
             raise
         return {**check.report(), **sealed, "kept_until": event["kept_until"]}
+
+    def record_read(
+        self,
+        check: ChannelCheck,
+        *,
+        record_hash: str,
+        decision_id: str,
+        decision: str,
+        arguments_digest: str,
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        """After the seal: a read's event, chained and signed. A read adds no
+        contact: every reader a channel names is in contact with its writers
+        from the moment each write may be delivered."""
+        moment = time.time() if now is None else now
+        bare = bare_record_hash(record_hash)
+        event = {
+            "kind": "channel_read",
+            "record_hash": bare,
+            "decision_id": decision_id,
+            "channel": _short(check.channel_name),
+            "reader": check.writer,
+            "decision": decision,
+            "normalized": check.normalized,
+            "findings": [f.to_dict() for f in check.findings],
+            "arguments_digest": arguments_digest,
+            "occurred_at": _rfc3339(moment),
+        }
+        conn = self._conn
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            sealed = self._append(conn, event, bare, moment)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return {**check.report(), **sealed}
 
     @staticmethod
     def _link(conn: Any, staging_id: str | None, bare: str) -> float | None:

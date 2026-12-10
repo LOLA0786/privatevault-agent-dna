@@ -117,7 +117,7 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `channel_events` | `agent_dna/channels.py::ChannelLedger.record_write`, `read_message`, `erase_message` | `/v1/channels/events`, `agent_dna/channels.py::verify_events` | One signed hash chain of every write, read and erasure; no message content |
+| `channel_events` | `agent_dna/channels.py::ChannelLedger.record_write`, `record_read`, `read_message`, `erase_message` | `/v1/channels/events`, `agent_dna/channels.py::verify_events` | One signed hash chain of every write, read and erasure; no message content |
 | `channel_contacts` | `agent_dna/channels.py::ChannelLedger.stage` (before the seal) | `agent_dna/channels.py::ChannelLedger.contact_path`, `ChannelLedger.parties` | Writer and reader of every write that may be delivered; who is one party |
 | `channel_messages` | `agent_dna/channels.py::ChannelLedger.stage` (channels with `keep: bytes`) | `/v1/channels/messages/{record_hash}` (messages key only) | Kept message content, deleted at `kept_until` or on erasure |
 
@@ -156,6 +156,8 @@ Owned by the system of record, not by PrivateVault.
 | `receiver_sources` | `agent_dna/receiver/ledger.py::ReceiverLedger.record` | `ReceiverLedger.record` (duplicate check), `ReceiverLedger.source_holder` | The decision and the approval each admitted permit was minted from, claimed once and never released: a second, different permit for either is refused (ADR 0039) |
 | `receiver_transactions` | `agent_dna/receiver/ledger.py::ReceiverLedger.record`, `record_outcome`, `resolve_transaction` | `ReceiverLedger.record` (duplicate check), `tools/receiver_transactions.py` | One claim per declared business transaction key and its state (ADR 0030) |
 | `receiver_transaction_events` | the same three methods | `tools/receiver_transactions.py history` | Append-only history of every claim, upstream answer and reconciliation |
+| `message_deliveries` | `agent_dna/message_permits.py::MessageReceiver.accept` | `MessageReceiver.accept` (duplicate check) | A message permit is accepted at most once per receiver (ADR 0065) |
+| `message_receipts` | `agent_dna/message_permits.py::MessageReceiver.accept` | `agent_dna/message_permits.py::verify_message_receipts`, `pv channels coverage` | Signed, hash-chained receipt of every message and task lookup the receiver was handed, accepted or refused (ADR 0065) |
 
 ## Backups
 

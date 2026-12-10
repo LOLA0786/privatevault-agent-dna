@@ -110,6 +110,56 @@
    "top"
   ],
   [
+   "agent_dna.a2a",
+   "agent_dna.a2a.gateway",
+   "top"
+  ],
+  [
+   "agent_dna.a2a",
+   "agent_dna.a2a.receiver",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.__main__",
+   "agent_dna.a2a.gateway",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.__main__",
+   "agent_dna.signer_python",
+   "lazy"
+  ],
+  [
+   "agent_dna.a2a.gateway",
+   "agent_dna.a2a.protocol",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.gateway",
+   "agent_dna.channels",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.gateway",
+   "agent_dna.messages",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.protocol",
+   "agent_dna.channels",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.receiver",
+   "agent_dna.a2a.protocol",
+   "top"
+  ],
+  [
+   "agent_dna.a2a.receiver",
+   "agent_dna.message_permits",
+   "top"
+  ],
+  [
    "agent_dna.action_v01",
    "agent_dna.authority_v01",
    "top"
@@ -1758,6 +1808,31 @@
    "agent_dna.mcp_control.report",
    "agent_dna.sqlite_store",
    "lazy"
+  ],
+  [
+   "agent_dna.message_permits",
+   "agent_dna.channels",
+   "top"
+  ],
+  [
+   "agent_dna.message_permits",
+   "agent_dna.decision_record",
+   "top"
+  ],
+  [
+   "agent_dna.message_permits",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "agent_dna.messages",
+   "agent_dna.channels",
+   "top"
+  ],
+  [
+   "agent_dna.messages",
+   "agent_dna.message_permits",
+   "top"
   ],
   [
    "agent_dna.multi_agent",
@@ -4262,6 +4337,9 @@
  ],
  "fan_in": {
   "agent_dna": 30,
+  "agent_dna.a2a.gateway": 2,
+  "agent_dna.a2a.protocol": 2,
+  "agent_dna.a2a.receiver": 1,
   "agent_dna.action_v01": 7,
   "agent_dna.adapters": 11,
   "agent_dna.adapters_framework.base": 1,
@@ -4283,7 +4361,7 @@
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.channels": 1,
+  "agent_dna.channels": 5,
   "agent_dna.checkpoint": 16,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
@@ -4309,7 +4387,7 @@
   "agent_dna.decide_reservation": 1,
   "agent_dna.decision": 32,
   "agent_dna.decision_graph": 5,
-  "agent_dna.decision_record": 10,
+  "agent_dna.decision_record": 11,
   "agent_dna.decision_recorder": 11,
   "agent_dna.decision_store": 3,
   "agent_dna.diff": 1,
@@ -4368,6 +4446,8 @@
   "agent_dna.mcp_control.report": 1,
   "agent_dna.mcp_control.verify_page": 2,
   "agent_dna.merkle": 5,
+  "agent_dna.message_permits": 2,
+  "agent_dna.messages": 1,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -4441,7 +4521,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 12,
+  "agent_dna.signer_python": 14,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,
@@ -4473,6 +4553,11 @@
  },
  "fan_out": {
   "agent_dna": 21,
+  "agent_dna.a2a": 2,
+  "agent_dna.a2a.__main__": 2,
+  "agent_dna.a2a.gateway": 3,
+  "agent_dna.a2a.protocol": 1,
+  "agent_dna.a2a.receiver": 2,
   "agent_dna.action_v01": 1,
   "agent_dna.adapters": 1,
   "agent_dna.adapters_framework": 1,
@@ -4565,6 +4650,8 @@
   "agent_dna.mcp_control.pin_cli": 4,
   "agent_dna.mcp_control.pins": 5,
   "agent_dna.mcp_control.report": 4,
+  "agent_dna.message_permits": 3,
+  "agent_dna.messages": 2,
   "agent_dna.multi_agent": 15,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 1,
@@ -4722,6 +4809,26 @@
   "agent_dna": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/__init__.py"
+  },
+  "agent_dna.a2a": {
+   "group": "agent_dna/a2a",
+   "path": "agent_dna/a2a/__init__.py"
+  },
+  "agent_dna.a2a.__main__": {
+   "group": "agent_dna/a2a",
+   "path": "agent_dna/a2a/__main__.py"
+  },
+  "agent_dna.a2a.gateway": {
+   "group": "agent_dna/a2a",
+   "path": "agent_dna/a2a/gateway.py"
+  },
+  "agent_dna.a2a.protocol": {
+   "group": "agent_dna/a2a",
+   "path": "agent_dna/a2a/protocol.py"
+  },
+  "agent_dna.a2a.receiver": {
+   "group": "agent_dna/a2a",
+   "path": "agent_dna/a2a/receiver.py"
   },
   "agent_dna.action_v01": {
    "group": "agent_dna (core modules)",
@@ -5198,6 +5305,14 @@
   "agent_dna.merkle": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/merkle.py"
+  },
+  "agent_dna.message_permits": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/message_permits.py"
+  },
+  "agent_dna.messages": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/messages.py"
   },
   "agent_dna.multi_agent": {
    "group": "agent_dna/multi_agent",

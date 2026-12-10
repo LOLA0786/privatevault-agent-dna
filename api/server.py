@@ -94,6 +94,7 @@ from agent_dna.authorize_binding import (
     mint_bindings_digest,
 )
 from agent_dna.channels import (
+    CHANNEL_READ,
     CHANNEL_WRITE,
     CHANNELS_ENV,
     TRIGGERED_BY_CHANNEL,
@@ -1584,9 +1585,10 @@ def _prepare_channel_write(
     req: DecideRequest,
 ) -> tuple[DecideRequest, Prepared | None]:
     """ADR 0063: a write's strings in NFC before anything reads them, so the
-    engine, delegation constraints, binding and digest all see one form."""
+    engine, delegation constraints, binding and digest all see one form.
+    ADR 0065: a read's too."""
     gate: ChannelGate | None = state.get("channels")
-    if gate is None or req.capability != CHANNEL_WRITE:
+    if gate is None or req.capability not in (CHANNEL_WRITE, CHANNEL_READ):
         return req, None
     prepared = gate.prepare(req.arguments)
     if not prepared.normalized:
@@ -1594,7 +1596,7 @@ def _prepare_channel_write(
     if req.expected_wire_bytes_digest is not None:
         raise HTTPException(
             status_code=422,
-            detail=f"{CHANNEL_WRITE} arguments are not in NFC; normalize them "
+            detail=f"{req.capability} arguments are not in NFC; normalize them "
             "before computing expected_wire_bytes_digest",
         )
     update: dict[str, Any] = {"arguments": prepared.arguments}
@@ -1713,8 +1715,9 @@ def _stage_channel_write(
     check: ChannelCheck | None, result: DecisionResult
 ) -> str | None:
     """Contact (and a kept message) before the seal, so a sealed ALLOW never
-    lacks its contact. A blocked write is never delivered: nothing staged."""
-    if check is None or result.decision is Decision.BLOCK:
+    lacks its contact. A blocked write is never delivered: nothing staged.
+    A read stages nothing: its reader is in contact from each write."""
+    if check is None or check.reading or result.decision is Decision.BLOCK:
         return None
     ledger: ChannelLedger = state["channel_ledger"]
     return ledger.stage(check)
@@ -1806,8 +1809,13 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         result, budget_charge = _charge_delegation_budget(result, req)
 
         # ADR 0063: a channel write, checked after the engine. Escalate-only.
+        # ADR 0065: a read, likewise.
         if channel_prepared is not None:
-            channel_check = state["channels"].check(req.agent_id, channel_prepared)
+            channel_check = state["channels"].check(
+                req.agent_id,
+                channel_prepared,
+                reading=req.capability == CHANNEL_READ,
+            )
             result = _apply_channel_check(result, channel_check, req, approval_context)
 
         # ADR 0021: server-derived lineage. Escalate-only; enforce blocks on
@@ -1887,7 +1895,15 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         "record": record.to_dict(),
     }
     _attach_envelope(content, record.record_hash)
-    if channel_check is not None:
+    if channel_check is not None and channel_check.reading:
+        content["channel"] = state["channel_ledger"].record_read(
+            channel_check,
+            record_hash=record.record_hash,
+            decision_id=record.decision_id,
+            decision=result.decision.value,
+            arguments_digest=record.arguments_digest,
+        )
+    elif channel_check is not None:
         content["channel"] = state["channel_ledger"].record_write(
             channel_check,
             staging_id=channel_staging,

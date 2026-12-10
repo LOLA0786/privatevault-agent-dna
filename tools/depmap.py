@@ -93,6 +93,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.grant_revocation",
             "agent_dna.lineage",
             "agent_dna.channels",
+            "agent_dna.message_permits",
             "agent_dna.decide_reservation",
             "agent_dna.decide_limits",
             "agent_dna.fact_sources",
@@ -180,6 +181,9 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.receiver.*",
             "agent_dna.gateway",
             "agent_dna.gateway.*",
+            "agent_dna.messages",
+            "agent_dna.a2a",
+            "agent_dna.a2a.*",
         ),
     ),
     (
@@ -207,7 +211,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
 ]
 
 # Entry points that sit inside a lower package but start a process.
-ENTRY_POINTS = ("agent_dna.gateway.__main__",)
+ENTRY_POINTS = ("agent_dna.gateway.__main__", "agent_dna.a2a.__main__")
 
 
 def layer_of(module: str) -> str:
