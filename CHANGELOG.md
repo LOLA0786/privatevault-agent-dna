@@ -25,6 +25,12 @@ and a named test that runs in CI.
   The default profile is still the synthetic one.
 - **`POST /v1/decide` has a Locust harness** (`benchmarks/locustfile.py`).
   One measured run is in `docs/benchmarks.md`. It is not a capacity claim.
+- **The coding-agent demo takes the scorer out of the calibration pair.**
+  `_train_scorer` now returns the scorer and its calibration record.
+  `end_to_end_coding_agents_demo.py` uses the scorer.
+- **The examples extra no longer locks vulnerable orjson.** LangGraph
+  1.3.2 and LangSmith 0.16.12 depend on meteorjson. pip-audit on the
+  locked extras is clean.
 - **`data/amlsim/transactions.csv` is no longer in the tip.**
   `tools/generate_amlsim_sample.py` writes a synthetic stand-in with
   the same columns. It is not the AMLSim dataset. History still holds
