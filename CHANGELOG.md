@@ -5,7 +5,6 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-<<<<<<< HEAD
 ### The image runs what it ships
 - **The audit connector loads in the image.** It imported httpx, which only
   the dev extra installs (mcp 2.x brings httpx2), so `python -m
@@ -18,7 +17,7 @@ and a named test that runs in CI.
   `tests/test_image_dependencies.py::test_shipped_code_imports_only_what_the_image_installs`,
   `::test_negative_control_dev_only_import`.
 - ADRs 0063 and 0065 are accepted.
-=======
+
 ### Documentation layout
 - The root README is the short entry: what the service is, how to run it,
   the security boundary, the measured decide-path numbers, and the limits.
@@ -58,7 +57,6 @@ and a named test that runs in CI.
   the old file and the Rust build artifacts until
   `scripts/purge-history.sh --apply`, which the owner runs and which
   does not push.
->>>>>>> origin/master
 
 ### The only path between agents (ADR 0065)
 - **A message carries its decision.** An allowed `channel.write` returns its
