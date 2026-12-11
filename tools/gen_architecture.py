@@ -19,7 +19,7 @@ Visual system: dark industrial dashboard (meeting-room presentation).
 Do not hand-edit architecture.html.
 
 Usage: python tools/gen_architecture.py
-       open architecture.html
+       open docs/generated/architecture.html
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS_DIR = ROOT / "tests"
 AGENT_DNA_DIR = ROOT / "agent_dna"
 API_DIR = ROOT / "api"
-OUTPUT = ROOT / "architecture.html"
+OUTPUT = ROOT / "docs" / "generated" / "architecture.html"
 
 INTERESTING_ROOTS = ("agent_dna", "api")
 COLLECT_TIMEOUT_SEC = 8

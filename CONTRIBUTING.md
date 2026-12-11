@@ -73,10 +73,19 @@ person accountable for every line.
 - Keep pull requests small. Generated code that nobody on the team can explain
   is deleted, not merged.
 - Coding agents work from [AGENTS.md](AGENTS.md) and
-  [INVARIANTS.md](INVARIANTS.md). Briefs that shaped the design are kept in
-  [docs/process/](docs/process/architecture-map-brief.md).
+  [INVARIANTS.md](INVARIANTS.md).
 
 ## Pull requests
 
 Keep pull requests focused, update `CHANGELOG.md`, and add an adversarial
-regression test for every security fix.
+regression test for every security fix. The template is
+[`.github/pull_request_template.md`](.github/pull_request_template.md).
+Bug reports and feature requests use the templates in
+[`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/).
+
+## Good first issues
+
+[docs/good-first-issues.md](docs/good-first-issues.md) lists gaps that are
+already in the code: a Cloud KMS envelope backend, per-agent profiles,
+learned invariants that are fit but not attached, and the plaintext seed
+the signer process still reads. Take one, and do not widen it.

@@ -1,4 +1,4 @@
-"""ARCHITECTURE.md stays true: every code reference resolves to a real
+"""docs/architecture/DECISION-PATH.md stays true: every code reference resolves to a real
 definition, every named path exists, and the precedence table equals the
 pinned contract."""
 
@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC = ROOT / "ARCHITECTURE.md"
+DOC = ROOT / "docs" / "architecture" / "DECISION-PATH.md"
 CONTRACT = ROOT / "spec" / "contracts" / "precedence-order.json"
 REF = re.compile(r"`([\w./-]+\.py)::([A-Za-z_][\w.]*)`")
 PATH = re.compile(

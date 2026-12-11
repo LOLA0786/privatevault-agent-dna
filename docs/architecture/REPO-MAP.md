@@ -65,6 +65,7 @@ flowchart TB
 | `tests/` | runs | The test suite; every claim names a test (ADR 0011) |
 | `integrations/` | ships | Claude Code plugin (`claude-code/privatevault`): a PreToolUse hook that sends each tool call to `/v1/decide`, with a starter policy |
 | `tools/` | runs | Stdlib-only verifiers, key and profile bootstrap, generators for the generated docs and pages, benchmarks, smoke tests |
+| `scripts/` | runs | `scripts/purge-history.sh`: git-filter-repo rewrite the owner runs after review. It does not run in CI |
 | `Dockerfile` | ships | API image (`agent_dna`, `api`, `tools`, `spec`) |
 | `pyproject.toml`, `requirements.txt`, `uv.lock` | ships | Package metadata and pinned dependencies |
 
@@ -94,12 +95,12 @@ network lives under `network/`.
 | `examples/` | demo | Single-file demos of individual features |
 | `proof/` | demo | Before/after demonstrations that the binding stops an agent with valid credentials |
 | `pilot/` | runs | Lab experiment: an independent system of record as counterparty for the exact-byte adapter. Deletable; nothing in the product depends on it (`tests/test_pilot_isolation.py`) |
-| `benchmarks/` | runs | Live-agent benchmark |
+| `benchmarks/` | runs | Live-agent session log, and the Locust harness for `POST /v1/decide` (`benchmarks/run_decision_load.py`) |
 | `evaluation/` | runs | Adversarial and benchmark evaluation harness |
-| `data/` | reference | AMLSim sample data used by examples |
+| `data/` | reference | AMLSim-shaped sample data used by examples. `transactions.csv` is not committed; `tools/generate_amlsim_sample.py` writes a synthetic stand-in |
 | `profiles/` | reference | Sample grants and an agent profile |
 | `end_to_end_coding_agents_demo.py`, `opa_decision_demo.py` | demo | Root-level demo scripts |
-| `architecture.html`, `scenarios.html`, `meeting-dashboard.html`, `test-index.html` | reference | Generated HTML pages (`tools/gen_architecture.py`, `tools/gen_scenarios.py`, `tools/gen_meeting_dashboard.py`) |
+| `docs/generated/` | reference | Generated HTML pages (`tools/gen_architecture.py`, `tools/gen_scenarios.py`, `tools/gen_meeting_dashboard.py`) |
 
 ## Quarantined
 
@@ -112,7 +113,7 @@ network lives under `network/`.
 | Path | What it is |
 |---|---|
 | `README.md` | Product overview and quick start |
-| `ARCHITECTURE.md` | One decision end to end, precedence ladder, trust boundaries |
+| `docs/architecture/DECISION-PATH.md` | One decision end to end, precedence ladder, trust boundaries |
 | `INVARIANTS.md` | The promises that hold whatever model drives the agent, each with the tests that enforce it |
 | `AGENTS.md`, `CONTRIBUTING.md` | How to work in this repository |
 | `SECURITY.md`, `.well-known/` | Vulnerability reporting |

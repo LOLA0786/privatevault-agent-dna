@@ -6,7 +6,7 @@ Nodes are directories; numbers are module counts. Solid arrow: imported at impor
 
 ```mermaid
 flowchart LR
-  n0["agent_dna (core modules)<br/>97 modules"]
+  n0["agent_dna (core modules)<br/>98 modules"]
   n1["agent_dna/a2a<br/>5 modules"]
   n2["agent_dna/adapters_framework<br/>2 modules"]
   n3["agent_dna/adapters_policy<br/>5 modules"]
@@ -24,7 +24,7 @@ flowchart LR
   n15["agent_dna/policy<br/>4 modules"]
   n16["agent_dna/quickstart<br/>6 modules"]
   n17["agent_dna/receiver<br/>8 modules"]
-  n18["agent_dna/scan<br/>4 modules"]
+  n18["agent_dna/scan<br/>5 modules"]
   n19["agent_dna/security<br/>2 modules"]
   n20["agent_dna/store<br/>1 modules"]
   n21["agent_dna/validation<br/>5 modules"]
@@ -32,7 +32,7 @@ flowchart LR
   n23["examples<br/>32 modules"]
   n24["experimental<br/>62 modules"]
   n25["rust/pv_runtime (PyO3)"]
-  n26["tools<br/>48 modules"]
+  n26["tools<br/>49 modules"]
   n0 -.->|1| n3
   n0 -->|5| n5
   n0 -->|1| n6
@@ -44,6 +44,7 @@ flowchart LR
   n0 -->|1| n14
   n0 -->|6| n15
   n0 -.->|5| n16
+  n0 -.->|1| n18
   n0 -->|3| n19
   n0 -->|1| n20
   n0 -->|1| n21
@@ -68,7 +69,7 @@ flowchart LR
   n16 -->|5| n9
   n16 -.->|4| n11
   n17 -->|14| n0
-  n18 -->|8| n0
+  n18 -->|15| n0
   n19 -->|2| n0
   n22 -->|38| n0
   n22 -->|1| n5
@@ -102,9 +103,9 @@ flowchart LR
 
 | Directory | Modules | Lines |
 |---|---:|---:|
-| `agent_dna (core modules)` | 97 |
+| `agent_dna (core modules)` | 98 |
 | `experimental` | 62 |
-| `tools` | 48 |
+| `tools` | 49 |
 | `examples` | 32 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/gateway` | 15 |
@@ -117,9 +118,9 @@ flowchart LR
 | `agent_dna/a2a` | 5 |
 | `agent_dna/adapters_policy` | 5 |
 | `agent_dna/audit_connector` | 5 |
+| `agent_dna/scan` | 5 |
 | `agent_dna/validation` | 5 |
 | `agent_dna/policy` | 4 |
-| `agent_dna/scan` | 4 |
 | `agent_dna/governance` | 3 |
 | `agent_dna/observability` | 3 |
 | `agent_dna/adapters_framework` | 2 |
@@ -139,14 +140,14 @@ flowchart LR
 | `agent_dna.trace` | 31 | 0 |
 | `agent_dna.advisory` | 19 | 0 |
 | `agent_dna.checkpoint` | 16 | 6 |
+| `agent_dna.pq_signing` | 16 | 0 |
 | `agent_dna.execution_v01` | 15 | 5 |
-| `agent_dna.pq_signing` | 15 | 0 |
-| `agent_dna.signer_python` | 15 | 3 |
+| `agent_dna.signer_python` | 15 | 4 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
+| `agent_dna.key_custody` | 13 | 0 |
 | `agent_dna.multi_agent.base` | 13 | 1 |
 | `agent_dna.sqlite_store` | 13 | 6 |
 | `agent_dna.gateway.errors` | 12 | 0 |
-| `agent_dna.key_custody` | 12 | 0 |
 | `agent_dna.adapters` | 11 | 1 |
 
 ## Import-time cycles

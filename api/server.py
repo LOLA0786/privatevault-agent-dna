@@ -2458,7 +2458,7 @@ def root():
             "summary": "GET /v1/ops/summary",
             "console": "operator dashboard (compose profile: platform)",
         },
-        "calibration": "synthetic behavioral profile — pilot trace pending",
+        "calibration": _calibration_summary(),
         "certification": "none — see docs/WHAT-WE-DO-NOT-CLAIM.md",
         "signing": (
             {
@@ -2498,6 +2498,16 @@ def _hybrid_signed_kinds() -> tuple[str, ...]:
     recorder = state.get("recorder")
     records = ("records",) if getattr(recorder, "hybrid_records", False) else ()
     return ("checkpoints", "export_manifests", *records)
+
+
+def _calibration_summary() -> str:
+    """What GET / says about the drift profile. Synthetic unless a log was fit."""
+    runtime = state.get("runtime")
+    entry = runtime.composition.get("calibration") if runtime is not None else None
+    summary = entry.get("summary") if isinstance(entry, dict) else None
+    if isinstance(summary, str) and summary:
+        return summary
+    return "synthetic behavioral profile — pilot trace pending"
 
 
 def _post_quantum_tls_summary() -> dict[str, Any] | str:

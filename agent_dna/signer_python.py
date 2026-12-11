@@ -103,10 +103,17 @@ class ReceiptSigner:
             seed = seed_hex or os.getenv(KEY_ENV) or ""
             if not seed:
                 raise RuntimeError(f"no signing key: pass seed_hex or set {KEY_ENV}")
-            signer = signer_from_hex_seed(seed)
+            if seed.strip().startswith("custody:"):
+                from .envelope_custody import ed25519_from_custody_ref
+
+                signer = ed25519_from_custody_ref(seed.strip())
+                # Not a hex seed. Do not compare it to the ML-DSA reference.
+                seed = ""
+            else:
+                signer = signer_from_hex_seed(seed)
         self._signer = signer
         self.public_key = signer.public_key.hex()
-        self.key_id = key_id
+        self.key_id = key_id if key_id is not None else getattr(signer, "key_id", None)
         pq_seed = pq_seed_hex if pq_seed_hex is not None else os.getenv(PQ_KEY_ENV)
         self.pq_signer: PQSigner | None = None
         if pq_seed:

@@ -403,14 +403,24 @@ not terminate TLS. Deploying without TLS in front of it sends keys in
 plaintext. TLS is the deployment's responsibility and we say so
 rather than imply otherwise.
 
-**We do not claim live key installation, revocation, or a secrets
-manager.** Caller-provisioned `new_seed_hex` can produce a verified
-rotation envelope and public metadata. The non-secret new public key
-is bound into the authorized action before the rotation is performed
-(`tests/test_key_rotation_provisioned.py`). That does not install the
-new private key as the active signer, update trust roots, or store
-the seed. Omitted seed fails closed. No filesystem secret store or
-`secret_ref` is shipped.
+**`rotate_and_record` does not install the new seed.**
+Caller-provisioned `new_seed_hex` can produce a verified rotation
+envelope and public metadata
+(`tests/test_key_rotation_provisioned.py`). That path does not make
+the new private key the active signer and does not update
+`PV_TRUSTED_PUBLIC_KEYS`. Omitted seed fails closed.
+
+**Envelope custody stores a wrapped seed.** `agent_dna/envelope_custody.py`
+(ADR 0066) can hold an Ed25519 or ML-DSA-65 seed in a local scrypt
+file, under an AWS KMS data key, or under HashiCorp Vault Transit.
+The file is mode 0600. Rotation keeps every earlier public key, so a
+record signed before the rotation still verifies
+(`tests/test_envelope_custody.py::test_rotation_keeps_old_records_verifiable`).
+Signing unwraps the seed into the process. This is not a key that
+stays inside KMS or Vault, and a host that can read process memory
+can still copy it. The AWS and Vault tests use stand-in clients, not
+live services. Google Cloud KMS envelope wrapping is not wired.
+`PV_SECURE_PROFILE` does not require a `custody:` reference.
 
 **Signing keys can live in AWS KMS or Google Cloud KMS** (ADR 0023,
 `agent_dna/key_custody.py`): the execution signer, the decision receipt
@@ -1114,11 +1124,15 @@ required, so one stripped back to Ed25519 fails. Limits:
 - By default the ML-DSA key is a seed in the API's environment. It can
   instead sit in a separate signer process (`unix:`) or an AWS KMS
   `ML_DSA_65` key (`awskms:`, ADR 0053), which sign without returning it;
-  the AWS path is tested against the KMS API model, not a live key. Google
-  Cloud KMS and PKCS#11 HSMs are not wired, the Rust signer refuses to start
-  with a post-quantum key set, and an attacker in the API process can still
-  request signatures while there, so the compromised-signer limit above
-  applies to signing, if no longer to the seed.
+  the AWS path is tested against the KMS API model, not a live key.
+  `custody:` (ADR 0066) is a third option: the seed is wrapped with a
+  KMS data key, Vault Transit, or a local scrypt file, and unwrapped
+  in this process to sign. That wrap does not need KMS to speak
+  ML-DSA. Google Cloud KMS and PKCS#11 HSMs are not wired, the Rust
+  signer refuses to start with a post-quantum key set, and an attacker
+  in the API process can still request signatures while there, so the
+  compromised-signer limit above applies to signing. With `custody:`
+  it also applies to the unwrapped seed in memory.
 - The implementation is OpenSSL's, used through pyca/cryptography. We claim
   no FIPS 140-3 validation of it, and PrivateVault does no key exchange of
   its own: post-quantum TLS is a property of the TLS stack, not of this

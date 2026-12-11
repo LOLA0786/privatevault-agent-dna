@@ -1,15 +1,20 @@
 """
-AMLSim benchmark — real transaction data through the composed line.
+AMLSim-shaped sample through the composed line.
+
+`data/amlsim/transactions.csv` is not in git. The old ~61 MB extract
+was removed from the tip. `tools/generate_amlsim_sample.py` writes a
+synthetic file with the same columns. That file is not the AMLSim
+dataset, and its IS_FRAUD column is not bank ground truth. If you
+place an AMLSim extract at that path yourself, the labels are whatever
+the file contains.
 
 HONESTY RULE, ENFORCED IN CODE: IS_FRAUD, ALERT_ID, ALERT_TYPE are
 NEVER read into evidence. They are held out and used ONLY after
-decide() returns, to score the verdict against ground truth. Any
+decide() returns, to score the verdict against the file's label. Any
 future edit to this file that passes those fields into `evidence`
 invalidates every number this script produces.
 
-Sample size is capped (see SAMPLE_SIZE) for a fast, honest first
-pass -- this is explicitly NOT the full 1.1M-row run, and the output
-says so.
+Sample size is capped (see SAMPLE_SIZE).
 """
 
 import csv
@@ -106,6 +111,15 @@ def build_evidence(row, accounts, sender_history):
 
 
 def main():
+    transactions = DATA_DIR / "transactions.csv"
+    if not transactions.is_file():
+        print(
+            "data/amlsim/transactions.csv is not in the tree.\n"
+            "Generate a synthetic stand-in (not the AMLSim dataset):\n"
+            "  python tools/generate_amlsim_sample.py",
+            file=sys.stderr,
+        )
+        return 2
     print(f"Loading accounts + first {SAMPLE_SIZE} TRANSFER rows...")
     accounts = load_accounts()
     rows = load_transaction_sample(SAMPLE_SIZE)
@@ -159,7 +173,7 @@ def main():
     elapsed = time.perf_counter() - start
 
     print("=" * 60)
-    print(f"AMLSim sample run -- {len(rows)} real transactions")
+    print(f"AMLSim-shaped sample run -- {len(rows)} TRANSFER rows")
     print("(FIRST PASS -- capped sample, deterministic layers only,")
     print(" no behavioral profile trained on this data yet)")
     print("=" * 60)
@@ -214,4 +228,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)
