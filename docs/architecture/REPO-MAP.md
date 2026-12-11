@@ -100,7 +100,7 @@ network lives under `network/`.
 | `data/` | reference | AMLSim-shaped sample data used by examples. `transactions.csv` is not committed; `tools/generate_amlsim_sample.py` writes a synthetic stand-in |
 | `profiles/` | reference | Sample grants and an agent profile |
 | `end_to_end_coding_agents_demo.py`, `opa_decision_demo.py` | demo | Root-level demo scripts |
-| `architecture.html`, `scenarios.html`, `meeting-dashboard.html`, `test-index.html` | reference | Generated HTML pages (`tools/gen_architecture.py`, `tools/gen_scenarios.py`, `tools/gen_meeting_dashboard.py`) |
+| `docs/generated/` | reference | Generated HTML pages (`tools/gen_architecture.py`, `tools/gen_scenarios.py`, `tools/gen_meeting_dashboard.py`) |
 
 ## Quarantined
 
@@ -113,7 +113,7 @@ network lives under `network/`.
 | Path | What it is |
 |---|---|
 | `README.md` | Product overview and quick start |
-| `ARCHITECTURE.md` | One decision end to end, precedence ladder, trust boundaries |
+| `docs/architecture/DECISION-PATH.md` | One decision end to end, precedence ladder, trust boundaries |
 | `INVARIANTS.md` | The promises that hold whatever model drives the agent, each with the tests that enforce it |
 | `AGENTS.md`, `CONTRIBUTING.md` | How to work in this repository |
 | `SECURITY.md`, `.well-known/` | Vulnerability reporting |

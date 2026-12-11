@@ -22,7 +22,7 @@ with the detail.
 | [DEPLOYMENT.md](DEPLOYMENT.md) | How the parts run: single host, Kubernetes, multi-instance, receiver side |
 | [DEPENDENCIES.md](DEPENDENCIES.md) | Who depends on whom inside the code (generated) |
 | [MAP.md](MAP.md) | Directory-level import graph across the whole repo (generated) |
-| [../../ARCHITECTURE.md](../../ARCHITECTURE.md) | One decision end to end, the precedence ladder, trust boundaries |
+| [DECISION-PATH.md](DECISION-PATH.md) | One decision end to end, the precedence ladder, trust boundaries |
 | [../adr/](../adr/README.md) | Why each design decision was made |
 
 ## System context

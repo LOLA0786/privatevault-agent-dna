@@ -73,8 +73,7 @@ person accountable for every line.
 - Keep pull requests small. Generated code that nobody on the team can explain
   is deleted, not merged.
 - Coding agents work from [AGENTS.md](AGENTS.md) and
-  [INVARIANTS.md](INVARIANTS.md). Briefs that shaped the design are kept in
-  [docs/process/](docs/process/architecture-map-brief.md).
+  [INVARIANTS.md](INVARIANTS.md).
 
 ## Pull requests
 

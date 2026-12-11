@@ -3,7 +3,7 @@
 What happens, in order, for each thing PrivateVault does. Every step names
 the function that does it; `tests/test_architecture_doc.py` fails if any of
 those names stops existing. For one `/v1/decide` call in full detail (monitor,
-breaker, ladder) see [../../ARCHITECTURE.md](../../ARCHITECTURE.md).
+breaker, ladder) see [DECISION-PATH.md](DECISION-PATH.md).
 
 Separation holds only for covered flows where enforcement is enabled and
 verified.
@@ -86,7 +86,7 @@ and it opens nothing else (`api/server.py::require_messages_key`).
 
 ## Decide
 
-Covered in full in [../../ARCHITECTURE.md](../../ARCHITECTURE.md). The order
+Covered in full in [DECISION-PATH.md](DECISION-PATH.md). The order
 inside `api/server.py::decide`:
 
 1. Key to principal, and the key must own `agent_id`

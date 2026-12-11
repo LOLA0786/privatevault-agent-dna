@@ -5,6 +5,13 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Documentation layout
+- The root README is the short entry: what the service is, how to run it,
+  the security boundary, the measured decide-path numbers, and the limits.
+- `ARCHITECTURE.md` is `docs/architecture/DECISION-PATH.md`. Generated HTML
+  pages are under `docs/generated/`. One-reader and pre-change writeups
+  were removed. The decision records in `docs/adr/` are unchanged.
+
 ### Envelope custody, a decide-path load harness, and a smaller tip (ADR 0066)
 - **Signing seeds can be wrapped at rest.** `PV_KEY_CUSTODY` selects a
   local scrypt file, an AWS KMS data key, or HashiCorp Vault Transit.
