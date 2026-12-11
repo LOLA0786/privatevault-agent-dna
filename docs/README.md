@@ -21,7 +21,7 @@ verified.
 
 | You are | Read, in order |
 |---|---|
-| New engineer | [ONBOARDING.md](ONBOARDING.md), [../INVARIANTS.md](../INVARIANTS.md), [architecture/README.md](architecture/README.md), [../ARCHITECTURE.md](../ARCHITECTURE.md), [architecture/REPO-MAP.md](architecture/REPO-MAP.md), [architecture/DEPENDENCIES.md](architecture/DEPENDENCIES.md), [adr/README.md](adr/README.md) |
+| New engineer | [ONBOARDING.md](ONBOARDING.md), [../INVARIANTS.md](../INVARIANTS.md), [architecture/README.md](architecture/README.md), [architecture/DECISION-PATH.md](architecture/DECISION-PATH.md), [architecture/REPO-MAP.md](architecture/REPO-MAP.md), [architecture/DEPENDENCIES.md](architecture/DEPENDENCIES.md), [adr/README.md](adr/README.md) |
 | Integrating an agent | [architecture/FLOWS.md](architecture/FLOWS.md), [HARNESS_INTEGRATION.md](HARNESS_INTEGRATION.md), [integration-patterns/enforcement-middleware.md](integration-patterns/enforcement-middleware.md), [API-SURFACE.md](API-SURFACE.md) |
 | Operating a deployment | [architecture/DEPLOYMENT.md](architecture/DEPLOYMENT.md), [architecture/DATA.md](architecture/DATA.md), [operations/BACKUP.md](operations/BACKUP.md), [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) |
 | Security reviewer | [architecture/TRUST-AND-KEYS.md](architecture/TRUST-AND-KEYS.md), [SECURITY.md](SECURITY.md), [THREAT-MODEL.md](THREAT-MODEL.md), [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md), [PRODUCTION-HARDENING.md](PRODUCTION-HARDENING.md) |
@@ -40,7 +40,7 @@ verified.
 | [architecture/DEPLOYMENT.md](architecture/DEPLOYMENT.md) | current, checked | Deployment shapes, Kubernetes, multi-instance, receiver side |
 | [architecture/DEPENDENCIES.md](architecture/DEPENDENCIES.md) | current, generated | Who depends on whom, module by module, in layers |
 | [architecture/MAP.md](architecture/MAP.md) | current, generated | Directory-level import graph |
-| [../ARCHITECTURE.md](../ARCHITECTURE.md) | current, checked | One decision end to end, precedence ladder, trust boundaries |
+| [architecture/DECISION-PATH.md](architecture/DECISION-PATH.md) | current, checked | One decision end to end, precedence ladder, trust boundaries |
 | [adr/README.md](adr/README.md) | current | Architecture decision records 0001 to 0023 |
 
 ## Security and claims
@@ -91,21 +91,12 @@ verified.
 | [pilot/CAMPFIRE-BLACKBOX.md](pilot/CAMPFIRE-BLACKBOX.md) | reference | Black-box partner sandbox |
 | [ROADMAP.md](ROADMAP.md) | current | Roadmap and known limitations |
 
-## Historical
-
-| Document | Status | What it covers |
-|---|---|---|
-| [process/architecture-map-brief.md](process/architecture-map-brief.md) | historical | The human brief, given to an AI assistant, that commissioned the generated map and the ADRs |
-| [PHASE1-PRECHANGE-MAP.md](PHASE1-PRECHANGE-MAP.md) | historical | The code as it was before Phase 1 |
-| [PROPOSED-CLAIMS-CORRECTION-PV001.md](PROPOSED-CLAIMS-CORRECTION-PV001.md) | historical | A proposed claims correction |
-| [TECHNICAL-OVERVIEW-GERARD.md](TECHNICAL-OVERVIEW-GERARD.md) | historical | A technical overview written for one reader |
-
 ## Experimental
 
 | Document | Status | What it covers |
 |---|---|---|
-| [GLOBAL_DEPLOYMENT.md](GLOBAL_DEPLOYMENT.md) | experimental | Roadmap; code in `experimental/` |
-| [NETWORK_EFFECTS.md](NETWORK_EFFECTS.md) | experimental | Roadmap; code in `experimental/` |
+| [GLOBAL_DEPLOYMENT.md](GLOBAL_DEPLOYMENT.md) | experimental | Multi-region residency is not shipped |
+| [NETWORK_EFFECTS.md](NETWORK_EFFECTS.md) | experimental | Cross-organization profiles are not shipped |
 
 ## Keeping the docs true
 

@@ -66,8 +66,9 @@ the Helm chart should state the assumption explicitly.
 
 ### F-5 (informational): generated HTML at repository root
 
-`architecture.html`, `scenarios.html`, `meeting-dashboard.html`,
-`test-index.html` (≈0.5 MB combined) are generated artifacts
+`docs/generated/architecture.html`, `docs/generated/scenarios.html`,
+`docs/generated/meeting-dashboard.html`, and
+`docs/generated/test-index.html` are generated artifacts
 (`tools/gen_*.py`, mapped in `docs/architecture/REPO-MAP.md`). Legitimate, but
 a first-time reader cannot tell them from source. Consider moving them under
 `site/` or publishing via GitHub Pages from CI instead of committing them.
