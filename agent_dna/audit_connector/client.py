@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import httpx
+import httpx2
 
 DEFAULT_TIMEOUT_S = 10.0
 
@@ -29,20 +29,20 @@ class AuditApiClient:
         base_url: str,
         api_key: str,
         *,
-        http: httpx.Client | None = None,
+        http: httpx2.Client | None = None,
         timeout_s: float = DEFAULT_TIMEOUT_S,
     ) -> None:
         if not api_key:
             raise ValueError("an audit-scoped PrivateVault API key is required")
         self._headers = {"X-API-Key": api_key}
-        self._http = http or httpx.Client(
+        self._http = http or httpx2.Client(
             base_url=base_url.rstrip("/"), timeout=timeout_s
         )
 
-    def _get(self, path: str) -> httpx.Response:
+    def _get(self, path: str) -> httpx2.Response:
         try:
             response = self._http.get(path, headers=self._headers)
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise AuditApiError(
                 f"PrivateVault API unreachable at {path}: {type(exc).__name__}"
             ) from None
@@ -85,7 +85,7 @@ class AuditApiClient:
         is refused there with 401."""
         try:
             response = self._http.get("/v1/runtime", headers=self._headers)
-        except httpx.HTTPError:
+        except httpx2.HTTPError:
             return True  # cannot prove it is audit-only: treat as not acceptable
         return response.status_code != 401
 

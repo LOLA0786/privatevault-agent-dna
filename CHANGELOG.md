@@ -5,6 +5,19 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The image runs what it ships
+- **The audit connector loads in the image.** It imported httpx, which only
+  the dev extra installs (mcp 2.x brings httpx2), so `python -m
+  agent_dna.audit_connector` failed in the image as the A2A gateway did; it
+  now uses httpx2, and the Docker job loads it.
+- **Shipped code imports only what the image installs.** Every package that
+  `agent_dna/` and `api/` import when a module loads must be in
+  `requirements.txt` or the Dockerfile's packages, or their dependencies,
+  with two named exceptions. It would have caught both.
+  `tests/test_image_dependencies.py::test_shipped_code_imports_only_what_the_image_installs`,
+  `::test_negative_control_dev_only_import`.
+- ADRs 0063 and 0065 are accepted.
+
 ### The only path between agents (ADR 0065)
 - **A message carries its decision.** An allowed `channel.write` returns its
   signed record: the permit. `MessageReceiver` accepts a message only with a

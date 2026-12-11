@@ -27,7 +27,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
@@ -81,7 +81,7 @@ def redirect_allowed(uri: str, extra: Sequence[str] = ()) -> bool:
     return parsed.scheme == "http" and (parsed.hostname or "") in _LOOPBACK_HOSTS
 
 
-def pv_key_check(base_url: str, http: httpx.Client | None = None) -> KeyCheck:
+def pv_key_check(base_url: str, http: httpx2.Client | None = None) -> KeyCheck:
     """Live check against the PrivateVault API: the key must read the audit
     surface and must NOT pass an enforcement endpoint."""
 
