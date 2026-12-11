@@ -76,7 +76,10 @@ verified.
 | [LOOP-DISCOVERY.md](LOOP-DISCOVERY.md) | reference | Agent security loop discovery at the authority boundary |
 | [VALIDATION-MATH.md](VALIDATION-MATH.md) | reference | pv-validation/1 mathematics |
 | [operations/BACKUP.md](operations/BACKUP.md) | current | Backup, verify and restore runbook |
+| [operations/purge-git-history.md](operations/purge-git-history.md) | current | How the owner rewrites history to drop the transactions extract and Rust build artifacts |
+| [benchmarks.md](benchmarks.md) | current | One measured Locust run of `POST /v1/decide`, with and without hybrid records |
 | [benchmarks/MULTI-INSTANCE.md](benchmarks/MULTI-INSTANCE.md) | current | Several instances on one PostgreSQL: what holds, measured |
+| [good-first-issues.md](good-first-issues.md) | current | Small gaps in the code, each with a file to start from |
 | [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) | reference | Release steps |
 
 ## Evaluation and pilots

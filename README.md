@@ -577,15 +577,21 @@ approval digest. Without the bundle, approval blocks are refused outright
 Read `docs/WHAT-WE-DO-NOT-CLAIM.md` before depending on this in
 production. The short version:
 
-- Behavioral profiles ship calibrated on labelled synthetic traces.
-  Accuracy figures are synthetic until profiled on real execution
-  traces; the API's root endpoint states this in its `calibration`
-  field.
+- The behavioral profile the API ships is fit on synthetic traces.
+  `python -m agent_dna.scan.calibrate` can fit another from a log you
+  supply, and `PV_PROFILE_TRACES` makes the service use that log.
+  Label fields and blocked outcomes are left out of the fit. No
+  accuracy number is produced, and no labelled public corpus is
+  bundled. `GET /` states which profile is loaded.
 - No SOC 2 or ISO 27001 certification, and none in progress.
 - Determinism means replayability under a pinned policy version, not
   formal verification.
 - MCP transport enforcement has not been load-tested under high
-  concurrent client counts.
+  concurrent client counts. `POST /v1/decide` has a Locust harness
+  (`benchmarks/locustfile.py`). The numbers in
+  [docs/benchmarks.md](docs/benchmarks.md) are from one run on one
+  machine, with and without hybrid record signatures. They are not a
+  capacity claim.
 - Cross-agent invariants are wired only when a connector supplies a declared
   execution correlation window. The runtime does not infer missing correlation.
 - Loop discovery is a deterministic analyzer and CLI; each production adapter
@@ -600,7 +606,8 @@ production. The short version:
 
 Threat model, trust assumptions, and residual risks:
 `docs/SECURITY.md`. Vulnerability reports:  chandan.galani@privatevault.ai.
-Signing keys are environment or file based and never committed;
+Signing keys are a seed, a KMS reference, or an envelope-wrapped
+seed (ADR 0066), and are never committed;
 found-and-fixed issues (a timing side-channel in HMAC comparison, a
 scope-enforcement regression) are documented there with their
 regression tests.
