@@ -44,7 +44,15 @@ One Locust run of `POST /v1/decide`, with and without hybrid Ed25519 + ML-DSA-65
 
 ## Limitations
 
-The drift profile the process ships is fit on synthetic traces. `PV_PROFILE_TRACES` can point at a log you supply. That fit does not produce an accuracy number. There is no SOC 2 or ISO 27001 certification. MCP transport has not been load-tested. The full list of limits is [docs/WHAT-WE-DO-NOT-CLAIM.md](docs/WHAT-WE-DO-NOT-CLAIM.md).
+The full list is [docs/WHAT-WE-DO-NOT-CLAIM.md](docs/WHAT-WE-DO-NOT-CLAIM.md).
+
+- The drift profile ships fit on synthetic traces. `PV_PROFILE_TRACES` can point at a log you supply. Label fields and blocked outcomes are left out. That fit does not produce an accuracy number. `GET /` states which profile is loaded.
+- There is no SOC 2 or ISO 27001 certification.
+- Determinism here means the same inputs and the same policy version produce the same verdict. It is not a formal proof.
+- MCP transport has not been load-tested. The decide-path numbers above are one machine.
+- Cross-agent invariants run only when a connector supplies a declared correlation window.
+- The offline discovery loop proposes policy changes. It cannot approve or deploy them.
+- Complete mediation requires every consequential effect to go through an adapter that passes the conformance suite, or an out-of-process observer.
 
 ## License
 
