@@ -5,6 +5,33 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Envelope custody, a decide-path load harness, and a smaller tip (ADR 0066)
+- **Signing seeds can be wrapped at rest.** `PV_KEY_CUSTODY` selects a
+  local scrypt file, an AWS KMS data key, or HashiCorp Vault Transit.
+  `custody:<name>` on the receipt key or the ML-DSA key unwraps that
+  seed in process. The file holds ciphertext. Rotation keeps retired
+  public keys so older records still verify.
+  `tests/test_envelope_custody.py::test_rotation_keeps_old_records_verifiable`,
+  `::test_aws_kms_envelope_wraps_with_a_data_key_and_fails_closed`,
+  `::test_vault_transit_does_not_log_or_raise_the_token`.
+  The AWS and Vault tests use stand-in clients. The seed is in memory
+  while the signer lives. `rotate_and_record` still does not install a
+  new seed.
+- **A log can replace the synthetic drift profile.** `PV_PROFILE_TRACES`
+  fits the scorer from a file. Label fields and blocked outcomes are
+  left out. A file that yields nothing refuses to start instead of
+  falling back. No accuracy number is produced.
+  `tests/test_profile_calibration.py::test_operator_log_withholds_labels_and_blocked_actions`.
+  The default profile is still the synthetic one.
+- **`POST /v1/decide` has a Locust harness** (`benchmarks/locustfile.py`).
+  One measured run is in `docs/benchmarks.md`. It is not a capacity claim.
+- **`data/amlsim/transactions.csv` is no longer in the tip.**
+  `tools/generate_amlsim_sample.py` writes a synthetic stand-in with
+  the same columns. It is not the AMLSim dataset. History still holds
+  the old file and the Rust build artifacts until
+  `scripts/purge-history.sh --apply`, which the owner runs and which
+  does not push.
+
 ### The only path between agents (ADR 0065)
 - **A message carries its decision.** An allowed `channel.write` returns its
   signed record: the permit. `MessageReceiver` accepts a message only with a

@@ -281,8 +281,15 @@ def _mldsa65_from_spki(der: bytes) -> bytes:
 
 def pq_signer_from_reference(value: str) -> Any:
     """The ML-DSA signer a ``PV_RECEIPT_PQ_SIGNING_KEY`` value names: a Unix
-    socket, an AWS KMS key, or a local 64-hex seed."""
+    socket, an AWS KMS key, an envelope-custody name, or a local 64-hex seed."""
     value = value.strip()
+    if value.startswith("custody:"):
+        # Lazy: envelope_custody imports this module's signing types only
+        # through pq_signing, but keep the import local so a custody store
+        # is not required to import the signer.
+        from .envelope_custody import mldsa_from_custody_ref
+
+        return mldsa_from_custody_ref(value)
     if value.startswith(UNIX_PREFIX):
         return SocketMLDSASigner(value[len(UNIX_PREFIX) :])
     if value.startswith(AWS_PREFIX):
@@ -290,14 +297,17 @@ def pq_signer_from_reference(value: str) -> Any:
     if value.startswith(GCP_PREFIX):
         raise ValueError(
             f"{PQ_KEY_ENV}: ML-DSA keys in Google Cloud KMS are not wired yet; "
-            "use awskms:, unix: or a 64-hex seed (docs/adr/0053-ml-dsa-key-custody.md)"
+            "use awskms:, unix:, custody: or a 64-hex seed "
+            "(docs/adr/0053-ml-dsa-key-custody.md)"
         )
     return MLDSASigner(value)
 
 
 def is_local_seed(value: str) -> bool:
     """True when the value is a seed held in this process."""
-    return not value.strip().startswith((UNIX_PREFIX, AWS_PREFIX, GCP_PREFIX))
+    return not value.strip().startswith(
+        (UNIX_PREFIX, AWS_PREFIX, GCP_PREFIX, "custody:")
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
