@@ -228,6 +228,8 @@ jobs:
         run: docker run --rm privatevault-agent-dna python -c "import psycopg, psycopg_pool, boto3"
       - name: Image runs the A2A gateway (ADR 0065)
         run: docker run --rm privatevault-agent-dna python -m agent_dna.a2a keygen
+      - name: Image loads the audit connector
+        run: docker run --rm privatevault-agent-dna python -m agent_dna.audit_connector --help
 
   gate:
     runs-on: ubuntu-latest

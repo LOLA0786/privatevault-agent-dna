@@ -1,6 +1,6 @@
 # 0063: Agent messages are actions, and agents that talked count as one party
 
-Status:     proposed (2026-12-09). Accept on review.
+Status:     accepted
 Date:       2026-12-09
 Pinned by:  tests/test_channels.py::test_numbers_on_a_text_channel_are_refused
             (part 1) and

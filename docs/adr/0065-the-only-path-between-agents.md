@@ -1,6 +1,6 @@
 # 0065: The only path between agents
 
-Status:     proposed (2026-12-10). Accept on review.
+Status:     accepted
 Date:       2026-12-10
 Pinned by:  tests/test_a2a.py::test_a_message_around_the_gateway_is_refused_at_the_peer
             (the receiver refuses what did not come through) and
