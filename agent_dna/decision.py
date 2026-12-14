@@ -506,6 +506,8 @@ class DecisionEngine:
             context=approval_context,
             agent_id=action.agent_id,
             capability=action.capability,
+            # ADR 0067: whom the chain acts for is read from this seal.
+            delegation_seal=result.delegation_seal,
         )
         if not verdict.ok:
             result.reason += "; " + verdict.refusal

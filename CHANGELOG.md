@@ -5,6 +5,24 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Approvals go to the person the chain acts for (ADR 0067)
+- **A rule can ask for the person a delegation chain acts for.** With
+  `"root_must_approve": true` on a rule and `root_approvers` in the approval
+  policy, an action held under a verified chain needs one approval from
+  someone named for the chain's root, plus everything the rule already
+  asked, from other people. Role holders alone are refused with
+  `APPROVAL_ROOT_REQUIRED` and nothing is spent. The flag only adds; without
+  a chain the rule is as before.
+  `tests/multi_agent_security/test_root_approval.py::test_role_holders_alone_cannot_approve_for_the_chain`,
+  `::test_the_flag_only_adds_an_approval`.
+- **A held decide says who may approve.** Under such a rule the 202 carries
+  `approval_needed`: the rule, the root, who may approve for it, and the
+  rule's count and roles. Channel holds follow the same rule.
+  `::test_api_hold_names_who_must_approve_and_only_they_can`,
+  `::test_a_channel_hold_under_a_chain_needs_the_root`.
+- The example approval policy asks for the root on payments.
+  `WHAT-WE-DO-NOT-CLAIM.md` no longer says delegation chains are unshipped.
+
 ### The image runs what it ships
 - **The audit connector loads in the image.** It imported httpx, which only
   the dev extra installs (mcp 2.x brings httpx2), so `python -m

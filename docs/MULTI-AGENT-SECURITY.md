@@ -105,6 +105,17 @@ The caller sends `evidence.delegation = {"chain": [...], "presentation": {...}}`
   out-of-scope or replayed delegation is not a question for a person. As a
   hold, an interactive client such as the Claude Code hook would show it as
   a prompt its user could answer "allow".
+- **A held action goes to the person the chain acts for** (ADR 0067). An
+  approval policy rule with `"root_must_approve": true` needs, for an
+  action under a chain, one approval from someone the policy's
+  `root_approvers` names for the chain's root (the person, or a stand-in
+  they asked for), besides everything the rule asks of other people. Role
+  holders alone are refused with `APPROVAL_ROOT_REQUIRED`, and the 202 says
+  who may approve (`approval_needed`). The root is read from the seal an
+  approved ALLOW carries into its record. The flag only adds: without a
+  chain the rule is as before, so make the chain mandatory where the
+  person's approval must be unavoidable. Tests:
+  `tests/multi_agent_security/test_root_approval.py`.
 - **An allowed decision made under a presented chain carries it to the
   mint**, whether the engine allowed it outright, a person approved a hold,
   or a quorum cleared it. A decision made with no chain carries no seal;

@@ -26,7 +26,7 @@ flowchart BT
   L5 -->|47| L1
   L5 -->|24| L2
   L5 -->|11| L3
-  L5 -->|11| L4
+  L5 -->|12| L4
   L6 -->|39| L1
   L6 -->|18| L2
   L6 -->|24| L3
@@ -92,7 +92,7 @@ flowchart BT
 | `agent_dna.a2a.protocol` | A2A over JSON-RPC: the methods the gateway and receiver know (ADR 0065) | `agent_dna.channels` | 2: `agent_dna.a2a.gateway`, `agent_dna.a2a.receiver` |
 | `agent_dna.a2a.receiver` | The receiving end: nothing reaches an A2A server without a permit (ADR 0065) | `agent_dna.a2a.protocol`, `agent_dna.message_permits` | 1: `agent_dna.a2a` |
 | `agent_dna.apikeys` | API key auth for the pilot deployment. Deliberately minimal: | `agent_dna.identity` | 4: `agent_dna.composition`, `agent_dna.connector.middleware`, `agent_dna.quickstart.wrap`, `api.server` |
-| `agent_dna.approval_bridge` | Approval bridge (ADR 0020): a verified, single-use human approval turns | `agent_dna.approval_policy`, `agent_dna.approval_v01`, `agent_dna.authority_v01`, `agent_dna.identity` | 5: `agent_dna.authority_deadline`, `agent_dna.composition`, `agent_dna.connector.middleware`, `agent_dna.decision`, `api.server` |
+| `agent_dna.approval_bridge` | Approval bridge (ADR 0020): a verified, single-use human approval turns | `agent_dna.approval_policy`, `agent_dna.approval_v01`, `agent_dna.authority_v01`, `agent_dna.identity`, `agent_dna.multi_agent_security.gate` | 5: `agent_dna.authority_deadline`, `agent_dna.composition`, `agent_dna.connector.middleware`, `agent_dna.decision`, `api.server` |
 | `agent_dna.approval_policy` | Who must approve what: quorums and roles for human approvals (ADR 0031) | `agent_dna.identity` | 2: `agent_dna.approval_bridge`, `agent_dna.composition` |
 | `agent_dna.authority_deadline` | How long a sealed ALLOW may still be turned into a permit | `agent_dna.approval_bridge` | 1: `api.server` |
 | `agent_dna.checkpointer` | Checkpoints on a schedule, made by the log service itself (ADR 0056) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.log_tree` | 2: `agent_dna.composition`, `api.server` |
@@ -188,7 +188,7 @@ flowchart BT
 | `agent_dna.multi_agent_security.budget_ledger` | Cumulative delegation budgets (ADR 0042) | `agent_dna.pg_compat` | 2: `agent_dna.multi_agent_security`, `api.server` |
 | `agent_dna.multi_agent_security.counterparty` | Mutual checkpoints: each party holds the other's history commitment | `agent_dna.checkpoint`, `agent_dna.pq_signing` | 1: `agent_dna.multi_agent_security` |
 | `agent_dna.multi_agent_security.delegation` | Delegation that can only shrink (pv-delegation/1) | `agent_dna.multi_agent_security.possession` | 3: `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.gate`, `api.server` |
-| `agent_dna.multi_agent_security.gate` | DelegationGate -- delegation enforced on the live decision path | `agent_dna.multi_agent_security.delegation`, `agent_dna.multi_agent_security.nonce_ledger` | 3: `agent_dna.composition`, `agent_dna.multi_agent_security`, `api.server` |
+| `agent_dna.multi_agent_security.gate` | DelegationGate -- delegation enforced on the live decision path | `agent_dna.multi_agent_security.delegation`, `agent_dna.multi_agent_security.nonce_ledger` | 4: `agent_dna.approval_bridge`, `agent_dna.composition`, `agent_dna.multi_agent_security`, `api.server` |
 | `agent_dna.multi_agent_security.independence` | Voter independence | nothing in the core | 2: `agent_dna.consensus.checker`, `agent_dna.multi_agent_security` |
 | `agent_dna.multi_agent_security.nonce_ledger` | Single-use ledger for cleared quorums | nothing in the core | 4: `agent_dna.composition`, `agent_dna.consensus.checker`, `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.gate` |
 | `agent_dna.multi_agent_security.possession` | Receiver-issued, single-use proof of the final delegate's signing key | nothing in the core | 2: `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.delegation` |

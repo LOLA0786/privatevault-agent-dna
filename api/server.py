@@ -47,6 +47,7 @@ from agent_dna.advisory import Severity
 from agent_dna.amount import InvalidAmountError, coerce_amount
 from agent_dna.apikeys import ApiKeyRegistry
 from agent_dna.approval_bridge import (
+    APPROVABLE_TRIGGERS,
     APPROVAL_NOT_CONFIGURED,
     APPROVAL_REQUIRES_BOUND_DECISION,
     TRIGGERED_BY_APPROVAL,
@@ -181,7 +182,11 @@ from agent_dna.multi_agent_security.budget_ledger import (
 )
 from agent_dna.multi_agent_security.delegation import chain_budgets
 from agent_dna.multi_agent_security.delegation import link_hash as delegation_link_hash
-from agent_dna.multi_agent_security.gate import sealed_delegation, sealed_dispatch
+from agent_dna.multi_agent_security.gate import (
+    chain_root,
+    sealed_delegation,
+    sealed_dispatch,
+)
 from agent_dna.observability.logger import get_logger
 from agent_dna.observability.metrics import MetricsExporter
 from agent_dna.observability.prometheus_bridge import (
@@ -1657,6 +1662,7 @@ def _approve_channel_hold(
         context=approval_context,
         agent_id=req.agent_id,
         capability=req.capability,
+        delegation_seal=result.delegation_seal,
     )
     if not verdict.ok:
         hold.reason += "; " + verdict.refusal
@@ -1678,6 +1684,27 @@ def _approve_channel_hold(
         approval_artifact_digest=verdict.artifact_digest,
         delegation_seal=result.delegation_seal,
     )
+
+
+def _approval_needed(result: DecisionResult) -> dict[str, Any] | None:
+    """ADR 0067: a hold that an approval may lift, made under a chain whose
+    rule asks for the approval of the person the chain acts for, says who
+    may give it. Not sealed: the record's reason says why it is held."""
+    if result.decision is not Decision.REQUIRE_APPROVAL or not result.delegation_seal:
+        return None
+    approvable = (*APPROVABLE_TRIGGERS, TRIGGERED_BY_CHANNEL)
+    if any(t not in approvable for t in (result.triggered_by, *result.also_fired)):
+        return None
+    engine = state.get("engine")
+    approvals = getattr(getattr(engine, "engine", engine), "approvals", None)
+    policy = getattr(approvals, "policy", None)
+    if policy is None:
+        return None
+    try:
+        root = chain_root(result.delegation_seal)
+    except ValueError:
+        return None
+    return None if root is None else policy.approval_needed(result.capability, root)
 
 
 def _apply_channel_check(
@@ -1895,6 +1922,9 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         "record": record.to_dict(),
     }
     _attach_envelope(content, record.record_hash)
+    approval_needed = _approval_needed(result)
+    if approval_needed is not None:
+        content["approval_needed"] = approval_needed
     if channel_check is not None and channel_check.reading:
         content["channel"] = state["channel_ledger"].record_read(
             channel_check,

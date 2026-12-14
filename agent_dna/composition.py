@@ -555,6 +555,14 @@ def _attach_approvals(
         if policy is not None
         else f"; one approver suffices (set {APPROVAL_POLICY_ENV} for quorums)"
     )
+    if policy is not None and policy.root_rules:
+        # ADR 0067
+        quorum += (
+            "; under a delegation chain, the person it acts for approves too "
+            f"(rules {list(policy.root_rules)})"
+        )
+        if not cfg.delegation_file:
+            quorum += ", but PV_DELEGATION_FILE is unset, so no decision has a chain"
     return {
         "status": "attached",
         "detail": (

@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4035+ automated tests, run in CI on every commit
+- 4082+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -237,8 +237,11 @@ that no approval can turn into an ALLOW.
 
 ## Capability grants
 
-**We do not claim delegation chains or mid-session grant rescoping are
-shipped.** Approval binding is shipped as ADR 0020: a signed, single-use
+**We do not claim mid-session grant rescoping is shipped.** Delegation
+chains are checked on `/v1/decide` when `PV_DELEGATION_FILE` is set; what
+that covers and what it does not is in
+[MULTI-AGENT-SECURITY.md](MULTI-AGENT-SECURITY.md). Approval binding is
+shipped as ADR 0020: a signed, single-use
 `approval_v01` artifact from an operator-pinned approver, bound to the
 exact execution action and subject to separation of duties, turns a policy
 or authorization REQUIRE_APPROVAL into an ALLOW whose permit names the
@@ -247,10 +250,16 @@ approval (`tests/test_approval_bridge.py`,
 approval policy (`PV_APPROVAL_POLICY_FILE`) requires N distinct approvers
 per capability, each holding a listed role, with required roles filled by
 different people; the artifacts are claimed all or none and the permit
-names the set (`tests/test_approval_quorum.py`). Not claimed: approval of
+names the set (`tests/test_approval_quorum.py`). Since ADR 0067 a rule can
+also require, for an action under a delegation chain, one approval from
+someone the policy names for the chain's root, besides its own quorum
+(`tests/multi_agent_security/test_root_approval.py`). Not claimed: approval of
 drift or consensus escalations; roles from SSO/OIDC/SAML or SCIM (roles
-come from the policy file); or detecting one human holding two
-credentials under different principals. What is shipped and tested for grants:
+come from the policy file); detecting one human holding two
+credentials under different principals; an approval that names the chain
+it was given under (it binds the action, and is judged against the chain
+the decision is made under); or stand-ins signed by the root (the policy
+file names them). What is shipped and tested for grants:
 grants with expiry, revocation, and cumulative budget, with failures
 naming their specific condition (e.g. "grant expired," "grant revoked
 by security@corp," "budget exceeded"). Amounts on the grant-budget and
