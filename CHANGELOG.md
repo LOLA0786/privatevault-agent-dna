@@ -5,6 +5,35 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Decoys on the agent's path (ADR 0068)
+- **A planted value used through PrivateVault stops the agent.** Values the
+  bank owns (phone numbers, mailboxes, UPI IDs, account numbers, record IDs,
+  payout keys) are minted unique to each place they are planted and kept as
+  keyed hashes (`PV_DECOYS_FILE`, `PV_DECOY_KEY`). On `/v1/decide`, before
+  the engine, a decide that uses one, or reads its store without being one of
+  the store's readers, is a sealed BLOCK naming an incident, and the agent is
+  suspended: its next decide is refused and its sealed ALLOWs no longer mint.
+  Values match after reformatting, a change of case or a partial quote.
+  `tests/test_decoys_api.py::test_a_decide_carrying_a_decoy_is_blocked_and_the_agent_suspended`,
+  `tests/test_decoys.py::test_reformatted_values_still_match`.
+- **The bank's own agents raise no alarm.** A store's readers read its
+  decoys freely; declared batch agents are stopped quietly without an
+  incident. `tests/test_decoys_api.py::test_reads_by_readers_pass_and_reads_by_others_fire`,
+  `::test_a_quiet_agent_is_stopped_without_an_incident`.
+- **A payout simulator and sightings.** Decoy payout keys lead to
+  `pv decoys simulator`, which answers like a payout API and reports the
+  account the attacker tried to pay; the bank's systems report other uses on
+  `POST /v1/decoys/sightings` with a `decoys`-scope key. Incidents are
+  chained, signed events with a six-hour report draft, never filed by
+  PrivateVault. `tests/test_decoy_simulator.py`,
+  `tests/test_decoys_api.py::test_sightings_need_a_decoys_key_and_join_one_incident`.
+- **A suspended agent gets nothing.** `/v1/decide` and `/v1/authorize` refuse
+  an agent in `suspensions`, which the dispatcher and the signed revocation
+  list already did.
+- **A lab.** `python examples/decoy_lab/run_lab.py` runs a scripted attacker
+  against a mock bank. `tests/test_decoy_lab.py`.
+- `docs/DECOYS.md` is the operator guide.
+
 ### Approvals go to the person the chain acts for (ADR 0067)
 - **A rule can ask for the person a delegation chain acts for.** With
   `"root_must_approve": true` on a rule and `root_approvers` in the approval

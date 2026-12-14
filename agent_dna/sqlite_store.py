@@ -695,6 +695,15 @@ class SQLiteDecisionStore:
             conn.rollback()
             raise
 
+    def suspension_of(self, scope_kind: str, scope_id: str) -> str | None:
+        """Why this scope is suspended, or None. Decide and mint refuse a
+        suspended agent before anything else (ADR 0068)."""
+        row = self._conn.execute(
+            "SELECT reason FROM suspensions WHERE scope_kind = ? AND scope_id = ?",
+            (scope_kind, scope_id),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
     @staticmethod
     def _suspension_in(conn, scopes: tuple[tuple[str, str], ...]) -> str | None:
         for kind, sid in scopes:

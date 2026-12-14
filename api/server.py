@@ -66,6 +66,7 @@ from agent_dna.authority_v01 import MAX_JSON_NESTING_DEPTH
 from agent_dna.authority_v01 import encode_public_key as _pv_encode_public_key
 from agent_dna.authority_v01 import sha256_digest as _pv_sha256_digest
 from agent_dna.authorize_binding import (
+    AUTHORIZE_AGENT_SUSPENDED,
     AUTHORIZE_APPROVAL_MISMATCH,
     AUTHORIZE_AUTHORITY_EXPIRED,
     AUTHORIZE_AUTHORITY_UNKNOWN,
@@ -138,6 +139,17 @@ from agent_dna.decide_reservation import (
 )
 from agent_dna.decision import Decision, DecisionResult
 from agent_dna.decision_graph import DecisionGraph
+from agent_dna.decoys import (
+    INCIDENT,
+    SKIP,
+    DecoyGate,
+    Hit,
+    TripVerdict,
+)
+from agent_dna.decoys.ledger import DecoyLedger, bounded_detail
+from agent_dna.decoys.registry import FILE_ENV as DECOYS_FILE_ENV
+from agent_dna.decoys.report import incident_report
+from agent_dna.decoys.values import KEY_ENV as DECOY_KEY_ENV
 from agent_dna.execution_v01 import EXECUTION_AUTHORIZATION_SPEC as _PV_EA_SPEC
 from agent_dna.execution_v01 import (
     EXECUTION_AUTHORIZATION_SPEC_V02 as _PV_EA_SPEC_V02,
@@ -330,6 +342,29 @@ def require_messages_key(
 
 
 MessagesPrincipal = Annotated[Principal, Depends(require_messages_key)]
+
+
+def require_decoys_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0068: decoy sightings and incidents. Only a key whose scope is
+    exactly "decoys": an agent that could ask whether a value is planted
+    could test what it stole before using it."""
+    reg = state.get("apikeys")
+    if not isinstance(reg, ApiKeyRegistry) or not reg.enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="decoy endpoints need a decoys-scope key, and API keys are off",
+        )
+    name = reg.verify_exact_scope(x_api_key, "decoys")
+    if name is None:
+        raise HTTPException(
+            status_code=401, detail="invalid API key, or key scope is not decoys"
+        )
+    return Principal(agent_id=name, scope="decoys")
+
+
+DecoysPrincipal = Annotated[Principal, Depends(require_decoys_key)]
 
 
 def _assert_auth_configured(auth_enabled: bool) -> None:
@@ -670,6 +705,28 @@ def _start_channels(runtime: Any) -> None:
     _attach_parties(runtime)
 
 
+def _start_decoys(runtime: Any) -> None:
+    """ADR 0068: decoys on the agent's path. A registry or key that does
+    not load refuses start-up, as does a registry with nowhere durable to
+    keep incidents and suspensions."""
+    state["decoys"] = DecoyGate.from_env()
+    state["decoy_ledger"] = None
+    if state["decoys"] is None:
+        runtime.composition["decoys"] = {
+            "status": "not_configured",
+            "detail": f"set {DECOYS_FILE_ENV} and {DECOY_KEY_ENV} to plant decoys",
+        }
+        return
+    location = _durable_location(runtime, "decoys")
+    if location is None or not hasattr(runtime.store, "suspend"):
+        raise RuntimeError(
+            f"{DECOYS_FILE_ENV} is set but the decision store has no durable "
+            "location for decoy incidents and suspensions"
+        )
+    state["decoy_ledger"] = DecoyLedger(location, signer=runtime.signer)
+    runtime.composition["decoys"] = state["decoys"].describe()
+
+
 def _attach_parties(runtime: Any) -> None:
     """ADR 0063, part 2: the quorum's require_distinct.party is measured from
     channel contact. A roster that needs it without channels refuses startup,
@@ -775,6 +832,7 @@ async def lifespan(app: FastAPI):
         state["lineage_mode"], state["lineage"] is not None
     )
     _start_channels(runtime)
+    _start_decoys(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
     # start rather than silently reserving nothing.
@@ -1295,6 +1353,107 @@ def _decide_or_block_undeclared(
     )
 
 
+TRIGGERED_BY_SUSPENSION = "suspension"
+TRIGGERED_BY_TRIPWIRE = "tripwire"
+
+
+@dataclass
+class _Tripped:
+    """A decoy touched in this decide, to be recorded once it is sealed."""
+
+    verdict: TripVerdict
+    incident_id: str | None
+    actions: list[str]
+
+
+def _early_block(req: DecideRequest, triggered_by: str, reason: str) -> DecisionResult:
+    return DecisionResult(
+        decision=Decision.BLOCK,
+        triggered_by=triggered_by,
+        reason=reason,
+        capability=req.capability,
+        agent_id=req.agent_id,
+        drift_score=0.0,
+        severity=Severity.CRITICAL,
+    )
+
+
+def _suspended_or_tripped(
+    req: DecideRequest, execution_action: dict[str, Any] | None
+) -> tuple[DecisionResult | None, _Tripped | None]:
+    """ADR 0068, before the engine: a suspended agent gets nothing, and a
+    decide carrying a decoy is a BLOCK that spends no grant and consumes no
+    approval. An incident suspends the agent before the record is sealed,
+    so its next decide is refused even if this one fails to finish."""
+    store = state.get("store")
+    suspension_of = getattr(store, "suspension_of", None)
+    if suspension_of is not None:
+        why = suspension_of("agent", req.agent_id)
+        if why is not None:
+            return (
+                _early_block(
+                    req,
+                    TRIGGERED_BY_SUSPENSION,
+                    f"AGENT_SUSPENDED: {req.agent_id} is suspended ({why})",
+                ),
+                None,
+            )
+    gate: DecoyGate | None = state.get("decoys")
+    if gate is None or store is None:
+        return None, None
+    bound = execution_action or {}
+    verdict = gate.check(
+        req.agent_id,
+        req.capability,
+        req.arguments,
+        bound.get("resource"),
+        bound.get("parameters"),
+    )
+    if verdict.action == SKIP:
+        # The bank's own batch work: stop this one action, raise nothing.
+        reason = "TRIPWIRE_SKIP: do not act on this record"
+        tripped = _Tripped(verdict, None, ["stopped quietly"])
+        return _early_block(req, TRIGGERED_BY_TRIPWIRE, reason), tripped
+    if verdict.action != INCIDENT:
+        return None, None
+    ledger: DecoyLedger = state["decoy_ledger"]
+    incident = ledger.open_incident(verdict.hits)
+    store.suspend(
+        "agent",
+        req.agent_id,
+        reason=f"decoy incident {incident}",
+        suspended_by="tripwire",
+        suspended_at=_time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+    )
+    # The reason names the incident, never which value was planted.
+    reason = f"TRIPWIRE: incident {incident}; agent {req.agent_id} suspended"
+    tripped = _Tripped(verdict, incident, ["blocked", "agent suspended"])
+    return _early_block(req, TRIGGERED_BY_TRIPWIRE, reason), tripped
+
+
+def _record_trip(
+    tripped: _Tripped, req: DecideRequest, principal: Principal, record: Any
+) -> None:
+    """After the seal: the signed event that links the record. The BLOCK and
+    the suspension already stand if this fails."""
+    body = {
+        "incident_id": tripped.incident_id,
+        "source": "decide",
+        "agent_id": req.agent_id,
+        "credential": principal.credential_fingerprint,
+        "capability": req.capability,
+        "hits": [hit.to_dict() for hit in tripped.verdict.hits],
+        "record_hash": record.record_hash,
+        "decision_id": record.decision_id,
+        "actions": tripped.actions,
+    }
+    kind = "decide" if tripped.incident_id is not None else "skip"
+    try:
+        state["decoy_ledger"].append(kind, body)
+    except Exception as exc:  # noqa: BLE001 - logged; the verdict stands
+        _log.error("decoy event not recorded for %s: %s", record.decision_id, exc)
+
+
 def _decided_permit_evidence(result: DecisionResult) -> dict[str, str]:
     """ADR 0026: the references a permit for this decision will cite, fixed
     now from this server's configuration and the grant the engine used."""
@@ -1800,16 +1959,22 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     channel_check: ChannelCheck | None = None
     channel_staging: str | None = None
     reservation_holder = f"hold-{_uuid.uuid4().hex}"
+    tripped: _Tripped | None = None
     try:
         with collect_spend() as grant_spend:
-            result = _decide_or_block_undeclared(
-                req,
-                monitor,
-                action,
-                evidence,
-                approval_context,
-                execution_action,
-                dispatch_context,
+            early, tripped = _suspended_or_tripped(req, execution_action)
+            result = (
+                early
+                if early is not None
+                else _decide_or_block_undeclared(
+                    req,
+                    monitor,
+                    action,
+                    evidence,
+                    approval_context,
+                    execution_action,
+                    dispatch_context,
+                )
             )
         result = escalate_with_cross_agent(
             state.get("cross_agent"),
@@ -1913,6 +2078,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         limit_claim,
         grant_spend,
     )
+    if tripped is not None:
+        _record_trip(tripped, req, principal, record)
 
     content: dict[str, Any] = {
         "decision": result.decision.value,
@@ -1983,6 +2150,8 @@ def runtime_composition():
     composition = state["runtime"].composition
     if state.get("channels") is not None:  # reloads the file if it changed
         composition = {**composition, "channels": channels_manifest(state["channels"])}
+    if state.get("decoys") is not None:  # reloads the registry if it changed
+        composition = {**composition, "decoys": state["decoys"].describe()}
     if state.get("checkpointer") is not None:
         composition = {
             **composition,
@@ -2145,6 +2314,90 @@ def _message_hash(record_hash: str) -> str:
         return bare_record_hash(record_hash)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class SightingRequest(BaseModel):
+    """ADR 0068: a decoy seen in use outside the decide path."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    values: list[Annotated[str, Field(min_length=1, max_length=4096)]] = Field(
+        min_length=1, max_length=20
+    )
+    where: str = Field(min_length=1, max_length=80)
+    detail: dict[str, Any] | None = None
+    # Bank logins the reporter saw used; they wait for a person to lock.
+    lockouts: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        default_factory=list, max_length=20
+    )
+
+
+def _decoys() -> tuple[DecoyGate, DecoyLedger]:
+    gate: DecoyGate | None = state.get("decoys")
+    ledger: DecoyLedger | None = state.get("decoy_ledger")
+    if gate is None or ledger is None:
+        raise HTTPException(
+            status_code=404, detail=f"{DECOYS_FILE_ENV} is not set; there are no decoys"
+        )
+    return gate, ledger
+
+
+@app.post("/v1/decoys/sightings")
+def decoy_sighting(req: SightingRequest, principal: DecoysPrincipal):
+    """ADR 0068: the payout simulator, or the bank's mail, SMS or payment
+    systems, report a value seen in use. A decoy joins or opens an incident
+    and is recorded as a signed event; anything else is not recorded."""
+    gate, ledger = _decoys()
+    try:
+        detail = bounded_detail(req.detail)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    found = gate.find(req.values)
+    if not found:
+        return {"decoy": False}
+    hits = [Hit(decoy, False, False) for decoy in found]
+    incident = ledger.open_incident(hits)
+    event = ledger.append(
+        "sighting",
+        {
+            "incident_id": incident,
+            "source": "sighting",
+            "where": req.where,
+            "reported_by": principal.agent_id,
+            "hits": [hit.to_dict() for hit in hits],
+            "detail": detail,
+            "lockouts": list(req.lockouts),
+        },
+    )
+    return {
+        "decoy": True,
+        "incident_id": incident,
+        "hits": [hit.to_dict() for hit in hits],
+        "event_hash": event["event_hash"],
+    }
+
+
+@app.get("/v1/decoys/incidents")
+def decoy_incidents(principal: DecoysPrincipal, limit: int = 100):
+    """ADR 0068: incidents, newest first."""
+    _, ledger = _decoys()
+    return {"incidents": ledger.incidents(limit=limit)}
+
+
+@app.get("/v1/decoys/incidents/{incident_id}")
+def decoy_incident(
+    incident_id: str, principal: DecoysPrincipal, organisation: str | None = None
+):
+    """ADR 0068: one incident's signed events and its report draft."""
+    _, ledger = _decoys()
+    events = ledger.events(incident_id)
+    if not events:
+        raise HTTPException(status_code=404, detail="unknown incident")
+    return {
+        "incident_id": incident_id,
+        "events": events,
+        "report": incident_report(incident_id, events, organisation=organisation),
+    }
 
 
 @app.get("/v1/channels/messages/{record_hash}")
@@ -3187,6 +3440,16 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
             403,
             AUTHORIZE_GRANT_REVOKED,
             f"the grant behind this decision was revoked ({revoked_grant})",
+        )
+    suspension_of = getattr(state.get("store"), "suspension_of", None)
+    suspended = suspension_of("agent", req.agent_id) if suspension_of else None
+    if suspended is not None:
+        # ADR 0068: an ALLOW sealed before the agent tripped a decoy mints
+        # nothing after it.
+        _authorize_refusal(
+            403,
+            AUTHORIZE_AGENT_SUSPENDED,
+            f"agent {req.agent_id} is suspended ({suspended})",
         )
 
     signer = _pv_load_signer()

@@ -456,6 +456,11 @@
   ],
   [
    "agent_dna.cli",
+   "agent_dna.decoys.cli",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
    "agent_dna.discovery",
    "lazy"
   ],
@@ -1112,6 +1117,71 @@
   [
    "agent_dna.decision_store",
    "agent_dna.execution_record",
+   "top"
+  ],
+  [
+   "agent_dna.decoys",
+   "agent_dna.decoys.registry",
+   "top"
+  ],
+  [
+   "agent_dna.decoys",
+   "agent_dna.decoys.values",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.cli",
+   "agent_dna.decoys.mint",
+   "lazy"
+  ],
+  [
+   "agent_dna.decoys.cli",
+   "agent_dna.decoys.registry",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.cli",
+   "agent_dna.decoys.simulator",
+   "lazy"
+  ],
+  [
+   "agent_dna.decoys.cli",
+   "agent_dna.decoys.values",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.ledger",
+   "agent_dna.decoys.registry",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.ledger",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.mint",
+   "agent_dna.decoys.registry",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.mint",
+   "agent_dna.decoys.values",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.registry",
+   "agent_dna.decoys.values",
+   "top"
+  ],
+  [
+   "agent_dna.decoys.values",
+   "agent_dna.envelope_custody",
+   "lazy"
+  ],
+  [
+   "agent_dna.decoys.values",
+   "agent_dna.key_custody",
    "top"
   ],
   [
@@ -3111,6 +3181,31 @@
   ],
   [
    "api.server",
+   "agent_dna.decoys",
+   "top"
+  ],
+  [
+   "api.server",
+   "agent_dna.decoys.ledger",
+   "top"
+  ],
+  [
+   "api.server",
+   "agent_dna.decoys.registry",
+   "top"
+  ],
+  [
+   "api.server",
+   "agent_dna.decoys.report",
+   "top"
+  ],
+  [
+   "api.server",
+   "agent_dna.decoys.values",
+   "top"
+  ],
+  [
+   "api.server",
    "agent_dna.dispatch_context_v01",
    "lazy"
   ],
@@ -3393,6 +3488,36 @@
    "examples.decision_graph_demo",
    "agent_dna.runtime",
    "top"
+  ],
+  [
+   "examples.decoy_lab.lab",
+   "agent_dna.apikeys",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.lab",
+   "agent_dna.decoys",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.lab",
+   "agent_dna.decoys.mint",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.lab",
+   "agent_dna.decoys.simulator",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.lab",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.lab",
+   "api.server",
+   "lazy"
   ],
   [
    "examples.demo",
@@ -4459,7 +4584,7 @@
   "agent_dna.advisory": 19,
   "agent_dna.allowlist": 1,
   "agent_dna.amount": 8,
-  "agent_dna.apikeys": 11,
+  "agent_dna.apikeys": 12,
   "agent_dna.approval_bridge": 5,
   "agent_dna.approval_policy": 2,
   "agent_dna.approval_v01": 2,
@@ -4501,6 +4626,14 @@
   "agent_dna.decision_record": 11,
   "agent_dna.decision_recorder": 11,
   "agent_dna.decision_store": 3,
+  "agent_dna.decoys": 2,
+  "agent_dna.decoys.cli": 1,
+  "agent_dna.decoys.ledger": 1,
+  "agent_dna.decoys.mint": 2,
+  "agent_dna.decoys.registry": 5,
+  "agent_dna.decoys.report": 1,
+  "agent_dna.decoys.simulator": 2,
+  "agent_dna.decoys.values": 5,
   "agent_dna.diff": 1,
   "agent_dna.discovery": 2,
   "agent_dna.dispatch_context_v01": 4,
@@ -4510,7 +4643,7 @@
   "agent_dna.eav.invariant_engine": 1,
   "agent_dna.economics": 3,
   "agent_dna.economics.cost_check": 1,
-  "agent_dna.envelope_custody": 2,
+  "agent_dna.envelope_custody": 3,
   "agent_dna.evidence": 4,
   "agent_dna.execution_record": 6,
   "agent_dna.execution_v01": 15,
@@ -4540,7 +4673,7 @@
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
   "agent_dna.invariants": 2,
-  "agent_dna.key_custody": 13,
+  "agent_dna.key_custody": 14,
   "agent_dna.ledger_reads": 4,
   "agent_dna.lineage": 1,
   "agent_dna.log_tree": 5,
@@ -4590,7 +4723,7 @@
   "agent_dna.open_authorizer": 3,
   "agent_dna.operation_registry": 2,
   "agent_dna.permit_evidence": 1,
-  "agent_dna.pg_compat": 10,
+  "agent_dna.pg_compat": 11,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 3,
   "agent_dna.policy.checker": 6,
@@ -4635,7 +4768,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 15,
+  "agent_dna.signer_python": 16,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,
@@ -4648,7 +4781,7 @@
   "agent_dna.validation.report": 1,
   "agent_dna.wire_serialization_v01": 8,
   "agent_dna.witness": 2,
-  "api.server": 5,
+  "api.server": 6,
   "experimental.adapters.git_bundle": 1,
   "experimental.authority_reachability_v01": 2,
   "experimental.authority_reachability_v01.adapters": 1,
@@ -4698,7 +4831,7 @@
   "agent_dna.checkpoint": 6,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
-  "agent_dna.cli": 17,
+  "agent_dna.cli": 18,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 37,
   "agent_dna.confidence": 1,
@@ -4723,6 +4856,12 @@
   "agent_dna.decision_record": 4,
   "agent_dna.decision_recorder": 5,
   "agent_dna.decision_store": 3,
+  "agent_dna.decoys": 2,
+  "agent_dna.decoys.cli": 4,
+  "agent_dna.decoys.ledger": 2,
+  "agent_dna.decoys.mint": 2,
+  "agent_dna.decoys.registry": 1,
+  "agent_dna.decoys.values": 2,
   "agent_dna.diff": 3,
   "agent_dna.discovery": 6,
   "agent_dna.dispatch_context_v01": 2,
@@ -4842,7 +4981,7 @@
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
   "agent_dna.witness": 4,
-  "api.server": 46,
+  "api.server": 51,
   "examples.amlsim.run_amlsim_sample": 6,
   "examples.authority_blast_radius_demo": 1,
   "examples.authority_derivation_demo": 1,
@@ -4853,6 +4992,7 @@
   "examples.confidence_demo": 2,
   "examples.decision_demo": 2,
   "examples.decision_graph_demo": 3,
+  "examples.decoy_lab.lab": 6,
   "examples.demo": 2,
   "examples.diff_demo": 2,
   "examples.end_to_end_demo": 4,
@@ -5188,6 +5328,38 @@
   "agent_dna.decision_store": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/decision_store.py"
+  },
+  "agent_dna.decoys": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/__init__.py"
+  },
+  "agent_dna.decoys.cli": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/cli.py"
+  },
+  "agent_dna.decoys.ledger": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/ledger.py"
+  },
+  "agent_dna.decoys.mint": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/mint.py"
+  },
+  "agent_dna.decoys.registry": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/registry.py"
+  },
+  "agent_dna.decoys.report": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/report.py"
+  },
+  "agent_dna.decoys.simulator": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/simulator.py"
+  },
+  "agent_dna.decoys.values": {
+   "group": "agent_dna/decoys",
+   "path": "agent_dna/decoys/values.py"
   },
   "agent_dna.diff": {
    "group": "agent_dna (core modules)",
@@ -5860,6 +6032,14 @@
   "examples.decision_graph_demo": {
    "group": "examples",
    "path": "examples/decision_graph_demo.py"
+  },
+  "examples.decoy_lab.lab": {
+   "group": "examples",
+   "path": "examples/decoy_lab/lab.py"
+  },
+  "examples.decoy_lab.run_lab": {
+   "group": "examples",
+   "path": "examples/decoy_lab/run_lab.py"
   },
   "examples.demo": {
    "group": "examples",

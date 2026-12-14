@@ -927,6 +927,9 @@ def build_parser() -> argparse.ArgumentParser:
     from agent_dna.coverage import add_parser as add_channels_parser
 
     add_channels_parser(sub)
+    from agent_dna.decoys.cli import add_parser as add_decoys_parser
+
+    add_decoys_parser(sub)
 
     return p
 

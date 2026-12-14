@@ -57,6 +57,7 @@ flowchart LR
 | Presenter TLS key | The agent's sidecar | Nothing; proves possession over mTLS | Receiver gate checks the SPKI pin named in the permit (ADR 0022) | Pins in `PV_PRESENTER_BUNDLE`; receiver trusts client certs from `PV_RECEIVER_CLIENT_CA` |
 | Receiver receipt key | Receiver kit | Receiver receipts, admitted and refused | `tools/verify_receiver_receipts.py --receiver-key` | `PV_RECEIPT_KEY_FILE` |
 | Backup key | Operator | Backup manifests | `agent_dna/backup.py::verify_backup` | `--signing-key` / `--public-key` |
+| Decoy key | Decision API; `pv decoys` where decoys are minted | Nothing that leaves the process: its deterministic signature over a fixed label is hashed into the key that turns each planted value into its registry entry (ADR 0068) | The registry records its key id; a registry minted under another key is refused at start-up | `PV_DECOY_KEY` (any form a signing key takes) |
 
 API keys are not signing keys: they authenticate callers
 (`agent_dna/apikeys.py::ApiKeyRegistry`, `PV_API_KEYS_FILE`), each with a
