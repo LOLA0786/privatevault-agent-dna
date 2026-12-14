@@ -82,7 +82,7 @@ Written once and never changed, except the single state row.
 | `execution_authorization_consume` | the sidecar via `try_consume_unless_suspended` | the sidecar, `decision_execution_status` | A permit is used at most once (ADR 0004) |
 | `approval_consume` | `agent_dna/approval_bridge.py::ApprovalBridge.consider` via `try_consume_approval` | the approval bridge | An approval is used at most once (ADR 0020); `not_after` keeps its verified expiry, which caps the permit (ADR 0024) |
 | `used_votes` | `agent_dna/multi_agent_security/nonce_ledger.py` (`SqliteNonceLedger.consume`, `PostgresNonceLedger.consume`) | `agent_dna/consensus/checker.py::ConsensusChecker.check`, `agent_dna/multi_agent_security/gate.py::DelegationGate.check` | Quorum votes and delegation presentations that were already used, one row per (identity, nonce), kept 300 s past expiry. In PostgreSQL when `PV_DATABASE_URL` is set, else in the SQLite file named by `PV_CONSENSUS_NONCE_DB`; shared by every replica so a use is single across them. |
-| `suspensions` | `agent_dna/grant_revocation.py::GrantRevocationLedger.revoke`, late-revocation path of `/v1/authorize` | the sidecar (same transaction as consume), `/v1/revocations` | Permits, agents or organisations that must not dispatch |
+| `suspensions` | `agent_dna/grant_revocation.py::GrantRevocationLedger.revoke`, late-revocation path of `/v1/authorize`, the decoy tripwire (ADR 0068) | the sidecar (same transaction as consume), `/v1/revocations`, `/v1/decide` and `/v1/authorize` for a suspended agent (ADR 0068) | Permits, agents or organisations that must not dispatch; a suspended agent is refused at decide and mint too |
 
 ## Grants
 
@@ -120,6 +120,14 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 | `channel_events` | `agent_dna/channels.py::ChannelLedger.record_write`, `record_read`, `read_message`, `erase_message` | `/v1/channels/events`, `agent_dna/channels.py::verify_events` | One signed hash chain of every write, read and erasure; no message content |
 | `channel_contacts` | `agent_dna/channels.py::ChannelLedger.stage` (before the seal) | `agent_dna/channels.py::ChannelLedger.contact_path`, `ChannelLedger.parties` | Writer and reader of every write that may be delivered; who is one party |
 | `channel_messages` | `agent_dna/channels.py::ChannelLedger.stage` (channels with `keep: bytes`) | `/v1/channels/messages/{record_hash}` (messages key only) | Kept message content, deleted at `kept_until` or on erasure |
+
+## Decoys (with `PV_DECOYS_FILE`, ADR 0068)
+
+| Table | Written by | Read by | Purpose |
+|---|---|---|---|
+| `decoy_events` | `agent_dna/decoys/ledger.py::DecoyLedger.append` (after the seal of a tripped decide; on a sighting) | `/v1/decoys/incidents/{incident_id}`, `agent_dna/decoys/ledger.py::DecoyLedger.verify` | One signed hash chain of every decoy touched: decides blocked, sightings, quiet stops |
+| `decoy_incidents` | `agent_dna/decoys/ledger.py::DecoyLedger.open_incident` (before the seal) | `/v1/decoys/incidents` | One row per incident and when it opened |
+| `decoy_placements` | `agent_dna/decoys/ledger.py::DecoyLedger.open_incident` | `DecoyLedger.open_incident` | Which planted places an incident covers, so later touches of the same place within a day join it |
 
 ## Decide-time reservation (opt-in)
 

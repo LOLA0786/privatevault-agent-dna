@@ -63,6 +63,9 @@ a route is added without a row here.
 | `GET /v1/channels/events` | `api/server.py::channel_events` | audit or full | The signed channel event chain, oldest first, without message content (ADR 0063) |
 | `GET /v1/channels/messages/{record_hash}` | `api/server.py::channel_message` | messages only | One kept message; the read is itself a signed channel event (ADR 0063) |
 | `DELETE /v1/channels/messages/{record_hash}` | `api/server.py::erase_channel_message` | messages only | Erase one kept message early; the record, digest and write event stay (ADR 0063) |
+| `POST /v1/decoys/sightings` | `api/server.py::decoy_sighting` | decoys only | A value seen in use outside the decide path (the payout simulator, the bank's mail, SMS or payment systems); a decoy joins or opens an incident as a signed event (ADR 0068) |
+| `GET /v1/decoys/incidents` | `api/server.py::decoy_incidents` | decoys only | Decoy incidents, newest first (ADR 0068) |
+| `GET /v1/decoys/incidents/{incident_id}` | `api/server.py::decoy_incident` | decoys only | One incident's signed events and its six-hour report draft (ADR 0068) |
 | `GET /v1/envelope/{record_hash}` | `api/server.py::envelope` | full | Signed envelope of one record |
 | `GET /v1/verify` | `api/server.py::verify` | audit or full | Re-verify every chain in the store |
 | `GET /v1/audit/export` | `api/server.py::audit_export` | audit or full | All records as JSONL |

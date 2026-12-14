@@ -510,6 +510,15 @@ class PostgresDecisionStore:
             )
             return bool(cur.rowcount == 1)
 
+    def suspension_of(self, scope_kind: str, scope_id: str) -> str | None:
+        """Why this scope is suspended, or None. Decide and mint refuse a
+        suspended agent before anything else (ADR 0068)."""
+        row = self._fetchone(
+            "SELECT reason FROM suspensions WHERE scope_kind = %s AND scope_id = %s",
+            (scope_kind, scope_id),
+        )
+        return None if row is None else str(row[0])
+
     def try_consume_unless_suspended(
         self,
         execution_authorization_id: str,

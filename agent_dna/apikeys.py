@@ -27,6 +27,10 @@ SCOPE (added for third-party audit access):
   key does not include: running the runtime is not a licence to read
   what agents said to each other, so the operator issues this key to
   whoever may.
+* scope="decoys" (ADR 0068) is valid ONLY for the decoy endpoints: reporting
+  a sighting and reading incidents. A "full" key does not include it: an
+  agent that could ask whether a value is planted could test what it stole
+  before using it.
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ from pathlib import Path
 from agent_dna.identity import identity_collisions
 
 KEYS_ENV = "PV_API_KEYS_FILE"
-VALID_SCOPES = {"full", "audit", "messages"}
+VALID_SCOPES = {"full", "audit", "messages", "decoys"}
 
 
 def _hash(key: str) -> str:
@@ -51,7 +55,8 @@ def generate_key(name: str, scope: str = "full") -> dict[str, str]:
     """scope="full": normal operator key, all endpoints.
     scope="audit": read-only, verify/export endpoints only -- the
     credential to hand a third-party auditor.
-    scope="messages": kept channel messages only (ADR 0063)."""
+    scope="messages": kept channel messages only (ADR 0063).
+    scope="decoys": decoy sightings and incidents only (ADR 0068)."""
     if scope not in VALID_SCOPES:
         raise ValueError(f"scope must be one of {VALID_SCOPES}, got {scope!r}")
     key = f"pv_{secrets.token_urlsafe(32)}"

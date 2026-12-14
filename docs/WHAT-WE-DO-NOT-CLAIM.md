@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4082+ automated tests, run in CI on every commit
+- 4144+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1481,3 +1481,37 @@ gateways, and `pv channels coverage` matches deliveries to decisions
   precision in its parsed body (the decided text keeps them).
 - Each message and answer costs a decision round trip, and A2A a gateway
   hop; no latency figure is claimed for either.
+
+## Decoys on the agent's path (ADR 0068)
+
+Values the bank owns are planted where agents look, unique to each place and
+kept as keyed hashes; on `/v1/decide`, before the engine, a use of one, or a
+read by an agent with no reason to read its store, is a sealed BLOCK and the
+agent is suspended; sightings from the payout simulator and the bank's
+systems join one incident with a six-hour report draft
+(`tests/test_decoys.py`, `tests/test_decoys_api.py`,
+`tests/test_decoy_simulator.py`, `tests/test_decoy_lab.py`). Not claimed:
+
+- Detecting a theft as it happens. A database dump, a file copy or an
+  export is invisible until a planted value is used through PrivateVault or
+  reported as a sighting, and how soon that is depends on how many decoys
+  are planted: in the lab, with one decoy in 21 records, the attacker
+  reached about 20 real leads before the first.
+- Detection outside `/v1/decide`. The `pv wrap` gateway and the connector
+  middleware decide in-process and do not run the tripwire. Mail, SMS and
+  payment systems must post their own sightings; none is integrated.
+- That every receiver stops a suspended agent. Permits minted before the
+  suspension are refused by the dispatcher and by receivers that check the
+  signed revocation list; a receiver that does not check it accepts them
+  until they expire.
+- That decoys cannot be told apart. They are as believable as the sources
+  the bank gives them (a domain that looks fake gives them away), and the
+  payout simulator's realism has been checked by tests, not by an attacker.
+- That planting is lawful or allowed for a given bank or payment rail.
+  Whether NPCI rules allow decoy UPI IDs has not been checked, and a bank's
+  security, legal and compliance teams decide where decoys may go.
+- That the report draft matches CERT-In's current form, or any RBI format.
+  It is a draft from the signed events; a person checks and files it.
+- That the lab reproduces the Group-IB case. It follows the case's public
+  outline with a script, not its steps and not a language model, and has
+  not been run against open-source attack agents.
