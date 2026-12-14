@@ -33,7 +33,8 @@
       ],
       "require": {
         "controller": 1
-      }
+      },
+      "root_must_approve": true
     },
     {
       "capability": "payments.*",
@@ -41,7 +42,8 @@
       "roles": [
         "treasury",
         "controller"
-      ]
+      ],
+      "root_must_approve": true
     }
   ],
   "default": {
@@ -49,6 +51,11 @@
     "roles": [
       "treasury",
       "controller"
+    ]
+  },
+  "root_approvers": {
+    "operator": [
+      "vikram.iyer@lender.example"
     ]
   }
 }

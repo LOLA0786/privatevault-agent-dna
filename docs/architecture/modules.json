@@ -255,6 +255,11 @@
    "top"
   ],
   [
+   "agent_dna.approval_bridge",
+   "agent_dna.multi_agent_security.gate",
+   "top"
+  ],
+  [
    "agent_dna.approval_policy",
    "agent_dna.identity",
    "top"
@@ -4575,7 +4580,7 @@
   "agent_dna.multi_agent_security.budget_ledger": 2,
   "agent_dna.multi_agent_security.counterparty": 1,
   "agent_dna.multi_agent_security.delegation": 5,
-  "agent_dna.multi_agent_security.gate": 3,
+  "agent_dna.multi_agent_security.gate": 4,
   "agent_dna.multi_agent_security.independence": 2,
   "agent_dna.multi_agent_security.nonce_ledger": 4,
   "agent_dna.multi_agent_security.possession": 2,
@@ -4676,7 +4681,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
   "agent_dna.apikeys": 1,
-  "agent_dna.approval_bridge": 4,
+  "agent_dna.approval_bridge": 5,
   "agent_dna.approval_policy": 1,
   "agent_dna.approval_v01": 1,
   "agent_dna.audit_connector": 2,

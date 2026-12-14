@@ -35,6 +35,29 @@ unlisted capability is refused. For the rule that applies:
 Approver identity is what the approver trust bundle binds: each approval is
 signed by a key whose bundle entry names the principal
 (``verify_approval_for_execution``). Roles come only from this file.
+
+The person a delegation chain acts for (ADR 0067). An action presented under
+a verified chain (``PV_DELEGATION_FILE``) acts for the chain's root: the
+pinned name that signed its first link. A rule may ask for that person's
+approval too::
+
+      "rules": [
+        {"capability": "payments.*", "min_approvals": 1,
+         "roles": ["controller"], "root_must_approve": true}
+      ],
+      "root_approvers": {
+        "alice": ["alice@bank.example", "bob@bank.example"]
+      }
+
+``root_approvers`` maps each delegation root, by its name in the delegation
+file, to the approver principals who may approve for it: the person
+themselves and anyone they have asked to stand in. Under such a rule, an
+action under a chain needs one approval from someone named for its root,
+and everything the rule asks besides, from other people: the approval for
+the root needs no role and fills no slot. So the flag never makes an
+approval easier to get. An action under no chain is judged by the rule
+without it; make the chain mandatory (``required_for``, ``required_agents``)
+where the root's approval must be unavoidable.
 """
 
 from __future__ import annotations
@@ -62,6 +85,9 @@ class ApprovalRule:
     min_approvals: int
     roles: frozenset[str]
     require: Mapping[str, int]
+    # ADR 0067: under a delegation chain, one more approval, from someone
+    # root_approvers names for the chain's root.
+    root_must_approve: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,20 +95,29 @@ class QuorumResult:
     ok: bool
     detail: str
     rule: str | None = None
+    # ADR 0067: refused because no approval came from someone who may
+    # approve for the person the delegation chain acts for.
+    root_missing: bool = False
 
 
 def _rule(raw: Any, selector: str) -> ApprovalRule:
     where = f"rule {selector!r}"
     if not isinstance(raw, Mapping):
         raise ApprovalPolicyError(f"{where}: must be an object")
-    allowed = {"capability", "min_approvals", "roles", "require"}
+    allowed = {"capability", "min_approvals", "roles", "require", "root_must_approve"}
     if set(raw) - allowed:
         raise ApprovalPolicyError(
             f"{where}: unknown fields {sorted(set(raw) - allowed)}"
         )
+    root_must_approve = raw.get("root_must_approve", False)
+    if not isinstance(root_must_approve, bool):
+        raise ApprovalPolicyError(f"{where}: root_must_approve must be true or false")
+    # The approval for the root is one more, and a quorum is at most
+    # MAX_APPROVALS approvals in all.
+    most = MAX_APPROVALS - 1 if root_must_approve else MAX_APPROVALS
     n = raw.get("min_approvals")
-    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_APPROVALS:
-        raise ApprovalPolicyError(f"{where}: min_approvals must be 1..{MAX_APPROVALS}")
+    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= most:
+        raise ApprovalPolicyError(f"{where}: min_approvals must be 1..{most}")
     roles = raw.get("roles")
     if (
         not isinstance(roles, list)
@@ -105,7 +140,42 @@ def _rule(raw: Any, selector: str) -> ApprovalRule:
         raise ApprovalPolicyError(
             f"{where}: require asks for more distinct people than min_approvals"
         )
-    return ApprovalRule(selector, n, frozenset(roles), dict(require))
+    return ApprovalRule(selector, n, frozenset(roles), dict(require), root_must_approve)
+
+
+def _root_approvers(raw: Any) -> dict[str, tuple[str, ...]]:
+    """``root_approvers``: delegation root name -> who may approve for it."""
+    if not isinstance(raw, Mapping):
+        raise ApprovalPolicyError(
+            "root_approvers must map delegation roots to lists of approvers"
+        )
+    out: dict[str, tuple[str, ...]] = {}
+    for root, names in raw.items():
+        # Root names are matched exactly, as the delegation file pins them.
+        if (
+            not isinstance(root, str)
+            or not root
+            or root != root.strip()
+            or not root.isprintable()
+        ):
+            raise ApprovalPolicyError(
+                f"root_approvers: {root!r} is not a delegation root name"
+            )
+        if (
+            not isinstance(names, list)
+            or not names
+            or not all(isinstance(name, str) and name for name in names)
+        ):
+            raise ApprovalPolicyError(
+                f"root_approvers[{root!r}] must be a non-empty list of approver "
+                "principals"
+            )
+        if len({fold_agent_id(name) for name in names}) != len(names):
+            raise ApprovalPolicyError(
+                f"root_approvers[{root!r}] names the same approver twice"
+            )
+        out[root] = tuple(names)
+    return out
 
 
 class ApprovalPolicy:
@@ -118,7 +188,7 @@ class ApprovalPolicy:
             raise ApprovalPolicyError("approval policy must be a JSON object")
         if document.get("spec") != APPROVAL_POLICY_SPEC:
             raise ApprovalPolicyError(f"spec must be {APPROVAL_POLICY_SPEC!r}")
-        if set(document) - {"spec", "approvers", "rules", "default"}:
+        if set(document) - {"spec", "approvers", "rules", "default", "root_approvers"}:
             raise ApprovalPolicyError("unknown top-level fields")
         approvers = document.get("approvers")
         if not isinstance(approvers, Mapping) or not approvers:
@@ -160,14 +230,24 @@ class ApprovalPolicy:
         default = document.get("default")
         self._default = None if default is None else _rule(default, "default")
         known = set().union(*self._roles.values())
-        for rule in [
-            *self._rules.values(),
-            *([self._default] if self._default else []),
-        ]:
+        every = [*self._rules.values(), *([self._default] if self._default else [])]
+        for rule in every:
             if not rule.roles & known:
                 raise ApprovalPolicyError(
                     f"rule {rule.selector!r}: no listed approver holds any of its roles"
                 )
+        self._root_names = _root_approvers(document.get("root_approvers", {}))
+        self._for_root = {
+            root: frozenset(fold_agent_id(name) for name in names)
+            for root, names in self._root_names.items()
+        }
+        # ADR 0067: the rules that ask for the chain root's approval.
+        self.root_rules = tuple(r.selector for r in every if r.root_must_approve)
+        if self.root_rules and not self._root_names:
+            raise ApprovalPolicyError(
+                f"rules {list(self.root_rules)} set root_must_approve, but "
+                "root_approvers names no one who may approve for a delegation root"
+            )
         self.digest = digest
 
     @classmethod
@@ -196,8 +276,39 @@ class ApprovalPolicy:
     def roles_of(self, principal: str) -> frozenset[str]:
         return self._roles.get(fold_agent_id(principal), frozenset())
 
-    def evaluate(self, capability: str, principals: Sequence[str]) -> QuorumResult:
-        """Do these approvers (one per approval) satisfy the capability's rule?"""
+    def approval_needed(
+        self, capability: str, on_behalf_of: str
+    ) -> dict[str, Any] | None:
+        """Who must approve a held action under a chain rooted at
+        ``on_behalf_of`` (ADR 0067), for the decide response. None when the
+        capability's rule does not ask for the root's approval."""
+        rule = self.rule_for(capability)
+        if rule is None or not rule.root_must_approve:
+            return None
+        return {
+            "rule": rule.selector,
+            "on_behalf_of": on_behalf_of,
+            "root_approvers": list(self._root_names.get(on_behalf_of, ())),
+            "min_approvals": rule.min_approvals,
+            "roles": sorted(rule.roles),
+            "require": dict(sorted(rule.require.items())),
+        }
+
+    def evaluate(
+        self,
+        capability: str,
+        principals: Sequence[str],
+        *,
+        on_behalf_of: str | None = None,
+    ) -> QuorumResult:
+        """Do these approvers (one per approval) satisfy the capability's rule?
+
+        ``on_behalf_of`` is the root of the delegation chain the decision
+        was made under, if any (ADR 0067). Under a rule that sets
+        ``root_must_approve``, one approval must come from someone
+        ``root_approvers`` names for it, and the others must satisfy the
+        rule by themselves.
+        """
         rule = self.rule_for(capability)
         if rule is None:
             return QuorumResult(
@@ -208,6 +319,51 @@ class ApprovalPolicy:
             return QuorumResult(
                 False, "the same person approved more than once", rule.selector
             )
+        if not rule.root_must_approve or on_behalf_of is None:
+            return self._by_role(rule, capability, principals)
+        root = on_behalf_of
+        may = self._for_root.get(root, frozenset())
+        if not may:
+            return QuorumResult(
+                False,
+                f"the delegation chain acts for {root!r}, and the approval policy "
+                "names no one who may approve for them",
+                rule.selector,
+                root_missing=True,
+            )
+        speaking = [i for i, key in enumerate(folded) if key in may]
+        if not speaking:
+            return QuorumResult(
+                False,
+                f"the delegation chain acts for {root!r}: one approval must come "
+                f"from {' or '.join(self._root_names[root])}",
+                rule.selector,
+                root_missing=True,
+            )
+        refusals: list[QuorumResult] = []
+        for i in speaking:
+            others = [p for j, p in enumerate(principals) if j != i]
+            rest = self._by_role(rule, capability, others)
+            if rest.ok:
+                return QuorumResult(
+                    True,
+                    f"{principals[i]} for {root!r}, whom the delegation chain acts "
+                    f"for, and {rest.detail}",
+                    rule.selector,
+                )
+            refusals.append(rest)
+        # The approval for the root is one person's; everything the rule asks
+        # besides must come from the others.
+        return QuorumResult(
+            False,
+            f"besides {principals[speaking[0]]} for {root!r}: {refusals[0].detail}",
+            rule.selector,
+        )
+
+    def _by_role(
+        self, rule: ApprovalRule, capability: str, principals: Sequence[str]
+    ) -> QuorumResult:
+        """The rule's roles, count and required roles (ADR 0031)."""
         eligible: list[frozenset[str]] = []
         for principal in principals:
             held = self.roles_of(principal) & rule.roles
