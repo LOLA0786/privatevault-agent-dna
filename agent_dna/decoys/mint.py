@@ -1,12 +1,16 @@
 """Mint decoy records and keys, each unique to where it will be planted.
 
-A mint spec describes one store's records in the bank's own column names,
-and where the decoy values come from::
+A decoy gives itself away when it differs from the real records around it:
+a name from a list the real customers are not drawn from, a phone number
+from a block no customer has, an ID shape no real record has, a year in the
+ID that does not match the date beside it. So every value here comes from a
+source the bank supplies from its own data. A mint spec names one store's
+columns, in the bank's own names, and those sources::
 
     {
       "store": "crm-leads",
       "record": {
-        "lead_id":     {"id": "LD-{year}-{alnum:6}"},
+        "lead_id":     {"id": {"pool": ["LD-2026-004117", "..."]}},
         "full_name":   "name",
         "mobile":      "phone",
         "email":       "email",
@@ -19,21 +23,47 @@ and where the decoy values come from::
         "notes":       {"fixed": ""}
       },
       "sources": {
-        "phones":   {"range": ["+91 98990 10000", "+91 98990 10999"]},
-        "emails":   {"pool": ["ritika.somvanshi82@gmail.com", "..."]},
-        "upi":      {"handle": "okbank"},
-        "accounts": {"prefix": "5099", "length": 14}
+        "names":    {"first": ["..."], "last": ["..."]},
+        "cities":   ["..."],
+        "phones":   {"pool": ["..."], "owned": true},
+        "emails":   {"pool": ["..."], "owned": true},
+        "upi":      {"formats": ["{first}{l}{digits:2}", "{mobile}"],
+                     "handles": ["okbank"], "owned": true},
+        "accounts": {"pool": ["..."], "reserved": true}
       }
     }
 
-Contact details must be ones the bank owns: numbers from a range it holds,
-mailboxes it created and watches, UPI IDs registered through its own payment
-provider. A randomly generated number can belong to a real person. A pool is
-used one value at a time, never twice; a ``domain`` or ``handle`` source makes
-addresses on that domain, which looks fake if the domain does. Names, cities,
-amounts and dates only make the record look real and are never matched.
-Government ID formats (PAN, Aadhaar) are not offered: a made-up one can be a
-real person's.
+Sources:
+
+* ``names`` and ``cities``: sampled from the bank's own customers, so the
+  fakes' names are distributed like the real ones. Required for name and
+  city columns; there is no built-in list (a public list is a filter).
+* ``phones``: a ``pool`` of numbers the bank holds, or ``ranges`` of them
+  (``[["+91 90000 10000", "+91 90000 10999"], ...]``). Numbers from one
+  block share their first digits and stand out as a cluster: prefer numbers
+  bought one at a time, or many ranges with few decoys from each.
+* ``emails``: a ``pool`` of mailboxes the bank created and watches on the
+  providers its customers use, or ``formats`` on ``domains`` it owns (a
+  domain no customer uses gives the decoys away).
+* ``upi``: a ``pool`` of UPI IDs registered through the bank's own payment
+  provider, or ``formats`` on ``handles``.
+* ``accounts``: a ``pool`` (unused numbers from gaps in the real series is
+  best), or ``prefixes`` and a ``length``.
+
+Contact details must be ones the bank owns, and each phone, email and UPI
+source says so with ``"owned": true``: a made-up number or address can be a
+real person's. An account source says ``"reserved": true`` (the series is
+never issued) or names an ``exclude_file`` of live account numbers, one per
+line, none of which is ever minted. Government ID formats (PAN, Aadhaar)
+are not offered: a made-up one can be a real person's.
+
+Formats (emails and UPI IDs) use ``{first}``, ``{last}``, ``{f}``, ``{l}``
+(initials), ``{digits:N}``, ``{year2}`` (two digits, 60 to 05) and
+``{mobile}`` (the record's phone number). ID and key patterns use
+``{digits:N}``, ``{alnum:N}``, ``{lower:N}``, ``{upper:N}`` and ``{year}``:
+the year of the record's first date column, so an ID never disagrees with
+its own record. IDs are better drawn from a ``pool`` of gaps in the real
+sequence: a random ID beside sequential ones stands out.
 
 Randomness comes from the operating system unless a test passes a seeded
 generator: an attacker who could predict the decoys could avoid them.
@@ -45,67 +75,73 @@ import random
 import re
 import secrets
 import string
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 from agent_dna.decoys.registry import DecoyRegistry, DecoyRegistryError
 from agent_dna.decoys.values import normalize
 
-FIRST_NAMES = (
-    "Aarav", "Aditi", "Akash", "Ananya", "Anil", "Arjun", "Bhavna", "Deepak",
-    "Divya", "Farhan", "Gaurav", "Geeta", "Harish", "Isha", "Jaspreet", "Kavya",
-    "Kiran", "Lakshmi", "Manoj", "Meera", "Mohit", "Nandini", "Neha", "Pooja",
-    "Pradeep", "Priya", "Rahul", "Rajesh", "Ritika", "Rohan", "Sakshi", "Sandeep",
-    "Shreya", "Siddharth", "Sunita", "Suresh", "Tanvi", "Varun", "Vikram", "Zoya",
-)  # fmt: skip
-LAST_NAMES = (
-    "Agarwal", "Bhatt", "Chatterjee", "Desai", "Dutta", "Fernandes", "Ghosh",
-    "Gupta", "Iyer", "Jain", "Joshi", "Kapoor", "Khan", "Kulkarni", "Kumar",
-    "Mehta", "Menon", "Mishra", "Nair", "Pandey", "Patel", "Pillai", "Rao",
-    "Reddy", "Saxena", "Shah", "Sharma", "Shetty", "Singh", "Sinha", "Somvanshi",
-    "Srinivasan", "Thakur", "Tiwari", "Varma", "Verma", "Yadav",
-)  # fmt: skip
-CITIES = (
-    "Ahmedabad", "Bengaluru", "Bhopal", "Chennai", "Coimbatore", "Delhi",
-    "Hyderabad", "Indore", "Jaipur", "Kanpur", "Kochi", "Kolkata", "Lucknow",
-    "Mumbai", "Nagpur", "Nashik", "Patna", "Pune", "Surat", "Vadodara",
-)  # fmt: skip
-
 DECOY_COLUMNS = {"phone", "email", "upi", "account"}
-PLAIN_COLUMNS = {"name", "city"}
 MAX_ATTEMPTS = 1_000
+_ALPHABETS = {
+    "digits": string.digits,
+    "alnum": string.ascii_uppercase + string.digits,
+    "lower": string.ascii_lowercase + string.digits,
+    "upper": string.ascii_uppercase,
+}
+_PLACEHOLDER = re.compile(r"\{([a-z0-9]+)(?::(\d+))?\}")
 
 
 class MintError(ValueError):
     """The spec is malformed, or a source has no unplanted values left."""
 
 
-def _pattern(pattern: str, rng: random.Random, today: date) -> str:
-    """{digits:N}, {alnum:N}, {upper:N} and {year} in an ID or key pattern."""
-    out: list[str] = []
-    rest = pattern
-    while "{" in rest:
-        head, _, tail = rest.partition("{")
-        field, closed, rest = tail.partition("}")
-        if not closed:
-            raise MintError(f"unclosed placeholder in {pattern!r}")
-        out.append(head)
-        name, _, size = field.partition(":")
-        if name == "year":
-            out.append(str(today.year))
-            continue
-        alphabet = {
-            "digits": string.digits,
-            "alnum": string.ascii_uppercase + string.digits,
-            "lower": string.ascii_lowercase + string.digits,
-            "upper": string.ascii_uppercase,
-        }.get(name)
-        if alphabet is None or not size.isdigit() or not 1 <= int(size) <= 64:
-            raise MintError(f"unknown placeholder {{{field}}} in {pattern!r}")
-        out.append("".join(rng.choice(alphabet) for _ in range(int(size))))
-    out.append(rest)
-    return "".join(out)
+def _pattern(pattern: str, rng: random.Random, year: int) -> str:
+    """{digits:N}, {alnum:N}, {lower:N}, {upper:N} and {year} in a pattern."""
+
+    def fill(match: re.Match[str]) -> str:
+        name, size = match.group(1), match.group(2)
+        if name == "year" and size is None:
+            return str(year)
+        alphabet = _ALPHABETS.get(name)
+        if alphabet is None or size is None or not 1 <= int(size) <= 64:
+            raise MintError(f"unknown placeholder {match.group()} in {pattern!r}")
+        return "".join(rng.choice(alphabet) for _ in range(int(size)))
+
+    if pattern.count("{") != len(_PLACEHOLDER.findall(pattern)):
+        raise MintError(f"malformed placeholder in {pattern!r}")
+    return _PLACEHOLDER.sub(fill, pattern)
+
+
+def local_part(fmt: str, rng: random.Random, person: Mapping[str, str]) -> str:
+    """An email or UPI local part in one of the bank's own formats."""
+
+    def fill(match: re.Match[str]) -> str:
+        name, size = match.group(1), match.group(2)
+        if name in ("first", "last", "f", "l", "mobile") and size is None:
+            value = person.get(name, "")
+            if not value:
+                raise MintError(f"{{{name}}} needs the record's {name} column")
+            return value
+        if name == "year2" and size is None:
+            return f"{rng.choice([*range(60, 100), *range(0, 6)]):02d}"
+        if name == "digits" and size is not None and 1 <= int(size) <= 12:
+            return "".join(rng.choice(string.digits) for _ in range(int(size)))
+        raise MintError(f"unknown placeholder {match.group()} in {fmt!r}")
+
+    if fmt.count("{") != len(_PLACEHOLDER.findall(fmt)):
+        raise MintError(f"malformed placeholder in {fmt!r}")
+    return _PLACEHOLDER.sub(fill, fmt)
+
+
+def _strings(value: Any, what: str) -> list[str]:
+    if not isinstance(value, list) or not value:
+        raise MintError(f"{what} must be a non-empty list")
+    if not all(isinstance(v, str) and v.strip() for v in value):
+        raise MintError(f"{what} must hold non-empty strings")
+    return [v.strip() for v in value]
 
 
 class Minter:
@@ -124,28 +160,31 @@ class Minter:
         self.rng = rng if rng is not None else secrets.SystemRandom()
         self.today = today or date.today()
         self._pools: dict[str, list[str]] = {}
+        self._excluded: dict[str, frozenset[str]] = {}
 
-    def _unplanted(self, kind: str, draw: Any) -> str:
+    # ---- drawing -------------------------------------------------------------
+
+    def _unplanted(self, kind: str, draw: Callable[[], str | None]) -> str:
+        excluded = self._excluded.get(kind, frozenset())
         for _ in range(MAX_ATTEMPTS):
             value = draw()
             if value is None:
                 break
-            if normalize(kind, value) is not None and not self.registry.is_planted(
-                kind, value
+            form = normalize(kind, value)
+            if (
+                form is not None
+                and form not in excluded
+                and not self.registry.is_planted(kind, value)
             ):
                 return str(value)
         raise MintError(f"no unplanted {kind} values are left in its source")
 
-    def _pool(self, kind: str, values: Any) -> Any:
-        if kind not in self._pools:
-            if not isinstance(values, list) or not all(
-                isinstance(v, str) and v for v in values
-            ):
-                raise MintError(f"the {kind} pool must be a list of values")
-            remaining = list(values)
+    def _pool(self, name: str, values: Any) -> Callable[[], str | None]:
+        if name not in self._pools:
+            remaining = _strings(values, f"the {name} pool")
             self.rng.shuffle(remaining)
-            self._pools[kind] = remaining
-        remaining = self._pools[kind]
+            self._pools[name] = remaining
+        remaining = self._pools[name]
         return lambda: remaining.pop() if remaining else None
 
     def _source(self, kind: str) -> Mapping[str, Any]:
@@ -154,72 +193,178 @@ class Minter:
             "email": "emails",
             "upi": "upi",
             "account": "accounts",
-        }[kind]
-        source = self.sources.get(key)
+        }
+        source = self.sources.get(key[kind])
         if not isinstance(source, Mapping):
-            raise MintError(f"the spec has no {key} source for {kind} columns")
+            raise MintError(f"the spec has no {key[kind]} source for {kind} columns")
+        if kind == "account":
+            self._accounts_attested(source)
+        elif source.get("owned") is not True:
+            raise MintError(
+                f'the {key[kind]} source must say "owned": true: only {kind}s the '
+                "bank holds may be planted; a made-up one can be a real person's"
+            )
         return source
 
-    def value(self, kind: str, person: tuple[str, str]) -> str:
+    def _accounts_attested(self, source: Mapping[str, Any]) -> None:
+        if "account" in self._excluded:
+            return
+        listed = source.get("exclude_file")
+        if listed is None and source.get("reserved") is not True:
+            raise MintError(
+                'the accounts source must say "reserved": true (the series is '
+                "never issued) or name an exclude_file of live account numbers"
+            )
+        live: set[str] = set()
+        if listed is not None:
+            try:
+                lines = Path(str(listed)).read_text(encoding="utf-8").splitlines()
+            except OSError as exc:
+                raise MintError(f"cannot read exclude_file: {exc.strerror}") from exc
+            for line in lines:
+                form = normalize("account", line) if line.strip() else None
+                if form is not None:
+                    live.add(form)
+        self._excluded["account"] = frozenset(live)
+
+    def value(self, kind: str, person: Mapping[str, str]) -> str:
         source = self._source(kind)
         if "pool" in source:
             return self._unplanted(kind, self._pool(kind, source["pool"]))
-        first, last = person
-        rng = self.rng
-        if kind == "phone" and "range" in source:
-            low, high = (normalize("phone", v) for v in source["range"])
-            if low is None or high is None or int(low) > int(high):
-                raise MintError("the phone range must be two numbers, low to high")
-            return self._unplanted(kind, lambda: str(rng.randint(int(low), int(high))))
-        if kind == "email" and "domain" in source:
-            domain = str(source["domain"]).lower()
-            return self._unplanted(
-                kind,
-                lambda: f"{first}.{last}{rng.randint(10, 9999)}@{domain}".lower(),
-            )
-        if kind == "upi" and "handle" in source:
-            handle = str(source["handle"]).lstrip("@").lower()
-            return self._unplanted(
-                kind,
-                lambda: f"{first}{last[:1]}{rng.randint(10, 9999)}@{handle}".lower(),
-            )
-        if kind == "account" and "prefix" in source:
-            prefix, length = str(source["prefix"]), source.get("length")
-            if not prefix.isdigit() or not isinstance(length, int):
-                raise MintError("an account source needs a digit prefix and a length")
-            if not len(prefix) < length <= 18:
-                raise MintError("an account length must exceed its prefix, up to 18")
-            return self._unplanted(
-                kind,
-                lambda: (
-                    prefix
-                    + "".join(
-                        rng.choice(string.digits) for _ in range(length - len(prefix))
-                    )
-                ),
-            )
+        if kind == "phone" and ("ranges" in source or "range" in source):
+            return self._unplanted(kind, self._phone_draw(source))
+        if kind in ("email", "upi") and "formats" in source:
+            return self._unplanted(kind, self._formatted_draw(kind, source, person))
+        if kind == "account" and "prefixes" in source:
+            return self._unplanted(kind, self._account_draw(source))
         raise MintError(f"the {kind} source must be a pool or a generator")
+
+    def _phone_draw(self, source: Mapping[str, Any]) -> Callable[[], str]:
+        rng = self.rng
+        bounds = []
+        for pair in source.get("ranges") or [source.get("range")]:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise MintError("each phone range is [low, high]")
+            low, high = (normalize("phone", v) for v in pair)
+            if low is None or high is None or int(low) > int(high):
+                raise MintError("a phone range must be two numbers, low to high")
+            bounds.append((int(low), int(high)))
+        weights = [high - low + 1 for low, high in bounds]
+
+        def draw() -> str:
+            low, high = rng.choices(bounds, weights=weights)[0]
+            return str(rng.randint(low, high))
+
+        return draw
+
+    def _formatted_draw(
+        self, kind: str, source: Mapping[str, Any], person: Mapping[str, str]
+    ) -> Callable[[], str]:
+        rng = self.rng
+        formats = _strings(source["formats"], f"the {kind} formats")
+        where = "domains" if kind == "email" else "handles"
+        places = [p.lstrip("@").lower() for p in _strings(source.get(where), where)]
+        return lambda: (
+            local_part(rng.choice(formats), rng, person).lower()
+            + "@"
+            + rng.choice(places)
+        )
+
+    def _account_draw(self, source: Mapping[str, Any]) -> Callable[[], str]:
+        rng = self.rng
+        prefixes = _strings(source["prefixes"], "the account prefixes")
+        length = source.get("length")
+        if not all(p.isdigit() for p in prefixes) or not isinstance(length, int):
+            raise MintError("an account source needs digit prefixes and a length")
+        if not all(len(p) < length <= 18 for p in prefixes):
+            raise MintError("an account length must exceed its prefixes, up to 18")
+
+        def draw() -> str:
+            prefix = rng.choice(prefixes)
+            return prefix + "".join(
+                rng.choice(string.digits) for _ in range(length - len(prefix))
+            )
+
+        return draw
+
+    # ---- records ---------------------------------------------------------------
+
+    def _person(self) -> dict[str, str]:
+        names = self.sources.get("names")
+        if not isinstance(names, Mapping):
+            raise MintError(
+                "name columns need sources.names: first and last names sampled "
+                "from the bank's own customers"
+            )
+        first = self.rng.choice(_strings(names.get("first"), "names.first"))
+        last = self.rng.choice(_strings(names.get("last"), "names.last"))
+        return {
+            "name": f"{first} {last}",
+            "first": first.lower(),
+            "last": last.lower(),
+            "f": first[:1].lower(),
+            "l": last[:1].lower(),
+        }
+
+    def _dates(self, spec: Mapping[str, Any]) -> dict[str, str]:
+        dated: dict[str, str] = {}
+        for column, how in spec.items():
+            if isinstance(how, Mapping) and set(how) == {"date"}:
+                start, end = (date.fromisoformat(d) for d in how["date"])
+                if end < start:
+                    raise MintError(f"column {column!r}: the dates run backwards")
+                day = start + timedelta(days=self.rng.randint(0, (end - start).days))
+                dated[column] = day.isoformat()
+        return dated
 
     def record(self, spec: Mapping[str, Any], store: str, placement: str) -> dict:
         """One fake record; every decoy value in it is planted here."""
-        rng = self.rng
-        person = (rng.choice(FIRST_NAMES), rng.choice(LAST_NAMES))
-        out: dict[str, Any] = {}
+        formats = {
+            kind
+            for kind, key in (("email", "emails"), ("upi", "upi"))
+            if "formats" in (self.sources.get(key) or {})
+        }
+        uses_names = any(
+            isinstance(how, str) and (how == "name" or how in formats)
+            for how in spec.values()
+        )
+        person: dict[str, str] = self._person() if uses_names else {}
+        # Dates first: {year} in an ID is the year of the record's own date.
+        out: dict[str, Any] = self._dates(spec)
+        year = int(next(iter(out.values()))[:4]) if out else self.today.year
+        # A phone column next: a UPI format may use {mobile}.
         for column, how in spec.items():
-            if how == "name":
-                out[column] = f"{person[0]} {person[1]}"
-            elif how == "city":
-                out[column] = rng.choice(CITIES)
-            elif isinstance(how, str) and how in DECOY_COLUMNS:
+            if how == "phone" and "mobile" not in person:
                 out[column] = self._plant(
-                    str(how), self.value(str(how), person), store, placement
+                    "phone", self.value("phone", person), store, placement
                 )
-            elif isinstance(how, Mapping) and len(how) == 1:
-                ((rule, arg),) = how.items()
-                out[column] = self._ruled(column, str(rule), arg, store, placement)
-            else:
-                raise MintError(f"column {column!r}: unknown generator {how!r}")
-        return out
+                person["mobile"] = re.sub(r"\D", "", out[column])[-10:]
+        for column, how in spec.items():
+            if column not in out:
+                out[column] = self._column(column, how, person, store, placement, year)
+        return {column: out[column] for column in spec}
+
+    def _column(
+        self,
+        column: str,
+        how: Any,
+        person: Mapping[str, str],
+        store: str,
+        placement: str,
+        year: int,
+    ) -> Any:
+        if how == "name":
+            return person["name"]
+        if how == "city":
+            return self.rng.choice(
+                _strings(self.sources.get("cities"), "sources.cities")
+            )
+        if isinstance(how, str) and how in DECOY_COLUMNS:
+            return self._plant(how, self.value(how, person), store, placement)
+        if isinstance(how, Mapping) and len(how) == 1:
+            ((rule, arg),) = how.items()
+            return self._ruled(column, str(rule), arg, store, placement, year)
+        raise MintError(f"column {column!r}: unknown generator {how!r}")
 
     def _plant(self, kind: str, value: str, store: str, placement: str) -> str:
         # Planted as soon as drawn, so a second column of the same kind, or
@@ -228,20 +373,20 @@ class Minter:
         return value
 
     def _ruled(
-        self, column: str, rule: str, arg: Any, store: str, placement: str
+        self, column: str, rule: str, arg: Any, store: str, placement: str, year: int
     ) -> Any:
         rng = self.rng
         if rule in ("id", "key"):
-            value = self._unplanted(rule, lambda: _pattern(str(arg), rng, self.today))
-            return self._plant(rule, value, store, placement)
+            if isinstance(arg, Mapping) and set(arg) == {"pool"}:
+                draw = self._pool(f"{column} ids", arg["pool"])
+            elif isinstance(arg, str):
+                draw = lambda: _pattern(arg, rng, year)  # noqa: E731
+            else:
+                raise MintError(f"column {column!r}: an id is a pattern or a pool")
+            return self._plant(rule, self._unplanted(rule, draw), store, placement)
         if rule == "amount":
             low, high = arg
             return rng.randrange(int(low) // 100, int(high) // 100 + 1) * 100
-        if rule == "date":
-            start, end = (date.fromisoformat(d) for d in arg)
-            return (
-                start + timedelta(days=rng.randint(0, (end - start).days))
-            ).isoformat()
         if rule == "one_of":
             return rng.choice(list(arg))
         if rule == "fixed":
@@ -305,6 +450,8 @@ def mint_key(
     if store not in registry.stores:
         raise MintError(f"unknown store {store!r}")
     minter = Minter(registry, rng=rng)
-    key = minter._unplanted("key", lambda: _pattern(pattern, minter.rng, minter.today))
+    key = minter._unplanted(
+        "key", lambda: _pattern(pattern, minter.rng, minter.today.year)
+    )
     registry.plant("key", key, store=store, placement=placement)
     return key

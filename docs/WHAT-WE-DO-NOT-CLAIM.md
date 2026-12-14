@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4144+ automated tests, run in CI on every commit
+- 4238+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1485,18 +1485,27 @@ gateways, and `pv channels coverage` matches deliveries to decisions
 ## Decoys on the agent's path (ADR 0068)
 
 Values the bank owns are planted where agents look, unique to each place and
-kept as keyed hashes; on `/v1/decide`, before the engine, a use of one, or a
-read by an agent with no reason to read its store, is a sealed BLOCK and the
-agent is suspended; sightings from the payout simulator and the bank's
-systems join one incident with a six-hour report draft
-(`tests/test_decoys.py`, `tests/test_decoys_api.py`,
-`tests/test_decoy_simulator.py`, `tests/test_decoy_lab.py`). Not claimed:
+kept as keyed hashes in a sealed registry; on `/v1/decide`, before the
+engine, a use of one in any field an agent supplies, or a read by an agent
+with no reason to read its store, refuses the decide and suspends the agent
+with the reply any suspended agent gets; sightings from the payout simulator
+and the bank's systems answer `202 {}` and join one incident with a six-hour
+report draft (`tests/test_decoys.py`, `tests/test_decoy_matching.py`,
+`tests/test_decoys_api.py`, `tests/test_decoy_simulator.py`,
+`tests/test_decoy_lab.py`). Not claimed:
 
 - Detecting a theft as it happens. A database dump, a file copy or an
   export is invisible until a planted value is used through PrivateVault or
   reported as a sighting, and how soon that is depends on how many decoys
   are planted: in the lab, with one decoy in 21 records, the attacker
-  reached about 20 real leads before the first.
+  reached a few real leads before the first.
+- Seeing what a read returns. The tripwire checks what an agent sends, not
+  the results it gets back: a broad search that returns decoys raises
+  nothing until one of them is used.
+- Matching every rewrite. Reformatting, other scripts' digits, invisible
+  characters, %-encoding, "[at]", base64 and hex once, and values split
+  across fields are matched; a value encrypted, spelled out in words,
+  reversed or glued to other digits is not, until it is used.
 - Detection outside `/v1/decide`. The `pv wrap` gateway and the connector
   middleware decide in-process and do not run the tripwire. Mail, SMS and
   payment systems must post their own sightings; none is integrated.
@@ -1504,9 +1513,20 @@ systems join one incident with a six-hour report draft
   suspension are refused by the dispatcher and by receivers that check the
   signed revocation list; a receiver that does not check it accepts them
   until they expire.
+- That a suspended agent cannot guess why. Its replies name no trap, but an
+  agent suspended right after using a value can suspect that value. A quiet
+  agent sees which of its actions are stopped: taken over, it can learn up
+  to its hourly cap of decoys before an incident opens.
 - That decoys cannot be told apart. They are as believable as the sources
-  the bank gives them (a domain that looks fake gives them away), and the
-  payout simulator's realism has been checked by tests, not by an attacker.
+  the bank gives them; the lab's filtering attacker, which ranks rows by how
+  unusual they look, does no better than chance against decoys drawn the
+  bank's way, but it is one attacker, and the payout simulator's realism has
+  been checked by tests, not by an attacker.
+- That the event chain shows deletions by itself. Deleting the newest events
+  leaves a valid shorter chain; only a head kept elsewhere shows it.
+- That the registry stays secret if the decoy key leaks. Whoever holds the
+  key can open the registry and test values offline; the remedy is a new key
+  and registry, replanted.
 - That planting is lawful or allowed for a given bank or payment rail.
   Whether NPCI rules allow decoy UPI IDs has not been checked, and a bank's
   security, legal and compliance teams decide where decoys may go.

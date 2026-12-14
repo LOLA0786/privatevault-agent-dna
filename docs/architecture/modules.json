@@ -1151,12 +1151,12 @@
   ],
   [
    "agent_dna.decoys.ledger",
-   "agent_dna.decoys.registry",
+   "agent_dna.pg_compat",
    "top"
   ],
   [
    "agent_dna.decoys.ledger",
-   "agent_dna.pg_compat",
+   "agent_dna.signer_python",
    "top"
   ],
   [
@@ -4630,7 +4630,7 @@
   "agent_dna.decoys.cli": 1,
   "agent_dna.decoys.ledger": 1,
   "agent_dna.decoys.mint": 2,
-  "agent_dna.decoys.registry": 5,
+  "agent_dna.decoys.registry": 4,
   "agent_dna.decoys.report": 1,
   "agent_dna.decoys.simulator": 2,
   "agent_dna.decoys.values": 5,
@@ -4768,7 +4768,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 16,
+  "agent_dna.signer_python": 17,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,

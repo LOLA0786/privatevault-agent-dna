@@ -1,10 +1,12 @@
 # 0068: Decoys on the agent's path
 
 Status:     proposed
-Date:       2026-12-14
-Pinned by:  tests/test_decoys_api.py::test_a_decide_carrying_a_decoy_is_blocked_and_the_agent_suspended
-            (a planted value used through PrivateVault is blocked and its
-            agent suspended) and
+Date:       2026-12-14 (revised the same day after review; see the end)
+Pinned by:  tests/test_decoys_api.py::test_a_decoy_suspends_the_agent_with_an_ordinary_reply
+            (a planted value used through PrivateVault is refused and its
+            agent suspended, with the reply any suspended agent gets),
+            tests/test_decoy_matching.py::test_rewrites_still_match
+            (a planted value matches however it is written), and
             tests/test_decoy_lab.py::test_the_lab_blocks_at_the_first_use_and_names_the_leak
             (end to end, with the payout simulator and the report draft)
 
@@ -29,54 +31,89 @@ six hours.
 
 ## The decision
 
-- **Decoys are values the bank owns**: numbers from a range it holds,
-  mailboxes it watches, UPI IDs through its own payment provider, account
-  numbers from a reserved series, record IDs and payout keys.
-  `pv decoys mint` makes fake records in the bank's own column names from a
-  spec; `pv decoys key` makes payout keys. Every value is unique to the
-  place it is planted, so a hit names the store that leaked. Pools are used
-  once, randomness comes from the operating system, and no government ID
-  format is offered.
-- **The registry holds keyed hashes only** (`PV_DECOYS_FILE`,
-  `pv-decoys/0.1`). `PV_DECOY_KEY` names an Ed25519 key in any form a
-  signing key takes; the hashing key is derived from its deterministic
-  signature over a fixed label, so a KMS-held key is called once, at
-  start-up. The registry records which key minted it, and a registry minted
-  under another key is refused rather than silently matching nothing.
+- **Decoys are values the bank owns**, drawn the way its real records are:
+  numbers it holds, mailboxes it watches, UPI IDs through its own payment
+  provider, account numbers from a reserved series or gaps in a real one,
+  record IDs from gaps in real sequences, payout keys. `pv decoys mint`
+  makes fake records in the bank's own column names from a spec whose every
+  source is the bank's own (names and cities sampled from its customers,
+  its email and UPI formats); phone, email and UPI sources must say
+  `"owned": true`, account sources `"reserved": true` or name a file of live
+  accounts never to mint. Every value is unique to the place it is planted,
+  so a hit names the store that leaked. No government ID format is offered.
+- **The registry is sealed** (`PV_DECOYS_FILE`, `pv-decoys/0.2`): only its
+  version, key id and a check value are in the clear. The decoys (keyed
+  hashes), the stores, their readers, the quiet rules and the scan limits
+  are sealed (XSalsa20-Poly1305) under a key derived from `PV_DECOY_KEY`,
+  which names an Ed25519 key in any form a signing key takes. The hashing,
+  sealing and check keys are derived from its deterministic signature over a
+  fixed label, so a KMS-held key is called once, at start-up. A registry
+  under another key, whose check value no longer matches, that does not
+  open, or that is not sealed is refused at start-up; so is a decoy key the
+  runtime also signs with or trusts. `pv decoys` is the only way to read or
+  change the registry; `pv decoys seal` seals a `pv-decoys/0.1` file.
 - **Values are matched after normalization** per family (phone, account,
-  email and UPI handle, token), and pulled out of free text and nested JSON,
-  so a reformatted number, a changed case or one quoted field still match.
-  Names are never matched.
-- **On `/v1/decide`, before the engine**, a decide whose arguments or bound
-  action carry a planted value is nothing when it reads the decoy's store
-  and the agent is one of that store's readers; a quiet stop (a sealed
-  BLOCK, no incident) for a declared quiet agent's use; otherwise an
-  incident: a sealed BLOCK (`triggered_by: tripwire`) naming the incident,
-  not the value, and the agent suspended in the existing `suspensions`
-  table. The dispatcher and the signed revocation list already refused a
-  suspended agent's permits; `/v1/decide` and `/v1/authorize` now refuse a
-  suspended agent too. Running before the engine, the blocked decide spends
-  no grant and consumes no approval.
+  email and UPI handle, token), after folding Unicode (NFKC, invisible
+  characters, digits of any script), in every string and number of every
+  field an agent supplies joined end to end, as written, %-decoded, with
+  "at" and "dot" spelled out, and with base64 and hex decoded once. Numbers
+  and tokens are tried as every stretch that starts and ends where a group
+  of digits or letters does and is as long as some decoy. Names are never
+  matched. Every pattern is linear, and a scan budget (characters read,
+  candidate forms tried; the registry's own, by default 131,072 and 20,000)
+  refuses a request too large to check rather than half-check it.
+- **On `/v1/decide`, before the engine**, a decide carrying a planted value
+  is nothing when it reads the decoy's store and the agent is one of that
+  store's readers; a quiet stop when a quiet rule names this agent,
+  capability and every store touched, up to the rule's hourly cap; otherwise
+  an incident: the agent is suspended in the existing `suspensions` table
+  and the incident's first event written, both before anything is sealed.
+  What the agent is told never depends on whether a value was planted: an
+  incident's reply is the reply any suspended agent gets (403,
+  `triggered_by: authorization`, `AGENT_SUSPENDED: <agent> is suspended`); a
+  quiet stop's is an ordinary refusal; a fault while looking for decoys is
+  the same plain refusal whatever the request holds, and a fault once one is
+  found is an incident. The real reason is only in the incident log. The
+  dispatcher and the signed revocation list refuse a suspended agent's
+  permits; `/v1/decide` and `/v1/authorize` refuse a suspended agent, and an
+  ALLOW for an agent suspended while it was being decided is refused before
+  it is sealed. Running before the engine, the refused decide spends no
+  grant and consumes no approval.
 - **Sightings** (`POST /v1/decoys/sightings`) carry uses outside the decide
   path: the payout simulator, and the bank's mail, SMS and payment systems.
-  Touches of one planted place within a day join one incident. Bank logins a
-  sighting names wait for a person; PrivateVault suspends only identities it
-  issued.
-- **The payout simulator** (`pv decoys simulator`) answers a decoy key like a
-  real payout API: realistic pauses, processing then settled with a bank
-  reference, occasional failures and reversals with real reasons, limits per
-  mode, format checks, idempotency, a balance. Each attempt is a sighting
-  carrying the beneficiary: the mule account. The simulator does the lying;
+  The answer is `202 {}` whatever was reported, and the sighting is checked
+  after it is sent; each carries a `sighting_id` remembered for a week per
+  reporter, and reporters are rate-limited. Planted values in a sighting's
+  detail are redacted before it is signed. Touches join one incident when
+  they share any link seen in the last day (a planted place, agent,
+  credential, client address, payee or execution), and each touch refreshes
+  its links. Bank logins a sighting names wait for a person; PrivateVault
+  suspends only identities it issued.
+- **The payout simulator** (`pv decoys simulator`) knows its decoy keys from
+  its own file of their hashes, never by asking PrivateVault, and answers
+  them like a real payout API: realistic pauses, processing then settled
+  with a bank reference shaped like the mode's own, occasional failures and
+  reversals that give the money back, limits per mode, format checks,
+  idempotency, an opening balance drawn at start, and state that can survive
+  a restart. Each attempt is a sighting carrying the beneficiary (the mule
+  account), sent in the background. The simulator does the lying;
   PrivateVault's records stay truthful.
 - **Incidents** are chained, signed events (`pv-decoy-event/0.1`) beside the
-  decision store, on SQLite or PostgreSQL. `GET /v1/decoys/incidents/{id}`
-  returns them with a report draft: detection time, the six-hour deadline,
-  stores that leaked, agents, credentials, payees, actions and the event
-  hashes. PrivateVault never files it.
-- **Only a `decoys`-scope key** reports sightings or reads incidents. An
-  agent that could ask whether a value is planted could test what it stole.
+  decision store, on SQLite or PostgreSQL, the chain's own fields set after
+  the event body. `DecoyLedger.verify` checks every signature against the
+  runtime's trusted keys; `GET /v1/decoys/incidents` returns the chain's
+  head to keep elsewhere. `GET /v1/decoys/incidents/{id}` returns the events
+  with a report draft: detection time, the six-hour deadline, stores that
+  leaked, agents, credentials, payees, actions and the event hashes.
+  PrivateVault never files it.
+- **Two scopes, neither in a full key**: `decoys:report` only reports (the
+  simulator's and the bank's systems' key), `decoys:read` only reads
+  incidents (the security team's). An agent that could ask whether a value
+  is planted could test what it stole.
 - **A lab** (`examples/decoy_lab`) runs a scripted attacker against a mock
-  bank with PrivateVault in the path.
+  bank with PrivateVault in the path, and an attacker that filters out
+  unusual-looking rows, which does no better than chance against decoys
+  drawn the bank's way.
 
 ## Alternatives rejected
 
@@ -89,35 +126,54 @@ six hours.
 - **Locking bank logins automatically.** A locked service account can stop a
   batch run. PrivateVault suspends its own identities and lists the rest for
   a person.
-- **Values, or unkeyed hashes, in the registry.** A stolen registry would be
-  a list of what to avoid.
+- **Values, unkeyed hashes, or a plaintext layout in the registry.** A
+  stolen registry would be a list of what to avoid and of which agents can
+  read freely.
+- **Replying with the real reason.** A labelled reply tells the agent which
+  value was fake. The record stays truthful (a BLOCK, `authorization`), but
+  says only what any suspension says.
+- **Anchoring the decoy chain's head in the decision chain.** Agents can read
+  the decision chain; a new anchor right after their decide would tell them
+  it tripped. The head is kept by the security team instead.
 - **A separate deception product.** Bait is a crowded market. Stopping the
   agent at the action boundary is what PrivateVault adds.
 
 ## What this costs us
 
-- The bank must own every contact detail it plants, and set up mailboxes,
-  number ranges and UPI IDs to watch. Whether NPCI rules allow decoy UPI IDs
-  has not been checked.
+- The bank must own every contact detail it plants, set up mailboxes,
+  numbers and UPI IDs to watch, and supply samples of its own records.
+  Whether NPCI rules allow decoy UPI IDs has not been checked.
 - A theft is caught at the first use of a decoy, so density matters: in the
-  lab, with one decoy in 21 records, the attacker reached about 20 real
-  leads first.
-- The decoy key cannot rotate without minting a new registry.
+  lab, with one decoy in 21 records, the attacker reached a few real leads
+  first.
+- The decoy key cannot rotate without minting a new registry. A leaked decoy
+  key lets its holder open the registry and test values offline: mint a new
+  key and registry, and replant.
+- A quiet agent sees which of its actions are stopped. If one is taken over,
+  it can learn up to its hourly cap of decoys before an incident opens.
 - An agent suspended by mistake (a reader not listed, batch work not
   declared quiet) stays suspended until an operator lifts it; the API offers
   no lifting.
-- Every decide makes one more lookup (the suspension), and with decoys
-  configured scans its arguments.
+- Every decide makes one more lookup (the suspension), two for an ALLOW with
+  decoys configured, and with decoys configured scans every field: under
+  100 ms of CPU at the default limits for the worst inputs measured on a
+  two-core machine, far less for an ordinary one; a larger request is
+  refused.
 
 ## What it does not do
 
-- It does not see a database dump, a file copy or an export: only use
-  through PrivateVault or a sighting source.
+- It does not see a database dump, a file copy or an export, or what a read
+  returns: a broad search that returns decoys raises nothing until a value
+  is used through PrivateVault or a sighting source.
+- It does not catch a value an agent encrypts, spells out in words, reverses
+  or glues to other digits; the decoy catches it when the value is used.
 - Only `/v1/decide` runs the tripwire. The `pv wrap` gateway and the
   connector middleware decide in-process and do not yet.
 - A permit minted before the suspension is refused by the dispatcher and by
   receivers that check the signed revocation list; a receiver that does not
   check it accepts the permit until it expires.
+- Deleting the newest events leaves a valid shorter chain; only a head kept
+  elsewhere shows it.
 - It does not integrate with mail, SMS or payment systems; they post
   sightings.
 - The lab's attacker follows the public outline of the Group-IB case, not
@@ -129,3 +185,20 @@ Mail, SMS and payment systems that report sightings natively; reads seen in
 the stores PrivateVault mediates; the tripwire in the gateway and connector
 paths; lifting a suspension under dual control; the Group-IB write-up's
 steps in the lab.
+
+## Revised after review (2026-12-14)
+
+The first version (PR 295) let an agent tell planted values from real ones
+without being caught, and gave away too much to whoever read the registry.
+Changed: a malformed `channel` no longer crashes the check (no 500, no
+missing incident); quiet stops are scoped to one agent, capability and set
+of stores, capped per hour, and answer like any refusal; tripwire replies no
+longer say `tripwire` or name the incident; the registry is sealed; matching
+folds Unicode, reads every field, decodes once and is bounded; sightings
+answer `202 {}` and are checked afterwards, with replay and rate limits; the
+reporting and reading scopes are split; incidents join through any shared
+link and stay open while an attack continues; signatures are verified and
+the head exposed; planted values in sightings are redacted; an incident's
+first event is written before the seal; minted records follow the bank's own
+data and the lab shows that filtering does no better than chance; the
+simulator's references, balance, reversals, state and delivery look real.

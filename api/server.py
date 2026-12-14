@@ -38,14 +38,14 @@ from datetime import timedelta as _timedelta
 from pathlib import Path
 from typing import Annotated, Any, NoReturn, cast
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
 from agent_dna.advisory import Severity
 from agent_dna.amount import InvalidAmountError, coerce_amount
-from agent_dna.apikeys import ApiKeyRegistry
+from agent_dna.apikeys import DECOYS_READ_SCOPE, DECOYS_REPORT_SCOPE, ApiKeyRegistry
 from agent_dna.approval_bridge import (
     APPROVABLE_TRIGGERS,
     APPROVAL_NOT_CONFIGURED,
@@ -150,6 +150,7 @@ from agent_dna.decoys.ledger import DecoyLedger, bounded_detail
 from agent_dna.decoys.registry import FILE_ENV as DECOYS_FILE_ENV
 from agent_dna.decoys.report import incident_report
 from agent_dna.decoys.values import KEY_ENV as DECOY_KEY_ENV
+from agent_dna.decoys.values import ScanTooLargeError
 from agent_dna.execution_v01 import EXECUTION_AUTHORIZATION_SPEC as _PV_EA_SPEC
 from agent_dna.execution_v01 import (
     EXECUTION_AUTHORIZATION_SPEC_V02 as _PV_EA_SPEC_V02,
@@ -344,27 +345,39 @@ def require_messages_key(
 MessagesPrincipal = Annotated[Principal, Depends(require_messages_key)]
 
 
-def require_decoys_key(
-    x_api_key: str | None = Header(default=None),
-) -> Principal:
-    """ADR 0068: decoy sightings and incidents. Only a key whose scope is
-    exactly "decoys": an agent that could ask whether a value is planted
-    could test what it stole before using it."""
+def _decoys_key(scope: str, x_api_key: str | None) -> Principal:
     reg = state.get("apikeys")
     if not isinstance(reg, ApiKeyRegistry) or not reg.enabled:
         raise HTTPException(
             status_code=403,
-            detail="decoy endpoints need a decoys-scope key, and API keys are off",
+            detail=f"decoy endpoints need a {scope} key, and API keys are off",
         )
-    name = reg.verify_exact_scope(x_api_key, "decoys")
+    name = reg.verify_exact_scope(x_api_key, scope)
     if name is None:
         raise HTTPException(
-            status_code=401, detail="invalid API key, or key scope is not decoys"
+            status_code=401, detail=f"invalid API key, or key scope is not {scope}"
         )
-    return Principal(agent_id=name, scope="decoys")
+    return Principal(agent_id=name, scope=scope)
 
 
-DecoysPrincipal = Annotated[Principal, Depends(require_decoys_key)]
+def require_decoys_report_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0068: report a sighting, and learn nothing back. The key the
+    payout simulator and the bank's mail, SMS and payment systems hold."""
+    return _decoys_key(DECOYS_REPORT_SCOPE, x_api_key)
+
+
+def require_decoys_read_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0068: read incidents. The security team's key; a full key does
+    not include it, so no agent can ask what is planted."""
+    return _decoys_key(DECOYS_READ_SCOPE, x_api_key)
+
+
+DecoysReportPrincipal = Annotated[Principal, Depends(require_decoys_report_key)]
+DecoysReadPrincipal = Annotated[Principal, Depends(require_decoys_read_key)]
 
 
 def _assert_auth_configured(auth_enabled: bool) -> None:
@@ -707,16 +720,35 @@ def _start_channels(runtime: Any) -> None:
 
 def _start_decoys(runtime: Any) -> None:
     """ADR 0068: decoys on the agent's path. A registry or key that does
-    not load refuses start-up, as does a registry with nowhere durable to
-    keep incidents and suspensions."""
+    not load refuses start-up, as does an unsealed registry, a decoy key
+    that is also a signing key, and a registry with nowhere durable to keep
+    incidents and suspensions."""
     state["decoys"] = DecoyGate.from_env()
     state["decoy_ledger"] = None
+    state["decoy_reports"] = {}
     if state["decoys"] is None:
         runtime.composition["decoys"] = {
             "status": "not_configured",
             "detail": f"set {DECOYS_FILE_ENV} and {DECOY_KEY_ENV} to plant decoys",
         }
         return
+    decoy_ref = os.getenv(DECOY_KEY_ENV, "").strip()
+    signing_refs = {
+        os.getenv(name, "").strip()
+        for name in ("PV_RECEIPT_SIGNING_KEY", "PV_EXECUTION_SIGNER_KEY")
+    } - {""}
+    public = set(getattr(runtime, "trusted_public_keys", ()) or ())
+    receipt_public = getattr(runtime.signer, "public_key", None)
+    if isinstance(receipt_public, str):
+        public.add(receipt_public)
+    signing_ids = {
+        "sha256:" + hashlib.sha256(bytes.fromhex(k)).hexdigest() for k in public
+    }
+    if decoy_ref in signing_refs or state["decoys"].key.key_id in signing_ids:
+        raise RuntimeError(
+            f"{DECOY_KEY_ENV} must be a key of its own, not one the runtime signs "
+            "or trusts: the registry's keys are derived from its signature"
+        )
     location = _durable_location(runtime, "decoys")
     if location is None or not hasattr(runtime.store, "suspend"):
         raise RuntimeError(
@@ -1353,8 +1385,11 @@ def _decide_or_block_undeclared(
     )
 
 
-TRIGGERED_BY_SUSPENSION = "suspension"
-TRIGGERED_BY_TRIPWIRE = "tripwire"
+# ADR 0068: what an agent is told is the same whatever stopped it, so a
+# reply never says that a value was planted. The incident log says why.
+SUSPENDED_REASON = "AGENT_SUSPENDED: {agent} is suspended"
+NOT_PERMITTED_REASON = "AUTHORIZATION_DENIED: not permitted"
+TOO_LARGE_REASON = "AUTHORIZATION_DENIED: the request is too large to check"
 
 
 @dataclass
@@ -1363,13 +1398,12 @@ class _Tripped:
 
     verdict: TripVerdict
     incident_id: str | None
-    actions: list[str]
 
 
-def _early_block(req: DecideRequest, triggered_by: str, reason: str) -> DecisionResult:
+def _early_block(req: DecideRequest, reason: str) -> DecisionResult:
     return DecisionResult(
         decision=Decision.BLOCK,
-        triggered_by=triggered_by,
+        triggered_by="authorization",
         reason=reason,
         capability=req.capability,
         agent_id=req.agent_id,
@@ -1378,80 +1412,162 @@ def _early_block(req: DecideRequest, triggered_by: str, reason: str) -> Decision
     )
 
 
+def _suspended(req: DecideRequest) -> DecisionResult:
+    return _early_block(req, SUSPENDED_REASON.format(agent=req.agent_id))
+
+
+def _now_stamp() -> str:
+    return _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
+
+
+def _scanned(req: DecideRequest) -> list[Any]:
+    """Every field an agent supplies besides its arguments."""
+    return [
+        req.model_dump(exclude={"agent_id", "capability", "timestamp", "arguments"})
+    ]
+
+
+def _trip_incident(
+    req: DecideRequest, principal: Principal, hits: tuple[Hit, ...], note: str = ""
+) -> tuple[DecisionResult, _Tripped]:
+    """Suspend the agent and record the incident's first event, before
+    anything is sealed, so a decide that dies half-way still leaves the agent
+    suspended. The suspension is what must not fail: an incident or event
+    that cannot be written is logged, and the refusal stands."""
+    ledger: DecoyLedger = state["decoy_ledger"]
+    links = [f"place:{h.decoy.store}/{h.decoy.placement}" for h in hits]
+    links += [f"agent:{req.agent_id}", f"credential:{principal.credential_fingerprint}"]
+    execution_id = req.execution_id or (req.context or {}).get("execution_id")
+    if isinstance(execution_id, str) and execution_id:
+        links.append(f"execution:{execution_id}")
+    incident: str | None = None
+    try:
+        incident = ledger.open_incident(links)
+    except Exception as exc:  # noqa: BLE001 - the suspension below still runs
+        _log.error("decoy incident not opened: %s", type(exc).__name__)
+    # The reason is neutral: a permit refusal or a receiver may show it.
+    state["store"].suspend(
+        "agent",
+        req.agent_id,
+        reason=f"security incident {incident or 'unrecorded'}",
+        suspended_by="tripwire",
+        suspended_at=_now_stamp(),
+    )
+    if incident is not None:
+        try:
+            ledger.append(
+                "decide",
+                {
+                    "incident_id": incident,
+                    "source": "decide",
+                    "agent_id": req.agent_id,
+                    "credential": principal.credential_fingerprint,
+                    "capability": req.capability,
+                    "hits": [hit.to_dict() for hit in hits],
+                    "actions": ["blocked", "agent suspended"],
+                    **({"note": note} if note else {}),
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 - logged; the refusal stands
+            _log.error("decoy event not recorded: %s", type(exc).__name__)
+    return _suspended(req), _Tripped(TripVerdict(INCIDENT, hits), incident)
+
+
+def _quiet_stop(
+    req: DecideRequest, principal: Principal, verdict: TripVerdict
+) -> tuple[DecisionResult, _Tripped]:
+    """A quiet rule's batch work met a decoy: refused like any other action,
+    without an incident, until the rule's hourly cap is passed."""
+    assert verdict.quiet is not None
+    ledger: DecoyLedger = state["decoy_ledger"]
+    try:
+        stops = ledger.note_quiet(req.agent_id)
+    except Exception as exc:  # noqa: BLE001 - still stopped, like any other
+        _log.error("quiet stop not counted: %s", type(exc).__name__)
+        stops = 0
+    if stops > verdict.quiet.max_per_hour:
+        return _trip_incident(
+            req, principal, verdict.hits, note="quiet stops over the hourly cap"
+        )
+    return _early_block(req, NOT_PERMITTED_REASON), _Tripped(verdict, None)
+
+
 def _suspended_or_tripped(
-    req: DecideRequest, execution_action: dict[str, Any] | None
+    req: DecideRequest, principal: Principal
 ) -> tuple[DecisionResult | None, _Tripped | None]:
     """ADR 0068, before the engine: a suspended agent gets nothing, and a
-    decide carrying a decoy is a BLOCK that spends no grant and consumes no
-    approval. An incident suspends the agent before the record is sealed,
-    so its next decide is refused even if this one fails to finish."""
+    decide carrying a decoy is refused before the engine spends a grant or
+    consumes an approval.
+
+    What the agent sees never depends on whether a value was planted: a
+    fault while looking for decoys (or a request too large to look through)
+    is a plain refusal whatever the request holds, and a fault once a decoy
+    is found is an incident like any other."""
     store = state.get("store")
     suspension_of = getattr(store, "suspension_of", None)
-    if suspension_of is not None:
-        why = suspension_of("agent", req.agent_id)
-        if why is not None:
-            return (
-                _early_block(
-                    req,
-                    TRIGGERED_BY_SUSPENSION,
-                    f"AGENT_SUSPENDED: {req.agent_id} is suspended ({why})",
-                ),
-                None,
-            )
+    if suspension_of is not None and suspension_of("agent", req.agent_id) is not None:
+        return _suspended(req), None
     gate: DecoyGate | None = state.get("decoys")
     if gate is None or store is None:
         return None, None
-    bound = execution_action or {}
-    verdict = gate.check(
-        req.agent_id,
-        req.capability,
-        req.arguments,
-        bound.get("resource"),
-        bound.get("parameters"),
-    )
+    registry = gate.registry
+    try:
+        decoys = registry.find((req.arguments, *_scanned(req)))
+    except ScanTooLargeError as exc:
+        _log.warning("decide from %s refused: %s", req.agent_id, exc)
+        return _early_block(req, TOO_LARGE_REASON), None
+    except Exception as exc:  # noqa: BLE001 - refused, whatever it held
+        _log.error("decoy lookup failed: %s", type(exc).__name__)
+        return _early_block(req, NOT_PERMITTED_REASON), None
+    if not decoys:
+        return None, None
+    try:
+        verdict = registry.judge(req.agent_id, req.capability, req.arguments, decoys)
+    except Exception as exc:  # noqa: BLE001 - a decoy was carried: incident
+        _log.error("decoy check failed: %s", type(exc).__name__)
+        hits = tuple(Hit(decoy, False, False) for decoy in decoys)
+        return _trip_incident(req, principal, hits, note="the decoy check failed")
     if verdict.action == SKIP:
-        # The bank's own batch work: stop this one action, raise nothing.
-        reason = "TRIPWIRE_SKIP: do not act on this record"
-        tripped = _Tripped(verdict, None, ["stopped quietly"])
-        return _early_block(req, TRIGGERED_BY_TRIPWIRE, reason), tripped
+        return _quiet_stop(req, principal, verdict)
     if verdict.action != INCIDENT:
         return None, None
-    ledger: DecoyLedger = state["decoy_ledger"]
-    incident = ledger.open_incident(verdict.hits)
-    store.suspend(
-        "agent",
-        req.agent_id,
-        reason=f"decoy incident {incident}",
-        suspended_by="tripwire",
-        suspended_at=_time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
-    )
-    # The reason names the incident, never which value was planted.
-    reason = f"TRIPWIRE: incident {incident}; agent {req.agent_id} suspended"
-    tripped = _Tripped(verdict, incident, ["blocked", "agent suspended"])
-    return _early_block(req, TRIGGERED_BY_TRIPWIRE, reason), tripped
+    return _trip_incident(req, principal, verdict.hits)
 
 
 def _record_trip(
     tripped: _Tripped, req: DecideRequest, principal: Principal, record: Any
 ) -> None:
-    """After the seal: the signed event that links the record. The BLOCK and
-    the suspension already stand if this fails."""
-    body = {
-        "incident_id": tripped.incident_id,
-        "source": "decide",
-        "agent_id": req.agent_id,
-        "credential": principal.credential_fingerprint,
-        "capability": req.capability,
-        "hits": [hit.to_dict() for hit in tripped.verdict.hits],
-        "record_hash": record.record_hash,
-        "decision_id": record.decision_id,
-        "actions": tripped.actions,
-    }
-    kind = "decide" if tripped.incident_id is not None else "skip"
+    """After the seal: the event that names the sealed record. The refusal,
+    the suspension and the incident's first event already stand."""
+    body: dict[str, Any]
+    if tripped.verdict.action == INCIDENT:
+        if tripped.incident_id is None:
+            return  # the incident could not be opened; already logged
+        kind, body = "sealed", {"incident_id": tripped.incident_id}
+    else:
+        kind = "skip"
+        body = {
+            "agent_id": req.agent_id,
+            "credential": principal.credential_fingerprint,
+            "capability": req.capability,
+            "hits": [hit.to_dict() for hit in tripped.verdict.hits],
+        }
+    body.update(record_hash=record.record_hash, decision_id=record.decision_id)
     try:
         state["decoy_ledger"].append(kind, body)
     except Exception as exc:  # noqa: BLE001 - logged; the verdict stands
-        _log.error("decoy event not recorded for %s: %s", record.decision_id, exc)
+        _log.error("decoy event not recorded: %s", type(exc).__name__)
+
+
+def _suspended_since(result: DecisionResult, req: DecideRequest) -> DecisionResult:
+    """ADR 0068: an ALLOW for an agent suspended while it was being decided
+    (another of its decides tripped) is refused before it is sealed."""
+    if result.decision is not Decision.ALLOW or state.get("decoys") is None:
+        return result
+    suspension_of = getattr(state.get("store"), "suspension_of", None)
+    if suspension_of is None or suspension_of("agent", req.agent_id) is None:
+        return result
+    return _suspended(req)
 
 
 def _decided_permit_evidence(result: DecisionResult) -> dict[str, str]:
@@ -1962,7 +2078,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     tripped: _Tripped | None = None
     try:
         with collect_spend() as grant_spend:
-            early, tripped = _suspended_or_tripped(req, execution_action)
+            early, tripped = _suspended_or_tripped(req, principal)
             result = (
                 early
                 if early is not None
@@ -2045,6 +2161,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         engine = state.get("engine")
         authorizer = getattr(engine, "authorizer", None)
         runtime = state.get("runtime")
+        result = _suspended_since(result, req)
         attach_control_posture(
             result,
             {
@@ -2317,10 +2434,14 @@ def _message_hash(record_hash: str) -> str:
 
 
 class SightingRequest(BaseModel):
-    """ADR 0068: a decoy seen in use outside the decide path."""
+    """ADR 0068: a value seen in use outside the decide path."""
 
     model_config = ConfigDict(extra="forbid")
 
+    # Unique per reporter: a sighting sent twice is recorded once.
+    sighting_id: str = Field(
+        min_length=8, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$"
+    )
     values: list[Annotated[str, Field(min_length=1, max_length=4096)]] = Field(
         min_length=1, max_length=20
     )
@@ -2330,6 +2451,9 @@ class SightingRequest(BaseModel):
     lockouts: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
         default_factory=list, max_length=20
     )
+
+
+SIGHTINGS_PER_MINUTE = 600
 
 
 def _decoys() -> tuple[DecoyGate, DecoyLedger]:
@@ -2342,61 +2466,133 @@ def _decoys() -> tuple[DecoyGate, DecoyLedger]:
     return gate, ledger
 
 
-@app.post("/v1/decoys/sightings")
-def decoy_sighting(req: SightingRequest, principal: DecoysPrincipal):
+def _sighting_allowed(reporter: str) -> bool:
+    """A fixed window per reporter, per process."""
+    window = int(_time.time() // 60)
+    counts: dict[tuple[str, int], int] = state.setdefault("decoy_reports", {})
+    for stale in [k for k in counts if k[1] < window]:
+        del counts[stale]
+    counts[(reporter, window)] = counts.get((reporter, window), 0) + 1
+    return counts[(reporter, window)] <= SIGHTINGS_PER_MINUTE
+
+
+def _redacted(value: Any, gate: DecoyGate) -> Any:
+    """Detail as reported, with every string that holds a planted value
+    replaced: the incident log must not become a list of what is fake."""
+    if isinstance(value, dict):
+        return {k: _redacted(v, gate) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redacted(v, gate) for v in value]
+    if isinstance(value, str):
+        try:
+            planted = bool(gate.find([value]))
+        except ScanTooLargeError:
+            planted = True
+        return "[planted value]" if planted else value
+    return value
+
+
+def _sighting_links(detail: dict[str, Any]) -> list[str]:
+    """Client address and payee join sightings to one incident."""
+    links = []
+    client = detail.get("client")
+    if isinstance(client, dict) and isinstance(client.get("ip"), str) and client["ip"]:
+        links.append(f"ip:{client['ip']}")
+    payee = detail.get("beneficiary")
+    if isinstance(payee, dict):
+        for field_name in ("account_number", "vpa"):
+            if isinstance(payee.get(field_name), str) and payee[field_name]:
+                links.append(f"payee:{payee[field_name].lower()}")
+    return links
+
+
+def _record_sighting(
+    gate: DecoyGate,
+    ledger: DecoyLedger,
+    reporter: str,
+    req: SightingRequest,
+    detail: dict[str, Any],
+) -> None:
+    """After the answer has gone: a planted value anywhere in the sighting
+    joins or opens an incident as a signed event, with every planted value
+    in its detail redacted. Anything else is not recorded."""
+    try:
+        found = {d.digest: d for d in gate.find(req.values)}
+        found.update((d.digest, d) for d in gate.find([detail]))
+    except ScanTooLargeError:
+        _log.warning(
+            "sighting %s from %s too large to check", req.sighting_id, reporter
+        )
+        return
+    if not found:
+        return
+    hits = [Hit(decoy, False, False) for decoy in found.values()]
+    links = [f"place:{h.decoy.store}/{h.decoy.placement}" for h in hits]
+    try:
+        incident = ledger.open_incident([*links, *_sighting_links(detail)])
+        ledger.append(
+            "sighting",
+            {
+                "incident_id": incident,
+                "source": "sighting",
+                "where": req.where,
+                "reported_by": reporter,
+                "sighting_id": req.sighting_id,
+                "hits": [hit.to_dict() for hit in hits],
+                "detail": _redacted(detail, gate),
+                "lockouts": list(req.lockouts),
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - logged; nothing to answer
+        _log.error("sighting not recorded: %s", type(exc).__name__)
+
+
+@app.post("/v1/decoys/sightings", status_code=202)
+def decoy_sighting(
+    req: SightingRequest, principal: DecoysReportPrincipal, background: BackgroundTasks
+):
     """ADR 0068: the payout simulator, or the bank's mail, SMS or payment
-    systems, report a value seen in use. A decoy joins or opens an incident
-    and is recorded as a signed event; anything else is not recorded."""
+    systems, report a value seen in use. The answer is the same, and takes
+    the same time, whatever was reported: a reporting key cannot be used to
+    ask what is planted. The sighting is checked after the answer."""
     gate, ledger = _decoys()
+    reporter = principal.agent_id or "reporter"
+    if not _sighting_allowed(reporter):
+        raise HTTPException(status_code=429, detail="too many sightings this minute")
     try:
         detail = bounded_detail(req.detail)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    found = gate.find(req.values)
-    if not found:
-        return {"decoy": False}
-    hits = [Hit(decoy, False, False) for decoy in found]
-    incident = ledger.open_incident(hits)
-    event = ledger.append(
-        "sighting",
-        {
-            "incident_id": incident,
-            "source": "sighting",
-            "where": req.where,
-            "reported_by": principal.agent_id,
-            "hits": [hit.to_dict() for hit in hits],
-            "detail": detail,
-            "lockouts": list(req.lockouts),
-        },
-    )
-    return {
-        "decoy": True,
-        "incident_id": incident,
-        "hits": [hit.to_dict() for hit in hits],
-        "event_hash": event["event_hash"],
-    }
+    if ledger.claim_sighting(reporter, req.sighting_id):
+        background.add_task(_record_sighting, gate, ledger, reporter, req, detail)
+    return {}
 
 
 @app.get("/v1/decoys/incidents")
-def decoy_incidents(principal: DecoysPrincipal, limit: int = 100):
-    """ADR 0068: incidents, newest first."""
+def decoy_incidents(principal: DecoysReadPrincipal, limit: int = 100):
+    """ADR 0068: incidents, newest first, and the event chain's head to keep
+    elsewhere (deleting the newest events is caught only against it)."""
     _, ledger = _decoys()
-    return {"incidents": ledger.incidents(limit=limit)}
+    return {"incidents": ledger.incidents(limit=limit), "head": ledger.head()}
 
 
 @app.get("/v1/decoys/incidents/{incident_id}")
 def decoy_incident(
-    incident_id: str, principal: DecoysPrincipal, organisation: str | None = None
+    incident_id: str, principal: DecoysReadPrincipal, organisation: str | None = None
 ):
     """ADR 0068: one incident's signed events and its report draft."""
     _, ledger = _decoys()
-    events = ledger.events(incident_id)
-    if not events:
+    if not ledger.known(incident_id):
         raise HTTPException(status_code=404, detail="unknown incident")
+    events = ledger.events(incident_id)
     return {
         "incident_id": incident_id,
         "events": events,
-        "report": incident_report(incident_id, events, organisation=organisation),
+        "report": (
+            incident_report(incident_id, events, organisation=organisation)
+            if events
+            else None
+        ),
     }
 
 
@@ -3449,7 +3645,7 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
         _authorize_refusal(
             403,
             AUTHORIZE_AGENT_SUSPENDED,
-            f"agent {req.agent_id} is suspended ({suspended})",
+            f"agent {req.agent_id} is suspended",
         )
 
     signer = _pv_load_signer()

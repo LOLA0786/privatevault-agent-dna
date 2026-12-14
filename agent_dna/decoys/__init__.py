@@ -18,22 +18,33 @@ stops the agent as well as catching it:
 from agent_dna.decoys.registry import (
     INCIDENT,
     NONE,
+    REFUSE,
     SKIP,
     Decoy,
     DecoyGate,
     DecoyRegistry,
     DecoyRegistryError,
     Hit,
+    QuietRule,
     Store,
     TripVerdict,
 )
-from agent_dna.decoys.values import DECOY_SPEC, KINDS, DecoyKey, candidates, normalize
+from agent_dna.decoys.values import (
+    DECOY_SPEC,
+    KINDS,
+    DecoyKey,
+    ScanBudget,
+    ScanTooLargeError,
+    candidates,
+    normalize,
+)
 
 __all__ = [
     "DECOY_SPEC",
     "INCIDENT",
     "KINDS",
     "NONE",
+    "REFUSE",
     "SKIP",
     "Decoy",
     "DecoyGate",
@@ -41,6 +52,9 @@ __all__ = [
     "DecoyRegistry",
     "DecoyRegistryError",
     "Hit",
+    "QuietRule",
+    "ScanBudget",
+    "ScanTooLargeError",
     "Store",
     "TripVerdict",
     "candidates",

@@ -9,30 +9,63 @@ and a named test that runs in CI.
 - **A planted value used through PrivateVault stops the agent.** Values the
   bank owns (phone numbers, mailboxes, UPI IDs, account numbers, record IDs,
   payout keys) are minted unique to each place they are planted and kept as
-  keyed hashes (`PV_DECOYS_FILE`, `PV_DECOY_KEY`). On `/v1/decide`, before
-  the engine, a decide that uses one, or reads its store without being one of
-  the store's readers, is a sealed BLOCK naming an incident, and the agent is
-  suspended: its next decide is refused and its sealed ALLOWs no longer mint.
-  Values match after reformatting, a change of case or a partial quote.
-  `tests/test_decoys_api.py::test_a_decide_carrying_a_decoy_is_blocked_and_the_agent_suspended`,
-  `tests/test_decoys.py::test_reformatted_values_still_match`.
-- **The bank's own agents raise no alarm.** A store's readers read its
-  decoys freely; declared batch agents are stopped quietly without an
-  incident. `tests/test_decoys_api.py::test_reads_by_readers_pass_and_reads_by_others_fire`,
-  `::test_a_quiet_agent_is_stopped_without_an_incident`.
+  keyed hashes in a sealed registry (`PV_DECOYS_FILE`, `PV_DECOY_KEY`). On
+  `/v1/decide`, before the engine, a decide that uses one in any field it
+  supplies, or reads its store without being one of the store's readers, is
+  refused and the agent suspended: its next decide is refused and its sealed
+  ALLOWs no longer mint.
+  `tests/test_decoys_api.py::test_a_decoy_suspends_the_agent_with_an_ordinary_reply`,
+  `::test_every_field_of_a_decide_is_scanned`.
+- **The reply never says why.** A tripped decide gets exactly what any
+  suspended agent gets (403, `authorization`, `AGENT_SUSPENDED: <agent> is
+  suspended`); a quiet stop, a fault while looking and a request too large
+  to check get plain refusals that do not depend on what was planted; a
+  malformed request is never a 500. The reason is only in the incident log.
+  `::test_a_decoy_suspends_the_agent_with_an_ordinary_reply`,
+  `::test_a_malformed_request_cannot_test_values`,
+  `::test_a_fault_in_the_check_never_tells`.
+- **Values match however they are written**: reformatted, in other scripts'
+  digits, with invisible characters, %-encoded, "[at]", base64 or hex once,
+  split across fields. Every pattern is linear and a scan budget refuses
+  what it cannot finish. `tests/test_decoy_matching.py::test_rewrites_still_match`,
+  `::test_the_worst_inputs_stay_fast`.
+- **The bank's own agents raise no alarm, narrowly.** A store's readers
+  read its decoys freely; a quiet rule stops one agent's capability on
+  named stores without an incident, up to an hourly cap.
+  `tests/test_decoys_api.py::test_reads_by_readers_pass_and_reads_by_others_fire`,
+  `::test_a_quiet_stop_is_narrow_and_capped`.
+- **The registry says nothing to whoever copies it.** Stores, readers, quiet
+  rules and decoys are sealed under a key derived from the decoy key, with a
+  check value; `pv decoys seal`, `show`, `quiet` and `scan` manage it.
+  `tests/test_decoys.py::test_the_sealed_registry_says_nothing`.
+- **Decoys drawn like real records.** Mint specs take names, cities,
+  formats, ID and account gaps from the bank's own data, require
+  `"owned": true` for contact details and `"reserved": true` or a live-account
+  file for accounts; in the lab, an attacker that filters out unusual rows
+  does no better than chance.
+  `tests/test_decoy_lab.py::test_planted_rows_cannot_be_filtered_out`.
 - **A payout simulator and sightings.** Decoy payout keys lead to
-  `pv decoys simulator`, which answers like a payout API and reports the
-  account the attacker tried to pay; the bank's systems report other uses on
-  `POST /v1/decoys/sightings` with a `decoys`-scope key. Incidents are
-  chained, signed events with a six-hour report draft, never filed by
-  PrivateVault. `tests/test_decoy_simulator.py`,
-  `tests/test_decoys_api.py::test_sightings_need_a_decoys_key_and_join_one_incident`.
+  `pv decoys simulator`, which knows them from its own key file and answers
+  like a payout API (references shaped by mode, a drawn balance, reversals
+  that pay back, state across restarts), reporting the account the attacker
+  tried to pay in the background. Sightings answer `202 {}` with a
+  `decoys:report` key, are recorded once per `sighting_id`, and join one
+  incident through any shared link; incidents are read with a `decoys:read`
+  key, as chained, signed events with a six-hour report draft, never filed
+  by PrivateVault. `tests/test_decoy_simulator.py`,
+  `tests/test_decoys_api.py::test_sightings_say_nothing_back`,
+  `::test_incidents_join_by_any_link_and_outlast_a_day`,
+  `::test_decoy_events_are_signed_and_checked`.
 - **A suspended agent gets nothing.** `/v1/decide` and `/v1/authorize` refuse
   an agent in `suspensions`, which the dispatcher and the signed revocation
-  list already did.
+  list already did, and an ALLOW decided while the agent was suspended is
+  refused before it is sealed.
+  `tests/test_decoys_api.py::test_an_allow_decided_while_suspended_is_refused`.
 - **A lab.** `python examples/decoy_lab/run_lab.py` runs a scripted attacker
   against a mock bank. `tests/test_decoy_lab.py`.
-- `docs/DECOYS.md` is the operator guide.
+- `docs/DECOYS.md` is the operator guide. PR 295's single `decoys` key scope
+  and `pv-decoys/0.1` registries are refused: issue `decoys:report` and
+  `decoys:read` keys, and run `pv decoys seal`.
 
 ### Approvals go to the person the chain acts for (ADR 0067)
 - **A rule can ask for the person a delegation chain acts for.** With
