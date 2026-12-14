@@ -60,7 +60,7 @@ flowchart LR
   n5 -->|1| n18
   n6 -->|1| n0
   n6 -->|2| n14
-  n7 -->|3| n0
+  n7 -->|4| n0
   n8 -->|1| n0
   n10 -->|6| n0
   n10 -->|4| n5
@@ -145,9 +145,9 @@ flowchart LR
 | `agent_dna` | 31 | 21 |
 | `agent_dna.trace` | 31 | 0 |
 | `agent_dna.advisory` | 19 | 0 |
+| `agent_dna.signer_python` | 17 | 4 |
 | `agent_dna.checkpoint` | 16 | 6 |
 | `agent_dna.pq_signing` | 16 | 0 |
-| `agent_dna.signer_python` | 16 | 4 |
 | `agent_dna.execution_v01` | 15 | 5 |
 | `agent_dna.key_custody` | 14 | 0 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |

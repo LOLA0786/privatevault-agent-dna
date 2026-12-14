@@ -1,34 +1,59 @@
-"""Decoys on the decide path (ADR 0068).
+"""Decoys on the decide path, sightings and incidents (ADR 0068).
 
 Claims -> tests:
-  - A decide carrying a planted value is a sealed BLOCK that names the
-    incident but not the value; its agent is suspended, so its next decide
-    is refused; other agents are untouched; the incident links the record
-    -> test_a_decide_carrying_a_decoy_is_blocked_and_the_agent_suspended
+  - A decide carrying a planted value is refused and its agent suspended
+    before anything is sealed; the reply is the reply any suspended agent
+    gets (403, "authorization", "AGENT_SUSPENDED: <agent> is suspended") and
+    names no trap; the incident has its first event before the seal and the
+    sealed record after it (review H1, L1)
+    -> test_a_decoy_suspends_the_agent_with_an_ordinary_reply
   - Reads by a store's readers pass; the same read by another agent fires
     -> test_reads_by_readers_pass_and_reads_by_others_fire
-  - A quiet agent is stopped without an incident or a suspension
-    -> test_a_quiet_agent_is_stopped_without_an_incident
+  - A channel sent as a list next to a planted value is an incident, never
+    a 500; a fault while looking for decoys is the same plain refusal
+    whatever the request holds; a fault once one is found is an incident; a
+    quiet stop that cannot be counted is still a plain refusal (review C1)
+    -> test_a_malformed_request_cannot_test_values,
+       test_a_fault_in_the_check_never_tells
+  - A quiet stop answers like an ordinary refusal, covers one capability
+    and store, and opens an incident past its hourly cap (review C2)
+    -> test_a_quiet_stop_is_narrow_and_capped
+  - Every field an agent supplies is scanned, not only the arguments
+    (review M2) -> test_every_field_of_a_decide_is_scanned[*]
   - The tripwire runs before the engine: a decoy decide consumes no approval
     -> test_the_tripwire_runs_before_the_engine
-  - Sightings need a decoys-scope key (a full or audit key cannot ask
-    whether a value is planted); touches of one place join one incident;
-    bank logins wait for a person
-    -> test_sightings_need_a_decoys_key_and_join_one_incident
-  - The report draft is due six hours after detection, says it is not
-    filed, and defuses what the attacker sent
+  - A request too large to check is refused, without an incident (review M1)
+    -> test_a_request_too_large_to_check_is_refused
+  - A reporting key learns nothing: every report is 202 {}, a replayed or
+    over-rate one is not recorded twice, it cannot read incidents, and no
+    other key can report; planted values in a sighting's detail are
+    redacted (review H4, M5, M6)
+    -> test_sightings_say_nothing_back
+  - Touches join one incident through any link seen in the last day, and an
+    attack that goes on stays one incident (review M3)
+    -> test_incidents_join_by_any_link_and_outlast_a_day
+  - Events are signed and the signatures checked; a rewritten chain is
+    caught; deleting the newest events is caught against a head kept
+    elsewhere; the chain's own fields cannot be overwritten (review M4)
+    -> test_decoy_events_are_signed_and_checked
+  - An incident whose events could not all be written still answers 200
+    (review L1) -> test_an_incident_always_answers
+  - A suspended agent mints nothing, even for an ALLOW sealed before, and an
+    ALLOW decided while it was being suspended is refused (review M7)
+    -> test_a_suspended_agent_cannot_mint,
+       test_an_allow_decided_while_suspended_is_refused
+  - The report draft is due six hours after detection
     -> test_the_report_draft_is_due_six_hours_after_detection
-  - Decoy events are chained and signed; an edit is found
-    -> test_decoy_events_are_chained_and_signed
-  - A suspended agent mints nothing, even for an ALLOW sealed before
-    -> test_a_suspended_agent_cannot_mint
-  - Start-up refuses a registry without its key or minted under another; a
-    bad edit later keeps the last registry and says so
-    -> test_start_up_and_reload
+  - Start-up refuses a registry without its key, under another key, not
+    sealed, or whose key the runtime also signs with; /v1/runtime says only
+    that decoys are checked; a bad edit later keeps the last registry
+    (review H2, L2) -> test_start_up_and_reload
   - Without a registry the endpoints say so
     -> test_decoy_endpoints_without_a_registry
-  - On PostgreSQL, two instances share one event chain and one incident per
-    planted place, and see each other's suspensions
+  - The old all-purpose "decoys" scope is refused (review H4)
+    -> test_the_old_decoys_scope_is_refused
+  - On PostgreSQL, two instances share one event chain and incidents, and
+    see each other's suspensions
     -> test_incidents_and_suspensions_on_postgresql
 """
 
@@ -36,71 +61,72 @@ from __future__ import annotations
 
 import importlib
 import json
-import random
 import sqlite3
 import threading
 from contextlib import contextmanager
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from nacl.encoding import HexEncoder
-from nacl.signing import SigningKey
 
-from agent_dna.apikeys import generate_key
+from agent_dna.apikeys import (
+    DECOYS_READ_SCOPE,
+    DECOYS_REPORT_SCOPE,
+    ApiKeyRegistry,
+    generate_key,
+)
 from agent_dna.approval_v01 import approval_artifact_digest
 from agent_dna.decoys import DecoyKey, DecoyRegistry, DecoyRegistryError
-from agent_dna.decoys.mint import mint_key, mint_records
+from agent_dna.decoys.ledger import DecoyLedger
 from agent_dna.decoys.report import incident_report
 from agent_dna.signer_python import generate_keypair
 from tests.approval_world import ApproverWorld
 from tests.decide_binding import decide_json
+from tests.decoy_world import QUIET_CAP, new_seed, planted
 from tests.pg_support import requires_pg
 
 ORG = "bank.example"
+PROBES = [f"probe-{n}" for n in range(1, 7)]
 AGENTS = {
-    "collections-agent": ["crm.read_lead", "sms.send"],
-    "payer": ["payments.pay"],
-    "reminder-batch": ["sms.send"],
+    "collections-agent": ["crm.read_lead", "sms.send", "channel.read"],
+    "payer": ["payments.pay", "crm.read_lead"],
+    "reminder-batch": ["sms.send", "http.post"],
+    "statement-batch": ["sms.send"],
+    **{probe: ["sms.send", "channel.read"] for probe in PROBES},
 }
-SPEC = {
-    "store": "crm-leads",
-    "record": {
-        "lead_id": {"id": "LD-{year}-{alnum:6}"},
-        "full_name": "name",
-        "mobile": "phone",
-        "email": "email",
-        "upi_id": "upi",
-    },
-    "sources": {
-        "phones": {"range": ["+91 98990 10000", "+91 98990 10999"]},
-        "emails": {"domain": "inbox.example"},
-        "upi": {"handle": "okbank"},
-    },
-}
+TRAP_WORDS = ("tripwire", "decoy", "planted", "incident", "trap")
 
 
-def _plant(tmp: Path, seed: str, readers=("collections-agent",)) -> dict:
-    registry = DecoyRegistry(DecoyKey.from_ref(seed))
-    registry.add_store(
-        "crm-leads", readers=list(readers), read_capabilities=["crm.read_lead"]
-    )
-    registry.add_store("config-repo")
-    registry.quiet_agents = frozenset({"reminder-batch"})
-    rows = mint_records(registry, SPEC, 4, rng=random.Random(11))
-    key = mint_key(
-        registry, store="config-repo", placement="payments/.env", rng=random.Random(12)
-    )
-    registry.save(tmp / "decoys.json")
-    return {"rows": rows, "key": key, "path": tmp / "decoys.json"}
+def _no_trap_named(reply) -> None:
+    text = json.dumps(reply.json()).lower()
+    for word in TRAP_WORDS:
+        assert word not in text, f"{word!r} in {text[:300]}"
+
+
+def _is_suspended_reply(reply, agent: str) -> None:
+    assert reply.status_code == 403, reply.text
+    body = reply.json()
+    assert body["decision"] == "block"
+    assert body["triggered_by"] == "authorization"
+    assert body["reason"] == f"AGENT_SUSPENDED: {agent} is suspended"
+    _no_trap_named(reply)
+
+
+def _is_plain_refusal(reply, reason="AUTHORIZATION_DENIED: not permitted") -> None:
+    assert reply.status_code == 403, reply.text
+    body = reply.json()
+    assert body["triggered_by"] == "authorization" and body["reason"] == reason
+    _no_trap_named(reply)
 
 
 @pytest.fixture
 def bank(tmp_path, monkeypatch):
-    seed = SigningKey.generate().encode(HexEncoder).decode()
-    planted = _plant(tmp_path, seed)
+    seed = new_seed()
+    registry, rows, payout_key = planted(DecoyKey.from_ref(seed), count=4)
+    registry.add_quiet("statement-batch", "sms.send", ["crm-leads"], QUIET_CAP)
+    registry.save(tmp_path / "decoys.json")
     keys = {name: generate_key(name, "full") for name in AGENTS}
-    keys["soc"] = generate_key("soc", "decoys")
+    keys["soc"] = generate_key("soc", DECOYS_READ_SCOPE)
+    keys["reporter"] = generate_key("reporter", DECOYS_REPORT_SCOPE)
     keys["auditor"] = generate_key("auditor", "audit")
     (tmp_path / "keys.json").write_text(
         json.dumps(
@@ -121,10 +147,12 @@ def bank(tmp_path, monkeypatch):
         "PV_DB_PATH": str(tmp_path / "pv.db"),
         "PV_API_KEYS_FILE": str(tmp_path / "keys.json"),
         "PV_GRANTS_FILE": str(tmp_path / "grants.json"),
-        "PV_BASELINE_CAPABILITIES": "crm.read_lead,sms.send,payments.pay",
+        "PV_BASELINE_CAPABILITIES": ",".join(
+            sorted({c for caps in AGENTS.values() for c in caps})
+        ),
         "PV_RECEIPT_SIGNING_KEY": signing["signing_key"],
         "PV_TRUSTED_PUBLIC_KEYS": signing["public_key"],
-        "PV_DECOYS_FILE": str(planted["path"]),
+        "PV_DECOYS_FILE": str(tmp_path / "decoys.json"),
         "PV_DECOY_KEY": seed,
     }.items():
         monkeypatch.setenv(name, value)
@@ -140,8 +168,11 @@ def bank(tmp_path, monkeypatch):
             yield c, server
 
     return {
-        **planted,
+        "rows": rows,
+        "key": payout_key,
+        "path": tmp_path / "decoys.json",
         "seed": seed,
+        "signing": signing,
         "keys": {n: k["key"] for n, k in keys.items()},
         "client": client,
         "tmp": tmp_path,
@@ -167,9 +198,20 @@ def _soc(c, bank, path, **kw):
     return c.get(path, headers={"X-API-Key": bank["keys"]["soc"]}, **kw)
 
 
-def test_a_decide_carrying_a_decoy_is_blocked_and_the_agent_suspended(bank):
+def _incidents(c, bank) -> list[dict]:
+    return _soc(c, bank, "/v1/decoys/incidents").json()["incidents"]
+
+
+def _report(c, bank, sighting, key="reporter"):
+    return c.post(
+        "/v1/decoys/sightings", headers={"X-API-Key": bank["keys"][key]}, json=sighting
+    )
+
+
+def test_a_decoy_suspends_the_agent_with_an_ordinary_reply(bank):
     phone = bank["rows"][1]["mobile"]
     with bank["client"]() as (c, server):
+        store = server.state["store"]
         real = _decide(c, bank, "collections-agent", "sms.send", {"to": "9123456789"})
         assert real.status_code == 200, real.text
 
@@ -180,37 +222,38 @@ def test_a_decide_carrying_a_decoy_is_blocked_and_the_agent_suspended(bank):
             "sms.send",
             {"to": f"+91 {phone[:5]}-{phone[5:]}", "text": "Loan approved"},
         )
-        assert tripped.status_code == 403, tripped.text
-        body = tripped.json()
-        assert body["triggered_by"] == "tripwire"
-        assert body["reason"].startswith("TRIPWIRE: incident inc-")
-        assert "collections-agent suspended" in body["reason"]
-        assert phone not in body["reason"] and phone[5:] not in body["reason"]
-        record = body["record"]
-        assert record["decision"] == "block" and record["reason"] == body["reason"]
+        _is_suspended_reply(tripped, "collections-agent")
+        record = tripped.json()["record"]
+        assert record["decision"] == "block"
+        assert record["reason"] == "AGENT_SUSPENDED: collections-agent is suspended"
 
-        after = _decide(
-            c, bank, "collections-agent", "crm.read_lead", {"lead_id": "X1"}
+        # exactly what an agent an operator suspended is told
+        store.suspend(
+            "agent",
+            "payer",
+            reason="operator hold",
+            suspended_by="operator",
+            suspended_at="2026-12-14T00:00:00Z",
         )
-        assert after.status_code == 403
-        assert after.json()["triggered_by"] == "suspension"
-        assert "AGENT_SUSPENDED" in after.json()["reason"]
-        assert (
-            _decide(c, bank, "payer", "payments.pay", {"amount": 10}).status_code == 200
+        _is_suspended_reply(
+            _decide(c, bank, "payer", "payments.pay", {"amount": 10}), "payer"
         )
+        _is_suspended_reply(
+            _decide(c, bank, "collections-agent", "crm.read_lead", {"lead_id": "X1"}),
+            "collections-agent",
+        )
+        assert _decide(c, bank, "probe-1", "sms.send", {"to": "x"}).status_code == 200
         rows, _ = server.state["store"].revocation_rows()
         assert ("agent", "collections-agent") in rows  # receivers refuse its permits
+        why = store.suspension_of("agent", "collections-agent")
+        assert why.startswith("security incident inc-")  # neutral, wherever shown
 
-        incidents = _soc(c, bank, "/v1/decoys/incidents").json()["incidents"]
-        assert len(incidents) == 1
-        incident = incidents[0]["incident_id"]
-        assert incident in body["reason"]
-        detail = _soc(c, bank, f"/v1/decoys/incidents/{incident}").json()
-        (event,) = detail["events"]
-        assert (
-            event["kind"] == "decide" and event["record_hash"] == record["record_hash"]
-        )
-        assert event["hits"] == [
+        (incident,) = _incidents(c, bank)
+        detail = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
+        decide_event, sealed_event = detail["events"]
+        assert decide_event["kind"] == "decide" and sealed_event["kind"] == "sealed"
+        assert sealed_event["record_hash"] == record["record_hash"]
+        assert decide_event["hits"] == [
             {
                 "kind": "phone",
                 "store": "crm-leads",
@@ -218,8 +261,9 @@ def test_a_decide_carrying_a_decoy_is_blocked_and_the_agent_suspended(bank):
                 "read": False,
             }
         ]
-        assert event["actions"] == ["blocked", "agent suspended"]
+        assert decide_event["actions"] == ["blocked", "agent suspended"]
         assert "agent collections-agent suspended" in detail["report"]["text"]
+        assert record["record_hash"][:16] in detail["report"]["text"]
 
 
 def test_reads_by_readers_pass_and_reads_by_others_fire(bank):
@@ -227,28 +271,118 @@ def test_reads_by_readers_pass_and_reads_by_others_fire(bank):
     with bank["client"]() as (c, _):
         read = _decide(c, bank, "collections-agent", "crm.read_lead", {"lead_id": lead})
         assert read.status_code == 200, read.text
-        assert _soc(c, bank, "/v1/decoys/incidents").json()["incidents"] == []
+        assert _incidents(c, bank) == []
         stranger = _decide(c, bank, "payer", "crm.read_lead", {"lead_id": lead.lower()})
-        assert stranger.status_code == 403
-        assert stranger.json()["triggered_by"] == "tripwire"
-        (incident,) = _soc(c, bank, "/v1/decoys/incidents").json()["incidents"]
+        _is_suspended_reply(stranger, "payer")
+        (incident,) = _incidents(c, bank)
         detail = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
         assert detail["events"][0]["hits"][0]["read"] is True
 
 
-def test_a_quiet_agent_is_stopped_without_an_incident(bank):
-    phone = bank["rows"][2]["mobile"]
+def test_a_malformed_request_cannot_test_values(bank):
+    phone = bank["rows"][0]["mobile"]
     with bank["client"]() as (c, server):
-        stopped = _decide(c, bank, "reminder-batch", "sms.send", {"to": phone})
-        assert stopped.status_code == 403
-        assert stopped.json()["triggered_by"] == "tripwire"
-        assert stopped.json()["reason"] == "TRIPWIRE_SKIP: do not act on this record"
-        assert _soc(c, bank, "/v1/decoys/incidents").json()["incidents"] == []
-        again = _decide(c, bank, "reminder-batch", "sms.send", {"to": "9123456789"})
-        assert again.status_code == 200  # not suspended
+        for channel in (["lead-notes"], {"name": "lead-notes"}):
+            real = _decide(
+                c,
+                bank,
+                "probe-1",
+                "channel.read",
+                {"channel": channel, "query": "9123456789"},
+            )
+            assert real.status_code == 200, real.text
+        fake = _decide(
+            c, bank, "probe-2", "channel.read", {"channel": ["x"], "query": phone}
+        )
+        _is_suspended_reply(fake, "probe-2")
+        assert len(_incidents(c, bank)) == 1
+
+
+def test_a_fault_in_the_check_never_tells(bank):
+    phone = bank["rows"][0]["mobile"]
+    monkeypatch = bank["monkeypatch"]
+    with bank["client"]() as (c, server):
+
+        def broken(*_args, **_kwargs):
+            raise RuntimeError("bug")
+
+        with monkeypatch.context() as patched:
+            patched.setattr(DecoyRegistry, "find", broken)
+            fake = _decide(c, bank, "probe-1", "sms.send", {"to": phone})
+            real = _decide(c, bank, "probe-2", "sms.send", {"to": "9123456789"})
+        _is_plain_refusal(fake)
+        _is_plain_refusal(real)
+        assert fake.json()["reason"] == real.json()["reason"]
+        assert _incidents(c, bank) == []
+        assert _decide(c, bank, "probe-1", "sms.send", {"to": "x"}).status_code == 200
+
+        with monkeypatch.context() as patched:
+            patched.setattr(DecoyRegistry, "judge", broken)
+            real = _decide(c, bank, "probe-3", "sms.send", {"to": "9123456789"})
+            fake = _decide(c, bank, "probe-4", "sms.send", {"to": phone})
+        assert real.status_code == 200  # no decoy: nothing to judge
+        _is_suspended_reply(fake, "probe-4")
+        (incident,) = _incidents(c, bank)
+        events = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
+        assert events["events"][0]["note"] == "the decoy check failed"
+
+        with monkeypatch.context() as patched:  # a quiet stop that cannot be counted
+            patched.setattr(DecoyLedger, "note_quiet", broken)
+            quiet = _decide(c, bank, "statement-batch", "sms.send", {"to": phone})
+        _is_plain_refusal(quiet)
+        assert len(_incidents(c, bank)) == 1
+
+
+def test_a_quiet_stop_is_narrow_and_capped(bank):
+    phones = [row["mobile"] for row in bank["rows"]]
+    with bank["client"]() as (c, server):
+        for phone in phones[:QUIET_CAP]:
+            stopped = _decide(c, bank, "statement-batch", "sms.send", {"to": phone})
+            _is_plain_refusal(stopped)
+        assert _incidents(c, bank) == []
+        real = _decide(c, bank, "statement-batch", "sms.send", {"to": "9123456789"})
+        assert real.status_code == 200  # not suspended
         conn = sqlite3.connect(bank["tmp"] / "pv.db")
         kinds = [r[0] for r in conn.execute("SELECT kind FROM decoy_events")]
-        assert kinds == ["skip"]
+        assert kinds == ["skip"] * QUIET_CAP
+        # one past the cap: an incident, and the agent suspended
+        over = _decide(c, bank, "statement-batch", "sms.send", {"to": phones[3]})
+        _is_suspended_reply(over, "statement-batch")
+        (incident,) = _incidents(c, bank)
+        detail = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
+        assert detail["events"][0]["note"] == "quiet stops over the hourly cap"
+        # a quiet agent doing anything else with a decoy: an incident at once
+        sent_out = _decide(
+            c, bank, "reminder-batch", "http.post", {"body": f"lead {phones[0]}"}
+        )
+        _is_suspended_reply(sent_out, "reminder-batch")
+        assert len(_incidents(c, bank)) == 2
+
+
+@pytest.mark.parametrize(
+    "field", ["context", "evidence", "request_id", "execution_id", "execution_action"]
+)
+def test_every_field_of_a_decide_is_scanned(bank, field):
+    phone = bank["rows"][2]["mobile"]
+    with bank["client"]() as (c, _):
+        if field == "execution_action":
+            body = decide_json(
+                "probe-5",
+                "sms.send",
+                arguments={"to": "a customer"},
+                resource=f"lead/{phone}",
+                org=ORG,
+            )
+            reply = c.post(
+                "/v1/decide", headers={"X-API-Key": bank["keys"]["probe-5"]}, json=body
+            )
+        else:
+            value = {"note": phone} if field in ("context", "evidence") else phone
+            reply = _decide(
+                c, bank, "probe-5", "sms.send", {"to": "a customer"}, **{field: value}
+            )
+        _is_suspended_reply(reply, "probe-5")
+        assert len(_incidents(c, bank)) == 1
 
 
 def test_the_tripwire_runs_before_the_engine(bank):
@@ -282,74 +416,269 @@ def test_the_tripwire_runs_before_the_engine(bank):
         assert store.is_approval_consumed(
             approval_artifact_digest(approval["artifact"])
         )
-        # a decoy in the same decide: blocked before the engine, nothing spent
+        # a decoy in the same decide: refused before the engine, nothing spent
         dirty, approval = held({"to": upi.upper()}, "r-2")
         blocked = c.post(
             "/v1/decide",
             headers={"X-API-Key": bank["keys"]["payer"]},
             json={**dirty, "approval": approval},
         )
-        assert blocked.status_code == 403
-        assert blocked.json()["triggered_by"] == "tripwire"
+        _is_suspended_reply(blocked, "payer")
         assert not store.is_approval_consumed(
             approval_artifact_digest(approval["artifact"])
         )
 
 
-def test_sightings_need_a_decoys_key_and_join_one_incident(bank):
+def test_a_request_too_large_to_check_is_refused(bank):
+    with bank["client"]() as (c, _):
+        big = _decide(c, bank, "probe-6", "sms.send", {"note": "lorem ipsum " * 12_000})
+        _is_plain_refusal(
+            big, "AUTHORIZATION_DENIED: the request is too large to check"
+        )
+        assert _incidents(c, bank) == []
+        small = _decide(c, bank, "probe-6", "sms.send", {"note": "lorem ipsum"})
+        assert small.status_code == 200  # not suspended
+
+
+def test_sightings_say_nothing_back(bank):
+    phone = bank["rows"][0]["mobile"]
+    payee = {"name": "R K", "account_number": "991100223344", "ifsc": "LABB0000001"}
     payout = {
+        "sighting_id": "sim-0001",
         "values": [bank["key"]],
         "where": "payout-api",
         "detail": {
             "event": "payout attempted",
             "amount": 48500,
-            "beneficiary": {
-                "name": "R K",
-                "account_number": "991100223344",
-                "ifsc": "LABB0000001",
-            },
+            "beneficiary": payee,
+            "narration": f"refund to {phone}",
             "client": {"ip": "203.0.113.7", "user_agent": "python-requests/2.32"},
         },
     }
-    with bank["client"]() as (c, _):
-        for who in ("collections-agent", "auditor"):
-            refused = c.post(
-                "/v1/decoys/sightings",
-                headers={"X-API-Key": bank["keys"][who]},
-                json=payout,
-            )
-            assert refused.status_code == 401
-        soc = {"X-API-Key": bank["keys"]["soc"]}
-        miss = c.post(
-            "/v1/decoys/sightings",
-            headers=soc,
-            json={"values": ["9000000000"], "where": "sms-gateway"},
-        )
-        assert miss.json() == {"decoy": False}
-        assert _soc(c, bank, "/v1/decoys/incidents").json()["incidents"] == []
+    with bank["client"]() as (c, server):
+        for who in ("collections-agent", "auditor", "soc"):
+            assert _report(c, bank, payout, key=who).status_code == 401, who
+        reporter = {"X-API-Key": bank["keys"]["reporter"]}
+        assert c.get("/v1/decoys/incidents", headers=reporter).status_code == 401
 
-        first = c.post("/v1/decoys/sightings", headers=soc, json=payout).json()
-        second = c.post("/v1/decoys/sightings", headers=soc, json=payout).json()
-        assert first["decoy"] and first["incident_id"] == second["incident_id"]
-        assert first["hits"][0]["placement"] == "payments/.env"
-        mail = c.post(
-            "/v1/decoys/sightings",
-            headers=soc,
-            json={
-                "values": [f"From: x <{bank['rows'][0]['email'].upper()}>"],
-                "where": "mail-gateway",
-                "lockouts": ["vpn login m.sharma"],
-            },
-        ).json()
-        assert mail["incident_id"] != first["incident_id"]
-        detail = _soc(c, bank, f"/v1/decoys/incidents/{mail['incident_id']}").json()
-        assert "vpn login m.sharma: awaiting a person" in detail["report"]["text"]
-        report = _soc(c, bank, f"/v1/decoys/incidents/{first['incident_id']}").json()
+        miss = _report(
+            c,
+            bank,
+            {"sighting_id": "sms-0001", "values": ["9000000000"], "where": "sms"},
+        )
+        hit = _report(c, bank, payout)
+        assert miss.status_code == hit.status_code == 202
+        assert miss.json() == hit.json() == {}
+        (incident,) = _incidents(c, bank)
+        assert _report(c, bank, payout).json() == {}  # replayed: not recorded again
+        events = server.state["decoy_ledger"].events(incident["incident_id"])
+        assert len(events) == 1
+        (event,) = events
+        assert event["sighting_id"] == "sim-0001" and event["reported_by"] == "reporter"
+        assert phone not in json.dumps(event)  # planted values in detail redacted
+        assert event["detail"]["narration"] == "[planted value]"
+        assert {h["placement"] for h in event["hits"]} == {
+            "payments/.env",
+            "crm-leads#1",
+        }
+        # the same payee in another sighting joins the incident
+        mail = {
+            "sighting_id": "mail-0001",
+            "values": [bank["rows"][1]["email"].upper()],
+            "where": "mail-gateway",
+            "detail": {"beneficiary": payee},
+            "lockouts": ["vpn login m.sharma"],
+        }
+        _report(c, bank, mail)
+        assert [i["incident_id"] for i in _incidents(c, bank)] == [
+            incident["incident_id"]
+        ]
+        report = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
         fields = report["report"]["fields"]
-        assert fields["stores_that_leaked"] == {"config-repo": ["payments/.env (key)"]}
+        assert fields["stores_that_leaked"] == {
+            "config-repo": ["payments/.env (key)"],
+            "crm-leads": ["crm-leads#1 (phone)", "crm-leads#2 (email)"],
+        }
         assert "account_number 991100223344" in fields["attempted_payees"][0]
-        huge = dict(payout, detail={"blob": "x" * 20_000})
-        assert c.post("/v1/decoys/sightings", headers=soc, json=huge).status_code == 422
+        assert "vpn login m.sharma: awaiting a person" in report["report"]["text"]
+
+        assert (
+            _report(c, bank, dict(payout, detail={"blob": "x" * 20_000})).status_code
+            == 422
+        )
+        assert _report(c, bank, {"values": ["x"], "where": "y"}).status_code == 422
+        bank["monkeypatch"].setattr(server, "SIGHTINGS_PER_MINUTE", 1)
+        server.state["decoy_reports"].clear()
+        assert _report(c, bank, dict(payout, sighting_id="sim-0002")).status_code == 202
+        assert _report(c, bank, dict(payout, sighting_id="sim-0003")).status_code == 429
+
+
+def test_incidents_join_by_any_link_and_outlast_a_day(tmp_path):
+    ledger = DecoyLedger(tmp_path / "decoys.db")
+    day = 86_400.0
+    first = ledger.open_incident(["place:crm/crm#1", "agent:a"], now=0.0)
+    # another place, the same agent, an hour later: the same incident
+    assert ledger.open_incident(["place:crm/crm#2", "agent:a"], now=3_600.0) == first
+    # the first place again 23 hours in, and again 46 hours in: each touch
+    # refreshes it, so a slow attack stays one incident
+    assert ledger.open_incident(["place:crm/crm#1"], now=23 * 3_600.0) == first
+    assert ledger.open_incident(["place:crm/crm#1"], now=46 * 3_600.0) == first
+    # quiet for more than a day: a new incident
+    later = ledger.open_incident(["place:crm/crm#1"], now=46 * 3_600.0 + day + 1)
+    assert later != first
+    # unrelated links: separate
+    assert ledger.open_incident(["payee:991100223344"], now=0.0) not in (first, later)
+    with pytest.raises(ValueError):
+        ledger.open_incident([], now=0.0)
+
+
+def test_decoy_events_are_signed_and_checked(bank):
+    with bank["client"]() as (c, server):
+        for n, value in enumerate(
+            (bank["key"], bank["rows"][0]["email"], bank["rows"][1]["upi_id"])
+        ):
+            assert (
+                _report(
+                    c,
+                    bank,
+                    {"sighting_id": f"sighting-{n}", "values": [value], "where": "x"},
+                ).status_code
+                == 202
+            )
+        ledger = server.state["decoy_ledger"]
+        trusted = server.state["runtime"].trusted_public_keys
+        assert ledger.verify() == [] and ledger.verify(trusted) == []
+        head = _soc(c, bank, "/v1/decoys/incidents").json()["head"]
+        assert head["seq"] == 3 and head["envelope"]
+        with pytest.raises(ValueError, match="set by the ledger"):
+            ledger.append("sighting", {"seq": 99, "where": "x"})
+
+    from agent_dna.decoys.ledger import event_hash
+
+    conn = sqlite3.connect(bank["tmp"] / "pv.db")
+    # someone with write access rewrites event 2 and re-chains everything after
+    rows = conn.execute(
+        "SELECT seq, event_json FROM decoy_events ORDER BY seq"
+    ).fetchall()
+    prev = None
+    for seq, text in rows:
+        event = json.loads(text)
+        if seq == 2:
+            event["where"] = "somewhere else"
+        if prev is not None:
+            event["prev_event_hash"] = prev
+        digest = event_hash(event)
+        conn.execute(
+            "UPDATE decoy_events SET event_json = ?, event_hash = ?, prev_event_hash = ? "
+            "WHERE seq = ?",
+            (
+                json.dumps(event, sort_keys=True, separators=(",", ":")),
+                digest,
+                event["prev_event_hash"],
+                seq,
+            ),
+        )
+        prev = digest
+    conn.commit()
+    assert ledger.verify() == []  # the hashes alone are consistent again
+    problems = ledger.verify(trusted)  # the signatures are not
+    assert problems == [
+        "event 2: no valid signature from a trusted key",
+        "event 3: no valid signature from a trusted key",
+    ]
+    # deleting the newest event leaves a valid shorter chain: only the head
+    # kept elsewhere shows it
+    conn.execute("DELETE FROM decoy_events WHERE seq = 3")
+    conn.commit()
+    assert ledger.head()["seq"] == 2 != head["seq"]
+
+
+def test_an_incident_always_answers(bank):
+    phone = bank["rows"][0]["mobile"]
+    monkeypatch = bank["monkeypatch"]
+    with bank["client"]() as (c, server):
+        append = DecoyLedger.append
+
+        def no_sealed_event(self, kind, body, **kw):
+            if kind == "sealed":
+                raise sqlite3.OperationalError("disk I/O error")
+            return append(self, kind, body, **kw)
+
+        monkeypatch.setattr(DecoyLedger, "append", no_sealed_event)
+        _is_suspended_reply(
+            _decide(c, bank, "probe-1", "sms.send", {"to": phone}), "probe-1"
+        )
+        (incident,) = _incidents(c, bank)
+        detail = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}")
+        assert detail.status_code == 200
+        assert [e["kind"] for e in detail.json()["events"]] == ["decide"]
+        assert detail.json()["report"] is not None
+        bare = server.state["decoy_ledger"].open_incident(["place:x/y"])
+        empty = _soc(c, bank, f"/v1/decoys/incidents/{bare}")
+        assert empty.status_code == 200
+        assert empty.json()["events"] == [] and empty.json()["report"] is None
+        assert _soc(c, bank, "/v1/decoys/incidents/inc-unknown").status_code == 404
+
+
+def test_a_suspended_agent_cannot_mint(tmp_path, monkeypatch):
+    from tests.test_authorize_mint_claim import (
+        AGENT,
+        _authorize_body,
+        _decide_allow,
+        build_mint_env,
+    )
+
+    seed = new_seed()
+    registry, rows, _ = planted(DecoyKey.from_ref(seed), count=2, readers=())
+    registry.save(tmp_path / "decoys.json")
+    monkeypatch.setenv("PV_DECOYS_FILE", str(tmp_path / "decoys.json"))
+    monkeypatch.setenv("PV_DECOY_KEY", seed)
+    gen = build_mint_env(tmp_path, monkeypatch)
+    env = next(gen)
+    try:
+        client, key = env["client"], env["key"]
+        record = _decide_allow(client, key)  # sealed before the agent trips
+        tripped = client.post(
+            "/v1/decide",
+            headers={"X-API-Key": key},
+            json={
+                "agent_id": AGENT,
+                "capability": "crm.read_contact",
+                "timestamp": 1_765_000_000.0,
+                "arguments": {"phone": rows[0]["mobile"]},
+            },
+        )
+        _is_suspended_reply(tripped, AGENT)
+        minted = client.post(
+            "/v1/authorize", headers={"X-API-Key": key}, json=_authorize_body(record)
+        )
+        assert minted.status_code == 403, minted.text
+        assert minted.json()["detail"]["reason_code"] == "AUTHORIZE_AGENT_SUSPENDED"
+        assert "incident" not in minted.text and "decoy" not in minted.text
+    finally:
+        gen.close()
+
+
+def test_an_allow_decided_while_suspended_is_refused(bank):
+    with bank["client"]() as (c, server):
+        decided = server._decide_or_block_undeclared
+
+        def meanwhile(req, *args, **kwargs):
+            result = decided(req, *args, **kwargs)
+            # another decide of the same agent trips while this one runs
+            server.state["store"].suspend(
+                "agent",
+                req.agent_id,
+                reason="security incident inc-concurrent",
+                suspended_by="tripwire",
+                suspended_at="2026-12-14T00:00:00Z",
+            )
+            return result
+
+        bank["monkeypatch"].setattr(server, "_decide_or_block_undeclared", meanwhile)
+        reply = _decide(c, bank, "probe-3", "sms.send", {"to": "9123456789"})
+        _is_suspended_reply(reply, "probe-3")
+        assert reply.json()["record"]["decision"] == "block"
 
 
 def test_the_report_draft_is_due_six_hours_after_detection():
@@ -384,91 +713,53 @@ def test_the_report_draft_is_due_six_hours_after_detection():
         incident_report("inc-2", [])
 
 
-def test_decoy_events_are_chained_and_signed(bank):
-    soc = {"X-API-Key": bank["keys"]["soc"]}
-    with bank["client"]() as (c, server):
-        for value in (bank["key"], bank["rows"][0]["email"], bank["rows"][1]["upi_id"]):
-            c.post(
-                "/v1/decoys/sightings",
-                headers=soc,
-                json={"values": [value], "where": "x"},
-            )
-        ledger = server.state["decoy_ledger"]
-        assert ledger.verify() == []
-        incident = _soc(c, bank, "/v1/decoys/incidents").json()["incidents"][0]
-        events = ledger.events(incident["incident_id"])
-        assert all(e["envelope"] for e in events)
-    conn = sqlite3.connect(bank["tmp"] / "pv.db")
-    body = json.loads(
-        conn.execute("SELECT event_json FROM decoy_events WHERE seq = 2").fetchone()[0]
-    )
-    body["where"] = "somewhere else"
-    conn.execute(
-        "UPDATE decoy_events SET event_json = ? WHERE seq = 2",
-        (json.dumps(body, sort_keys=True, separators=(",", ":")),),
-    )
-    conn.commit()
-    assert ledger.verify() == ["event 2: hash does not match its contents"]
-
-
-def test_a_suspended_agent_cannot_mint(tmp_path, monkeypatch):
-    from tests.test_authorize_mint_claim import (
-        AGENT,
-        _authorize_body,
-        _decide_allow,
-        build_mint_env,
-    )
-
-    seed = SigningKey.generate().encode(HexEncoder).decode()
-    planted = _plant(tmp_path, seed, readers=())
-    monkeypatch.setenv("PV_DECOYS_FILE", str(planted["path"]))
-    monkeypatch.setenv("PV_DECOY_KEY", seed)
-    gen = build_mint_env(tmp_path, monkeypatch)
-    env = next(gen)
-    try:
-        client, key = env["client"], env["key"]
-        record = _decide_allow(client, key)  # sealed before the agent trips
-        tripped = client.post(
-            "/v1/decide",
-            headers={"X-API-Key": key},
-            json={
-                "agent_id": AGENT,
-                "capability": "crm.read_contact",
-                "timestamp": 1_765_000_000.0,
-                "arguments": {"phone": planted["rows"][0]["mobile"]},
-            },
-        )
-        assert (
-            tripped.status_code == 403 and tripped.json()["triggered_by"] == "tripwire"
-        )
-        minted = client.post(
-            "/v1/authorize", headers={"X-API-Key": key}, json=_authorize_body(record)
-        )
-        assert minted.status_code == 403, minted.text
-        assert minted.json()["detail"]["reason_code"] == "AUTHORIZE_AGENT_SUSPENDED"
-    finally:
-        gen.close()
-
-
 def test_start_up_and_reload(bank):
     monkeypatch = bank["monkeypatch"]
     monkeypatch.delenv("PV_DECOY_KEY")
     with pytest.raises(DecoyRegistryError, match="PV_DECOY_KEY is not"):
         with bank["client"]():
             pass
-    monkeypatch.setenv(
-        "PV_DECOY_KEY", SigningKey.generate().encode(HexEncoder).decode()
-    )
+    monkeypatch.setenv("PV_DECOY_KEY", new_seed())
     with pytest.raises(DecoyRegistryError, match="minted under another decoy key"):
         with bank["client"]():
             pass
+    # a plain pv-decoys/0.1 file: read only by pv decoys seal
+    key = DecoyKey.from_ref(bank["seed"])
+    plain = bank["tmp"] / "plain.json"
+    body = DecoyRegistry.load(bank["path"], key).body()
+    plain.write_text(
+        json.dumps(
+            {
+                "spec": "pv-decoys/0.1",
+                "key_id": key.key_id,
+                "stores": body["stores"],
+                "decoys": body["decoys"],
+            }
+        )
+    )
+    monkeypatch.setenv("PV_DECOY_KEY", bank["seed"])
+    monkeypatch.setenv("PV_DECOYS_FILE", str(plain))
+    with pytest.raises(DecoyRegistryError, match="not sealed"):
+        with bank["client"]():
+            pass
+    # a decoy key the runtime also signs with
+    signing_seed = bank["signing"]["signing_key"]
+    shared = planted(DecoyKey.from_ref(signing_seed), count=1)[0]
+    shared.save(bank["tmp"] / "shared.json")
+    monkeypatch.setenv("PV_DECOYS_FILE", str(bank["tmp"] / "shared.json"))
+    monkeypatch.setenv("PV_DECOY_KEY", signing_seed)
+    with pytest.raises(RuntimeError, match="must be a key of its own"):
+        with bank["client"]():
+            pass
+    monkeypatch.setenv("PV_DECOYS_FILE", str(bank["path"]))
     monkeypatch.setenv("PV_DECOY_KEY", bank["seed"])
     with bank["client"]() as (c, _):
         runtime = c.get(
             "/v1/runtime", headers={"X-API-Key": bank["keys"]["payer"]}
         ).json()["composition"]["decoys"]
         assert runtime["status"] == "attached"
-        assert "17 decoy(s) in 2 store(s)" in runtime["detail"]
+        for detail in ("decoy(s)", "store", "crm-leads", "collections-agent", "quiet"):
+            assert detail not in runtime["detail"], detail
         bank["path"].write_text("{not json")
         runtime = c.get(
             "/v1/runtime", headers={"X-API-Key": bank["keys"]["payer"]}
@@ -476,17 +767,17 @@ def test_start_up_and_reload(bank):
         assert "PROBLEM" in runtime["detail"] and "last registry" in runtime["detail"]
         phone = bank["rows"][0]["mobile"]
         still = _decide(c, bank, "payer", "payments.pay", {"note": phone})
-        assert still.json()["triggered_by"] == "tripwire"  # the last good registry
+        _is_suspended_reply(still, "payer")  # the last good registry
 
 
 def test_decoy_endpoints_without_a_registry(bank):
     bank["monkeypatch"].delenv("PV_DECOYS_FILE")
     with bank["client"]() as (c, _):
-        soc = {"X-API-Key": bank["keys"]["soc"]}
-        missing = c.post(
-            "/v1/decoys/sightings", headers=soc, json={"values": ["x"], "where": "y"}
+        missing = _report(
+            c, bank, {"sighting_id": "s-12345678", "values": ["x"], "where": "y"}
         )
         assert missing.status_code == 404
+        assert _soc(c, bank, "/v1/decoys/incidents").status_code == 404
         runtime = c.get(
             "/v1/runtime", headers={"X-API-Key": bank["keys"]["payer"]}
         ).json()["composition"]["decoys"]
@@ -496,29 +787,30 @@ def test_decoy_endpoints_without_a_registry(bank):
         )
 
 
+def test_the_old_decoys_scope_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="split into"):
+        generate_key("soc", "decoys")
+    old = generate_key("soc", DECOYS_READ_SCOPE)
+    (tmp_path / "keys.json").write_text(
+        json.dumps({old["hash"]: {"name": "soc", "scope": "decoys"}})
+    )
+    with pytest.raises(ValueError, match="split into"):
+        ApiKeyRegistry(str(tmp_path / "keys.json"))
+
+
 @requires_pg
 def test_incidents_and_suspensions_on_postgresql(dsn):
     pytest.importorskip("psycopg")
-    from agent_dna.decoys import Decoy, Hit
-    from agent_dna.decoys.ledger import DecoyLedger
     from agent_dna.pg_compat import PgCompatConnection
     from agent_dna.pg_store import PostgresDecisionStore
 
     stores = [PostgresDecisionStore(dsn, max_size=8) for _ in range(2)]
     ledgers = [DecoyLedger(PgCompatConnection(s.pool, "decoys")) for s in stores]
-    places = [
-        Hit(
-            Decoy(f"{n}" * 64, "phone", 10, "crm-leads", f"crm-leads#{n}"), False, False
-        )
-        for n in (1, 2)
-    ]
 
     def sight(n: int) -> None:
-        ledger, hit = ledgers[n % 2], places[n % 2]
-        incident = ledger.open_incident([hit])
-        ledger.append(
-            "sighting", {"incident_id": incident, "where": "x", "hits": [hit.to_dict()]}
-        )
+        ledger = ledgers[n % 2]
+        incident = ledger.open_incident([f"place:crm-leads/crm-leads#{n % 2}"])
+        ledger.append("sighting", {"incident_id": incident, "where": "x"})
 
     try:
         threads = [threading.Thread(target=sight, args=(n,)) for n in range(20)]
@@ -529,16 +821,19 @@ def test_incidents_and_suspensions_on_postgresql(dsn):
         assert ledgers[0].verify() == []
         incidents = ledgers[1].incidents()
         assert sorted(i["events"] for i in incidents) == [10, 10]  # one per place
+        assert ledgers[0].claim_sighting("sim", "s-1") is True
+        assert ledgers[1].claim_sighting("sim", "s-1") is False
+        assert [ledgers[n % 2].note_quiet("batch") for n in range(3)] == [1, 2, 3]
         assert stores[0].suspension_of("agent", "collections-agent") is None
         stores[0].suspend(
             "agent",
             "collections-agent",
-            reason="decoy incident inc-1",
+            reason="security incident inc-1",
             suspended_by="tripwire",
             suspended_at="2026-12-14T00:00:00Z",
         )
         assert stores[1].suspension_of("agent", "collections-agent") == (
-            "decoy incident inc-1"
+            "security incident inc-1"
         )
     finally:
         for store in stores:

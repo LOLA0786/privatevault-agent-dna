@@ -34,6 +34,10 @@ def main() -> int:
         f"Real leads the attacker reached first: {result.allowed_before_block} "
         "(plant more decoys to make this smaller)."
     )
+    print(
+        f"Filtering out unusual-looking rows told planted from real at AUC "
+        f"{result.filter_auc:.2f} (0.50 is a coin flip)."
+    )
     print()
     print(result.report)
     return 0 if result.blocked_at_first_use else 1

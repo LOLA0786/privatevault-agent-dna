@@ -125,9 +125,13 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `decoy_events` | `agent_dna/decoys/ledger.py::DecoyLedger.append` (after the seal of a tripped decide; on a sighting) | `/v1/decoys/incidents/{incident_id}`, `agent_dna/decoys/ledger.py::DecoyLedger.verify` | One signed hash chain of every decoy touched: decides blocked, sightings, quiet stops |
+| `decoy_events` | `agent_dna/decoys/ledger.py::DecoyLedger.append` (a tripped decide before its seal and again after it; a sighting; a quiet stop) | `/v1/decoys/incidents`, `/v1/decoys/incidents/{incident_id}`, `agent_dna/decoys/ledger.py::DecoyLedger.verify` | One signed hash chain of every decoy touched: decides refused, sightings, quiet stops |
 | `decoy_incidents` | `agent_dna/decoys/ledger.py::DecoyLedger.open_incident` (before the seal) | `/v1/decoys/incidents` | One row per incident and when it opened |
-| `decoy_placements` | `agent_dna/decoys/ledger.py::DecoyLedger.open_incident` | `DecoyLedger.open_incident` | Which planted places an incident covers, so later touches of the same place within a day join it |
+| `decoy_links` | `agent_dna/decoys/ledger.py::DecoyLedger.open_incident` | `DecoyLedger.open_incident` | What each incident was touched through (planted place, agent, credential, client address, payee, execution) and when last, so a touch sharing any of them within a day joins it |
+| `decoy_quiet` | `agent_dna/decoys/ledger.py::DecoyLedger.note_quiet` | `DecoyLedger.note_quiet` | Quiet stops in the last hour, per agent, for the quiet rule's cap; older rows are deleted |
+| `decoy_sightings` | `agent_dna/decoys/ledger.py::DecoyLedger.claim_sighting` | `DecoyLedger.claim_sighting` | Sighting ids per reporter for a week, so a sighting sent twice is recorded once |
+
+`decoy_placements` (PR 295) is no longer written or read, and can be dropped.
 
 ## Decide-time reservation (opt-in)
 

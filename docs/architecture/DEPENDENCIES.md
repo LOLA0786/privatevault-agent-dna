@@ -24,7 +24,7 @@ flowchart BT
   L4 -->|2| L2
   L4 -->|6| L3
   L5 -->|49| L1
-  L5 -->|24| L2
+  L5 -->|25| L2
   L5 -->|12| L3
   L5 -->|12| L4
   L6 -->|39| L1
@@ -110,9 +110,9 @@ flowchart BT
 | `agent_dna.decision_recorder` | DecisionRecorder — the single seam between enforcement and audit | `agent_dna.decision`, `agent_dna.decision_graph`, `agent_dna.decision_record`, `agent_dna.execution_record`, `agent_dna.trace` | 1: `agent_dna.composition` |
 | `agent_dna.decoys` | Decoys on the agent's path (ADR 0068, "Maya") | `agent_dna.decoys.registry`, `agent_dna.decoys.values` | 1: `api.server` |
 | `agent_dna.decoys.cli` | ``pv decoys``: plant decoys, check a value, run the payout simulator | `agent_dna.decoys.mint`, `agent_dna.decoys.registry`, `agent_dna.decoys.simulator`, `agent_dna.decoys.values` | 1: `agent_dna.cli` |
-| `agent_dna.decoys.ledger` | Decoy incidents: chained, signed events beside the decision store | `agent_dna.decoys.registry`, `agent_dna.pg_compat` | 1: `api.server` |
+| `agent_dna.decoys.ledger` | Decoy incidents: chained, signed events beside the decision store | `agent_dna.pg_compat`, `agent_dna.signer_python` | 1: `api.server` |
 | `agent_dna.decoys.mint` | Mint decoy records and keys, each unique to where it will be planted | `agent_dna.decoys.registry`, `agent_dna.decoys.values` | 1: `agent_dna.decoys.cli` |
-| `agent_dna.decoys.registry` | Where the decoys are, and what touching one means (``pv-decoys/0.1``) | `agent_dna.decoys.values` | 5: `agent_dna.decoys`, `agent_dna.decoys.cli`, `agent_dna.decoys.ledger`, `agent_dna.decoys.mint`, `api.server` |
+| `agent_dna.decoys.registry` | Where the decoys are, and what touching one means (``pv-decoys/0.2``) | `agent_dna.decoys.values` | 4: `agent_dna.decoys`, `agent_dna.decoys.cli`, `agent_dna.decoys.mint`, `api.server` |
 | `agent_dna.decoys.report` | An incident report draft, built only from an incident's signed events | nothing in the core | 1: `api.server` |
 | `agent_dna.decoys.simulator` | A payout API that only decoy keys reach, and that never moves money | nothing in the core | 1: `agent_dna.decoys.cli` |
 | `agent_dna.decoys.values` | What a decoy value is, and how a value in an action is matched to one | `agent_dna.envelope_custody`, `agent_dna.key_custody` | 5: `agent_dna.decoys`, `agent_dna.decoys.cli`, `agent_dna.decoys.mint`, `agent_dna.decoys.registry`, `api.server` |
@@ -268,7 +268,7 @@ flowchart BT
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `api.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 4: `agent_dna.checkpoint`, `agent_dna.key_lifecycle`, `agent_dna.quickstart`, `api.server` |
 | `agent_dna.signer_bridge` | Rust-backed signer bridge | `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.signer` |
-| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.envelope_custody`, `agent_dna.key_custody`, `agent_dna.pq_custody`, `agent_dna.pq_signing` | 9: `agent_dna.a2a.__main__`, `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.coverage`, `agent_dna.mcp_control.keys`, ... |
+| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.envelope_custody`, `agent_dna.key_custody`, `agent_dna.pq_custody`, `agent_dna.pq_signing` | 10: `agent_dna.a2a.__main__`, `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.coverage`, `agent_dna.decoys.ledger`, ... |
 
 ## L1: Contracts and primitives
 
