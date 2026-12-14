@@ -104,14 +104,19 @@ days is one incident with a timeline.
    whoever plants the records, not beside the agents. Each row carries
    `_placement`, the name an incident will report; strip it before loading.
 5. **Payout keys.** One per place it will sit, so a hit names that place,
-   with its hash added to the simulator's key file:
+   added to the simulator's key file:
 
    ```
    pv decoys key --registry decoys.json --store config-repo \
        --placement payments/.env --simulator-keys simulator-keys.txt
    ```
 
-   Put it there beside the simulator's address.
+   Put it there beside the simulator's address. A key's pattern must carry
+   at least 128 bits of randomness (the default, `live_{lower:32}`, carries
+   165). The key file holds each key as a salted PBKDF2-HMAC-SHA256 hash
+   (600,000 iterations), never the key itself; the simulator derives a
+   presented key once and remembers it, and runs at most two derivations
+   at a time, so keys made up to probe it cannot take every core.
 6. **PrivateVault.** `PV_DECOYS_FILE=decoys.json` and `PV_DECOY_KEY`. The
    file is reloaded when it changes; one that does not load keeps the last
    registry that did, and `/v1/runtime` says so. `/v1/runtime`, which agents

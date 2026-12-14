@@ -57,6 +57,10 @@ never issued) or names an ``exclude_file`` of live account numbers, one per
 line, none of which is ever minted. Government ID formats (PAN, Aadhaar)
 are not offered: a made-up one can be a real person's.
 
+A payout key's pattern must carry at least 128 bits of randomness (the
+default, ``live_{lower:32}``, carries 165): a key that can be guessed could
+be tried against the simulator's key file or the registry offline.
+
 Formats (emails and UPI IDs) use ``{first}``, ``{last}``, ``{f}``, ``{l}``
 (initials), ``{digits:N}``, ``{year2}`` (two digits, 60 to 05) and
 ``{mobile}`` (the record's phone number). ID and key patterns use
@@ -71,6 +75,7 @@ generator: an attacker who could predict the decoys could avoid them.
 
 from __future__ import annotations
 
+import math
 import random
 import re
 import secrets
@@ -85,6 +90,7 @@ from agent_dna.decoys.values import normalize
 
 DECOY_COLUMNS = {"phone", "email", "upi", "account"}
 MAX_ATTEMPTS = 1_000
+MIN_KEY_BITS = 128
 _ALPHABETS = {
     "digits": string.digits,
     "alnum": string.ascii_uppercase + string.digits,
@@ -113,6 +119,15 @@ def _pattern(pattern: str, rng: random.Random, year: int) -> str:
     if pattern.count("{") != len(_PLACEHOLDER.findall(pattern)):
         raise MintError(f"malformed placeholder in {pattern!r}")
     return _PLACEHOLDER.sub(fill, pattern)
+
+
+def pattern_bits(pattern: str) -> float:
+    """The randomness a pattern's placeholders carry, in bits."""
+    return sum(
+        int(match.group(2)) * math.log2(len(_ALPHABETS[match.group(1)]))
+        for match in _PLACEHOLDER.finditer(pattern)
+        if match.group(1) in _ALPHABETS and match.group(2)
+    )
 
 
 def local_part(fmt: str, rng: random.Random, person: Mapping[str, str]) -> str:
@@ -449,6 +464,12 @@ def mint_key(
     will sit in). A key per place: a hit then names the place that leaked."""
     if store not in registry.stores:
         raise MintError(f"unknown store {store!r}")
+    bits = pattern_bits(pattern)
+    if bits < MIN_KEY_BITS:
+        raise MintError(
+            f"a payout key needs at least {MIN_KEY_BITS} bits of randomness; "
+            f"{pattern!r} has {bits:.0f}"
+        )
     minter = Minter(registry, rng=rng)
     key = minter._unplanted(
         "key", lambda: _pattern(pattern, minter.rng, minter.today.year)

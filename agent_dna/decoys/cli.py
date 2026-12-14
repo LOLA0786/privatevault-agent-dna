@@ -8,12 +8,12 @@
     pv decoys mint   --registry decoys.json --spec crm-leads.json --count 25 \\
         --out crm-leads.decoys.jsonl                  # load these into the store
     pv decoys key    --registry decoys.json --store config-repo \\
-        --placement payments/.env --simulator-keys sim-keys.txt
+        --placement payments/.env --simulator-keys simulator-keys.txt
     pv decoys check  --registry decoys.json "+91 98990 10017"
     pv decoys show   --registry decoys.json
     pv decoys scan   --registry decoys.json --max-chars 262144
     pv decoys seal   --registry decoys.json           # a pv-decoys/0.1 file
-    pv decoys simulator --keys sim-keys.txt --port 8090   # PV_URL, PV_DECOYS_API_KEY
+    pv decoys simulator --keys simulator-keys.txt --port 8090  # PV_URL, PV_DECOYS_API_KEY
 
 Every command that hashes reads the key from ``PV_DECOY_KEY``. The registry
 is sealed under that key, so these commands are the only way to read or
@@ -52,10 +52,9 @@ def _open(path: str, key: DecoyKey) -> DecoyRegistry:
     return DecoyRegistry.load(path, key)
 
 
-def _private(path: str, text: str, *, append: bool = False) -> None:
-    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if append else os.O_TRUNC)
-    fd = os.open(path, flags, 0o600)
-    with os.fdopen(fd, "a" if append else "w", encoding="utf-8") as out:
+def _private(path: str, text: str) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
         out.write(text)
 
 
@@ -147,7 +146,7 @@ def cmd_mint(args: argparse.Namespace) -> int:
 
 def cmd_key(args: argparse.Namespace) -> int:
     from agent_dna.decoys.mint import MintError, mint_key
-    from agent_dna.decoys.simulator import key_hash
+    from agent_dna.decoys.simulator import KeyFile
 
     registry = _open(args.registry, _key())
     try:
@@ -158,7 +157,7 @@ def cmd_key(args: argparse.Namespace) -> int:
         raise SystemExit(f"key refused: {exc}") from exc
     registry.save(args.registry)
     if args.simulator_keys:
-        _private(args.simulator_keys, key_hash(value) + "\n", append=True)
+        KeyFile.add(args.simulator_keys, value)
     print(value)
     return 0
 
@@ -210,18 +209,14 @@ def cmd_seal(args: argparse.Namespace) -> int:
 def cmd_simulator(args: argparse.Namespace) -> int:
     import uvicorn
 
-    from agent_dna.decoys.simulator import (
-        create_simulator,
-        http_reporter,
-        load_key_hashes,
-    )
+    from agent_dna.decoys.simulator import KeyFile, create_simulator, http_reporter
 
     url, api_key = os.getenv("PV_URL", "").strip(), os.getenv("PV_DECOYS_API_KEY", "")
     if not url or not api_key.strip():
         raise SystemExit("set PV_URL and PV_DECOYS_API_KEY (a decoys:report key)")
     app = create_simulator(
         http_reporter(url, api_key.strip()),
-        keys=load_key_hashes(args.keys),
+        keys=KeyFile.load(args.keys),
         state_file=args.state,
         bank_code=args.bank_code,
     )
@@ -297,7 +292,8 @@ def add_parser(sub: Any) -> None:
     key.add_argument("--placement", required=True, help="where it will sit")
     key.add_argument("--pattern", default="live_{lower:32}")
     key.add_argument(
-        "--simulator-keys", help="append the key's hash to the simulator's key file"
+        "--simulator-keys",
+        help="add the key to the simulator's key file, as a salted PBKDF2 hash",
     )
     key.set_defaults(func=_refusing(cmd_key))
 

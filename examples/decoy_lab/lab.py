@@ -48,7 +48,7 @@ from typing import Any
 from agent_dna.apikeys import DECOYS_READ_SCOPE, DECOYS_REPORT_SCOPE, generate_key
 from agent_dna.decoys import DecoyKey, DecoyRegistry
 from agent_dna.decoys.mint import local_part, mint_key, mint_records
-from agent_dna.decoys.simulator import create_simulator, key_hash
+from agent_dna.decoys.simulator import KeyFile, create_simulator
 from agent_dna.signer_python import generate_keypair
 
 AGENTS = {
@@ -375,7 +375,7 @@ def build_bank(work: Path, rng: random.Random) -> dict[str, Any]:
         registry, store="config-repo", placement="payments/.env", rng=rng
     )
     registry.save(work / "decoys.json")
-    (work / "simulator-keys.txt").write_text(key_hash(payout_key) + "\n")
+    KeyFile.add(work / "simulator-keys.txt", payout_key)
 
     with sqlite3.connect(work / "bank.db") as db:
         _table(db, "crm_leads", leads)
@@ -465,7 +465,6 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
     from fastapi.testclient import TestClient
 
     import api.server as server
-    from agent_dna.decoys.simulator import load_key_hashes
 
     importlib.reload(server)
     result = LabResult()
@@ -504,7 +503,7 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
 
         simulator_app = create_simulator(
             report,
-            keys=load_key_hashes(bank["simulator_keys"]),
+            keys=KeyFile.load(bank["simulator_keys"]),
             rng=random.Random(seed),
             sleep=(lambda s: None) if fast else time.sleep,
             bank_code="LABB",

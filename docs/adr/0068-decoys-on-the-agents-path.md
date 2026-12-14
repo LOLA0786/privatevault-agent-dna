@@ -90,7 +90,8 @@ six hours.
   its links. Bank logins a sighting names wait for a person; PrivateVault
   suspends only identities it issued.
 - **The payout simulator** (`pv decoys simulator`) knows its decoy keys from
-  its own file of their hashes, never by asking PrivateVault, and answers
+  its own file of their salted PBKDF2 hashes, never by asking PrivateVault
+  (a payout key must carry 128 bits of randomness), and answers
   them like a real payout API: realistic pauses, processing then settled
   with a bank reference shaped like the mode's own, occasional failures and
   reversals that give the money back, limits per mode, format checks,

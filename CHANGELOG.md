@@ -45,7 +45,8 @@ and a named test that runs in CI.
   does no better than chance.
   `tests/test_decoy_lab.py::test_planted_rows_cannot_be_filtered_out`.
 - **A payout simulator and sightings.** Decoy payout keys lead to
-  `pv decoys simulator`, which knows them from its own key file and answers
+  `pv decoys simulator`, which knows them from its own file of salted
+  PBKDF2 hashes (a payout key must carry 128 bits of randomness) and answers
   like a payout API (references shaped by mode, a drawn balance, reversals
   that pay back, state across restarts), reporting the account the attacker
   tried to pay in the background. Sightings answer `202 {}` with a

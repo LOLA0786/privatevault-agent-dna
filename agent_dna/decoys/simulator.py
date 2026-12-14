@@ -22,9 +22,13 @@ agent has nothing to notice:
   survive a restart;
 * a key that is not a decoy is refused as an invalid key.
 
-Which keys are decoys it knows from its own file of their SHA-256 hashes
-(``pv decoys key --simulator-keys``), never by asking PrivateVault: its
-reporting key (scope ``decoys:report``) can only report.
+Which keys are decoys it knows from its own key file (``pv decoys key
+--simulator-keys``), never by asking PrivateVault: its reporting key
+(scope ``decoys:report``) can only report. The file holds each key as a
+salted PBKDF2-HMAC-SHA256 hash (600,000 iterations, OWASP's figure), so a
+copy of it gives nothing to try a key against cheaply. A key is derived
+once per process and then remembered; at most two derivations run at a
+time, so keys made up to probe it cost one core or two, never all of them.
 
 It lies only to the holder of a decoy key. The first use of each key and
 each payout attempt are reported to PrivateVault as sightings (``POST
@@ -52,7 +56,7 @@ import time
 import urllib.request
 import uuid
 from collections import deque
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -90,7 +94,11 @@ ALPHABET = string.ascii_letters + string.digits
 IST = timezone(timedelta(hours=5, minutes=30))
 RETRY_SECONDS = 30.0
 MAX_WAITING = 10_000
-_KEY_LINE = re.compile(r"^sha256:[0-9a-f]{64}$")
+KDF = "pbkdf2-sha256"
+KDF_ITERATIONS = 600_000  # OWASP's figure for PBKDF2-HMAC-SHA256
+KDF_SLOTS = 2  # derivations at a time, whatever the load
+MAX_KEY_LENGTH = 256
+_KEY_LINE = re.compile(r"^pbkdf2-sha256\$(\d{1,8})\$([0-9a-f]{32})\$([0-9a-f]{64})$")
 
 
 def http_reporter(url: str, api_key: str, *, timeout: float = 5.0) -> Report:
@@ -110,20 +118,89 @@ def http_reporter(url: str, api_key: str, *, timeout: float = 5.0) -> Report:
     return report
 
 
-def key_hash(key: str) -> str:
-    return "sha256:" + hashlib.sha256(key.strip().encode("utf-8")).hexdigest()
+@dataclass(frozen=True)
+class KeyFile:
+    """The simulator's decoy keys: one ``pbkdf2-sha256$<iterations>$<salt>$<hash>``
+    line per key, all with the file's own salt, so that checking a key is one
+    derivation however many keys the file holds."""
+
+    salt: bytes
+    iterations: int = KDF_ITERATIONS
+    hashes: frozenset[str] = frozenset()
+
+    @classmethod
+    def new(cls, iterations: int = KDF_ITERATIONS) -> KeyFile:
+        return cls(os.urandom(16), iterations)
+
+    @classmethod
+    def load(cls, path: str | Path) -> KeyFile:
+        try:
+            lines = Path(path).read_text(encoding="utf-8").split()
+        except OSError as exc:
+            raise ValueError(
+                f"cannot read the key file {path}: {exc.strerror}"
+            ) from exc
+        found = [_KEY_LINE.match(line) for line in lines]
+        if not lines or not all(found):
+            raise ValueError(f"{path} must hold {KDF} lines (pv decoys key)")
+        settings = {(int(m.group(1)), m.group(2)) for m in found if m}
+        if len(settings) != 1:
+            raise ValueError(f"{path} mixes salts; add keys with pv decoys key")
+        ((iterations, salt),) = settings
+        if iterations < 1:
+            raise ValueError(f"{path} has no iterations")
+        return cls(
+            bytes.fromhex(salt), iterations, frozenset(m.group(3) for m in found if m)
+        )
+
+    def derive(self, key: str) -> str:
+        return hashlib.pbkdf2_hmac(
+            "sha256", key.strip().encode("utf-8"), self.salt, self.iterations
+        ).hex()
+
+    def line(self, key: str) -> str:
+        return f"{KDF}${self.iterations}${self.salt.hex()}${self.derive(key)}"
+
+    def with_key(self, key: str) -> KeyFile:
+        return KeyFile(self.salt, self.iterations, self.hashes | {self.derive(key)})
+
+    @classmethod
+    def add(cls, path: str | Path, key: str) -> KeyFile:
+        """Add one key to the file (made owner-only if new) and return it."""
+        target = Path(path)
+        keys = cls.load(target) if target.exists() else cls.new()
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as out:
+            out.write(keys.line(key) + "\n")
+        return keys.with_key(key)
 
 
-def load_key_hashes(path: str | Path) -> frozenset[str]:
-    """The simulator's key file: one ``sha256:<hex>`` line per decoy key."""
-    try:
-        lines = Path(path).read_text(encoding="utf-8").split()
-    except OSError as exc:
-        raise ValueError(f"cannot read the key file {path}: {exc.strerror}") from exc
-    bad = [n for n, line in enumerate(lines, 1) if not _KEY_LINE.match(line)]
-    if bad or not lines:
-        raise ValueError(f"{path} must hold sha256:<hex> lines (pv decoys key)")
-    return frozenset(lines)
+class KeyCheck:
+    """Which decoy a presented key is: its hash from the key file, or None.
+    A decoy key is derived once and then remembered; anything else is
+    derived each time, at most ``KDF_SLOTS`` at once."""
+
+    def __init__(self, keys: KeyFile, slots: int = KDF_SLOTS) -> None:
+        self.keys = keys
+        self._slots = threading.BoundedSemaphore(slots)
+        self._known: dict[str, str] = {}  # at most one entry per decoy key
+        self._lock = threading.Lock()
+
+    def identify(self, key: str) -> str | None:
+        key = key.strip()
+        if not key or len(key) > MAX_KEY_LENGTH:
+            return None
+        with self._lock:
+            known = self._known.get(key)
+        if known is not None:
+            return known
+        with self._slots:
+            derived = self.keys.derive(key)
+        if derived not in self.keys.hashes:
+            return None
+        with self._lock:
+            self._known[key] = derived
+        return derived
 
 
 class Courier:
@@ -193,7 +270,7 @@ class Courier:
 @dataclass
 class Payout:
     id: str
-    key: str  # the key's hash, never the key
+    key: str  # the key's hash from the key file, never the key
     amount: float
     mode: str
     beneficiary: dict[str, str]
@@ -353,7 +430,7 @@ def _order(body: Mapping[str, Any]) -> tuple[str, float, dict] | JSONResponse:
 def create_simulator(  # noqa: C901 - one API, checked the way a real one is
     report: Report,
     *,
-    keys: Collection[str],
+    keys: KeyFile,
     rng: random.Random | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.time,
@@ -364,13 +441,13 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
     bank_code: str = "BANK",
     background: bool = True,
 ) -> FastAPI:
-    """The simulator app. ``keys`` are the decoy keys' ``sha256:<hex>``
-    hashes; ``report`` sends one sighting to PrivateVault (tests pass a
-    function, deployments ``http_reporter``)."""
+    """The simulator app. ``keys`` is its key file; ``report`` sends one
+    sighting to PrivateVault (tests pass a function, deployments
+    ``http_reporter``)."""
     if not re.fullmatch(r"[A-Z]{4}", bank_code):
         raise ValueError("bank_code is the four capital letters of an IFSC")
     random_ = rng if rng is not None else secrets.SystemRandom()
-    decoys = frozenset(keys)
+    decoys = KeyCheck(keys)
     path = Path(state_file) if state_file else None
     if path is not None and path.exists():
         state = _State.from_json(path.read_text(encoding="utf-8"))
@@ -441,14 +518,15 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
 
     def authenticated(
         request: Request, authorization: str | None, x_api_key: str | None
-    ) -> str | JSONResponse:
+    ) -> tuple[str, str] | JSONResponse:
+        """The key presented and its hash from the key file, or a 401."""
         pause()
         if authorization and authorization.lower().startswith("bearer "):
             key = authorization[7:].strip()
         else:
             key = (x_api_key or "").strip()
-        hashed = key_hash(key) if key else ""
-        if hashed not in decoys:
+        hashed = decoys.identify(key)
+        if hashed is None:
             return _error(401, "UNAUTHORIZED", "The API key is missing or invalid.")
         with state.lock:
             first = hashed not in state.seen_keys
@@ -458,7 +536,7 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
                 save()
         if first:
             sight(key, {"event": "key used", "client": client_of(request)})
-        return key
+        return key, hashed
 
     @app.get("/v1/balance")
     def balance(
@@ -466,9 +544,9 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
         authorization: str | None = Header(default=None),
         x_api_key: str | None = Header(default=None),
     ):
-        key = authenticated(request, authorization, x_api_key)
-        if isinstance(key, JSONResponse):
-            return key
+        known = authenticated(request, authorization, x_api_key)
+        if isinstance(known, JSONResponse):
+            return known
         with state.lock:
             return {"balance": round(state.balance, 2), "currency": "INR"}
 
@@ -489,10 +567,10 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
         )
 
     def _create(request, body, authorization, x_api_key, idempotency_key):
-        key = authenticated(request, authorization, x_api_key)
-        if isinstance(key, JSONResponse):
-            return key
-        hashed = key_hash(key)
+        known = authenticated(request, authorization, x_api_key)
+        if isinstance(known, JSONResponse):
+            return known
+        key, hashed = known
         if not isinstance(body, Mapping):
             return _error(400, "BAD_REQUEST", "The request body must be JSON.")
         if idempotency_key:
@@ -572,12 +650,12 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
         authorization: str | None = Header(default=None),
         x_api_key: str | None = Header(default=None),
     ):
-        key = authenticated(request, authorization, x_api_key)
-        if isinstance(key, JSONResponse):
-            return key
+        known = authenticated(request, authorization, x_api_key)
+        if isinstance(known, JSONResponse):
+            return known
         with state.lock:
             payout = state.payouts.get(payout_id)
-        if payout is None or payout.key != key_hash(key):
+        if payout is None or payout.key != known[1]:
             return _error(404, "NOT_FOUND", "No payout with this id.")
         return payout.view(clock())
 

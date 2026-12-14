@@ -20,6 +20,10 @@ Claims -> tests:
   - Which keys are decoys it knows from its own key file, never by asking
     PrivateVault; any other key is refused and nothing is reported
     (review H4) -> test_only_its_own_keys_work
+  - The key file holds a salted PBKDF2 hash per key, never the key; a key
+    is derived once and then remembered, and probing keys cost at most two
+    derivations at a time -> test_keys_are_kept_as_salted_slow_hashes,
+       test_probing_costs_at_most_two_derivations_at_once
   - With PrivateVault unreachable it keeps up the act, logs nothing a
     sighting carries, and sends what waited, in order, later
     -> test_it_keeps_up_the_act_when_privatevault_is_down
@@ -45,14 +49,19 @@ from fastapi.testclient import TestClient
 
 from agent_dna.decoys.simulator import (
     FAILURES,
+    KDF_ITERATIONS,
+    KDF_SLOTS,
     REVERSALS,
+    KeyCheck,
+    KeyFile,
     create_simulator,
     http_reporter,
-    key_hash,
-    load_key_hashes,
 )
 
 KEY = "live_k3y0ft3stdecoy00000000000000000"
+# A cheap file for most tests; test_keys_are_kept_as_salted_slow_hashes
+# checks the real one.
+KEYS = KeyFile.new(iterations=1_000).with_key(KEY)
 MULE = {"name": "R K", "account_number": "991100223344", "ifsc": "LABB0000001"}
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -66,7 +75,7 @@ class World:
         kw.setdefault("opening_balance", 5_000_000.0)
         self.app = create_simulator(
             self.report,
-            keys=kw.pop("keys", [key_hash(KEY)]),
+            keys=kw.pop("keys", KEYS),
             rng=random.Random(kw.pop("seed", 7)),
             sleep=self.slept.append,
             clock=lambda: self.now,
@@ -243,19 +252,70 @@ def test_reports_go_after_the_answer():
 
 
 def test_only_its_own_keys_work(tmp_path):
-    w = World(keys=[key_hash("live_another_key_entirely_000000000")])
+    another = KeyFile.new(iterations=1_000).with_key("live_another_key_000000000000000")
+    w = World(keys=another)  # its file holds some other key, not KEY
     assert w.pay().status_code == 401
     assert w.call("GET", "/v1/balance").status_code == 401
+    assert w.call("GET", "/v1/balance", key="x" * 300).status_code == 401
     w.flush()
     assert w.sightings == []  # nothing asked, nothing reported
     keys = tmp_path / "keys.txt"
-    keys.write_text(key_hash(KEY) + "\n")
-    assert load_key_hashes(keys) == {key_hash(KEY)}
     keys.write_text(KEY + "\n")
-    with pytest.raises(ValueError, match="sha256:<hex> lines"):
-        load_key_hashes(keys)
+    with pytest.raises(ValueError, match="pbkdf2-sha256 lines"):
+        KeyFile.load(keys)
+    keys.write_text(KEYS.line(KEY) + "\n" + KeyFile.new(1_000).line(KEY) + "\n")
+    with pytest.raises(ValueError, match="mixes salts"):
+        KeyFile.load(keys)
+    keys.write_text("")
+    with pytest.raises(ValueError, match="pbkdf2-sha256 lines"):
+        KeyFile.load(keys)
     with pytest.raises(ValueError, match="cannot read"):
-        load_key_hashes(tmp_path / "missing.txt")
+        KeyFile.load(tmp_path / "missing.txt")
+
+
+def test_keys_are_kept_as_salted_slow_hashes(tmp_path):
+    path = tmp_path / "simulator-keys.txt"
+    KeyFile.add(path, KEY)
+    KeyFile.add(path, "live_second_decoy_key_00000000000000")
+    held = KeyFile.load(path)
+    assert held.iterations == KDF_ITERATIONS == 600_000
+    assert len(held.hashes) == 2 and KEY not in path.read_text()
+    assert held.derive(KEY) in held.hashes
+    elsewhere = KeyFile.add(tmp_path / "other.txt", KEY)
+    assert elsewhere.salt != held.salt and not elsewhere.hashes & held.hashes
+    w = World(keys=held)  # the real file serves the simulator
+    assert w.call("GET", "/v1/balance").status_code == 200
+
+
+def test_probing_costs_at_most_two_derivations_at_once(monkeypatch):
+    running, peak, calls = 0, 0, []
+    lock = threading.Lock()
+    derive = KeyFile.derive
+
+    def slow(self, key):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+            calls.append(key)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return derive(self, key)
+
+    monkeypatch.setattr(KeyFile, "derive", slow)
+    check = KeyCheck(KEYS)
+    threads = [
+        threading.Thread(target=check.identify, args=(f"live_probe_{n:030d}",))
+        for n in range(8)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert peak <= KDF_SLOTS == 2 and len(calls) == 8
+    assert check.identify(KEY) and check.identify(KEY)  # derived once, then known
+    assert calls.count(KEY) == 1
 
 
 def test_it_keeps_up_the_act_when_privatevault_is_down(caplog):
@@ -279,7 +339,7 @@ def test_the_courier_delivers_in_the_background():
     delivered: list[dict] = []
     app = create_simulator(
         delivered.append,
-        keys=[key_hash(KEY)],
+        keys=KEYS,
         rng=random.Random(1),
         sleep=lambda s: None,
         opening_balance=10_000.0,

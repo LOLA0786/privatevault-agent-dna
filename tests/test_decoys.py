@@ -36,7 +36,10 @@ Claims -> tests:
     and check keys are derived, never stored
     -> test_the_keys_come_from_a_signing_key
   - pv decoys: store, quiet, scan, mint, key (and the simulator's key
-    file), check, show and seal, files owner-only -> test_pv_decoys_round_trip
+    file, a salted PBKDF2 hash per key), check, show and seal, files
+    owner-only -> test_pv_decoys_round_trip
+  - A payout key carries at least 128 bits of randomness
+    -> test_a_guessable_payout_key_is_refused
 """
 
 from __future__ import annotations
@@ -60,8 +63,8 @@ from agent_dna.decoys import (
     DecoyRegistryError,
     normalize,
 )
-from agent_dna.decoys.mint import MintError, mint_records
-from agent_dna.decoys.simulator import key_hash
+from agent_dna.decoys.mint import MintError, mint_key, mint_records
+from agent_dna.decoys.simulator import KeyFile
 from tests.decoy_world import NAMES, QUIET_CAP, fresh_registry, new_seed, planted, spec
 
 
@@ -432,6 +435,18 @@ def test_mint_refusals(change, message):
         )
 
 
+def test_a_guessable_payout_key_is_refused():
+    registry = fresh_registry()
+    with pytest.raises(MintError, match="at least 128 bits"):
+        mint_key(
+            registry, store="config-repo", placement="x", pattern="live_{digits:12}"
+        )
+    long_enough = mint_key(
+        registry, store="config-repo", placement="y", pattern="sk_{alnum:25}"
+    )
+    assert long_enough.startswith("sk_") and len(long_enough) == 28
+
+
 def test_the_keys_come_from_a_signing_key(tmp_path):
     seed_file = tmp_path / "decoy.key"
     signing = SigningKey.generate()
@@ -523,7 +538,10 @@ def test_pv_decoys_round_trip(tmp_path, monkeypatch, capsys):
     )
     planted_key = capsys.readouterr().out.strip()
     assert planted_key.startswith("live_")
-    assert sim_keys.read_text() == key_hash(planted_key) + "\n"
+    line = sim_keys.read_text()
+    assert line.startswith("pbkdf2-sha256$600000$") and planted_key not in line
+    held = KeyFile.load(sim_keys)
+    assert held.hashes == {held.derive(planted_key)}
     assert stat.S_IMODE(sim_keys.stat().st_mode) == 0o600
     assert run("check", *reg, rows[1]["mobile"]) == 0
     assert "crm-leads / crm-leads#2" in capsys.readouterr().out
