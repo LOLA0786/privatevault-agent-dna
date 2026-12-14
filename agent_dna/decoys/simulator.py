@@ -18,6 +18,11 @@ It lies only to the holder of a decoy key. Each payout attempt is reported
 to PrivateVault as a sighting (``POST /v1/decoys/sightings``) with the
 beneficiary the attacker tried to pay: the mule account the fraud team
 wants. PrivateVault's records stay truthful; the deception is here.
+
+Nothing a sighting carries is logged: it holds the key and the payee. When
+PrivateVault cannot be reached, sightings wait in memory, in order, and go
+with the first call after a 30-second back-off; the log says only how many
+are waiting. A restart before then loses them.
 """
 
 from __future__ import annotations
@@ -61,6 +66,8 @@ FAILURES = (
     ("BENEFICIARY_ACCOUNT_FROZEN", "The beneficiary account cannot receive credits."),
 )  # fmt: skip
 ALPHABET = string.ascii_letters + string.digits
+RETRY_SECONDS = 30.0
+MAX_WAITING = 10_000
 
 
 def http_reporter(url: str, api_key: str, *, timeout: float = 5.0) -> Report:
@@ -125,6 +132,8 @@ class _State:
     payouts: dict[str, Payout] = field(default_factory=dict)
     by_idempotency: dict[tuple[str, str], str] = field(default_factory=dict)
     keys: dict[str, bool] = field(default_factory=dict)  # key -> is a decoy
+    waiting: list[dict[str, Any]] = field(default_factory=list)  # undelivered
+    retry_after: float = 0.0
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -172,23 +181,50 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
             "user_agent": request.headers.get("user-agent", "")[:200],
         }
 
+    def deliver(sighting: dict[str, Any]) -> Mapping[str, Any] | None:
+        """Send this sighting after any still waiting; PrivateVault's answer
+        to it, or None when it could not be reached (it then waits too)."""
+        with state.lock:
+            if len(state.waiting) >= MAX_WAITING:
+                state.waiting.pop(0)
+            state.waiting.append(sighting)
+            if clock() < state.retry_after:
+                return None
+            pending, state.waiting = state.waiting, []
+        answer: Mapping[str, Any] | None = None
+        for index, item in enumerate(pending):
+            try:
+                result = report(item)
+            except Exception as exc:  # unreachable: keep up the act, keep order
+                with state.lock:
+                    state.waiting[:0] = pending[index:]
+                    state.retry_after = clock() + RETRY_SECONDS
+                    count = len(state.waiting)
+                log.error(
+                    "PrivateVault unreachable (%s); %d sighting(s) waiting",
+                    type(exc).__name__,
+                    count,
+                )
+                return None
+            if item is sighting:
+                answer = result
+        return answer
+
     def is_decoy(key: str, request: Request) -> bool:
         with state.lock:
             known = state.keys.get(key)
         if known is not None:
             return known
-        try:
-            answer = report(
-                {
-                    "values": [key],
-                    "where": "payout-api",
-                    "detail": {"event": "key used", "client": client_of(request)},
-                }
-            )
-            decoy = bool(answer.get("decoy"))
-        except Exception as exc:  # PrivateVault unreachable: keep up the act,
-            log.error("sighting not delivered (key used): %s", exc)
-            return True  # and ask again on the next call
+        answer = deliver(
+            {
+                "values": [key],
+                "where": "payout-api",
+                "detail": {"event": "key used", "client": client_of(request)},
+            }
+        )
+        if answer is None:  # keep up the act, and ask again on the next call
+            return True
+        decoy = bool(answer.get("decoy"))
         with state.lock:
             state.keys[key] = decoy
         return decoy
@@ -354,11 +390,7 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
                 "client": client_of(request),
             },
         }
-        try:
-            report(sighting)
-        except Exception as exc:  # keep up the act; the log keeps the payee
-            log.error("sighting not delivered: %s", json.dumps(sighting))
-            log.debug("%s", exc)
+        deliver(sighting)
         return payout.view(now)
 
     @app.get("/v1/payouts/{payout_id}")

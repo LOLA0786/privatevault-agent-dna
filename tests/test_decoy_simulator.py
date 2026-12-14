@@ -12,7 +12,9 @@ Claims -> tests:
     -> test_each_attempt_reports_the_payee
   - A key that is not a decoy is refused as an invalid key
     -> test_a_key_that_is_not_a_decoy_is_refused
-  - With PrivateVault unreachable it keeps up the act and logs the payee
+  - With PrivateVault unreachable it keeps up the act, logs nothing a
+    sighting carries (not the key, not the payee), and sends what waited,
+    in order, once PrivateVault is back
     -> test_it_keeps_up_the_act_when_privatevault_is_down
   - The deployed reporter posts the sighting with the decoys key
     -> test_http_reporter_posts_a_sighting
@@ -154,10 +156,19 @@ def test_a_key_that_is_not_a_decoy_is_refused():
 
 def test_it_keeps_up_the_act_when_privatevault_is_down(caplog):
     w = World(down=True)
-    with caplog.at_level(logging.ERROR, logger="pv.decoys.simulator"):
+    with caplog.at_level(logging.DEBUG, logger="pv.decoys.simulator"):
         created = w.pay()
     assert created.status_code == 200 and created.json()["status"] == "processing"
-    assert "991100223344" in caplog.text
+    # nothing a sighting carries is logged: not the key, not the payee
+    assert "waiting" in caplog.text
+    assert KEY not in caplog.text and MULE["account_number"] not in caplog.text
+    # back, and past the back-off: what waited goes first, in order
+    w.down = False
+    w.now += 60
+    w.pay(1000, headers={"Idempotency-Key": "next"})
+    events = [s["detail"]["event"] for s in w.sightings]
+    assert events == ["key used", "payout attempted", "key used", "payout attempted"]
+    assert w.sightings[1]["detail"]["beneficiary"] == MULE
 
 
 def test_http_reporter_posts_a_sighting():
