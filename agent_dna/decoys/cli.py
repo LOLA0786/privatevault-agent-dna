@@ -3,16 +3,23 @@
     pv decoys keygen --out /run/keys/decoy.key       # once; PV_DECOY_KEY
     pv decoys store  --registry decoys.json crm-leads \\
         --readers collections-agent --read-capabilities crm.read_lead
+    pv decoys quiet  --registry decoys.json --agent reminder-batch \\
+        --capability sms.send --stores crm-leads --max-per-hour 200
     pv decoys mint   --registry decoys.json --spec crm-leads.json --count 25 \\
         --out crm-leads.decoys.jsonl                  # load these into the store
     pv decoys key    --registry decoys.json --store config-repo \\
-        --placement payments/.env                     # prints the key once
+        --placement payments/.env --simulator-keys simulator-keys.txt
     pv decoys check  --registry decoys.json "+91 98990 10017"
-    pv decoys simulator --port 8090                   # PV_URL, PV_DECOYS_API_KEY
+    pv decoys show   --registry decoys.json
+    pv decoys scan   --registry decoys.json --max-chars 262144
+    pv decoys seal   --registry decoys.json           # a pv-decoys/0.1 file
+    pv decoys simulator --keys simulator-keys.txt --port 8090  # PV_URL, PV_DECOYS_API_KEY
 
-Every command that hashes reads the key from ``PV_DECOY_KEY``. The minted
-records file is the list of what is fake: it is written owner-only, and
-belongs with whoever plants the records, not beside the agents.
+Every command that hashes reads the key from ``PV_DECOY_KEY``. The registry
+is sealed under that key, so these commands are the only way to read or
+change it. The minted records file is the list of what is fake: it is
+written owner-only, and belongs with whoever plants the records, not beside
+the agents.
 """
 
 from __future__ import annotations
@@ -24,7 +31,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from agent_dna.decoys.registry import DecoyRegistry, DecoyRegistryError
+from agent_dna.decoys.registry import (
+    DEFAULT_MAX_PER_HOUR,
+    DecoyRegistry,
+    DecoyRegistryError,
+)
 from agent_dna.decoys.values import KEY_ENV, DecoyKey
 
 
@@ -70,10 +81,49 @@ def cmd_store(args: argparse.Namespace) -> int:
         read_capabilities=_names(args.read_capabilities),
         channels=_names(args.channels),
     )
-    if args.quiet_agents is not None:
-        registry.quiet_agents = frozenset(_names(args.quiet_agents))
     registry.save(args.registry)
     print(f"store {args.name} saved in {args.registry}")
+    return 0
+
+
+def cmd_quiet(args: argparse.Namespace) -> int:
+    registry = _open(args.registry, _key())
+    if args.remove:
+        before = len(registry.quiet)
+        registry.quiet = tuple(
+            r
+            for r in registry.quiet
+            if (r.agent, r.capability) != (args.agent, args.capability)
+        )
+        if len(registry.quiet) == before:
+            raise SystemExit(f"no quiet rule for {args.agent} {args.capability}")
+        registry.save(args.registry)
+        print(f"quiet rule for {args.agent} {args.capability} removed")
+        return 0
+    stores = _names(args.stores)
+    if not stores:
+        raise SystemExit("--stores names the stores the batch work reads")
+    if args.max_per_hour < 1:
+        raise SystemExit("--max-per-hour must be at least 1")
+    registry.add_quiet(args.agent, args.capability, stores, args.max_per_hour)
+    registry.save(args.registry)
+    print(
+        f"{args.agent} {args.capability} on {', '.join(stores)} is stopped quietly, "
+        f"up to {args.max_per_hour} an hour"
+    )
+    return 0
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    registry = _open(args.registry, _key())
+    if args.max_chars is not None:
+        registry.max_chars = args.max_chars
+    if args.max_forms is not None:
+        registry.max_forms = args.max_forms
+    if registry.max_chars < 1 or registry.max_forms < 1:
+        raise SystemExit("scan limits must be positive")
+    registry.save(args.registry)
+    print(f"scan: {registry.max_chars} characters, {registry.max_forms} forms")
     return 0
 
 
@@ -96,6 +146,7 @@ def cmd_mint(args: argparse.Namespace) -> int:
 
 def cmd_key(args: argparse.Namespace) -> int:
     from agent_dna.decoys.mint import MintError, mint_key
+    from agent_dna.decoys.simulator import KeyFile
 
     registry = _open(args.registry, _key())
     try:
@@ -105,6 +156,8 @@ def cmd_key(args: argparse.Namespace) -> int:
     except MintError as exc:
         raise SystemExit(f"key refused: {exc}") from exc
     registry.save(args.registry)
+    if args.simulator_keys:
+        KeyFile.add(args.simulator_keys, value)
     print(value)
     return 0
 
@@ -119,15 +172,54 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if found else 1
 
 
+def cmd_show(args: argparse.Namespace) -> int:
+    registry = DecoyRegistry.load(args.registry, _key())
+    print(f"key {registry.key.key_id}; sealed: {'yes' if registry.sealed else 'no'}")
+    for name, store in sorted(registry.stores.items()):
+        planted = [d for d in registry.decoys.values() if d.store == name]
+        places = {d.placement for d in planted}
+        print(
+            f"store {name}: {len(planted)} planted value(s) in {len(places)} place(s)"
+        )
+        print(f"  readers: {', '.join(sorted(store.readers)) or '-'}")
+        print(
+            f"  read capabilities: {', '.join(sorted(store.read_capabilities)) or '-'}"
+        )
+        print(f"  channels: {', '.join(sorted(store.channels)) or '-'}")
+        if args.placements:
+            for decoy in sorted(planted, key=lambda d: (d.placement, d.kind)):
+                print(f"    {decoy.placement} ({decoy.kind})")
+    for rule in registry.quiet:
+        print(
+            f"quiet: {rule.agent} {rule.capability} on {', '.join(sorted(rule.stores))}"
+            f", up to {rule.max_per_hour} an hour"
+        )
+    print(f"scan: {registry.max_chars} characters, {registry.max_forms} forms")
+    return 0
+
+
+def cmd_seal(args: argparse.Namespace) -> int:
+    registry = DecoyRegistry.load(args.registry, _key())
+    was = "sealed" if registry.sealed else "plain (pv-decoys/0.1)"
+    registry.save(args.registry)
+    print(f"{args.registry} was {was}; it is sealed now")
+    return 0
+
+
 def cmd_simulator(args: argparse.Namespace) -> int:
     import uvicorn
 
-    from agent_dna.decoys.simulator import create_simulator, http_reporter
+    from agent_dna.decoys.simulator import KeyFile, create_simulator, http_reporter
 
     url, api_key = os.getenv("PV_URL", "").strip(), os.getenv("PV_DECOYS_API_KEY", "")
     if not url or not api_key.strip():
-        raise SystemExit("set PV_URL and PV_DECOYS_API_KEY (a decoys-scope key)")
-    app = create_simulator(http_reporter(url, api_key.strip()))
+        raise SystemExit("set PV_URL and PV_DECOYS_API_KEY (a decoys:report key)")
+    app = create_simulator(
+        http_reporter(url, api_key.strip()),
+        keys=KeyFile.load(args.keys),
+        state_file=args.state,
+        bank_code=args.bank_code,
+    )
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 
@@ -159,10 +251,29 @@ def add_parser(sub: Any) -> None:
     )
     store.add_argument("--read-capabilities", help="capabilities that read it")
     store.add_argument("--channels", help="channels (channel.read) that read it")
-    store.add_argument(
-        "--quiet-agents", help="batch agents to stop quietly, for the whole registry"
-    )
     store.set_defaults(func=_refusing(cmd_store))
+
+    quiet = dsub.add_parser(
+        "quiet", help="stop one kind of the bank's batch work quietly on decoys"
+    )
+    quiet.add_argument("--registry", required=True)
+    quiet.add_argument("--agent", required=True)
+    quiet.add_argument("--capability", required=True)
+    quiet.add_argument("--stores", help="the stores that batch work reads")
+    quiet.add_argument(
+        "--max-per-hour",
+        type=int,
+        default=DEFAULT_MAX_PER_HOUR,
+        help="quiet stops an hour before an incident opens",
+    )
+    quiet.add_argument("--remove", action="store_true", help="remove the rule")
+    quiet.set_defaults(func=_refusing(cmd_quiet))
+
+    scan = dsub.add_parser("scan", help="how much one decide may make it read")
+    scan.add_argument("--registry", required=True)
+    scan.add_argument("--max-chars", type=int)
+    scan.add_argument("--max-forms", type=int)
+    scan.set_defaults(func=_refusing(cmd_scan))
 
     mint = dsub.add_parser("mint", help="mint fake records for one store")
     mint.add_argument("--registry", required=True)
@@ -180,6 +291,10 @@ def add_parser(sub: Any) -> None:
     key.add_argument("--store", required=True)
     key.add_argument("--placement", required=True, help="where it will sit")
     key.add_argument("--pattern", default="live_{lower:32}")
+    key.add_argument(
+        "--simulator-keys",
+        help="add the key to the simulator's key file, as a salted PBKDF2 hash",
+    )
     key.set_defaults(func=_refusing(cmd_key))
 
     check = dsub.add_parser("check", help="is this value planted, and where")
@@ -187,7 +302,23 @@ def add_parser(sub: Any) -> None:
     check.add_argument("values", nargs="+")
     check.set_defaults(func=_refusing(cmd_check))
 
+    show = dsub.add_parser("show", help="what the sealed registry holds")
+    show.add_argument("--registry", required=True)
+    show.add_argument("--placements", action="store_true", help="list every place")
+    show.set_defaults(func=_refusing(cmd_show))
+
+    seal = dsub.add_parser("seal", help="seal a plain pv-decoys/0.1 registry")
+    seal.add_argument("--registry", required=True)
+    seal.set_defaults(func=_refusing(cmd_seal))
+
     simulator = dsub.add_parser("simulator", help="run the payout simulator")
+    simulator.add_argument(
+        "--keys", required=True, help="key file written by pv decoys key"
+    )
+    simulator.add_argument("--state", help="file that keeps payouts across restarts")
+    simulator.add_argument(
+        "--bank-code", default="BANK", help="the 4 letters references begin with"
+    )
     simulator.add_argument("--host", default="127.0.0.1")
     simulator.add_argument("--port", type=int, default=8090)
     simulator.set_defaults(func=_refusing(cmd_simulator))

@@ -23,10 +23,10 @@ flowchart BT
   L4 -->|52| L1
   L4 -->|2| L2
   L4 -->|6| L3
-  L5 -->|49| L1
-  L5 -->|24| L2
+  L5 -->|50| L1
+  L5 -->|25| L2
   L5 -->|12| L3
-  L5 -->|12| L4
+  L5 -->|13| L4
   L6 -->|39| L1
   L6 -->|18| L2
   L6 -->|24| L3
@@ -105,14 +105,14 @@ flowchart BT
 | `agent_dna.connector.adapters.mcp` | MCP adapter — wraps an MCPServer so EVERY tools/call routes | `agent_dna.connector.models` | 1: `agent_dna.connector.adapters` |
 | `agent_dna.connector.adapters.sidecar_transport` | Sidecar-owned egress transport | `agent_dna.presenter_identity` | 2: `agent_dna.composition`, `agent_dna.connector.adapters.exact_byte_http` |
 | `agent_dna.connector.cross_agent` | Cross-agent invariant enforcement (CABI) for the connector and HTTP API | `agent_dna.advisory`, `agent_dna.control_posture`, `agent_dna.decision`, `agent_dna.identity`, `agent_dna.multi_agent`, `agent_dna.multi_agent.base`, `agent_dna.multi_agent.dual_control`, `agent_dna.multi_agent.invariant_engine`, `agent_dna.multi_agent.runtime_validator` | 3: `agent_dna.composition`, `agent_dna.connector.middleware`, `api.server` |
-| `agent_dna.connector.middleware` | ConnectorMiddleware — the single enforcement path for every harness | `agent_dna.action_v01`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.authority_v01`, `agent_dna.connector.cross_agent`, `agent_dna.connector.models`, `agent_dna.control_posture`, `agent_dna.dispatch_context_v01`, `agent_dna.runtime`, `agent_dna.trace` | 4: `agent_dna.connector`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.quickstart.approvals` |
+| `agent_dna.connector.middleware` | ConnectorMiddleware — the single enforcement path for every harness | `agent_dna.action_v01`, `agent_dna.advisory`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.authority_v01`, `agent_dna.connector.cross_agent`, `agent_dna.connector.models`, `agent_dna.control_posture`, `agent_dna.decision`, `agent_dna.dispatch_context_v01`, `agent_dna.runtime`, `agent_dna.trace` | 4: `agent_dna.connector`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.quickstart.approvals` |
 | `agent_dna.coverage` | Coverage: did every message between agents go through PrivateVault? (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits`, `agent_dna.messages`, `agent_dna.signer_python` | 1: `agent_dna.cli` |
 | `agent_dna.decision_recorder` | DecisionRecorder — the single seam between enforcement and audit | `agent_dna.decision`, `agent_dna.decision_graph`, `agent_dna.decision_record`, `agent_dna.execution_record`, `agent_dna.trace` | 1: `agent_dna.composition` |
 | `agent_dna.decoys` | Decoys on the agent's path (ADR 0068, "Maya") | `agent_dna.decoys.registry`, `agent_dna.decoys.values` | 1: `api.server` |
 | `agent_dna.decoys.cli` | ``pv decoys``: plant decoys, check a value, run the payout simulator | `agent_dna.decoys.mint`, `agent_dna.decoys.registry`, `agent_dna.decoys.simulator`, `agent_dna.decoys.values` | 1: `agent_dna.cli` |
-| `agent_dna.decoys.ledger` | Decoy incidents: chained, signed events beside the decision store | `agent_dna.decoys.registry`, `agent_dna.pg_compat` | 1: `api.server` |
+| `agent_dna.decoys.ledger` | Decoy incidents: chained, signed events beside the decision store | `agent_dna.pg_compat`, `agent_dna.signer_python` | 1: `api.server` |
 | `agent_dna.decoys.mint` | Mint decoy records and keys, each unique to where it will be planted | `agent_dna.decoys.registry`, `agent_dna.decoys.values` | 1: `agent_dna.decoys.cli` |
-| `agent_dna.decoys.registry` | Where the decoys are, and what touching one means (``pv-decoys/0.1``) | `agent_dna.decoys.values` | 5: `agent_dna.decoys`, `agent_dna.decoys.cli`, `agent_dna.decoys.ledger`, `agent_dna.decoys.mint`, `api.server` |
+| `agent_dna.decoys.registry` | Where the decoys are, and what touching one means (``pv-decoys/0.2``) | `agent_dna.decoys.values` | 4: `agent_dna.decoys`, `agent_dna.decoys.cli`, `agent_dna.decoys.mint`, `api.server` |
 | `agent_dna.decoys.report` | An incident report draft, built only from an incident's signed events | nothing in the core | 1: `api.server` |
 | `agent_dna.decoys.simulator` | A payout API that only decoy keys reach, and that never moves money | nothing in the core | 1: `agent_dna.decoys.cli` |
 | `agent_dna.decoys.values` | What a decoy value is, and how a value in an action is matched to one | `agent_dna.envelope_custody`, `agent_dna.key_custody` | 5: `agent_dna.decoys`, `agent_dna.decoys.cli`, `agent_dna.decoys.mint`, `agent_dna.decoys.registry`, `api.server` |
@@ -163,7 +163,7 @@ flowchart BT
 | `agent_dna.consensus.signing` | HMAC-SHA256 vote signing | nothing in the core | 3: `agent_dna.consensus.byzantine`, `agent_dna.consensus.checker`, `agent_dna.consensus.secure_quorum` |
 | `agent_dna.consensus.weighted_quorum` | Weighted quorum voting | nothing in the core | 1: `agent_dna.consensus` |
 | `agent_dna.control_posture` | Operator-controlled enforcement posture recorded into decision evidence | `agent_dna.decision`, `agent_dna.evidence` | 5: `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decision`, `agent_dna.permit_evidence`, `api.server` |
-| `agent_dna.decision` | Unified Runtime Decision Engine | `agent_dna.advisory`, `agent_dna.amount`, `agent_dna.approval_bridge`, `agent_dna.control_posture`, `agent_dna.evidence`, `agent_dna.trace` | 17: `agent_dna`, `agent_dna.adapters_framework.base`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.connector.cross_agent`, ... |
+| `agent_dna.decision` | Unified Runtime Decision Engine | `agent_dna.advisory`, `agent_dna.amount`, `agent_dna.approval_bridge`, `agent_dna.control_posture`, `agent_dna.evidence`, `agent_dna.trace` | 18: `agent_dna`, `agent_dna.adapters_framework.base`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.connector.cross_agent`, ... |
 | `agent_dna.diff` | Behavioral Profile Diff Engine | `agent_dna.authorization`, `agent_dna.fingerprint`, `agent_dna.similarity` | 1: `agent_dna` |
 | `agent_dna.dynamics` | Behavior Dynamics Model (BDM) | `agent_dna.trace` | 5: `agent_dna`, `agent_dna.fingerprint`, `agent_dna.scan.calibrate`, `agent_dna.scan.replay`, `agent_dna.scorer` |
 | `agent_dna.eav` | Vendored from UAAL's Enterprise Action Verification (EAV) engine | `agent_dna.eav.invariant_engine` | 1: `agent_dna.uaal_layer` |
@@ -268,14 +268,14 @@ flowchart BT
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `api.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 4: `agent_dna.checkpoint`, `agent_dna.key_lifecycle`, `agent_dna.quickstart`, `api.server` |
 | `agent_dna.signer_bridge` | Rust-backed signer bridge | `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.signer` |
-| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.envelope_custody`, `agent_dna.key_custody`, `agent_dna.pq_custody`, `agent_dna.pq_signing` | 9: `agent_dna.a2a.__main__`, `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.coverage`, `agent_dna.mcp_control.keys`, ... |
+| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.envelope_custody`, `agent_dna.key_custody`, `agent_dna.pq_custody`, `agent_dna.pq_signing` | 10: `agent_dna.a2a.__main__`, `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.coverage`, `agent_dna.decoys.ledger`, ... |
 
 ## L1: Contracts and primitives
 
 | Module | What it is | Depends on (core) | Used by |
 |---|---|---|---|
 | `agent_dna.action_v01` | The canonical execution action, and its digest | `agent_dna.authority_v01` | 6: `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record`, `agent_dna.execution_v01`, `agent_dna.quickstart.approvals`, ... |
-| `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 11: `agent_dna`, `agent_dna.connector.cross_agent`, `agent_dna.decide_reservation`, `agent_dna.decision`, `agent_dna.lineage`, ... |
+| `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 12: `agent_dna`, `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decide_reservation`, `agent_dna.decision`, ... |
 | `agent_dna.amount` | Canonical monetary amount coercion | nothing in the core | 8: `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.eav.invariant_engine`, `agent_dna.grant_spend`, `agent_dna.grants`, ... |
 | `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 29: `agent_dna.action_v01`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, `agent_dna.authorize_binding`, `agent_dna.backup`, ... |
 | `agent_dna.connector.models` | Canonical connector contract. Every adapter (MCP, OpenAI SDK, | nothing in the core | 6: `agent_dna.connector`, `agent_dna.connector.adapters.mcp`, `agent_dna.connector.middleware`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |

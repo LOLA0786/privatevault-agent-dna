@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4144">
+<body data-pytest-collected="4250">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-14T07:20:00Z",
-  "generatorSeconds": 6.58,
+  "generatedAt": "2026-12-15T08:11:07Z",
+  "generatorSeconds": 7.01,
   "pytest": {
-    "collected": 4144,
+    "collected": 4250,
     "ok": true,
-    "lastLine": "4144 tests collected in 4.05s",
-    "collectSeconds": 4.05
+    "lastLine": "4250 tests collected in 4.21s",
+    "collectSeconds": 4.21
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2795,
-  "testFiles": 345,
+  "astTestNames": 2828,
+  "testFiles": 347,
   "modules": 232,
   "zeroImportModules": 52,
   "spineCoverage": {
@@ -238,7 +238,7 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1282,
+      "tests": 1299,
       "files": 87,
       "modules": [
         {
@@ -430,7 +430,7 @@ footer {
     },
     {
       "id": "approval",
-      "tests": 207,
+      "tests": 223,
       "files": 12,
       "modules": [
         {
@@ -478,7 +478,7 @@ footer {
     },
     {
       "id": "limits",
-      "tests": 168,
+      "tests": 169,
       "files": 19,
       "modules": [
         {
@@ -625,7 +625,7 @@ footer {
     },
     {
       "id": "dispatch",
-      "tests": 457,
+      "tests": 458,
       "files": 38,
       "modules": [
         {
@@ -770,8 +770,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3376,
-    "files": 227,
+    "tests": 3483,
+    "files": 230,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -791,7 +791,7 @@ footer {
       {
         "name": "agent_dna.sqlite_store",
         "path": "agent_dna/sqlite_store.py",
-        "testFileImports": 41
+        "testFileImports": 43
       },
       {
         "name": "agent_dna.decision_recorder",
@@ -891,6 +891,11 @@ footer {
       {
         "name": "agent_dna.approval_bridge",
         "path": "agent_dna/approval_bridge.py",
+        "testFileImports": 5
+      },
+      {
+        "name": "agent_dna.decoys",
+        "path": "agent_dna/decoys/__init__.py",
         "testFileImports": 5
       },
       {
@@ -1064,13 +1069,13 @@ footer {
         "testFileImports": 2
       },
       {
-        "name": "agent_dna.decoys",
-        "path": "agent_dna/decoys/__init__.py",
+        "name": "agent_dna.decoys.mint",
+        "path": "agent_dna/decoys/mint.py",
         "testFileImports": 2
       },
       {
-        "name": "agent_dna.decoys.mint",
-        "path": "agent_dna/decoys/mint.py",
+        "name": "agent_dna.decoys.simulator",
+        "path": "agent_dna/decoys/simulator.py",
         "testFileImports": 2
       },
       {
@@ -1216,11 +1221,6 @@ footer {
       {
         "name": "agent_dna.decoys.report",
         "path": "agent_dna/decoys/report.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.decoys.simulator",
-        "path": "agent_dna/decoys/simulator.py",
         "testFileImports": 1
       },
       {
@@ -1516,7 +1516,7 @@ footer {
     {
       "name": "agent_dna.sqlite_store",
       "path": "agent_dna/sqlite_store.py",
-      "testFileImports": 41
+      "testFileImports": 43
     },
     {
       "name": "agent_dna.apikeys",
@@ -1706,6 +1706,11 @@ footer {
     {
       "name": "agent_dna.approval_bridge",
       "path": "agent_dna/approval_bridge.py",
+      "testFileImports": 5
+    },
+    {
+      "name": "agent_dna.decoys",
+      "path": "agent_dna/decoys/__init__.py",
       "testFileImports": 5
     },
     {
@@ -1954,13 +1959,13 @@ footer {
       "testFileImports": 2
     },
     {
-      "name": "agent_dna.decoys",
-      "path": "agent_dna/decoys/__init__.py",
+      "name": "agent_dna.decoys.mint",
+      "path": "agent_dna/decoys/mint.py",
       "testFileImports": 2
     },
     {
-      "name": "agent_dna.decoys.mint",
-      "path": "agent_dna/decoys/mint.py",
+      "name": "agent_dna.decoys.simulator",
+      "path": "agent_dna/decoys/simulator.py",
       "testFileImports": 2
     },
     {
@@ -2191,11 +2196,6 @@ footer {
     {
       "name": "agent_dna.decoys.report",
       "path": "agent_dna/decoys/report.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.decoys.simulator",
-      "path": "agent_dna/decoys/simulator.py",
       "testFileImports": 1
     },
     {
@@ -2982,12 +2982,6 @@ footer {
           "astNames": 2
         },
         {
-          "path": "tests/test_decoy_lab.py",
-          "doc": "The decoy lab end to end (ADR 0068): examples/decoy_lab.",
-          "collected": 1,
-          "astNames": 1
-        },
-        {
           "path": "tests/test_demo_precedence_integrity.py",
           "doc": "The flagship demo must demonstrate what it says it demonstrates.",
           "collected": 13,
@@ -3554,6 +3548,31 @@ footer {
           "doc": "Multi-domain proof: a PROCUREMENT invariant pack on the SAME runtime.",
           "collected": 3,
           "astNames": 3
+        }
+      ]
+    },
+    {
+      "label": "Connector",
+      "isolated": false,
+      "imports": [
+        "agent_dna.apikeys",
+        "agent_dna.circuit_breaker",
+        "agent_dna.connector",
+        "agent_dna.decision_recorder",
+        "agent_dna.sqlite_store"
+      ],
+      "files": [
+        {
+          "path": "tests/connector/test_middleware.py",
+          "doc": "Connector middleware \u2014 zero mocks on the enforcement path.",
+          "collected": 7,
+          "astNames": 7
+        },
+        {
+          "path": "tests/connector/test_multi_agent_isolation.py",
+          "doc": "Multi-agent isolation through ONE connector \u2014 Engineering Standard",
+          "collected": 2,
+          "astNames": 2
         }
       ]
     },
@@ -5070,7 +5089,6 @@ footer {
         "agent_dna.approval_v01",
         "agent_dna.decoys",
         "agent_dna.decoys.ledger",
-        "agent_dna.decoys.mint",
         "agent_dna.decoys.report",
         "agent_dna.pg_compat",
         "agent_dna.pg_store",
@@ -5080,9 +5098,9 @@ footer {
       "files": [
         {
           "path": "tests/test_decoys_api.py",
-          "doc": "Decoys on the decide path (ADR 0068).",
-          "collected": 11,
-          "astNames": 11
+          "doc": "Decoys on the decide path, sightings and incidents (ADR 0068).",
+          "collected": 27,
+          "astNames": 23
         }
       ]
     },
@@ -5248,43 +5266,6 @@ footer {
           "doc": "MCP adapter integration \u2014 real MCPServer server, real in-memory MCP",
           "collected": 8,
           "astNames": 4
-        }
-      ]
-    },
-    {
-      "label": "Connector",
-      "isolated": false,
-      "imports": [
-        "agent_dna.apikeys",
-        "agent_dna.circuit_breaker",
-        "agent_dna.connector",
-        "agent_dna.decision_recorder"
-      ],
-      "files": [
-        {
-          "path": "tests/connector/test_middleware.py",
-          "doc": "Connector middleware \u2014 zero mocks on the enforcement path.",
-          "collected": 6,
-          "astNames": 6
-        }
-      ]
-    },
-    {
-      "label": "Connector",
-      "isolated": false,
-      "imports": [
-        "agent_dna.apikeys",
-        "agent_dna.circuit_breaker",
-        "agent_dna.connector",
-        "agent_dna.decision_recorder",
-        "agent_dna.sqlite_store"
-      ],
-      "files": [
-        {
-          "path": "tests/connector/test_multi_agent_isolation.py",
-          "doc": "Multi-agent isolation through ONE connector \u2014 Engineering Standard",
-          "collected": 2,
-          "astNames": 2
         }
       ]
     },
@@ -6215,14 +6196,15 @@ footer {
       "imports": [
         "agent_dna.cli",
         "agent_dna.decoys",
-        "agent_dna.decoys.mint"
+        "agent_dna.decoys.mint",
+        "agent_dna.decoys.simulator"
       ],
       "files": [
         {
           "path": "tests/test_decoys.py",
-          "doc": "Decoys: values, the registry and minting (ADR 0068).",
-          "collected": 44,
-          "astNames": 14
+          "doc": "Decoys: values, the sealed registry and minting (ADR 0068).",
+          "collected": 61,
+          "astNames": 18
         }
       ]
     },
@@ -6855,14 +6837,61 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.decoys"
+      ],
+      "files": [
+        {
+          "path": "tests/test_decoy_matching.py",
+          "doc": "Matching a planted value however it is written, in bounded time (ADR 0068).",
+          "collected": 60,
+          "astNames": 5
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.decoys",
+        "agent_dna.decoys.mint"
+      ],
+      "files": [
+        {
+          "path": "tests/decoy_world.py",
+          "doc": "Shared decoy test material (ADR 0068): a mint spec whose every source is",
+          "collected": 0,
+          "astNames": 0
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.decoys",
+        "agent_dna.sqlite_store"
+      ],
+      "files": [
+        {
+          "path": "tests/test_decoy_lab.py",
+          "doc": "The decoy lab end to end (ADR 0068): examples/decoy_lab.",
+          "collected": 7,
+          "astNames": 6
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.decoys.simulator"
       ],
       "files": [
         {
           "path": "tests/test_decoy_simulator.py",
           "doc": "The payout simulator that decoy keys lead to (ADR 0068).",
-          "collected": 6,
-          "astNames": 6
+          "collected": 12,
+          "astNames": 12
         }
       ]
     },
@@ -7695,6 +7724,15 @@ footer {
       "collected": 27
     },
     {
+      "path": "tests/test_decoys_api.py",
+      "doc": "Decoys on the decide path, sightings and incidents (ADR 0068).",
+      "stages": [
+        "identity",
+        "approval"
+      ],
+      "collected": 27
+    },
+    {
       "path": "tests/test_indexed_reads.py",
       "doc": "Routine reads are indexed queries, not a rebuild of the ledger (ADR 0029).",
       "stages": [
@@ -7977,15 +8015,6 @@ footer {
       "collected": 11
     },
     {
-      "path": "tests/test_decoys_api.py",
-      "doc": "Decoys on the decide path (ADR 0068).",
-      "stages": [
-        "identity",
-        "approval"
-      ],
-      "collected": 11
-    },
-    {
       "path": "tests/test_wire_action_binding.py",
       "doc": "Action parameters and wire bytes must be the same purchase under a named serializer.",
       "stages": [
@@ -8103,6 +8132,16 @@ footer {
       "collected": 8
     },
     {
+      "path": "tests/connector/test_middleware.py",
+      "doc": "Connector middleware \u2014 zero mocks on the enforcement path.",
+      "stages": [
+        "identity",
+        "limits",
+        "dispatch"
+      ],
+      "collected": 7
+    },
+    {
       "path": "tests/receiver/test_receiver_http.py",
       "doc": "Receiver gate over HTTP, and the agent-side sidecar presenting the permit.",
       "stages": [
@@ -8150,16 +8189,6 @@ footer {
         "dispatch"
       ],
       "collected": 7
-    },
-    {
-      "path": "tests/connector/test_middleware.py",
-      "doc": "Connector middleware \u2014 zero mocks on the enforcement path.",
-      "stages": [
-        "identity",
-        "limits",
-        "dispatch"
-      ],
-      "collected": 6
     },
     {
       "path": "tests/gateway/test_gateway_mcp_compat.py",

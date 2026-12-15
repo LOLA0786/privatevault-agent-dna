@@ -27,10 +27,13 @@ SCOPE (added for third-party audit access):
   key does not include: running the runtime is not a licence to read
   what agents said to each other, so the operator issues this key to
   whoever may.
-* scope="decoys" (ADR 0068) is valid ONLY for the decoy endpoints: reporting
-  a sighting and reading incidents. A "full" key does not include it: an
-  agent that could ask whether a value is planted could test what it stole
-  before using it.
+* scope="decoys:report" (ADR 0068) is valid ONLY for reporting a decoy
+  sighting, and the answer is the same whatever was reported: the key the
+  payout simulator and the bank's mail, SMS and payment systems hold.
+* scope="decoys:read" (ADR 0068) is valid ONLY for reading decoy incidents:
+  the security team's key. A "full" key includes neither: an agent that
+  could ask whether a value is planted could test what it stole before
+  using it.
 """
 
 from __future__ import annotations
@@ -44,7 +47,15 @@ from pathlib import Path
 from agent_dna.identity import identity_collisions
 
 KEYS_ENV = "PV_API_KEYS_FILE"
-VALID_SCOPES = {"full", "audit", "messages", "decoys"}
+DECOYS_REPORT_SCOPE = "decoys:report"
+DECOYS_READ_SCOPE = "decoys:read"
+VALID_SCOPES = {"full", "audit", "messages", DECOYS_REPORT_SCOPE, DECOYS_READ_SCOPE}
+# PR 295 had one "decoys" scope; it answered whether a reported value was
+# planted, so it is refused rather than mapped to either half.
+_RETIRED_SCOPES = {
+    "decoys": 'the "decoys" scope was split into "decoys:report" and '
+    '"decoys:read" (ADR 0068); issue a new key for each use',
+}
 
 
 def _hash(key: str) -> str:
@@ -56,7 +67,10 @@ def generate_key(name: str, scope: str = "full") -> dict[str, str]:
     scope="audit": read-only, verify/export endpoints only -- the
     credential to hand a third-party auditor.
     scope="messages": kept channel messages only (ADR 0063).
-    scope="decoys": decoy sightings and incidents only (ADR 0068)."""
+    scope="decoys:report" / "decoys:read": report decoy sightings / read
+    decoy incidents, and nothing else (ADR 0068)."""
+    if scope in _RETIRED_SCOPES:
+        raise ValueError(_RETIRED_SCOPES[scope])
     if scope not in VALID_SCOPES:
         raise ValueError(f"scope must be one of {VALID_SCOPES}, got {scope!r}")
     key = f"pv_{secrets.token_urlsafe(32)}"
@@ -73,6 +87,8 @@ def _normalize_entry(entry: str | dict) -> dict[str, str]:
     scope = entry.get("scope", "full")
     if not name:
         raise ValueError(f"key entry missing 'name': {entry}")
+    if scope in _RETIRED_SCOPES:
+        raise ValueError(f"key entry {name!r}: {_RETIRED_SCOPES[scope]}")
     if scope not in VALID_SCOPES:
         raise ValueError(
             f"key entry {name!r} has invalid scope {scope!r}, "

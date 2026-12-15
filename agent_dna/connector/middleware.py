@@ -5,6 +5,8 @@ ConnectorMiddleware — the single enforcement path for every harness.
         -> identity (ApiKeyRegistry, scope must satisfy "full";
            an audit-scoped key must NEVER exercise enforcement)
         -> AgentAction
+        -> a suspended agent (ADR 0068) is refused here, before the
+           engine, with the reply POST /v1/decide gives
         -> RuntimeMonitor.process (GuardedEngine: breaker pre-gate,
            then the L0..L6 precedence line; recorded + signed)
         -> ToolCallVerdict carrying the chain record_hash
@@ -25,8 +27,10 @@ from __future__ import annotations
 import threading
 import time
 
+from ..advisory import Severity
 from ..apikeys import ApiKeyRegistry
 from ..authority_v01 import AuthorityFormatError, canonicalize
+from ..decision import Decision, DecisionResult
 from ..dispatch_context_v01 import AUDIT_ONLY_SERIALIZATION
 from ..runtime import RuntimeMonitor
 from ..trace import AgentAction
@@ -71,6 +75,10 @@ def _authority_safe_parameters(arguments: dict) -> dict:
     out = convert(dict(arguments))
     canonicalize(out)
     return out
+
+
+# What any suspended agent is told, here as on POST /v1/decide.
+SUSPENDED_REASON = "AGENT_SUSPENDED: {agent} is suspended"
 
 
 class ConnectorMiddleware:
@@ -175,11 +183,16 @@ class ConnectorMiddleware:
             )
         monitor, lock = self._monitor_for(agent_id)
         with lock:
-            result = monitor.process(
-                action,
-                evidence=request.evidence,
-                approval=request.approval,
-                approval_context=approval_context,
+            suspended = self._suspended(agent_id, request.tool)
+            result = (
+                suspended
+                if suspended is not None
+                else monitor.process(
+                    action,
+                    evidence=request.evidence,
+                    approval=request.approval,
+                    approval_context=approval_context,
+                )
             )
             result = self._cross_agent_escalate(request, agent_id, result)
             from ..control_posture import (
@@ -224,6 +237,26 @@ class ConnectorMiddleware:
             agent_id=agent_id,
             record_hash=rec.record_hash,
             signed=rec.record_hash in self.recorder.envelopes,
+        )
+
+    def _suspended(self, agent_id: str, capability: str) -> DecisionResult | None:
+        """ADR 0068: an agent suspended in the store this middleware records
+        to (by the tripwire on ``POST /v1/decide``, sharing that store) is
+        refused before the engine weighs the call, so it spends no grant and
+        consumes no approval. The middleware does not look for decoys
+        itself."""
+        store = getattr(self.recorder, "store", None)
+        suspension_of = getattr(store, "suspension_of", None)
+        if suspension_of is None or suspension_of("agent", agent_id) is None:
+            return None
+        return DecisionResult(
+            decision=Decision.BLOCK,
+            triggered_by="authorization",
+            reason=SUSPENDED_REASON.format(agent=agent_id),
+            capability=capability,
+            agent_id=agent_id,
+            drift_score=0.0,
+            severity=Severity.CRITICAL,
         )
 
     # -- cross-agent invariants: escalation-only ------------------------
