@@ -93,10 +93,13 @@ six hours.
   path: the payout simulator, and the bank's mail, SMS and payment systems.
   The answer is `202 {}` whatever was reported, and the sighting is checked
   after it is sent; each carries a `sighting_id` remembered for a week per
-  reporter (forgotten again if the sighting cannot be written after three
-  tries, so sending it again records it), and reporters are rate-limited. A
-  reporter may say when it saw the value (`observed_at`, its own clock),
-  kept beside the time the sighting was recorded. Planted values in a
+  reporter, and reporters are rate-limited. A sighting is stored before it
+  is answered and kept until it has been checked, so a `202` is not lost
+  when recording it fails (revised after the PR 299 review: it had been
+  released instead, after the reporter had already let it go). A reporter
+  may say when it saw the value (`observed_at`, its own clock, within the
+  last 30 days and the next 5 minutes), kept beside the time the sighting
+  was recorded. Planted values in a
   sighting's detail are redacted before it is signed. Touches join one
   incident when they share any link seen in the last day (a planted place,
   agent, credential, payee or execution), and each touch refreshes its

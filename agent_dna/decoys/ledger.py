@@ -48,6 +48,7 @@ _DOMAIN = b"pv-decoy-event/0.1\x00"
 JOIN_WINDOW_SECONDS = 86_400
 QUIET_WINDOW_SECONDS = 3_600
 SIGHTING_MEMORY_SECONDS = 7 * 86_400  # a sighting id is refused again for a week
+SIGHTING_LEASE_SECONDS = 60  # a stored sighting being checked is not taken twice
 MAX_DETAIL_BYTES = 16_384
 RESERVED = frozenset({"spec", "seq", "prev_event_hash", "kind", "occurred_at"})
 
@@ -86,6 +87,17 @@ CREATE TABLE IF NOT EXISTS decoy_sightings (
     PRIMARY KEY (reporter, sighting_id)
 );
 CREATE INDEX IF NOT EXISTS decoy_sightings_age ON decoy_sightings (received_at);
+CREATE TABLE IF NOT EXISTS decoy_sighting_outbox (
+    reporter    TEXT NOT NULL,
+    sighting_id TEXT NOT NULL,
+    received_at REAL NOT NULL,
+    body        TEXT NOT NULL,
+    lease_until REAL NOT NULL DEFAULT 0,
+    tries       INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (reporter, sighting_id)
+);
+CREATE INDEX IF NOT EXISTS decoy_sighting_outbox_age
+    ON decoy_sighting_outbox (received_at);
 """
 
 
@@ -192,10 +204,17 @@ class DecoyLedger:
         return incident
 
     def append(
-        self, kind: str, body: Mapping[str, Any], *, now: float | None = None
+        self,
+        kind: str,
+        body: Mapping[str, Any],
+        *,
+        now: float | None = None,
+        sighting: tuple[str, str] | None = None,
     ) -> dict[str, Any]:
         """Chain and sign one event. The chain's own fields are set last, so
-        nothing in ``body`` can stand in for them."""
+        nothing in ``body`` can stand in for them. ``sighting`` (reporter,
+        sighting id) lets that stored sighting go in the same write, so a
+        sighting is recorded once even if its check is run again."""
         if RESERVED & set(body):
             raise ValueError(f"{sorted(RESERVED & set(body))} are set by the ledger")
         moment = time.time() if now is None else now
@@ -236,6 +255,12 @@ class DecoyLedger:
                     moment,
                 ),
             )
+            if sighting is not None:
+                conn.execute(
+                    "DELETE FROM decoy_sighting_outbox WHERE reporter = ? "
+                    "AND sighting_id = ?",
+                    sighting,
+                )
             conn.commit()
         except Exception:
             conn.rollback()
@@ -265,12 +290,19 @@ class DecoyLedger:
             raise
         return int(row[0])
 
-    def claim_sighting(
-        self, reporter: str, sighting_id: str, *, now: float | None = None
+    def accept_sighting(
+        self,
+        reporter: str,
+        sighting_id: str,
+        body: Mapping[str, Any],
+        *,
+        now: float | None = None,
     ) -> bool:
-        """True the first time a reporter sends this sighting id (in a week).
-        A sighting that then cannot be recorded is released again
-        (``release_sighting``), so sending it again records it."""
+        """Store a sighting before it is answered: its id, remembered for a
+        week so a sighting sent twice is recorded once, and the sighting
+        itself, kept until it has been checked (``lease_sightings``,
+        ``finish_sighting``). Both or neither. False for an id already
+        seen; an exception when nothing could be stored."""
         moment = time.time() if now is None else now
         conn = self._conn
         conn.execute("BEGIN IMMEDIATE")
@@ -284,6 +316,11 @@ class DecoyLedger:
                 "VALUES (?, ?, ?)",
                 (reporter, sighting_id, moment),
             )
+            conn.execute(
+                "INSERT INTO decoy_sighting_outbox "
+                "(reporter, sighting_id, received_at, body) VALUES (?, ?, ?, ?)",
+                (reporter, sighting_id, moment, json.dumps(dict(body))),
+            )
             conn.commit()
         except sqlite3.IntegrityError:
             conn.rollback()
@@ -293,15 +330,46 @@ class DecoyLedger:
             raise
         return True
 
-    def release_sighting(self, reporter: str, sighting_id: str) -> None:
-        """Forget a claimed sighting id: for a sighting that could not be
-        recorded, so the reporter sending it again is not taken for a
-        replay."""
+    def lease_sightings(
+        self, *, now: float | None = None, limit: int = 100
+    ) -> list[tuple[str, str, dict[str, Any]]]:
+        """Stored sightings not yet checked, oldest first, each taken for
+        ``SIGHTING_LEASE_SECONDS``: one that is not finished in that time
+        (its check failed, or the process died) is taken again later."""
+        moment = time.time() if now is None else now
+        conn = self._conn
+        rows = conn.execute(
+            "SELECT reporter, sighting_id, body FROM decoy_sighting_outbox "
+            "WHERE lease_until <= ? ORDER BY received_at LIMIT ?",
+            (moment, limit),
+        ).fetchall()
+        taken = []
+        for reporter, sighting_id, body in rows:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                cursor = conn.execute(
+                    "UPDATE decoy_sighting_outbox SET lease_until = ?, "
+                    "tries = tries + 1 WHERE reporter = ? AND sighting_id = ? "
+                    "AND lease_until <= ?",
+                    (moment + SIGHTING_LEASE_SECONDS, reporter, sighting_id, moment),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            if cursor.rowcount == 1:
+                taken.append((reporter, sighting_id, json.loads(body)))
+        return taken
+
+    def finish_sighting(self, reporter: str, sighting_id: str) -> None:
+        """A stored sighting has been checked (and recorded if it held a
+        planted value): it is no longer kept. Its id is still remembered."""
         conn = self._conn
         conn.execute("BEGIN IMMEDIATE")
         try:
             conn.execute(
-                "DELETE FROM decoy_sightings WHERE reporter = ? AND sighting_id = ?",
+                "DELETE FROM decoy_sighting_outbox WHERE reporter = ? "
+                "AND sighting_id = ?",
                 (reporter, sighting_id),
             )
             conn.commit()
@@ -309,7 +377,12 @@ class DecoyLedger:
             conn.rollback()
             raise
 
-    # ---- reads -------------------------------------------------------------
+    def waiting_sightings(self) -> int:
+        """How many stored sightings have not been checked yet."""
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM decoy_sighting_outbox"
+        ).fetchone()
+        return int(row[0])
 
     def _rows(self, sql: str, params: tuple[Any, ...]) -> list[dict[str, Any]]:
         rows = self._conn.execute(sql, params).fetchall()

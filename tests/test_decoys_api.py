@@ -41,12 +41,17 @@ Claims -> tests:
   - A client address is kept but joins nothing: two touches from one address
     are two incidents, neither shown past due (PR 298 review 3)
     -> test_an_address_two_touches_share_joins_nothing
-  - A sighting that cannot be recorded is tried again, then released, so
-    sending it again records it rather than counting as a replay (PR 298
-    review 5) -> test_a_sighting_that_cannot_be_recorded_can_be_sent_again
+  - A sighting is stored before it is answered (a 202 means it is kept,
+    a 503 that nothing was), and one whose check fails stays stored and is
+    checked again, after the next sighting, when incidents are read, or at
+    start-up, and recorded once (PR 298 review 5, PR 299 review N3)
+    -> test_a_sighting_is_stored_before_it_is_answered,
+       test_a_stored_sighting_is_checked_after_a_restart
   - A reporter may say when it saw a value: kept beside the time recorded,
-    labelled as the reporter's, shown in the draft; a time without a zone is
-    refused (PR 298 review L2) -> test_a_sighting_keeps_when_its_reporter_saw_it
+    labelled as the reporter's, shown in the draft; a time without a zone,
+    or outside the last 30 days and the next 5 minutes, is refused before
+    anything is stored, so the corrected sighting can be sent again (PR 298
+    review L2, PR 299 review N2) -> test_a_sighting_keeps_when_its_reporter_saw_it
   - Events are signed and the signatures checked; a rewritten chain is
     caught; deleting the newest events is caught against a head kept
     elsewhere; the chain's own fields cannot be overwritten (review M4)
@@ -91,7 +96,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,6 +109,7 @@ from agent_dna.apikeys import (
 )
 from agent_dna.approval_v01 import approval_artifact_digest
 from agent_dna.decoys import DecoyKey, DecoyRegistry, DecoyRegistryError
+from agent_dna.decoys import ledger as ledger_module
 from agent_dna.decoys.ledger import DecoyLedger
 from agent_dna.decoys.report import incident_report
 from agent_dna.signer_python import generate_keypair
@@ -559,25 +565,22 @@ def test_an_address_two_touches_share_joins_nothing(bank):
         assert old != new
 
 
-def test_a_sighting_that_cannot_be_recorded_can_be_sent_again(bank):
+def test_a_sighting_is_stored_before_it_is_answered(bank):
     payout = {"sighting_id": "sim-0001", "values": [bank["key"]], "where": "payout-api"}
     mail = {
         "sighting_id": "mail-0001",
         "values": [bank["rows"][1]["email"]],
         "where": "mail-gateway",
     }
+    # a stored sighting whose check fails is taken again at once here
+    bank["monkeypatch"].setattr(ledger_module, "SIGHTING_LEASE_SECONDS", 0)
     with bank["client"]() as (c, server):
-        waits = (0.0, 0.0, 0.0)  # no sleeping between tries here
-        bank["monkeypatch"].setattr(
-            server, "SIGHTING_WRITE_WAITS", waits, raising=False
-        )
         ledger = server.state["decoy_ledger"]
         append = ledger.append
-        failures = {"left": 1}
+        down = {"now": True}
 
         def flaky(*args, **kwargs):
-            if failures["left"]:
-                failures["left"] -= 1
+            if down["now"]:
                 raise sqlite3.OperationalError("database is locked")
             return append(*args, **kwargs)
 
@@ -586,41 +589,91 @@ def test_a_sighting_that_cannot_be_recorded_can_be_sent_again(bank):
         def recorded() -> int:
             return sum(i["events"] for i in _incidents(c, bank))
 
-        assert _report(c, bank, payout).status_code == 202
-        assert recorded() == 1  # failed once, recorded on the next try
-        failures["left"] = 99  # down for longer than the tries
+        assert _report(c, bank, payout).status_code == 202  # stored, not recorded
+        assert ledger.waiting_sightings() == 1
+        assert recorded() == 0  # reading incidents checks it again: still down
+        down["now"] = False
+        assert recorded() == 1  # checked again, recorded, let go
+        assert ledger.waiting_sightings() == 0
+        assert _report(c, bank, payout).json() == {}  # sent again: a replay
+        assert recorded() == 1
+        # nothing could be stored: a 503, so the reporter sends it again
+        accept = ledger.accept_sighting
+
+        def full(*args, **kwargs):
+            raise sqlite3.OperationalError("disk I/O error")
+
+        bank["monkeypatch"].setattr(ledger, "accept_sighting", full)
+        refused = _report(c, bank, mail)
+        assert refused.status_code == 503
+        assert "send it again" in refused.json()["detail"]
+        bank["monkeypatch"].setattr(ledger, "accept_sighting", accept)
         assert _report(c, bank, mail).status_code == 202
-        assert recorded() == 1  # not recorded, and released
-        failures["left"] = 0
-        assert _report(c, bank, mail).json() == {}  # sent again: recorded
         assert recorded() == 2
-        assert _report(c, bank, mail).json() == {}  # now it is a replay
-        assert recorded() == 2
+
+
+def test_a_stored_sighting_is_checked_after_a_restart(bank):
+    payout = {"sighting_id": "sim-0002", "values": [bank["key"]], "where": "payout-api"}
+    bank["monkeypatch"].setattr(ledger_module, "SIGHTING_LEASE_SECONDS", 0)
+    with bank["client"]() as (c, server):
+        ledger = server.state["decoy_ledger"]
+
+        def down(*args, **kwargs):
+            raise sqlite3.OperationalError("database is locked")
+
+        bank["monkeypatch"].setattr(ledger, "append", down)
+        assert _report(c, bank, payout).status_code == 202
+        assert ledger.waiting_sightings() == 1
+    with bank["client"]() as (c, server):  # start-up checks what was stored
+        assert server.state["decoy_ledger"].waiting_sightings() == 0
+        assert sum(i["events"] for i in _incidents(c, bank)) == 1
 
 
 def test_a_sighting_keeps_when_its_reporter_saw_it(bank):
     base = {"values": [bank["key"]], "where": "payout-api"}
+    now = datetime.now(UTC)
+    yesterday = (now - timedelta(days=1)).replace(microsecond=250_000)
+    two_days = (now - timedelta(days=2)).replace(microsecond=500_000)
+    ist = timezone(timedelta(hours=5, minutes=30))
     with bank["client"]() as (c, _):
         late = {**base, "sighting_id": "sim-late"}
-        late["observed_at"] = "2026-12-14T11:29:31.25+05:30"
+        late["observed_at"] = yesterday.astimezone(ist).isoformat()
         assert _report(c, bank, late).status_code == 202
-        epoch = {**base, "sighting_id": "sim-epoch", "observed_at": 1_797_200_000.5}
+        epoch = {**base, "sighting_id": "sim-epoch"}
+        epoch["observed_at"] = two_days.timestamp()
         assert _report(c, bank, epoch).status_code == 202
         (incident,) = _incidents(c, bank)
         detail = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
         assert [e["observed_at"] for e in detail["events"]] == [
-            "2026-12-14T05:59:31.250000Z",
-            "2026-12-13T22:13:20.500000Z",
+            yesterday.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            two_days.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         ]
         # recorded now, later than the reporter saw them
         assert all(e["occurred_at"] > e["observed_at"] for e in detail["events"])
         assert (
-            "(the reporter saw it at 2026-12-14 05:59:31.250 UTC, by its own clock)"
-            in detail["report"]["text"]
+            f"(the reporter saw it at {yesterday:%Y-%m-%d %H:%M:%S}.250 UTC, by its "
+            "own clock)" in detail["report"]["text"]
         )
-        naive = {**base, "sighting_id": "sim-naive"}
-        naive["observed_at"] = "2026-12-14T05:59:31"
-        assert _report(c, bank, naive).status_code == 422
+        # outside the window (30 days back, 5 minutes ahead), or without a
+        # zone: refused before anything is stored (PR 299 review N2)
+        for n, seen in enumerate(
+            (
+                "0001-01-01T00:00:00Z",
+                "0500-06-01T00:00:00Z",
+                "2099-01-01T00:00:00Z",
+                "9999-12-31T23:59:59Z",
+                (now - timedelta(days=31)).isoformat(),
+                (now + timedelta(minutes=10)).isoformat(),
+                yesterday.replace(tzinfo=None).isoformat(),
+            )
+        ):
+            odd = {**base, "sighting_id": f"sim-odd-{n}", "observed_at": seen}
+            assert _report(c, bank, odd).status_code == 422, seen
+        assert sum(i["events"] for i in _incidents(c, bank)) == 2
+        # a corrected sighting sent again is recorded, not taken for a replay
+        fixed = {**base, "sighting_id": "sim-odd-0", "observed_at": now.isoformat()}
+        assert _report(c, bank, fixed).status_code == 202
+        assert sum(i["events"] for i in _incidents(c, bank)) == 3
 
 
 def test_sightings_say_nothing_back(bank):
@@ -1061,8 +1114,13 @@ def test_incidents_and_suspensions_on_postgresql(dsn):
         assert ledgers[0].verify() == []
         incidents = ledgers[1].incidents()
         assert sorted(i["events"] for i in incidents) == [10, 10]  # one per place
-        assert ledgers[0].claim_sighting("sim", "s-1") is True
-        assert ledgers[1].claim_sighting("sim", "s-1") is False
+        assert ledgers[0].accept_sighting("sim", "s-1", {"values": ["x"]}) is True
+        assert ledgers[1].accept_sighting("sim", "s-1", {"values": ["x"]}) is False
+        taken = ledgers[1].lease_sightings()
+        assert taken == [("sim", "s-1", {"values": ["x"]})]
+        assert ledgers[0].lease_sightings() == []  # leased to the other
+        ledgers[1].finish_sighting("sim", "s-1")
+        assert ledgers[0].waiting_sightings() == 0
         assert [ledgers[n % 2].note_quiet("batch") for n in range(3)] == [1, 2, 3]
         assert stores[0].suspension_of("agent", "collections-agent") is None
         stores[0].suspend(

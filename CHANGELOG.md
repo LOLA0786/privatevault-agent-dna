@@ -89,10 +89,12 @@ and a named test that runs in CI.
   like a payout API (references shaped by mode, a drawn balance, reversals
   that pay back, state across restarts). It blocks nothing and moves no
   money; it reports each attempt's destination account in the background.
-  Sightings answer `202 {}` with a `decoys:report` key, are recorded once
-  per `sighting_id` (released to be sent again if they cannot be written
-  after three tries), may say when the reporter saw them (`observed_at`,
-  which the simulator sends), and join one incident through a shared planted
+  Sightings answer `202 {}` with a `decoys:report` key once they are
+  stored (`503` when nothing could be), are checked after the answer and
+  kept until they are, recorded once per `sighting_id`, may say when the
+  reporter saw them (`observed_at`, which the simulator sends, refused with
+  a `422` outside the last 30 days and the next 5 minutes), and join one
+  incident through a shared planted
   place, agent, credential, payee or execution, not a client address, which
   many clients share; incidents are read with a `decoys:read` key, as
   chained, signed events timed to the microsecond.
