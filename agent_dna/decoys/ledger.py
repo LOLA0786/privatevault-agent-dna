@@ -268,7 +268,9 @@ class DecoyLedger:
     def claim_sighting(
         self, reporter: str, sighting_id: str, *, now: float | None = None
     ) -> bool:
-        """True the first time a reporter sends this sighting id (in a week)."""
+        """True the first time a reporter sends this sighting id (in a week).
+        A sighting that then cannot be recorded is released again
+        (``release_sighting``), so sending it again records it."""
         moment = time.time() if now is None else now
         conn = self._conn
         conn.execute("BEGIN IMMEDIATE")
@@ -290,6 +292,22 @@ class DecoyLedger:
             conn.rollback()
             raise
         return True
+
+    def release_sighting(self, reporter: str, sighting_id: str) -> None:
+        """Forget a claimed sighting id: for a sighting that could not be
+        recorded, so the reporter sending it again is not taken for a
+        replay."""
+        conn = self._conn
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                "DELETE FROM decoy_sightings WHERE reporter = ? AND sighting_id = ?",
+                (reporter, sighting_id),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
     # ---- reads -------------------------------------------------------------
 

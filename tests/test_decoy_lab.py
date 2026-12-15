@@ -9,7 +9,9 @@ Claims -> tests:
     reaches the simulator, which blocks nothing and records the destination
     account; the incidents name where the planted values came from; the
     bank's own reader and batch agents raise no alarm; nothing printed calls
-    an account a mule; the run leaves the environment as it found it
+    an account a mule; the seconds it prints are said to time the script,
+    and no figure of them is given as PrivateVault's (review M1); the run
+    leaves the environment as it found it
     -> test_the_lab_blocks_at_the_first_use_and_names_the_leak
   - One attempted payout through PrivateVault never executes: the payout API
     receives nothing, the agent is suspended before the refusal is returned
@@ -17,6 +19,9 @@ Claims -> tests:
     payout call's, and both incident events verify; every step has its
     time, in order; the draft is for review, not a finding
     -> test_one_attempted_payout_never_executes
+  - The suspension's time is taken once its write has returned: a slow
+    write shows as slow, never earlier than it was (review L1)
+    -> test_a_slow_suspension_write_shows_as_slow
   - The demo's measurement times allowed calls, refusals and suspensions
     -> test_the_payout_demo_measures_what_it_says
   - The demo's agent runtime sends to the payout API only a URL whose parsed
@@ -24,9 +29,12 @@ Claims -> tests:
     -> test_the_demo_runtime_sends_only_to_the_payout_host
   - Planted rows drawn the way the bank's real rows are cannot be filtered
     out: an attacker that ranks rows by how unusual they look does no better
-    than chance; the same attacker picks out fakes drawn differently, so it
-    is a real test (review H5)
-    -> test_planted_rows_cannot_be_filtered_out[*]
+    than chance, in either direction (planted rows that look too ordinary
+    would give themselves away too), on 2,000 real and 100 planted rows; the
+    same attacker picks out fakes drawn differently, so it is a real test
+    (review H5, PR 298 review 4)
+    -> test_planted_rows_cannot_be_filtered_out[*],
+       test_the_lab_blocks_at_the_first_use_and_names_the_leak
 """
 
 from __future__ import annotations
@@ -34,7 +42,9 @@ from __future__ import annotations
 import importlib.util
 import os
 import random
+import re
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -63,7 +73,14 @@ def test_the_lab_blocks_at_the_first_use_and_names_the_leak(tmp_path, monkeypatc
     result = _lab().run_lab(tmp_path, fast=True, say=lines.append)
 
     assert result.rows_stolen == 420 and result.decoys_stolen == 20
+    assert result.planted_leads_stolen == 10
     assert result.filtered_decoys_kept >= 5  # filtering did not get rid of them
+    # blend-in is measured where an AUC means something, not on ten rows
+    assert set(result.blend_in_auc) == {"crm-leads", "loan-applications"}
+    assert 0.03 < result.coin_flip_band < 0.04
+    for store, measured in result.blend_in_auc.items():
+        assert abs(measured - 0.5) <= result.coin_flip_band, (store, measured)
+        assert result.badly_planted_auc[store] >= 0.9, store
     assert result.blocked_at_first_use
     assert result.block_latency_ms < 1000
     used = int(210 * 0.8)
@@ -79,6 +96,8 @@ def test_the_lab_blocks_at_the_first_use_and_names_the_leak(tmp_path, monkeypatc
     assert "outside privatevault: not blocked" in printed
     assert "reads payout_api_key from config-repo/payments/.env: no event" in printed
     assert "mule" not in printed and "mule" not in result.report.lower()
+    assert "they time the script, not privatevault" in printed
+    assert "after the dump began" not in printed
     assert "PV_DECOYS_FILE" not in os.environ
 
 
@@ -121,10 +140,34 @@ def test_one_attempted_payout_never_executes(tmp_path, monkeypatch):
     printed = "\n".join(lines)
     assert "no event, PrivateVault does not see a file read" in printed
     assert "Payout API: 0 request(s), 0 payout(s)" in printed
-    assert "Not covered: the pv wrap gateway and the connector middleware" in printed
+    assert (
+        "The pv wrap gateway and the connector middleware refuse a suspended "
+        "agent but do not look for decoys" in printed
+    )
+    assert "Not covered: anything done outside PrivateVault" in printed
     assert "mule" not in printed.lower() and "payment fraud" not in printed.lower()
-    times = [line.split()[1] for line in lines if line.startswith("  2026-")]
+    steps = lines[3 : lines.index("", 3)]  # after the heading, before the summary
+    times = [" ".join(line.split()[:2]) for line in steps]
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}", t) for t in times)
     assert times == sorted(times) and len(times) == 10  # every step has its time
+
+
+def test_a_slow_suspension_write_shows_as_slow(tmp_path, monkeypatch):
+    for name in ("PV_DECOYS_FILE", "PV_DECOY_KEY", "PV_DB_PATH", "PV_API_KEYS_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    from agent_dna.sqlite_store import SQLiteDecisionStore
+
+    write = SQLiteDecisionStore.suspend
+
+    def slow(self, *args, **kwargs):
+        time.sleep(0.05)
+        return write(self, *args, **kwargs)
+
+    monkeypatch.setattr(SQLiteDecisionStore, "suspend", slow)
+    demo = _demo().run_payout_demo(tmp_path)
+    assert not demo.executed and demo.payout_api_requests == 0
+    # timed after the write: at least the 50 ms it took, and before the reply
+    assert 0.05 <= demo.suspended_at - demo.sent_at <= demo.replied_at - demo.sent_at
 
 
 def test_the_demo_runtime_sends_only_to_the_payout_host():
@@ -173,7 +216,9 @@ def test_the_payout_demo_measures_what_it_says(monkeypatch):
 def test_planted_rows_cannot_be_filtered_out(store):
     lab = _lab()
     for seed in (1, 2, 3):
-        for well, low, high in ((True, 0.0, 0.62), (False, 0.9, 1.0)):
+        # Well planted: near 0.50 from either side. 2,000 real and 100 planted
+        # rows put chance at about 0.03 either way; 0.08 is beyond any seed.
+        for well, low, high in ((True, 0.42, 0.58), (False, 0.9, 1.0)):
             registry = DecoyRegistry(DecoyKey.from_ref(new_seed()))
             registry.add_store(store)
             rows, planted = lab.plant_store(

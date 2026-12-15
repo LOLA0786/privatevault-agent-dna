@@ -491,12 +491,15 @@ def create_simulator(  # noqa: C901 - one API, checked the way a real one is
         }
 
     def sight(key: str, detail: dict[str, Any]) -> None:
+        # Stamped now: the courier may deliver it later (it retries every
+        # RETRY_SECONDS while PrivateVault cannot be reached).
         courier.put(
             {
                 "sighting_id": f"sim-{uuid.uuid4().hex}",
                 "values": [key],
                 "where": "payout-api",
                 "detail": detail,
+                "observed_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
             }
         )
 

@@ -876,6 +876,11 @@
   ],
   [
    "agent_dna.connector.middleware",
+   "agent_dna.advisory",
+   "top"
+  ],
+  [
+   "agent_dna.connector.middleware",
    "agent_dna.apikeys",
    "top"
   ],
@@ -903,6 +908,11 @@
    "agent_dna.connector.middleware",
    "agent_dna.control_posture",
    "lazy"
+  ],
+  [
+   "agent_dna.connector.middleware",
+   "agent_dna.decision",
+   "top"
   ],
   [
    "agent_dna.connector.middleware",
@@ -4601,7 +4611,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.opa": 2,
   "agent_dna.adapters_policy.skill_adapter": 1,
-  "agent_dna.advisory": 19,
+  "agent_dna.advisory": 20,
   "agent_dna.allowlist": 1,
   "agent_dna.amount": 8,
   "agent_dna.apikeys": 12,
@@ -4641,7 +4651,7 @@
   "agent_dna.coverage": 1,
   "agent_dna.decide_limits": 1,
   "agent_dna.decide_reservation": 1,
-  "agent_dna.decision": 32,
+  "agent_dna.decision": 33,
   "agent_dna.decision_graph": 5,
   "agent_dna.decision_record": 12,
   "agent_dna.decision_recorder": 11,
@@ -4862,7 +4872,7 @@
   "agent_dna.connector.adapters.mcp": 1,
   "agent_dna.connector.adapters.sidecar_transport": 1,
   "agent_dna.connector.cross_agent": 9,
-  "agent_dna.connector.middleware": 10,
+  "agent_dna.connector.middleware": 12,
   "agent_dna.consensus": 3,
   "agent_dna.consensus.byzantine": 2,
   "agent_dna.consensus.checker": 4,
