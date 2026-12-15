@@ -1,22 +1,24 @@
 """Decoy incidents: chained, signed events beside the decision store.
 
 Every touch that matters is an event (``pv-decoy-event/0.1``), chained by
-hash and signed with the runtime's receipt key, like channel events:
+hash, signed with the runtime's receipt key like channel events, and timed
+to the microsecond:
 
 * ``decide``: a decide carried a decoy; it was refused and its agent
   suspended. Written before the record is sealed, so an incident is never
   without its first event.
 * ``sealed``: the record that refusal was sealed as.
-* ``sighting``: a decoy was seen in use outside the decide path: the payout
-  simulator received a decoy key, or the bank's mail, SMS or payment
-  systems saw a decoy contact detail. Carries what was seen (for a payout:
-  the beneficiary the attacker tried to pay), with any planted value in it
-  redacted, and any bank logins to lock, which wait for a person.
+* ``sighting``: a decoy was seen in use outside the decide path, where
+  PrivateVault blocks nothing: the payout simulator received a decoy key, or
+  the bank's mail, SMS or payment systems saw a decoy contact detail.
+  Carries what was seen (for a payout: its destination account, whose holder
+  is not verified), with any planted value in it redacted, and any bank
+  logins to lock, which wait for a person.
 * ``skip``: a quiet agent's action on a decoy was stopped. Not an incident.
 
 Touches join one incident when they share any link seen in the last day: a
-planted place, an agent, a credential, a client address, a payee or an
-execution. Each touch refreshes its links, so an attack that goes on for
+planted place, an agent, a credential, a client address, a destination
+account or an execution. Each touch refreshes its links, so an attack that goes on for
 days stays one incident with a timeline.
 
 ``verify`` checks the chain and, given the runtime's public keys, every
@@ -33,6 +35,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Collection, Iterable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -97,7 +100,9 @@ def event_hash(event: Mapping[str, Any]) -> str:
 
 
 def _rfc3339(moment: float) -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(moment))
+    """UTC to the microsecond: an incident is read as a timeline, and two
+    events in one millisecond must still sort in the order they happened."""
+    return datetime.fromtimestamp(moment, UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def bounded_detail(detail: Any) -> dict[str, Any]:

@@ -26,9 +26,17 @@ def main() -> int:
         result = run_lab(Path(work), fast=args.fast)
     print()
     print(
-        f"Blocked at the first use of a planted value: {result.blocked_at_first_use} "
-        f"(the decide took {result.block_latency_ms:.1f} ms; "
-        f"{result.seconds_from_theft_to_block:.2f} s after the theft began)."
+        "Refused at the first use of a planted value through PrivateVault, the "
+        f"agent suspended in the same request: {result.blocked_at_first_use} "
+        f"(the refusal came back {result.block_latency_ms:.1f} ms after the call, "
+        f"in this process; {result.seconds_from_theft_to_block:.2f} s after the "
+        "dump began)."
+    )
+    print(
+        f"Payouts sent straight to the payout API with the stolen key: "
+        f"{result.payouts_attempted}, not blocked (that path does not go through "
+        "PrivateVault); the simulator recorded the destination account and moved "
+        "no money."
     )
     print(
         f"Real leads the attacker reached first: {result.allowed_before_block} "

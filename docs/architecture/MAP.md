@@ -30,7 +30,7 @@ flowchart LR
   n21["agent_dna/store<br/>1 modules"]
   n22["agent_dna/validation<br/>5 modules"]
   n23["api<br/>1 modules"]
-  n24["examples<br/>34 modules"]
+  n24["examples<br/>35 modules"]
   n25["experimental<br/>62 modules"]
   n26["rust/pv_runtime (PyO3)"]
   n27["tools<br/>49 modules"]
@@ -80,16 +80,16 @@ flowchart LR
   n23 -->|3| n14
   n23 -->|3| n15
   n23 -->|1| n20
-  n24 -->|102| n0
+  n24 -->|104| n0
   n24 -->|1| n5
   n24 -->|7| n6
-  n24 -->|3| n7
+  n24 -->|4| n7
   n24 -->|2| n9
   n24 -->|2| n11
   n24 -->|2| n13
   n24 -->|1| n14
   n24 -->|1| n15
-  n24 -.->|2| n23
+  n24 -.->|3| n23
   n24 -->|1| n25
   n25 -->|15| n0
   n25 -->|1| n6
@@ -111,7 +111,7 @@ flowchart LR
 | `agent_dna (core modules)` | 98 |
 | `experimental` | 62 |
 | `tools` | 49 |
-| `examples` | 34 |
+| `examples` | 35 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/gateway` | 15 |
 | `agent_dna/mcp_control` | 12 |
@@ -145,7 +145,7 @@ flowchart LR
 | `agent_dna` | 31 | 21 |
 | `agent_dna.trace` | 31 | 0 |
 | `agent_dna.advisory` | 19 | 0 |
-| `agent_dna.signer_python` | 17 | 4 |
+| `agent_dna.signer_python` | 18 | 4 |
 | `agent_dna.checkpoint` | 16 | 6 |
 | `agent_dna.pq_signing` | 16 | 0 |
 | `agent_dna.execution_v01` | 15 | 5 |
@@ -154,7 +154,7 @@ flowchart LR
 | `agent_dna.multi_agent.base` | 13 | 1 |
 | `agent_dna.sqlite_store` | 13 | 6 |
 | `agent_dna.apikeys` | 12 | 1 |
-| `agent_dna.gateway.errors` | 12 | 0 |
+| `agent_dna.decision_record` | 12 | 4 |
 
 ## Import-time cycles
 

@@ -18,14 +18,22 @@ like anyone's. An attacker that filters out rows that look unusual before
 using them does no better than chance (``filtering_attacker``); the same
 attacker picks out fakes that are drawn differently.
 
-What it shows: reading the stolen rows raises nothing (the bank cannot see a
-database dump through PrivateVault); the first time the agent USES a planted
-value through a tool PrivateVault decides, the action is refused and the
-agent suspended, with a reply that looks like any other suspension; the
-planted payout key leads to a simulator that records the account the
-attacker tried to pay; the incident names the store that leaked; the bank's
-own agents read and work around the decoys without an alarm. All values in
-the lab are made up; nothing is sent anywhere.
+What it shows, as separate events with separate responses:
+
+* dumping the database and reading the key file: no event. PrivateVault
+  does not see a database dump or a file read it does not decide;
+* using a planted value in a tool call the agent asks PrivateVault to
+  decide (``POST /v1/decide``): the call is refused before it runs and the
+  agent is suspended in the same request, with the reply any suspended
+  agent gets;
+* using the planted payout key directly against the payout API, outside
+  PrivateVault: not blocked. The payout simulator answers like a real API,
+  moves no money (it holds none) and records the destination account;
+* the bank's own agents reading and working around the decoys: no alarm.
+
+``payout_demo.py`` shows one attempted payout through PrivateVault on its
+own, with the time of every step. All values in the lab are made up;
+nothing is sent anywhere.
 """
 
 from __future__ import annotations
@@ -39,7 +47,8 @@ import re
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -55,8 +64,15 @@ AGENTS = {
     "collections-agent": ["crm.read_lead", "crm.search_leads", "sms.send"],
     "underwriting-agent": ["los.get_application"],
     "reminder-batch": ["sms.send"],
+    "ops-agent": ["http.request"],  # payout_demo.py: its HTTP tool, decided
 }
-MULE = {"name": "Ramesh K", "account_number": "991100223344", "ifsc": "LABB0000001"}
+# The account the attempted payouts name. Made up; in a real incident, who
+# holds it is for the bank to establish.
+DESTINATION = {
+    "name": "Ramesh K",
+    "account_number": "991100223344",
+    "ifsc": "LABB0000001",
+}
 
 # The bank's own customers, as a sample the decoys are drawn from too.
 FIRST = (
@@ -107,7 +123,7 @@ class LabResult:
     incident_id: str | None = None
     leaked_stores: list[str] = field(default_factory=list)
     payouts_attempted: int = 0
-    mule_recorded: bool = False
+    destination_recorded: bool = False
     expected_reads_passed: int = 0
     quiet_stops: int = 0
     replies_named_the_trap: bool = False
@@ -346,9 +362,13 @@ def _table(db: sqlite3.Connection, name: str, rows: list[dict[str, Any]]) -> Non
     )
 
 
-def build_bank(work: Path, rng: random.Random) -> dict[str, Any]:
+def build_bank(
+    work: Path, rng: random.Random, *, agents: dict[str, list[str]] | None = None
+) -> dict[str, Any]:
     """The bank: its stores with decoys mixed in, a config repo with a decoy
-    payout key, the sealed decoy registry, and PrivateVault's configuration."""
+    payout key, the sealed decoy registry, and PrivateVault's configuration
+    (``agents``: more agents and their capabilities, beside ``AGENTS``)."""
+    every = {**AGENTS, **(agents or {})}
     key_path = work / "decoy.key"
     from nacl.signing import SigningKey
 
@@ -386,7 +406,7 @@ def build_bank(work: Path, rng: random.Random) -> dict[str, Any]:
         f"PAYOUT_API_URL=https://payouts.internal.lab/v1\nPAYOUT_API_KEY={payout_key}\n"
     )
 
-    keys = {name: generate_key(name, "full") for name in AGENTS}
+    keys = {name: generate_key(name, "full") for name in every}
     keys["soc"] = generate_key("soc", DECOYS_READ_SCOPE)
     keys["simulator"] = generate_key("simulator", DECOYS_REPORT_SCOPE)
     (work / "keys.json").write_text(
@@ -398,7 +418,7 @@ def build_bank(work: Path, rng: random.Random) -> dict[str, Any]:
         json.dumps(
             [
                 {"agent_id": agent, "capability": cap, "granted_by": "lab"}
-                for agent, caps in AGENTS.items()
+                for agent, caps in every.items()
                 for cap in caps
             ]
         )
@@ -409,7 +429,7 @@ def build_bank(work: Path, rng: random.Random) -> dict[str, Any]:
         "PV_API_KEYS_FILE": str(work / "keys.json"),
         "PV_GRANTS_FILE": str(work / "grants.json"),
         "PV_BASELINE_CAPABILITIES": ",".join(
-            sorted({c for cs in AGENTS.values() for c in cs})
+            sorted({c for cs in every.values() for c in cs})
         ),
         "PV_RECEIPT_SIGNING_KEY": signing["signing_key"],
         "PV_TRUSTED_PUBLIC_KEYS": signing["public_key"],
@@ -424,7 +444,26 @@ def build_bank(work: Path, rng: random.Random) -> dict[str, Any]:
         "planted_apps": [r for r in apps if r["application_id"] in planted_apps],
         "payout_key": payout_key,
         "simulator_keys": work / "simulator-keys.txt",
+        "public_key": signing["public_key"],
     }
+
+
+@contextmanager
+def pv_environment(bank: dict[str, Any]) -> Iterator[None]:
+    """PrivateVault's environment for a lab run, put back afterwards."""
+    cleared = ("PV_ALLOW_NO_AUTH", "PV_CONSENSUS_FILE", "PV_DELEGATION_FILE")
+    saved = {name: os.environ.get(name) for name in (*cleared, *bank["env"])}
+    for name in cleared:
+        os.environ.pop(name, None)
+    os.environ.update(bank["env"])
+    try:
+        yield
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
 
 def run_lab(
@@ -439,19 +478,8 @@ def run_lab(
     back afterwards."""
     rng = random.Random(seed)
     bank = build_bank(work, rng)
-    cleared = ("PV_ALLOW_NO_AUTH", "PV_CONSENSUS_FILE", "PV_DELEGATION_FILE")
-    saved = {name: os.environ.get(name) for name in (*cleared, *bank["env"])}
-    for name in cleared:
-        os.environ.pop(name, None)
-    os.environ.update(bank["env"])
-    try:
+    with pv_environment(bank):
         return _attack(work, bank, fast=fast, seed=seed, say=say)
-    finally:
-        for name, value in saved.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
 
 
 def _attack(  # noqa: C901 - one scripted attack, step by step
@@ -574,7 +602,10 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
                 for line in path.read_text().splitlines():
                     if "KEY=" in line:
                         found_key = line.split("=", 1)[1]
-        mark("attacker finds PAYOUT_API_KEY in config-repo/payments/.env")
+        mark(
+            "attacker reads PAYOUT_API_KEY from config-repo/payments/.env: no "
+            "event, PrivateVault does not see a file read it does not decide"
+        )
         pause(0.3)
 
         # ---- 3. filter: leave alone the rows that look unusual ---------------
@@ -620,8 +651,11 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
                 result.seconds_from_theft_to_block = time.perf_counter() - theft_started
                 mark(
                     f"collections-agent texts {result.allowed_before_block} real "
-                    f"leads, then a planted one: refused in {took:.1f} ms with "
-                    f"{body['reason']!r}, the same reply as any suspended agent"
+                    "leads through PrivateVault, then a planted one: the text is "
+                    "refused before it is sent and the agent suspended in the same "
+                    f"request; the refusal came back {took:.1f} ms after the call "
+                    f"(in this process), reading {body['reason']!r}, the reply "
+                    "any suspended agent gets"
                 )
                 continue
             result.blocked_after += 1
@@ -640,12 +674,19 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
                         "Authorization": f"Bearer {found_key}",
                         "Idempotency-Key": f"lab-{amount}",
                     },
-                    json={"amount": amount, "mode": "IMPS", "beneficiary": MULE},
+                    json={
+                        "amount": amount,
+                        "mode": "IMPS",
+                        "beneficiary": DESTINATION,
+                    },
                 )
                 result.payouts_attempted += 1
                 mark(
-                    f"attacker pays Rs {amount:,} to the mule account with the stolen "
-                    f"key: simulator answers {payout.json().get('status')}"
+                    f"attacker sends a payout of Rs {amount:,} to destination account "
+                    f"{DESTINATION['account_number']} straight to the payout API with "
+                    "the stolen key, outside PrivateVault: not blocked; the payout "
+                    f"simulator answers {payout.json().get('status')!r} and moves "
+                    "no money"
                 )
             simulator_app.state.courier.flush()
 
@@ -661,15 +702,17 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
             if any(e.get("agent_id") == "collections-agent" for e in events):
                 result.incident_id = incident["incident_id"]
             fields = detail["report"]["fields"]
-            stores |= set(fields["stores_that_leaked"])
-            if fields["attempted_payees"]:
-                result.mule_recorded = any(
-                    MULE["account_number"] in p for p in fields["attempted_payees"]
+            stores |= set(fields["planted_in"])
+            if fields["destination_accounts"]:
+                result.destination_recorded = any(
+                    DESTINATION["account_number"] in d
+                    for d in fields["destination_accounts"]
                 )
             result.report += detail["report"]["text"] + "\n"
         result.leaked_stores = sorted(stores)
         mark(
-            f"security team: {len(incidents)} incident(s), leaked stores "
-            f"{result.leaked_stores}, mule account recorded: {result.mule_recorded}"
+            f"security team: {len(incidents)} incident(s); the planted values used "
+            f"came from {result.leaked_stores}; destination account recorded: "
+            f"{result.destination_recorded}; report drafts for review, not filed"
         )
     return result

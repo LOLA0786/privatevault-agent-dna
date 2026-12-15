@@ -8,7 +8,9 @@ Pinned by:  tests/test_decoys_api.py::test_a_decoy_suspends_the_agent_with_an_or
             tests/test_decoy_matching.py::test_rewrites_still_match
             (a planted value matches however it is written), and
             tests/test_decoy_lab.py::test_the_lab_blocks_at_the_first_use_and_names_the_leak
-            (end to end, with the payout simulator and the report draft)
+            (end to end, with the payout simulator and the report draft), and
+            tests/test_decoy_lab.py::test_one_attempted_payout_never_executes
+            (one payout call through PrivateVault, every step timed)
 
 ## What forced the decision
 
@@ -96,17 +98,23 @@ six hours.
   with a bank reference shaped like the mode's own, occasional failures and
   reversals that give the money back, limits per mode, format checks,
   idempotency, an opening balance drawn at start, and state that can survive
-  a restart. Each attempt is a sighting carrying the beneficiary (the mule
-  account), sent in the background. The simulator does the lying;
+  a restart. It blocks nothing: whoever holds a decoy key sees payouts that
+  look accepted, and no money moves, because it holds none. Each attempt is
+  a sighting carrying the destination account (who holds it is for the bank
+  to establish), sent in the background. The simulator does the lying;
   PrivateVault's records stay truthful.
 - **Incidents** are chained, signed events (`pv-decoy-event/0.1`) beside the
   decision store, on SQLite or PostgreSQL, the chain's own fields set after
   the event body. `DecoyLedger.verify` checks every signature against the
   runtime's trusted keys; `GET /v1/decoys/incidents` returns the chain's
-  head to keep elsewhere. `GET /v1/decoys/incidents/{id}` returns the events
-  with a report draft: detection time, the six-hour deadline, stores that
-  leaked, agents, credentials, payees, actions and the event hashes.
-  PrivateVault never files it.
+  head to keep elsewhere. Event times are recorded to the microsecond.
+  `GET /v1/decoys/incidents/{id}` returns the events with a report draft for
+  review: what the events show and the path each came from, when the first
+  was recorded, when a report would be due if the bank decides it is
+  reportable, where the planted values were planted, agents, credentials,
+  destination accounts (holders not verified), what PrivateVault did, a
+  timeline and the event hashes. It is not filed and not a finding of fraud
+  or of who is responsible; PrivateVault never files anything.
 - **Two scopes, neither in a full key**: `decoys:report` only reports (the
   simulator's and the bank's systems' key), `decoys:read` only reads
   incidents (the security team's). An agent that could ask whether a value
@@ -159,13 +167,22 @@ six hours.
   decoys configured, and with decoys configured scans every field: under
   100 ms of CPU at the default limits for the worst inputs measured on a
   two-core machine, far less for an ordinary one; a larger request is
-  refused.
+  refused. In the lab (in-process, SQLite, two cores), a refused payout
+  call came back a median 2.7 ms after it was sent, the suspension written
+  at 1.3 ms, against 2.3 to 2.4 ms for an allowed decision.
 
 ## What it does not do
 
 - It does not see a database dump, a file copy or an export, or what a read
   returns: a broad search that returns decoys raises nothing until a value
-  is used through PrivateVault or a sighting source.
+  is used through PrivateVault or a sighting source. Reading the file a
+  planted key sits in is not an event.
+- It does not block a payout made outside PrivateVault. The planted key
+  used directly reaches the payout simulator, which records the attempt;
+  nobody is suspended for it.
+- It does not decide that anything is fraud, or who holds a destination
+  account. The report draft lists what the signed events show, for a
+  person to review.
 - It does not catch a value an agent encrypts, spells out in words, reverses
   or glues to other digits; the decoy catches it when the value is used.
 - Only `/v1/decide` runs the tripwire. The `pv wrap` gateway and the

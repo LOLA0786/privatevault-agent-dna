@@ -3520,6 +3520,26 @@
    "lazy"
   ],
   [
+   "examples.decoy_lab.payout_demo",
+   "agent_dna.decision_record",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.payout_demo",
+   "agent_dna.decoys.simulator",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.payout_demo",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "examples.decoy_lab.payout_demo",
+   "api.server",
+   "lazy"
+  ],
+  [
    "examples.demo",
    "agent_dna",
    "top"
@@ -4623,7 +4643,7 @@
   "agent_dna.decide_reservation": 1,
   "agent_dna.decision": 32,
   "agent_dna.decision_graph": 5,
-  "agent_dna.decision_record": 11,
+  "agent_dna.decision_record": 12,
   "agent_dna.decision_recorder": 11,
   "agent_dna.decision_store": 3,
   "agent_dna.decoys": 2,
@@ -4632,7 +4652,7 @@
   "agent_dna.decoys.mint": 2,
   "agent_dna.decoys.registry": 4,
   "agent_dna.decoys.report": 1,
-  "agent_dna.decoys.simulator": 2,
+  "agent_dna.decoys.simulator": 3,
   "agent_dna.decoys.values": 5,
   "agent_dna.diff": 1,
   "agent_dna.discovery": 2,
@@ -4768,7 +4788,7 @@
   "agent_dna.shell_guard": 2,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 17,
+  "agent_dna.signer_python": 18,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,
@@ -4781,7 +4801,7 @@
   "agent_dna.validation.report": 1,
   "agent_dna.wire_serialization_v01": 8,
   "agent_dna.witness": 2,
-  "api.server": 6,
+  "api.server": 7,
   "experimental.adapters.git_bundle": 1,
   "experimental.authority_reachability_v01": 2,
   "experimental.authority_reachability_v01.adapters": 1,
@@ -4993,6 +5013,7 @@
   "examples.decision_demo": 2,
   "examples.decision_graph_demo": 3,
   "examples.decoy_lab.lab": 6,
+  "examples.decoy_lab.payout_demo": 4,
   "examples.demo": 2,
   "examples.diff_demo": 2,
   "examples.end_to_end_demo": 4,
@@ -6036,6 +6057,10 @@
   "examples.decoy_lab.lab": {
    "group": "examples",
    "path": "examples/decoy_lab/lab.py"
+  },
+  "examples.decoy_lab.payout_demo": {
+   "group": "examples",
+   "path": "examples/decoy_lab/payout_demo.py"
   },
   "examples.decoy_lab.run_lab": {
    "group": "examples",

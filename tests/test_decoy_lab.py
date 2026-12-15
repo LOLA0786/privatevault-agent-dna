@@ -2,14 +2,23 @@
 
 Claims -> tests:
   - A scripted attacker that dumps the bank's stores, leaves alone the rows
-    that look unusual, and uses the rest is refused at the first use of a
-    planted value, through the agent's own tool, within milliseconds, with a
-    reply that names no trap; every later action of that agent is refused;
-    the stolen payout key leads to the simulator, which records the mule
-    account; the incidents name the stores that leaked; the bank's own
-    reader and batch agents raise no alarm; the run leaves the environment
-    as it found it
+    that look unusual, and uses the rest through an agent's tool that
+    PrivateVault decides is refused at the first use of a planted value, with
+    a reply that names no trap; every later action of that agent is refused;
+    reading the key file is no event; the stolen payout key used directly
+    reaches the simulator, which blocks nothing and records the destination
+    account; the incidents name where the planted values came from; the
+    bank's own reader and batch agents raise no alarm; nothing printed calls
+    an account a mule; the run leaves the environment as it found it
     -> test_the_lab_blocks_at_the_first_use_and_names_the_leak
+  - One attempted payout through PrivateVault never executes: the payout API
+    receives nothing, the agent is suspended before the refusal is returned
+    and its next call refused, the sealed record's arguments digest is the
+    payout call's, and both incident events verify; every step has its
+    time, in order; the draft is for review, not a finding
+    -> test_one_attempted_payout_never_executes
+  - The demo's measurement times allowed calls, refusals and suspensions
+    -> test_the_payout_demo_measures_what_it_says
   - Planted rows drawn the way the bank's real rows are cannot be filtered
     out: an attacker that ranks rows by how unusual they look does no better
     than chance; the same attacker picks out fakes drawn differently, so it
@@ -57,12 +66,76 @@ def test_the_lab_blocks_at_the_first_use_and_names_the_leak(tmp_path, monkeypatc
     assert result.allowed_before_block + 1 + result.blocked_after == used
     assert result.incident_id and result.incident_id.startswith("inc-")
     assert result.leaked_stores == ["config-repo", "crm-leads"]
-    assert result.payouts_attempted == 3 and result.mule_recorded
+    assert result.payouts_attempted == 3 and result.destination_recorded
     assert result.expected_reads_passed == 1 and result.quiet_stops == 1
     assert not result.replies_named_the_trap
     assert "Not filed" in result.report and "991100223344" in result.report
-    assert any("refused in" in line for line in lines)
+    printed = "\n".join(lines).lower()
+    assert "refused before it is sent and the agent suspended" in printed
+    assert "outside privatevault: not blocked" in printed
+    assert "reads payout_api_key from config-repo/payments/.env: no event" in printed
+    assert "mule" not in printed and "mule" not in result.report.lower()
     assert "PV_DECOYS_FILE" not in os.environ
+
+
+def _demo():
+    spec = importlib.util.spec_from_file_location(
+        "payout_demo", ROOT / "examples" / "decoy_lab" / "payout_demo.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_one_attempted_payout_never_executes(tmp_path, monkeypatch):
+    for name in ("PV_DECOYS_FILE", "PV_DECOY_KEY", "PV_DB_PATH", "PV_API_KEYS_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    module = _demo()
+    demo = module.run_payout_demo(tmp_path)
+    assert not demo.executed and demo.payout_api_requests == 0
+    assert demo.refusal["decision"] == "block"
+    assert demo.refusal["reason"] == "AGENT_SUSPENDED: ops-agent is suspended"
+    assert demo.next_reply["reason"] == "AGENT_SUSPENDED: ops-agent is suspended"
+    assert demo.digest_matches
+    assert demo.signatures_verified == len(demo.events) == 2
+    assert demo.chain_problems == []
+    first, second = (module._epoch(e["occurred_at"]) for e in demo.events)
+    assert (
+        demo.sent_at
+        <= demo.suspended_at
+        <= first
+        <= demo.sealed_at
+        <= second
+        <= demo.replied_at
+    )
+    assert (
+        demo.draft["fields"]["status"] == "draft for review: not filed, not a finding"
+    )
+    lines: list[str] = []
+    module.print_demo(demo, lines.append)
+    printed = "\n".join(lines)
+    assert "no event, PrivateVault does not see a file read" in printed
+    assert "Payout API: 0 request(s), 0 payout(s)" in printed
+    assert "Not covered: the pv wrap gateway and the connector middleware" in printed
+    assert "mule" not in printed.lower() and "payment fraud" not in printed.lower()
+    times = [line.split()[1] for line in lines if line.startswith("  2026-")]
+    assert times == sorted(times) and len(times) == 10  # every step has its time
+
+
+def test_the_payout_demo_measures_what_it_says(monkeypatch):
+    for name in ("PV_DECOYS_FILE", "PV_DECOY_KEY", "PV_DB_PATH", "PV_API_KEYS_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    lines: list[str] = []
+    timings = _demo().measure(3, say=lines.append)
+    assert {name: len(values) for name, values in timings.items()} == {
+        "allowed": 3,
+        "refused": 3,
+        "suspended": 3,
+    }
+    pairs = zip(timings["suspended"], timings["refused"], strict=True)
+    assert all(0 <= suspended <= refused for suspended, refused in pairs)
+    assert "a network adds its round trip" in lines[-1]
 
 
 @pytest.mark.parametrize("store", ["crm-leads", "loan-applications"])
