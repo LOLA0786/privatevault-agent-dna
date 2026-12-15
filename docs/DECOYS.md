@@ -203,11 +203,17 @@ before.
    reporter saw it, by its own clock (RFC 3339 with an offset, or seconds
    since the epoch): it is kept beside the time PrivateVault recorded the
    sighting and shown as the reporter's, so a sighting delivered late is not
-   timed as if it happened late. A time with an offset is taken as given;
-   one without is refused. A sighting PrivateVault cannot write is tried
-   twice more, then its `sighting_id` is forgotten and the failure logged,
-   so a reporter that sends it again has it recorded, not refused as a
-   replay.
+   timed as if it happened late. It must carry an offset and fall within
+   the last 30 days and the next 5 minutes of PrivateVault's clock;
+   otherwise the sighting is refused (`422`) before anything is stored, so
+   a corrected one can be sent again under the same `sighting_id`. A
+   sighting is stored before it is answered: `202` means it is kept until
+   it has been checked, and `503` that nothing could be stored, so the
+   reporter sends it again. One whose check fails stays stored, with what
+   the reporter sent, and is checked again after the next sighting, when
+   incidents are read, or at start-up, and recorded once. The payout
+   simulator drops a sighting PrivateVault refuses for good (`400`, `413`,
+   `422`), logged, rather than let it hold up those behind it.
 
 Two key scopes, neither included in a full key, and each good for nothing
 else: `decoys:report` reports sightings and learns nothing back;

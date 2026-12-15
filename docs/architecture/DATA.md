@@ -129,7 +129,8 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 | `decoy_incidents` | `agent_dna/decoys/ledger.py::DecoyLedger.open_incident` (before the seal) | `/v1/decoys/incidents` | One row per incident and when it opened |
 | `decoy_links` | `agent_dna/decoys/ledger.py::DecoyLedger.open_incident` | `DecoyLedger.open_incident` | What each incident was touched through (planted place, agent, credential, payee, execution) and when last, so a touch sharing any of them within a day joins it; a client's address is not a link |
 | `decoy_quiet` | `agent_dna/decoys/ledger.py::DecoyLedger.note_quiet` | `DecoyLedger.note_quiet` | Quiet stops in the last hour, per agent, for the quiet rule's cap; older rows are deleted |
-| `decoy_sightings` | `agent_dna/decoys/ledger.py::DecoyLedger.claim_sighting` | `DecoyLedger.claim_sighting`, `DecoyLedger.release_sighting` | Sighting ids per reporter for a week, so a sighting sent twice is recorded once; an id is released when its sighting cannot be written, so sending it again records it |
+| `decoy_sightings` | `agent_dna/decoys/ledger.py::DecoyLedger.accept_sighting` | `DecoyLedger.accept_sighting` | Sighting ids per reporter for a week, so a sighting sent twice is recorded once |
+| `decoy_sighting_outbox` | `agent_dna/decoys/ledger.py::DecoyLedger.accept_sighting` | `DecoyLedger.accept_sighting`, `DecoyLedger.lease_sightings`, `DecoyLedger.finish_sighting`, `DecoyLedger.append` | Sightings stored before they are answered and kept until checked: each is leased for 60 s while it is checked, and deleted in the same write as its event (or once it holds nothing planted); one whose check fails stays, with what the reporter sent, and is checked again |
 
 `decoy_placements` (PR 295) is no longer written or read, and can be dropped.
 

@@ -32,6 +32,10 @@ Claims -> tests:
     -> test_the_courier_delivers_in_the_background
   - The deployed reporter posts the sighting with the reporting key
     -> test_http_reporter_posts_a_sighting
+  - A sighting PrivateVault refuses for good (400, 413, 422) is dropped and
+    logged, not waited on, so it cannot hold up those behind it; anything
+    else (503, no answer) is still waited out (PR 299 review N2)
+    -> test_a_sighting_refused_for_good_is_dropped_not_waited_on
 """
 
 from __future__ import annotations
@@ -53,8 +57,10 @@ from agent_dna.decoys.simulator import (
     KDF_ITERATIONS,
     KDF_SLOTS,
     REVERSALS,
+    Courier,
     KeyCheck,
     KeyFile,
+    SightingRefusedError,
     create_simulator,
     http_reporter,
 )
@@ -398,3 +404,49 @@ def test_http_reporter_posts_a_sighting():
         "key": "report-key",
         "body": sighting,
     }
+
+
+def test_a_sighting_refused_for_good_is_dropped_not_waited_on(caplog):
+    calls, delivered = [], []
+
+    def report(sighting):
+        calls.append(sighting["n"])
+        if sighting["n"] == 2:
+            raise SightingRefusedError(422)
+        delivered.append(sighting["n"])
+
+    courier = Courier(report, background=False)
+    for n in (1, 2, 3):
+        courier.put({"n": n})
+    with caplog.at_level(logging.ERROR):
+        assert courier.flush() is True
+    assert calls == [1, 2, 3] and delivered == [1, 3] and not courier.waiting
+    assert "refused a sighting for good (HTTP 422); dropped" in caplog.text
+
+    answers = [422, 503]
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802 - the stdlib's name
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(answers.pop(0))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(
+        target=lambda: [server.handle_request() for _ in range(2)], daemon=True
+    )
+    thread.start()
+    try:
+        report = http_reporter(f"http://127.0.0.1:{server.server_port}", "k")
+        with pytest.raises(SightingRefusedError):
+            report({"sighting_id": "sim-a"})  # 422: for good
+        with pytest.raises(Exception) as waited:
+            report({"sighting_id": "sim-b"})  # 503: waited out
+        assert not isinstance(waited.value, SightingRefusedError)
+    finally:
+        thread.join(5)
+        server.server_close()

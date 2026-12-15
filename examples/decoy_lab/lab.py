@@ -59,7 +59,12 @@ from typing import Any
 from agent_dna.apikeys import DECOYS_READ_SCOPE, DECOYS_REPORT_SCOPE, generate_key
 from agent_dna.decoys import DecoyKey, DecoyRegistry
 from agent_dna.decoys.mint import local_part, mint_key, mint_records
-from agent_dna.decoys.simulator import KeyFile, create_simulator
+from agent_dna.decoys.simulator import (
+    REFUSED_FOR_GOOD,
+    KeyFile,
+    SightingRefusedError,
+    create_simulator,
+)
 from agent_dna.signer_python import generate_keypair
 
 AGENTS = {
@@ -582,6 +587,8 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
                 headers={"X-API-Key": bank["keys"]["simulator"]},
                 json=sighting,
             )
+            if answer.status_code in REFUSED_FOR_GOOD:
+                raise SightingRefusedError(answer.status_code)
             answer.raise_for_status()
 
         simulator_app = create_simulator(
