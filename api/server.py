@@ -757,6 +757,10 @@ def _start_decoys(runtime: Any) -> None:
         )
     state["decoy_ledger"] = DecoyLedger(location, signer=runtime.signer)
     runtime.composition["decoys"] = state["decoys"].describe()
+    try:  # sightings stored before a restart and not checked yet
+        _drain_sightings(state["decoys"], state["decoy_ledger"])
+    except Exception as exc:  # noqa: BLE001 - start anyway; checked again later
+        _log.error("stored sightings not checked at start-up: %s", type(exc).__name__)
 
 
 def _attach_parties(runtime: Any) -> None:
@@ -2528,21 +2532,36 @@ def _sighting_links(detail: dict[str, Any]) -> list[str]:
 
 # Seconds to wait before each try at recording a sighting that holds a
 # planted value. The reporter has had its answer and will not retry.
-SIGHTING_WRITE_WAITS = (0.0, 0.2, 1.0)
+# A reporter's clock may run this far ahead, and a sighting be delivered this
+# long after it was seen; an observed_at outside is refused (422) before
+# anything is stored.
+OBSERVED_AHEAD_SECONDS = 300
+OBSERVED_MAX_AGE_SECONDS = 30 * 86_400
 
 
-def _record_sighting(  # noqa: C901 - check, then try a few times, then release
+def _observed_in_window(observed_at: Any) -> bool:
+    if observed_at is None:
+        return True
+    try:
+        seen = observed_at.timestamp()
+    except (OverflowError, OSError, ValueError):
+        return False
+    now = _time.time()
+    return now - OBSERVED_MAX_AGE_SECONDS <= seen <= now + OBSERVED_AHEAD_SECONDS
+
+
+def _record_sighting(
     gate: DecoyGate,
     ledger: DecoyLedger,
     reporter: str,
     req: SightingRequest,
     detail: dict[str, Any],
 ) -> None:
-    """After the answer has gone: a planted value anywhere in the sighting
-    joins or opens an incident as a signed event, with every planted value
-    in its detail redacted. Anything else is not recorded. A write that
-    keeps failing releases the sighting id, so the reporter sending the
-    sighting again records it rather than being taken for a replay."""
+    """A stored sighting, checked after its answer: a planted value anywhere
+    in it joins or opens an incident as a signed event, with every planted
+    value in its detail redacted, and the stored sighting is let go in the
+    same write. Anything else is let go unrecorded. A failure raises, and
+    the sighting stays stored, to be checked again."""
     try:
         found = {d.digest: d for d in gate.find(req.values)}
         found.update((d.digest, d) for d in gate.find([detail]))
@@ -2550,8 +2569,10 @@ def _record_sighting(  # noqa: C901 - check, then try a few times, then release
         _log.warning(
             "sighting %s from %s too large to check", req.sighting_id, reporter
         )
+        ledger.finish_sighting(reporter, req.sighting_id)
         return
     if not found:
+        ledger.finish_sighting(reporter, req.sighting_id)
         return
     hits = [Hit(decoy, False, False) for decoy in found.values()]
     links = [f"place:{h.decoy.store}/{h.decoy.placement}" for h in hits]
@@ -2568,32 +2589,33 @@ def _record_sighting(  # noqa: C901 - check, then try a few times, then release
         body["observed_at"] = req.observed_at.astimezone(UTC).strftime(
             "%Y-%m-%dT%H:%M:%S.%fZ"
         )
-    failure = ""
-    for wait in SIGHTING_WRITE_WAITS:
-        if wait:
-            _time.sleep(wait)
-        try:
-            incident = ledger.open_incident([*links, *_sighting_links(detail)])
-            ledger.append("sighting", {"incident_id": incident, **body})
-            return
-        except Exception as exc:  # noqa: BLE001 - tried again, then released
-            failure = type(exc).__name__
-    _log.error(
-        "sighting %s from %s not recorded (%s); released, so sending it again "
-        "records it",
-        req.sighting_id,
-        reporter,
-        failure,
+    incident = ledger.open_incident([*links, *_sighting_links(detail)])
+    ledger.append(
+        "sighting",
+        {"incident_id": incident, **body},
+        sighting=(reporter, req.sighting_id),
     )
-    try:
-        ledger.release_sighting(reporter, req.sighting_id)
-    except Exception as exc:  # noqa: BLE001 - logged; nothing to answer
-        _log.error(
-            "sighting %s from %s not released: %s",
-            req.sighting_id,
-            reporter,
-            type(exc).__name__,
-        )
+
+
+def _drain_sightings(gate: DecoyGate, ledger: DecoyLedger) -> int:
+    """Check the stored sightings not checked yet, oldest first. One whose
+    check or record fails stays stored and is taken again once its lease
+    runs out: after the next sighting, at start-up, or when incidents are
+    read. How many were checked."""
+    checked = 0
+    for reporter, sighting_id, stored in ledger.lease_sightings():
+        try:
+            req = SightingRequest.model_validate(stored)
+            _record_sighting(gate, ledger, reporter, req, bounded_detail(req.detail))
+            checked += 1
+        except Exception as exc:  # noqa: BLE001 - kept, and checked again
+            _log.error(
+                "sighting %s from %s not checked yet (%s); kept, and tried again",
+                sighting_id,
+                reporter,
+                type(exc).__name__,
+            )
+    return checked
 
 
 @app.post("/v1/decoys/sightings", status_code=202)
@@ -2602,7 +2624,9 @@ def decoy_sighting(
 ):
     """ADR 0068: the payout simulator, or the bank's mail, SMS or payment
     systems, report a value seen in use, and when they saw it if they say
-    (``observed_at``). The answer is the same, and takes the same time,
+    (``observed_at``). The sighting is stored before it is answered, so a
+    202 means it is kept until it has been checked; storing fails with a
+    503, to be sent again. The answer is the same, and takes the same time,
     whatever was reported: a reporting key cannot be used to ask what is
     planted. The sighting is checked after the answer."""
     gate, ledger = _decoys()
@@ -2613,16 +2637,37 @@ def decoy_sighting(
         detail = bounded_detail(req.detail)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if ledger.claim_sighting(reporter, req.sighting_id):
-        background.add_task(_record_sighting, gate, ledger, reporter, req, detail)
+    if not _observed_in_window(req.observed_at):
+        raise HTTPException(
+            status_code=422,
+            detail="observed_at must be within the last 30 days and no more than "
+            "5 minutes ahead of PrivateVault's clock",
+        )
+    stored = {**req.model_dump(mode="json"), "detail": detail}
+    try:
+        accepted = ledger.accept_sighting(reporter, req.sighting_id, stored)
+    except Exception as exc:  # noqa: BLE001 - nothing stored: send it again
+        _log.error(
+            "sighting %s from %s not stored: %s",
+            req.sighting_id,
+            reporter,
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503, detail="the sighting could not be stored; send it again"
+        ) from exc
+    if accepted:
+        background.add_task(_drain_sightings, gate, ledger)
     return {}
 
 
 @app.get("/v1/decoys/incidents")
 def decoy_incidents(principal: DecoysReadPrincipal, limit: int = 100):
     """ADR 0068: incidents, newest first, and the event chain's head to keep
-    elsewhere (deleting the newest events is caught only against it)."""
-    _, ledger = _decoys()
+    elsewhere (deleting the newest events is caught only against it).
+    Stored sightings not checked yet are checked first."""
+    gate, ledger = _decoys()
+    _drain_sightings(gate, ledger)
     return {"incidents": ledger.incidents(limit=limit), "head": ledger.head()}
 
 
@@ -2630,8 +2675,10 @@ def decoy_incidents(principal: DecoysReadPrincipal, limit: int = 100):
 def decoy_incident(
     incident_id: str, principal: DecoysReadPrincipal, organisation: str | None = None
 ):
-    """ADR 0068: one incident's signed events and its report draft."""
-    _, ledger = _decoys()
+    """ADR 0068: one incident's signed events and its report draft. Stored
+    sightings not checked yet are checked first."""
+    gate, ledger = _decoys()
+    _drain_sightings(gate, ledger)
     if not ledger.known(incident_id):
         raise HTTPException(status_code=404, detail="unknown incident")
     events = ledger.events(incident_id)

@@ -54,6 +54,7 @@ import secrets
 import string
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from collections import deque
@@ -102,6 +103,16 @@ MAX_KEY_LENGTH = 256
 _KEY_LINE = re.compile(r"^pbkdf2-sha256\$(\d{1,8})\$([0-9a-f]{32})\$([0-9a-f]{64})$")
 
 
+# Answers that refuse a sighting as malformed: sent again, it would be refused
+# again. Anything else (no answer, 5xx, 401, 403, 429) is waited out.
+REFUSED_FOR_GOOD = frozenset({400, 413, 422})
+
+
+class SightingRefusedError(Exception):
+    """PrivateVault refused a sighting for good (HTTP 400, 413 or 422). The
+    courier drops it, rather than let it hold up those behind it."""
+
+
 def http_reporter(url: str, api_key: str, *, timeout: float = 5.0) -> Report:
     """Report sightings to PrivateVault with a ``decoys:report`` key."""
     endpoint = url.rstrip("/") + "/v1/decoys/sightings"
@@ -113,8 +124,13 @@ def http_reporter(url: str, api_key: str, *, timeout: float = 5.0) -> Report:
             headers={"Content-Type": "application/json", "X-API-Key": api_key},
             method="POST",
         )
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            response.read()
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+                response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code in REFUSED_FOR_GOOD:
+                raise SightingRefusedError(exc.code) from exc
+            raise
 
     return report
 
@@ -206,8 +222,9 @@ class KeyCheck:
 
 class Courier:
     """Sightings, delivered in order from a background thread; any that
-    cannot be delivered wait and are retried. The log says only how many
-    are waiting."""
+    cannot be delivered wait and are retried. One PrivateVault refuses for
+    good (``SightingRefusedError``) is dropped and logged. The log says only how
+    many are waiting, or the status of what was dropped."""
 
     def __init__(
         self,
@@ -246,6 +263,11 @@ class Courier:
                 item = self.waiting[0]
             try:
                 self.report(item)
+            except SightingRefusedError as exc:
+                log.error(
+                    "PrivateVault refused a sighting for good (HTTP %s); dropped",
+                    exc.args[0] if exc.args else "?",
+                )
             except Exception as exc:  # unreachable: keep up the act, keep order
                 with self._lock:
                     count = len(self.waiting)
