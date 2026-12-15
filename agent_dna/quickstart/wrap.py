@@ -395,7 +395,7 @@ def _wrap_store(gateway: Any, name: str, store: tuple[Any, Any] | None) -> None:
     print(
         f"pv wrap: {name} is the store {settings.channel}: "
         f"{len(settings.writes)} write tool(s) and {len(settings.reads)} read "
-        f"tool(s) decided on {client.url} as {client.agent_id}; any other "
+        f"tool(s) decided on {client.shown_url} as {client.agent_id}; any other "
         "tool is refused",
         file=sys.stderr,
     )
@@ -448,14 +448,16 @@ def _wrap_server(
             "refuse)"
         )
     print(
-        f"pv wrap: {name}: every call is decided on {client.url} as "
+        f"pv wrap: {name}: every call is decided on {client.shown_url} as "
         f"{client.agent_id} and recorded there; this machine can only refuse; "
         f"{unreachable}",
         file=sys.stderr,
     )
 
 
-def _started_line(name: str, env: dict[str, str], server: Any, secrets: int) -> str:
+def _started_line(name: str, env: dict[str, str], server: Any, given: int) -> str:
+    """The startup line: where decisions are made and kept, and how many
+    variables the wrapped server is given (a count; never their values)."""
     where = (
         f"launch decisions in {env['PV_DB_PATH']}"
         if server is not None
@@ -463,7 +465,7 @@ def _started_line(name: str, env: dict[str, str], server: Any, secrets: int) -> 
         "suspension made on a PrivateVault server does not reach them: --server)"
     )
     return (
-        f"pv wrap: {name} behind PrivateVault; {where}; {secrets} credential(s) "
+        f"pv wrap: {name} behind PrivateVault; {where}; {given} credential(s) "
         "for the server only"
     )
 

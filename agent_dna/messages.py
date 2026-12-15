@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 import time
 import uuid
 from dataclasses import dataclass
@@ -110,6 +111,15 @@ def url_is_trustworthy(url: str) -> bool:
     except ValueError:
         pass
     return os.environ.get("PV_ALLOW_INSECURE_URL", "") == "1"
+
+
+def without_userinfo(text: str) -> str:
+    """``text`` with the ``user:password@`` part of any URL in it removed,
+    for what is printed, logged or put in a reply."""
+    return _USERINFO.sub("", text)
+
+
+_USERINFO = re.compile(r"(?<=//)[^/@\s]+@")
 
 
 def decide_payload(
@@ -278,6 +288,12 @@ class Messages:
         self._headers = {"X-API-Key": api_key, "Content-Type": "application/json"}
         self._client = client
         self._timeout = timeout
+
+    @property
+    def shown_url(self) -> str:
+        """The URL as it may be printed, logged or put in a reply: without a
+        user name or password, if the URL carries one."""
+        return without_userinfo(self.url)
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Messages:

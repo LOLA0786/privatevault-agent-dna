@@ -40,6 +40,7 @@ from agent_dna.messages import (
     Messages,
     decide_payload,
     verdict,
+    without_userinfo,
 )
 
 REFUSE = "refuse"
@@ -135,7 +136,8 @@ class ServerRecords:
             why = f"HTTP {answer_status}" if answer_status is not None else answer
             self._warn(
                 f"could not report the outcome of decision {decision_id} "
-                f"({status}) to PrivateVault at {self.messages.url}: {str(why)[:200]}"
+                f"({status}) to PrivateVault at {self.messages.shown_url}: "
+                f"{without_userinfo(str(why))[:200]}"
             )
             return None
         return answer
@@ -209,7 +211,7 @@ class ServerDecisionMiddleware:
         if self._deciding_here:
             self._deciding_here = False
             self._warn(
-                f"PrivateVault at {self.messages.url} answers again: calls are "
+                f"PrivateVault at {self.messages.shown_url} answers again: calls are "
                 "decided there"
             )
         answer = verdict(status, body, what=what)
@@ -220,7 +222,7 @@ class ServerDecisionMiddleware:
             reason = str(reply.get("reason") or answer.detail)
             if answer.kind == HELD:
                 reason += (
-                    f" (held by PrivateVault at {self.messages.url}, where it is "
+                    f" (held by PrivateVault at {self.messages.shown_url}, where it is "
                     "approved; pv approve on this machine does not apply with "
                     "--server)"
                 )
@@ -275,11 +277,12 @@ class ServerDecisionMiddleware:
         self, request: ToolCallRequest, status: int | None, body: Any
     ) -> ToolCallVerdict:
         why = f"HTTP {status}" if status is not None else str(body)[:200]
+        why = without_userinfo(why)  # an error may quote the URL it tried
         if self.on_unreachable == LOCAL:
             if not self._deciding_here:
                 self._deciding_here = True
                 self._warn(
-                    f"PrivateVault at {self.messages.url} cannot be reached ({why}): "
+                    f"PrivateVault at {self.messages.shown_url} cannot be reached ({why}): "
                     "deciding on this machine alone until it answers, without its "
                     "suspensions or its check for planted values "
                     "(--if-server-unreachable local)"
@@ -287,7 +290,7 @@ class ServerDecisionMiddleware:
             return self.inner.handle(request)
         return self._refused(
             "privatevault_unreachable",
-            f"PrivateVault at {self.messages.url} cannot be reached ({why}); calls "
+            f"PrivateVault at {self.messages.shown_url} cannot be reached ({why}); calls "
             "are refused until it can (--if-server-unreachable refuse)",
             None,
         )

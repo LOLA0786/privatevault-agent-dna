@@ -24,8 +24,10 @@ and a named test that runs in CI.
 - **A server that cannot be reached refuses every call**, and the startup
   line says so; `--if-server-unreachable local` decides here instead,
   without the server's suspensions or planted-value check, said at startup
-  and when it starts. `::test_an_unreachable_server_refuses_unless_told_otherwise`,
-  `::test_server_flags_are_checked`.
+  and when it starts. A user name or password in the server's URL is shown
+  nowhere, not at startup and not in a refusal.
+  `::test_an_unreachable_server_refuses_unless_told_otherwise`,
+  `::test_a_url_is_shown_without_its_credentials`, `::test_server_flags_are_checked`.
 - **Not yet:** approving a held call through `pv wrap --server`, and the
   same mode for the HTTPS egress gateway and the connector middleware.
 

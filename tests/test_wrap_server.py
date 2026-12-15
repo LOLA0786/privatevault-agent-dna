@@ -23,8 +23,10 @@ Claims -> tests:
     -> test_the_servers_record_is_the_evidence_and_this_machine_only_refuses
   - A server that cannot be reached refuses every call by default, and the
     startup line says so; deciding here instead is a setting, said at
-    startup and when it starts
-    -> test_an_unreachable_server_refuses_unless_told_otherwise
+    startup and when it starts; a user name or password in the server's URL
+    is shown nowhere, not at startup and not in a refusal
+    -> test_an_unreachable_server_refuses_unless_told_otherwise,
+       test_a_url_is_shown_without_its_credentials
   - The flags are checked -> test_server_flags_are_checked
 """
 
@@ -48,6 +50,7 @@ import uvicorn
 from agent_dna.apikeys import DECOYS_READ_SCOPE, generate_key
 from agent_dna.cli import main as pv
 from agent_dna.decoys import DecoyKey
+from agent_dna.messages import Messages, without_userinfo
 from agent_dna.signer_python import generate_keypair
 from tests.decoy_world import new_seed, planted
 
@@ -378,13 +381,16 @@ def test_the_servers_record_is_the_evidence_and_this_machine_only_refuses(
 
 def test_an_unreachable_server_refuses_unless_told_otherwise(tmp_path):
     home, log = _home(tmp_path), tmp_path / "upstream.log"
+    port = _free_port()  # nothing listens
     nowhere = {
-        "PV_ENFORCE_URL": f"http://127.0.0.1:{_free_port()}",  # nothing listens
+        "PV_ENFORCE_URL": f"http://ops:hunter2@127.0.0.1:{port}",
         "PV_API_KEY": "pv_unused",
         "PV_AGENT_ID": "writer",
     }
     (reply,), stderr = _session(home, log, nowhere, [("remember", {"text": "a"})])
     assert "cannot be reached" in _refusal(reply)
+    assert f"every call is decided on http://127.0.0.1:{port} as writer" in stderr
+    assert "hunter2" not in stderr and "hunter2" not in _refusal(reply)
     assert "(--if-server-unreachable refuse)" in _refusal(reply)
     assert (
         "if it cannot be reached, calls are refused (--if-server-unreachable "
@@ -403,7 +409,19 @@ def test_an_unreachable_server_refuses_unless_told_otherwise(tmp_path):
     assert [c["arguments"] for c in _seen(log)] == [{"text": "b"}]
     assert "calls are decided on this machine alone" in stderr  # at startup
     assert "cannot be reached" in stderr and "until it answers" in stderr
+    assert "hunter2" not in stderr
     assert _sealed_here(home) == 1  # the one call decided here is sealed here
+
+
+def test_a_url_is_shown_without_its_credentials():
+    client = Messages(
+        "https://ops:hunter2@pv.bank.example:8443/pv", api_key="k", agent_id="a"
+    )
+    assert client.shown_url == "https://pv.bank.example:8443/pv"
+    assert client.url == "https://ops:hunter2@pv.bank.example:8443/pv"  # still used
+    assert without_userinfo(
+        "ConnectError for https://u:p@x.example/v1/decide and http://[::1]:8000/"
+    ) == ("ConnectError for https://x.example/v1/decide and http://[::1]:8000/")
 
 
 def test_server_flags_are_checked(tmp_path):
