@@ -162,3 +162,36 @@ def test_a_suspended_agent_is_refused_through_the_connector(tmp_path, keys_file)
     assert after.reason == "AGENT_SUSPENDED: harness-agent-01 is suspended"
     assert after.record_hash is not None  # the refusal itself is chained
     assert len(monitor.events) == weighed  # refused before the engine
+
+
+def test_check_decides_and_seals_nothing(tmp_path, keys_file):
+    """ADR 0069: for a gateway whose calls are decided and recorded on a
+    PrivateVault server, this machine's decision is a check that seals
+    nothing here: the same decision, no record hash, nothing on the chain."""
+    path, agent_key, _ = keys_file
+    breaker = CircuitBreaker(
+        tmp_path / "breaker.db",
+        BreakerConfig(
+            max_decisions=None,
+            window_seconds=60.0,
+            max_cumulative_amount=None,
+            max_consecutive_refusals=None,
+        ),
+    )
+    recorder = DecisionRecorder()
+    mw = ConnectorMiddleware(
+        engine=GuardedEngine(_engine(), breaker),
+        recorder=recorder,
+        keys=ApiKeyRegistry(str(path)),
+    )
+    checked = mw.check(_req(agent_key))
+    assert checked.record_hash is None
+    assert len(recorder.graph) == 0  # nothing sealed
+    sealed = mw.handle(_req(agent_key))
+    assert (checked.decision, checked.triggered_by) == (
+        sealed.decision,
+        sealed.triggered_by,
+    )
+    assert sealed.record_hash is not None and len(recorder.graph) == 1
+    unknown = mw.check(_req("pv_not_a_key"))
+    assert unknown.decision == "block" and unknown.triggered_by == "identity"

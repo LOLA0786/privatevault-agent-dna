@@ -21,11 +21,12 @@ What enforces this, and what does not: a tool call decided by ``POST
 /v1/decide`` is refused before it runs, and the suspension then refuses the
 agent's next decide, minting a permit (``/v1/authorize``), and its permits
 at the dispatcher and at receivers that check the signed revocation list.
-The ``pv wrap`` gateway and the connector middleware refuse an agent
-suspended in the store they share with ``/v1/decide`` but do not look for
-decoys themselves, and nothing the agent does outside PrivateVault is seen:
-the same key used directly reaches the payout simulator, which records the
-attempt and blocks nothing. All values are made up.
+``pv wrap --server`` decides every call there too (ADR 0069). ``pv wrap``
+without it, the HTTPS egress gateway and the connector middleware decide on
+their own machine and are not covered, and nothing the agent does outside
+PrivateVault is seen: the same key used directly reaches the payout
+simulator, which records the attempt and blocks nothing. All values are
+made up.
 """
 
 from __future__ import annotations
@@ -353,11 +354,12 @@ def print_demo(demo: PayoutDemo, say: Callable[[str], None] = print) -> None:
     )
     say("")
     say(
-        "Covered here: tool calls decided by POST /v1/decide. The pv wrap "
-        "gateway and the connector middleware refuse a suspended agent but do "
-        "not look for decoys. Not covered: anything done outside PrivateVault; "
-        "the key used directly reaches the payout simulator, which records the "
-        "attempt and blocks nothing."
+        "Covered here: tool calls decided by POST /v1/decide, including every "
+        "call through pv wrap --server. Not covered: pv wrap without --server, "
+        "the HTTPS egress gateway and the connector middleware, which decide "
+        "on their own machine, and anything done outside PrivateVault; the key "
+        "used directly reaches the payout simulator, which records the attempt "
+        "and blocks nothing."
     )
     say("")
     say(demo.draft["text"])

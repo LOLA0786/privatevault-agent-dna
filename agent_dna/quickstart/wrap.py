@@ -54,6 +54,19 @@ local decision, and any tool named neither a write nor a read is refused
 
     pv wrap --name memory --store store.memory --store-writes create_entities,add_observations \
         --store-reads read_graph,search_nodes,open_nodes -- npx -y @modelcontextprotocol/server-memory
+
+With ``--server`` (ADR 0069) every call is decided on your PrivateVault
+(``PV_ENFORCE_URL``, ``PV_API_KEY``, ``PV_AGENT_ID``) before anything else,
+so its suspensions and its check for planted values (ADR 0068) apply here,
+and its signed record is the call's one evidence trail: what became of the
+call is reported there too. This machine's own decision then can only
+refuse, and seals nothing. If that PrivateVault cannot be reached, calls
+are refused; ``--if-server-unreachable local`` decides them here instead,
+without its suspensions or planted-value check. Without ``--server``, calls
+are decided on this machine only, and a suspension made on a PrivateVault
+server does not reach them.
+
+    pv wrap --name stripe --server -- npx -y @stripe/mcp
 """
 
 from __future__ import annotations
@@ -299,6 +312,21 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
         help="with --store: the tools that take things out (comma list); any "
         "other tool is refused",
     )
+    wrap.add_argument(
+        "--server",
+        action="store_true",
+        help="decide every call on your PrivateVault first (PV_ENFORCE_URL, "
+        "PV_API_KEY, PV_AGENT_ID; ADR 0069): its suspensions and planted-value "
+        "check apply, its record is the evidence, and this machine can only "
+        "refuse",
+    )
+    wrap.add_argument(
+        "--if-server-unreachable",
+        choices=["refuse", "local"],
+        default=None,
+        help="with --server: when your PrivateVault cannot be reached, refuse "
+        "calls (the default) or decide them on this machine alone",
+    )
     wrap.add_argument("command", nargs=argparse.REMAINDER, help="-- server command")
     wrap.set_defaults(func=cmd_wrap)
 
@@ -367,9 +395,78 @@ def _wrap_store(gateway: Any, name: str, store: tuple[Any, Any] | None) -> None:
     print(
         f"pv wrap: {name} is the store {settings.channel}: "
         f"{len(settings.writes)} write tool(s) and {len(settings.reads)} read "
-        f"tool(s) decided on {client.url} as {client.agent_id}; any other "
+        f"tool(s) decided on {client.shown_url} as {client.agent_id}; any other "
         "tool is refused",
         file=sys.stderr,
+    )
+
+
+def _server(args: argparse.Namespace) -> Any:
+    """ADR 0069: the agent's own client to its PrivateVault, read before the
+    PV_* environment is replaced with the gateway's; None without --server."""
+    if args.if_server_unreachable is not None and not args.server:
+        raise QuickstartError("--if-server-unreachable goes with --server")
+    if not args.server:
+        return None
+    from agent_dna.messages import Messages
+
+    try:
+        return Messages.from_env(dict(os.environ))
+    except ValueError as exc:
+        raise QuickstartError(
+            f"--server decides on your PrivateVault: {exc} (and PV_ENFORCE_URL "
+            "if it is not http://127.0.0.1:8000)"
+        ) from exc
+
+
+def _wrap_server(
+    gateway: Any, name: str, client: Any, on_unreachable: str | None
+) -> None:
+    if client is None:
+        return
+    on_unreachable = on_unreachable or "refuse"
+    from agent_dna.gateway.server_decision import ServerDecisionMiddleware
+
+    gateway.wrap_middleware(
+        lambda inner: ServerDecisionMiddleware(
+            inner,
+            messages=client,
+            gateway=f"pv wrap {name}",
+            on_unreachable=on_unreachable,
+            warn=lambda line: print(f"pv wrap: {name}: {line}", file=sys.stderr),
+        )
+    )
+    if on_unreachable == "local":
+        unreachable = (
+            "if it cannot be reached, calls are decided on this machine alone, "
+            "without its suspensions or planted-value check "
+            "(--if-server-unreachable local)"
+        )
+    else:
+        unreachable = (
+            "if it cannot be reached, calls are refused (--if-server-unreachable "
+            "refuse)"
+        )
+    print(
+        f"pv wrap: {name}: every call is decided on {client.shown_url} as "
+        f"{client.agent_id} and recorded there; this machine can only refuse; "
+        f"{unreachable}",
+        file=sys.stderr,
+    )
+
+
+def _started_line(name: str, env: dict[str, str], server: Any, given: int) -> str:
+    """The startup line: where decisions are made and kept, and how many
+    variables the wrapped server is given (a count; never their values)."""
+    where = (
+        f"launch decisions in {env['PV_DB_PATH']}"
+        if server is not None
+        else f"decisions in {env['PV_DB_PATH']}, on this machine only (a "
+        "suspension made on a PrivateVault server does not reach them: --server)"
+    )
+    return (
+        f"pv wrap: {name} behind PrivateVault; {where}; {given} credential(s) "
+        "for the server only"
     )
 
 
@@ -523,6 +620,7 @@ def cmd_wrap(args: argparse.Namespace) -> int:
         _check_wrap_usage(args, command, pinned)
         name = _check_name(args.name)
         store = _store(args)
+        server = _server(args)
         home = args.home.expanduser().resolve()
         prepare_home(home)
         secrets = read_secrets(secret_file(home, name))
@@ -578,6 +676,7 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     gateway.wrap_middleware(
         lambda inner: ApprovingMiddleware(inner, home, configured=configured)
     )
+    _wrap_server(gateway, name, server, args.if_server_unreachable)
     _wrap_store(gateway, name, store)
     unpassed = [
         v for v in PROXY_VARS if os.environ.get(v) and v not in credentials.passthrough
@@ -588,11 +687,7 @@ def cmd_wrap(args: argparse.Namespace) -> int:
             "if it needs the network through a proxy, add --pass-env for each",
             file=sys.stderr,
         )
-    print(
-        f"pv wrap: {name} behind PrivateVault; decisions in "
-        f"{env['PV_DB_PATH']}; {len(secrets)} credential(s) for the server only",
-        file=sys.stderr,
-    )
+    print(_started_line(name, env, server, len(secrets)), file=sys.stderr)
     try:
         serve_stdio(gateway, client_out=mcp_out)
     except FramingProtocolError as exc:

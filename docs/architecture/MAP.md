@@ -16,7 +16,7 @@ flowchart LR
   n7["agent_dna/decoys<br/>8 modules"]
   n8["agent_dna/eav<br/>2 modules"]
   n9["agent_dna/economics<br/>2 modules"]
-  n10["agent_dna/gateway<br/>15 modules"]
+  n10["agent_dna/gateway<br/>16 modules"]
   n11["agent_dna/governance<br/>3 modules"]
   n12["agent_dna/mcp_control<br/>12 modules"]
   n13["agent_dna/multi_agent<br/>16 modules"]
@@ -62,14 +62,14 @@ flowchart LR
   n6 -->|2| n14
   n7 -->|4| n0
   n8 -->|1| n0
-  n10 -->|6| n0
-  n10 -->|4| n5
+  n10 -->|7| n0
+  n10 -->|5| n5
   n12 -->|15| n0
   n12 -.->|1| n17
   n14 -->|3| n0
-  n17 -->|10| n0
+  n17 -->|11| n0
   n17 -->|2| n5
-  n17 -->|5| n10
+  n17 -->|6| n10
   n17 -.->|4| n12
   n18 -->|14| n0
   n19 -->|15| n0
@@ -112,8 +112,8 @@ flowchart LR
 | `experimental` | 62 |
 | `tools` | 49 |
 | `examples` | 35 |
+| `agent_dna/gateway` | 16 |
 | `agent_dna/multi_agent` | 16 |
-| `agent_dna/gateway` | 15 |
 | `agent_dna/mcp_control` | 12 |
 | `agent_dna/connector` | 10 |
 | `agent_dna/decoys` | 8 |

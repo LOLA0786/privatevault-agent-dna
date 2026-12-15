@@ -86,10 +86,9 @@ six hours.
   dispatcher and the signed revocation list refuse a suspended agent's
   permits; `/v1/decide` and `/v1/authorize` refuse a suspended agent, and an
   ALLOW for an agent suspended while it was being decided is refused before
-  it is sealed. The `pv wrap` gateway and the connector middleware refuse an
-  agent suspended in the database they record to, before the engine.
-  Running before the engine, the refused decide spends no grant and
-  consumes no approval.
+  it is sealed. `pv wrap --server` decides every call on the server (ADR
+  0069), so a suspended agent is refused through it too. Running before the
+  engine, the refused decide spends no grant and consumes no approval.
 - **Sightings** (`POST /v1/decoys/sightings`) carry uses outside the decide
   path: the payout simulator, and the bank's mail, SMS and payment systems.
   The answer is `202 {}` whatever was reported, and the sighting is checked
@@ -207,10 +206,10 @@ six hours.
   person to review.
 - It does not catch a value an agent encrypts, spells out in words, reverses
   or glues to other digits; the decoy catches it when the value is used.
-- Only `/v1/decide` looks for planted values. The `pv wrap` gateway and the
-  connector middleware refuse a suspended agent (when they record to the
-  database `/v1/decide` suspends it in) but do not look for planted values
-  themselves.
+- Only `/v1/decide` looks for planted values. `pv wrap --server` (ADR 0069)
+  sends every call there; `pv wrap` without it, the HTTPS egress gateway and
+  the connector middleware decide on their own machine and see a suspension
+  only through a database they share with the server.
 - A permit minted before the suspension is refused by the dispatcher and by
   receivers that check the signed revocation list; a receiver that does not
   check it accepts the permit until it expires.
@@ -264,3 +263,12 @@ connector middleware refuse suspended agents. Not changed: a quiet stop
 still tells the quiet agent which action met a planted value, now said
 plainly, and the gateway and the connector still do not look for planted
 values.
+
+## Corrected after the PR 299 review (2026-12-15)
+
+PR 299 said the `pv wrap` gateway and the connector middleware refuse a
+suspended agent when they record to the database `/v1/decide` suspends it
+in. For `pv wrap` that never held: it records to a ledger of its own, which
+the tripwire does not write to, and the review showed a suspended agent
+allowed through it. ADR 0069 has `pv wrap --server` decide every call on the
+server instead, so the suspension and the planted-value check apply there.

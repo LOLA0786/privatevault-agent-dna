@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4250+ automated tests, run in CI on every commit
+- 4256+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1498,9 +1498,10 @@ PrivateVault in-process on SQLite, a payout call carrying the planted key
 was refused a median 3.6 to 4.0 ms after it was sent, the agent's
 suspension written by 2.1 to 2.2 ms (timed once the write had returned;
 four runs on one day, and 2.7 ms for the refusal on another), with
-`examples/decoy_lab/payout_demo.py --measure 50`. The gateway and the
-connector middleware refuse an agent suspended in the database they share
-with `/v1/decide` (`tests/connector/test_middleware.py`). Not claimed:
+`examples/decoy_lab/payout_demo.py --measure 50`. `pv wrap --server`
+decides every call on the server, so a suspended agent is refused through it
+and a planted value in a call trips the tripwire (`tests/test_wrap_server.py`).
+Not claimed:
 
 - Detecting a theft as it happens. A database dump, a file copy or an
   export is invisible until a planted value is used through PrivateVault or
@@ -1516,11 +1517,15 @@ with `/v1/decide` (`tests/connector/test_middleware.py`). Not claimed:
   reversed or glued to other digits is not, until it is used.
 - That reading a planted value raises anything. Opening the file a planted
   key sits in, or dumping a store, is not an event.
-- Detection outside `/v1/decide`. The `pv wrap` gateway and the connector
-  middleware refuse an agent already suspended (when they record to the
-  database `/v1/decide` suspends it in) but do not look for planted values:
-  one used through them is neither refused nor recorded. Mail, SMS and
-  payment systems must post their own sightings; none is integrated.
+- Detection outside `/v1/decide`. `pv wrap` without `--server`, the HTTPS
+  egress gateway and the connector middleware decide on their own machine:
+  a planted value used through them is neither refused nor recorded, and a
+  suspension reaches them only through a database they share with the
+  server. With `--server`, a call the server holds for approval cannot be
+  approved through `pv wrap`, and while the server cannot be reached calls
+  are refused, or decided here without its checks if the operator chose
+  that. Mail, SMS and payment systems must post their own sightings; none is
+  integrated.
 - That a payout made outside PrivateVault is blocked. The planted key used
   directly reaches the payout simulator, which answers like a payout API,
   moves no money because it holds none, and records the attempt; nobody is

@@ -1590,6 +1590,16 @@
    "top"
   ],
   [
+   "agent_dna.gateway.server_decision",
+   "agent_dna.connector.models",
+   "top"
+  ],
+  [
+   "agent_dna.gateway.server_decision",
+   "agent_dna.messages",
+   "top"
+  ],
+  [
    "agent_dna.gateway.stdio_proxy",
    "agent_dna.gateway.errors",
    "top"
@@ -2541,6 +2551,11 @@
   ],
   [
    "agent_dna.quickstart.wrap",
+   "agent_dna.gateway.server_decision",
+   "lazy"
+  ],
+  [
+   "agent_dna.quickstart.wrap",
    "agent_dna.gateway.stdio_proxy",
    "lazy"
   ],
@@ -2562,6 +2577,11 @@
   [
    "agent_dna.quickstart.wrap",
    "agent_dna.mcp_control.pins",
+   "lazy"
+  ],
+  [
+   "agent_dna.quickstart.wrap",
+   "agent_dna.messages",
    "lazy"
   ],
   [
@@ -4640,7 +4660,7 @@
   "agent_dna.connector.adapters.sidecar_transport": 2,
   "agent_dna.connector.cross_agent": 3,
   "agent_dna.connector.middleware": 4,
-  "agent_dna.connector.models": 6,
+  "agent_dna.connector.models": 7,
   "agent_dna.consensus": 3,
   "agent_dna.consensus.byzantine": 1,
   "agent_dna.consensus.checker": 1,
@@ -4691,6 +4711,7 @@
   "agent_dna.gateway.metrics": 2,
   "agent_dna.gateway.protocol": 2,
   "agent_dna.gateway.runtime": 4,
+  "agent_dna.gateway.server_decision": 1,
   "agent_dna.gateway.session": 2,
   "agent_dna.gateway.stdio_proxy": 2,
   "agent_dna.gateway.upstream": 3,
@@ -4722,7 +4743,7 @@
   "agent_dna.mcp_control.verify_page": 2,
   "agent_dna.merkle": 5,
   "agent_dna.message_permits": 3,
-  "agent_dna.messages": 4,
+  "agent_dna.messages": 6,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -4913,6 +4934,7 @@
   "agent_dna.gateway.mediator": 10,
   "agent_dna.gateway.protocol": 1,
   "agent_dna.gateway.runtime": 9,
+  "agent_dna.gateway.server_decision": 2,
   "agent_dna.gateway.stdio_proxy": 3,
   "agent_dna.gateway.upstream": 3,
   "agent_dna.governance.evaluate": 1,
@@ -4976,7 +4998,7 @@
   "agent_dna.quickstart.sandbox": 1,
   "agent_dna.quickstart.stores": 4,
   "agent_dna.quickstart.verify": 2,
-  "agent_dna.quickstart.wrap": 14,
+  "agent_dna.quickstart.wrap": 16,
   "agent_dna.rate": 1,
   "agent_dna.receiver": 5,
   "agent_dna.receiver.asgi": 4,
@@ -5503,6 +5525,10 @@
   "agent_dna.gateway.runtime": {
    "group": "agent_dna/gateway",
    "path": "agent_dna/gateway/runtime.py"
+  },
+  "agent_dna.gateway.server_decision": {
+   "group": "agent_dna/gateway",
+   "path": "agent_dna/gateway/server_decision.py"
   },
   "agent_dna.gateway.session": {
    "group": "agent_dna/gateway",

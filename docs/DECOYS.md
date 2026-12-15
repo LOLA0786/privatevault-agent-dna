@@ -21,17 +21,19 @@ The decision is [ADR 0068](adr/0068-decoys-on-the-agents-path.md).
 ## Which paths enforce it
 
 Planted values are looked for on `POST /v1/decide` only, and that is where
-an agent carrying one is refused and suspended. Once an agent is suspended,
-its next decide is refused, minting a permit for one of its earlier ALLOWs
-is refused (`/v1/authorize`, `AUTHORIZE_AGENT_SUSPENDED`), the dispatcher
-refuses its permits, the signed revocation list names it for receivers that
-check it, and the `pv wrap` gateway and the connector middleware refuse its
-calls when they record to the same database as `/v1/decide`. Not covered:
+an agent carrying one is refused and suspended. `pv wrap --server` (ADR
+0069) decides every call there, so a planted value in a call through it
+trips the tripwire and a suspended agent is refused through it. Once an
+agent is suspended, its next decide is refused, minting a permit for one of
+its earlier ALLOWs is refused (`/v1/authorize`, `AUTHORIZE_AGENT_SUSPENDED`),
+the dispatcher refuses its permits, and the signed revocation list names it
+for receivers that check it. Not covered:
 
-- the `pv wrap` gateway and the connector middleware do not look for planted
-  values themselves: a planted value used through them is neither refused
-  nor recorded, and one with a database of its own does not see a
-  suspension made by `/v1/decide`;
+- `pv wrap` without `--server`, the HTTPS egress gateway and the connector
+  middleware, which decide on their own machine: a planted value used
+  through them is neither refused nor recorded, and a suspension made on the
+  server reaches them only if they record to the database it is written in
+  (a PostgreSQL they share);
 - receivers that do not check the revocation list, which accept a permit
   minted before the suspension until it expires;
 - anything an agent does outside PrivateVault: its own credentials, direct
@@ -347,9 +349,10 @@ made up and stays on the machine.
   used. The tripwire does not see what a read returns: a broad search that
   returns decoys raises nothing until one is used. Decoys catch use through
   PrivateVault or a sighting source.
-- Only `/v1/decide` looks for planted values. The `pv wrap` gateway and the
-  connector middleware refuse an agent suspended in the database they share
-  with it, but do not look for planted values themselves.
+- Only `/v1/decide` looks for planted values. `pv wrap --server` sends every
+  call there; `pv wrap` without it, the HTTPS egress gateway and the
+  connector middleware decide on their own machine and see a suspension
+  only through a database they share with the server.
 - Permits minted before a suspension are refused by the dispatcher and by
   receivers that check the signed revocation list; a receiver that does not
   check it accepts them until they expire.

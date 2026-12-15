@@ -502,8 +502,10 @@ class GatewayMediator:
             request_id=request_id,
             wire_bytes=wire_bytes,
             wire_digest=wire_digest,
-            action_digest=str(record["action_digest"]),
-            dispatch_context_digest=str(record["dispatch_context_digest"]),
+            # A record sealed elsewhere (pv wrap --server, ADR 0069) may
+            # carry no digests: a plain decide binds the arguments only.
+            action_digest=str(record.get("action_digest") or ""),
+            dispatch_context_digest=str(record.get("dispatch_context_digest") or ""),
             method=method,
         )
 

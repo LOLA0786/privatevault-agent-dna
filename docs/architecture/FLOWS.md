@@ -382,9 +382,18 @@ sequenceDiagram
 | Decide and freeze | `agent_dna/gateway/mediator.py::GatewayMediator.prepare_tools_call` |
 | Forward | `agent_dna/gateway/mediator.py::GatewayMediator.forward_pending` |
 | Decide and outcome client | `agent_dna/connector/middleware.py::ConnectorMiddleware` |
+| Decide on the server first (`pv wrap --server`, ADR 0069) | `agent_dna/gateway/server_decision.py::ServerDecisionMiddleware` |
+| This machine's check, sealing nothing | `agent_dna/connector/middleware.py::ConnectorMiddleware.check` |
 
 Redirects, sampling requests, undeclared tools, mutated arguments and a
 changed upstream principal are refused.
+
+With `pv wrap --server`, the decide goes to the PrivateVault server first
+(`POST /v1/decide`, as the agent it knows) and the outcome to that server's
+`POST /v1/outcome`; the gateway's own decision then runs, sealing nothing,
+as a check that can only refuse, and its refusal is that call's outcome on
+the server's record. An unreachable server refuses the call unless the
+gateway was started with `--if-server-unreachable local`.
 
 ## Audit connector
 
