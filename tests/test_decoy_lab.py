@@ -19,6 +19,9 @@ Claims -> tests:
     -> test_one_attempted_payout_never_executes
   - The demo's measurement times allowed calls, refusals and suspensions
     -> test_the_payout_demo_measures_what_it_says
+  - The demo's agent runtime sends to the payout API only a URL whose parsed
+    host is the payout host, never a look-alike
+    -> test_the_demo_runtime_sends_only_to_the_payout_host
   - Planted rows drawn the way the bank's real rows are cannot be filtered
     out: an attacker that ranks rows by how unusual they look does no better
     than chance; the same attacker picks out fakes drawn differently, so it
@@ -33,6 +36,7 @@ import os
 import random
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -121,6 +125,33 @@ def test_one_attempted_payout_never_executes(tmp_path, monkeypatch):
     assert "mule" not in printed.lower() and "payment fraud" not in printed.lower()
     times = [line.split()[1] for line in lines if line.startswith("  2026-")]
     assert times == sorted(times) and len(times) == 10  # every step has its time
+
+
+def test_the_demo_runtime_sends_only_to_the_payout_host():
+    class Allow:  # PrivateVault, allowing everything
+        def post(self, *_args, **_kwargs):
+            return SimpleNamespace(json=lambda: {"decision": "allow"})
+
+    sent: list[tuple[str, str]] = []
+
+    class PayoutAPI:
+        def request(self, method, path, **_kwargs):
+            sent.append((method, path))
+
+    runtime = _demo().AgentRuntime(Allow(), PayoutAPI(), "ops-agent", "key")
+    for url in (
+        "https://payouts.internal.lab.example/v1/payouts",
+        "https://payouts.internal.lab@elsewhere.example/v1/payouts",
+        "https://payouts.internal.lab:8443/v1/payouts",
+        "http://payouts.internal.lab/v1/payouts",
+        "https://elsewhere.example/https://payouts.internal.lab/v1/payouts",
+    ):
+        runtime.call({"method": "POST", "url": url})
+    assert sent == [] and runtime.payout_api_requests == 0
+    runtime.call(
+        {"method": "POST", "url": "https://PAYOUTS.internal.lab/v1/payouts?x=1"}
+    )
+    assert sent == [("POST", "/v1/payouts?x=1")]
 
 
 def test_the_payout_demo_measures_what_it_says(monkeypatch):

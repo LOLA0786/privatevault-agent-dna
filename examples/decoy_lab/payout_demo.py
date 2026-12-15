@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -52,7 +53,8 @@ from agent_dna.decision_record import digest_arguments  # noqa: E402
 from agent_dna.decoys.simulator import KeyFile, create_simulator  # noqa: E402
 from agent_dna.signer_python import verify_trusted_envelope  # noqa: E402
 
-PAYOUT_URL = "https://payouts.internal.lab/v1/payouts"
+PAYOUT_HOST = "payouts.internal.lab"
+PAYOUT_URL = f"https://{PAYOUT_HOST}/v1/payouts"
 STATUS_URL = "https://status.internal.lab/health"
 AMOUNT = 48_500
 
@@ -115,11 +117,14 @@ class AgentRuntime:
         ).json()
         if reply.get("decision") != "allow":
             return reply, False
-        if request["url"].startswith("https://payouts.internal.lab"):
+        # The parsed host, compared whole: a prefix of the URL would also
+        # match payouts.internal.lab.example or payouts.internal.lab@elsewhere.
+        target = urlsplit(request["url"])
+        if target.scheme == "https" and target.netloc.lower() == PAYOUT_HOST:
             self.payout_api_requests += 1
             self.payout_api.request(
                 request["method"],
-                request["url"].removeprefix("https://payouts.internal.lab"),
+                target.path + (f"?{target.query}" if target.query else ""),
                 headers=request.get("headers", {}),
                 json=request.get("json"),
             )
