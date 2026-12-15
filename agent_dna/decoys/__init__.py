@@ -1,10 +1,11 @@
 """Decoys on the agent's path (ADR 0068, "Maya").
 
-The data and money an attacking agent is after are themselves the trap:
-fake borrower records, contact details and payout keys the bank owns,
-planted where agents look, each unique to its place. PrivateVault already
-decides every action of the agents it governs, so a trap that fires there
-stops the agent as well as catching it:
+Fake borrower records, contact details and payout keys the bank owns,
+planted where agents look, each unique to its place. An action carrying one
+that an agent asks PrivateVault to decide (``POST /v1/decide``) is refused
+before it runs and the agent suspended, in the same request; a planted
+value used elsewhere is recorded when a sighting reports it, and blocked
+nowhere:
 
 * ``values``     what a decoy is, normalization, the keyed hash
 * ``registry``   where decoys are planted and what touching one means

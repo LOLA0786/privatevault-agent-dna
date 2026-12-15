@@ -1417,7 +1417,8 @@ def _suspended(req: DecideRequest) -> DecisionResult:
 
 
 def _now_stamp() -> str:
-    return _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
+    """UTC to the microsecond, for a decoy incident's suspension."""
+    return _datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def _scanned(req: DecideRequest) -> list[Any]:

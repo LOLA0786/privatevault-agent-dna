@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4238+ automated tests, run in CI on every commit
+- 4243+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1487,12 +1487,16 @@ gateways, and `pv channels coverage` matches deliveries to decisions
 Values the bank owns are planted where agents look, unique to each place and
 kept as keyed hashes in a sealed registry; on `/v1/decide`, before the
 engine, a use of one in any field an agent supplies, or a read by an agent
-with no reason to read its store, refuses the decide and suspends the agent
-with the reply any suspended agent gets; sightings from the payout simulator
-and the bank's systems answer `202 {}` and join one incident with a six-hour
-report draft (`tests/test_decoys.py`, `tests/test_decoy_matching.py`,
+with no reason to read its store, refuses the action before it runs and
+suspends the agent in the same request, with the reply any suspended agent
+gets; sightings from the payout simulator and the bank's systems answer
+`202 {}` and are recorded as signed events with a report draft for review
+(`tests/test_decoys.py`, `tests/test_decoy_matching.py`,
 `tests/test_decoys_api.py`, `tests/test_decoy_simulator.py`,
-`tests/test_decoy_lab.py`). Not claimed:
+`tests/test_decoy_lab.py`). In the lab, on a two-core machine with
+PrivateVault in-process on SQLite, a payout call carrying the planted key
+was refused a median 2.7 ms after it was sent and the agent suspended at
+1.3 ms (`examples/decoy_lab/payout_demo.py --measure 50`). Not claimed:
 
 - Detecting a theft as it happens. A database dump, a file copy or an
   export is invisible until a planted value is used through PrivateVault or
@@ -1506,9 +1510,19 @@ report draft (`tests/test_decoys.py`, `tests/test_decoy_matching.py`,
   characters, %-encoding, "[at]", base64 and hex once, and values split
   across fields are matched; a value encrypted, spelled out in words,
   reversed or glued to other digits is not, until it is used.
+- That reading a planted value raises anything. Opening the file a planted
+  key sits in, or dumping a store, is not an event.
 - Detection outside `/v1/decide`. The `pv wrap` gateway and the connector
   middleware decide in-process and do not run the tripwire. Mail, SMS and
   payment systems must post their own sightings; none is integrated.
+- That a payout made outside PrivateVault is blocked. The planted key used
+  directly reaches the payout simulator, which answers like a payout API,
+  moves no money because it holds none, and records the attempt; nobody is
+  suspended for it.
+- Speed anywhere but the lab. The milliseconds above were measured in one
+  process; a network, PostgreSQL and a bank's own systems add their time,
+  and none of it has been measured there. A sighting is recorded only when
+  its reporter sends it.
 - That every receiver stops a suspended agent. Permits minted before the
   suspension are refused by the dispatcher and by receivers that check the
   signed revocation list; a receiver that does not check it accepts them
@@ -1531,7 +1545,13 @@ report draft (`tests/test_decoys.py`, `tests/test_decoy_matching.py`,
   Whether NPCI rules allow decoy UPI IDs has not been checked, and a bank's
   security, legal and compliance teams decide where decoys may go.
 - That the report draft matches CERT-In's current form, or any RBI format.
-  It is a draft from the signed events; a person checks and files it.
+  It is a draft from the signed events, for a person to review.
+- That anything recorded is a finding. A report draft is not a filed report
+  and not a finding of fraud or of who is responsible; whether to report,
+  and what, is the bank's decision.
+- That a destination account belongs to whoever made the attempt, or to a
+  mule. It is the account an attempted payout named; who holds it, and why,
+  is for the bank to establish.
 - That the lab reproduces the Group-IB case. It follows the case's public
   outline with a script, not its steps and not a language model, and has
   not been run against open-source attack agents.

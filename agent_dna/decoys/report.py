@@ -1,12 +1,14 @@
 """An incident report draft, built only from an incident's signed events.
 
-CERT-In's directions of 28 April 2022 ask for a cyber incident to be
-reported within six hours of noticing it. The draft gathers what the signed
-events show (when it was detected, what was touched and from which store,
-which agents and credentials, what the attacker tried to pay, what was done)
-and the deadline. It is never filed by PrivateVault: a person checks it
-against the reporting form in force and files it, and checks the bank's
-other obligations (RBI's own incident reporting among them).
+It is a draft for a person to review, not a filed report and not a finding:
+it lists what the signed events show (when the first event was recorded,
+which planted values were used and where each was planted, which agents and
+credentials, the destination accounts of attempted payouts, what PrivateVault
+did and which path each event came from) and when a report would be due if
+the bank decides the incident is reportable: CERT-In's directions of 28
+April 2022 ask for six hours from noticing it. Whether anything here is
+fraud, who holds a destination account and whether to report are for the
+bank to decide. PrivateVault never files it.
 """
 
 from __future__ import annotations
@@ -18,21 +20,29 @@ from typing import Any
 
 REPORT_WINDOW = timedelta(hours=6)
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
+STATUS = "draft for review: not filed, not a finding"
 
 
 def _when(stamp: str) -> datetime:
-    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    """An event time, to the microsecond or (older events) the second."""
+    form = "%Y-%m-%dT%H:%M:%S.%fZ" if "." in stamp else "%Y-%m-%dT%H:%M:%SZ"
+    return datetime.strptime(stamp, form).replace(tzinfo=UTC)
 
 
 def _both(moment: datetime) -> str:
     return (
-        f"{moment.astimezone(IST):%d %b %Y %H:%M} IST "
-        f"({moment.astimezone(UTC):%Y-%m-%d %H:%M} UTC)"
+        f"{moment.astimezone(IST):%d %b %Y %H:%M:%S} IST "
+        f"({moment.astimezone(UTC):%Y-%m-%d %H:%M:%S} UTC)"
     )
 
 
+def _millis(moment: datetime) -> str:
+    return f"{moment:%H:%M:%S}.{moment.microsecond // 1000:03d}"
+
+
 def _text(value: Any, limit: int = 120) -> str:
-    """One line of what an attacker sent, defused for a plain-text report."""
+    """One line of something an agent or a reporter sent, defused for a
+    plain-text report."""
     flat = " ".join(str(value).split())
     flat = flat.replace("`", "'")
     return flat if len(flat) <= limit else flat[: limit - 3] + "..."
@@ -50,21 +60,53 @@ def _event_of(event: Mapping[str, Any]) -> str:
     return str(detail.get("event", "")) if isinstance(detail, Mapping) else ""
 
 
-def _types(events: Sequence[Mapping[str, Any]]) -> list[str]:
-    types = []
+def _observations(events: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What the events show, each with the path it came from; a person
+    decides what, if anything, to classify it as."""
+    seen = []
     if any(e["kind"] == "decide" for e in events):
-        types.append(
-            "unauthorised access to systems or data (an agent acted on planted data)"
+        seen.append(
+            "an action an agent asked PrivateVault to decide (POST /v1/decide) "
+            "carried a planted value: the action was refused before it ran and "
+            "the agent suspended"
         )
     if any(
         e["kind"] == "sighting" and h.get("kind") != "key"
         for e in events
         for h in e.get("hits", [])
     ):
-        types.append("data leak (planted records were used outside the bank)")
-    if any(h.get("kind") == "key" for e in events for h in e.get("hits", [])):
-        types.append("attempted payment fraud (a planted payout key was used)")
-    return types
+        seen.append(
+            "planted records were seen in use outside PrivateVault, reported by "
+            "the bank's own systems: PrivateVault blocked nothing there"
+        )
+    if any(
+        e["kind"] == "sighting" and h.get("kind") == "key"
+        for e in events
+        for h in e.get("hits", [])
+    ):
+        seen.append(
+            "a planted payout key was used directly against the payout simulator, "
+            "outside PrivateVault: not blocked, and no money moved, because the "
+            "simulator holds none"
+        )
+    return seen
+
+
+def _describe(event: Mapping[str, Any]) -> str:
+    kind = event["kind"]
+    if kind == "decide":
+        return (
+            f"{event.get('agent_id', '?')}: {event.get('capability', '?')} carrying "
+            "a planted value, refused before it ran; agent suspended"
+        )
+    if kind == "sealed":
+        return f"the refusal sealed as record {str(event.get('record_hash', ''))[:16]}"
+    if kind == "sighting":
+        what = _event_of(event)
+        return f"seen at {_text(event.get('where', '?'), 40)}" + (
+            f": {_text(what, 40)}" if what else ""
+        )
+    return _text(kind, 40)
 
 
 def incident_report(  # noqa: C901 - one section per kind of fact
@@ -87,8 +129,8 @@ def incident_report(  # noqa: C901 - one section per kind of fact
     agents: set[str] = set()
     credentials: set[str] = set()
     clients: set[str] = set()
-    payees: list[str] = []
-    blocked: list[str] = []
+    destinations: list[str] = []
+    refused: list[str] = []
     suspended: set[str] = set()
     lockouts: list[str] = []
     for event in ordered:
@@ -101,7 +143,7 @@ def incident_report(  # noqa: C901 - one section per kind of fact
         if event.get("credential"):
             credentials.add(str(event["credential"])[:16])
         if event.get("record_hash"):
-            blocked.append(str(event["record_hash"]))
+            refused.append(str(event["record_hash"]))
         if "agent suspended" in event.get("actions", []) and event.get("agent_id"):
             suspended.add(str(event["agent_id"]))
         detail = event.get("detail") or {}
@@ -112,7 +154,7 @@ def incident_report(  # noqa: C901 - one section per kind of fact
             )
         payee = detail.get("beneficiary") if isinstance(detail, Mapping) else None
         if isinstance(payee, Mapping):
-            payees.append(
+            destinations.append(
                 _text(
                     ", ".join(
                         f"{k} {payee[k]}"
@@ -129,79 +171,84 @@ def incident_report(  # noqa: C901 - one section per kind of fact
         for lock in event.get("lockouts", []):
             lockouts.append(_text(f"{lock}: awaiting a person"))
 
-    types = _types(ordered)
-    leaked = {k: sorted(v) for k, v in sorted(stores.items())}
+    observations = _observations(ordered)
+    planted_at = {k: sorted(v) for k, v in sorted(stores.items())}
     fields: dict[str, Any] = {
         "incident_id": incident_id,
-        "status": "draft, not filed",
+        "status": STATUS,
         "organisation": organisation or "(fill in)",
         "contact": "(fill in: name, role, phone, email)",
         "detected_at": _both(detected),
         "report_due_by": _both(due),
         "overdue": moment > due,
         "last_activity": _both(last),
-        "suggested_types": types,
-        "stores_that_leaked": leaked,
+        "observations": observations,
+        "planted_in": planted_at,
         "agents": sorted(agents),
         "credentials": sorted(credentials),
         "clients": sorted(clients),
-        "attempted_payees": payees,
-        "blocked_decisions": blocked,
+        "destination_accounts": destinations,
+        "refused_actions": refused,
         "suspended_agents": sorted(suspended),
         "lockouts_awaiting_a_person": lockouts,
         "evidence": [e["event_hash"] for e in ordered],
     }
     lines = [
-        f"DRAFT incident report: {incident_id}",
-        "Not filed. A person checks this against the CERT-In reporting form in",
-        "force and files it within six hours of detection, and checks the bank's",
+        f"DRAFT for review: incident {incident_id}",
+        "Not filed, and not a finding of fraud or of who is responsible. It lists",
+        "what the signed events below show. A person decides whether this is a",
+        "reportable incident; if it is, they check it against the CERT-In form in",
+        "force and file it within six hours of detection, and check the bank's",
         "other reporting duties (RBI's included).",
         "",
-        f"Organisation:     {fields['organisation']}",
-        f"Contact:          {fields['contact']}",
-        f"Detected:         {fields['detected_at']}",
-        f"Report due by:    {fields['report_due_by']}"
-        + ("  (OVERDUE)" if fields["overdue"] else ""),
-        f"Last activity:    {fields['last_activity']}",
+        f"Organisation:           {fields['organisation']}",
+        f"Contact:                {fields['contact']}",
+        f"Detected (first event): {fields['detected_at']}",
+        f"If reportable, due by:  {fields['report_due_by']}"
+        + ("  (PAST)" if fields["overdue"] else ""),
+        f"Last activity:          {fields['last_activity']}",
         "",
-        "Suggested type (confirm against CERT-In's list):",
-        *[f"  - {t}" for t in types],
+        "What the events show (a person decides how to classify it):",
+        *[f"  - {o}" for o in observations],
         "",
-        "Where the planted data came from (each decoy is unique to one place):",
-        *[f"  - {store}: {', '.join(places)}" for store, places in leaked.items()],
+        "Where each planted value used was planted (each is unique to one place):",
+        *[f"  - {store}: {', '.join(places)}" for store, places in planted_at.items()],
     ]
     if agents:
-        lines += ["", "Agents involved:", *[f"  - {a}" for a in sorted(agents)]]
+        lines += [
+            "",
+            "Agents whose actions carried planted values:",
+            *[f"  - {a}" for a in sorted(agents)],
+        ]
     if credentials:
         lines += [
             "",
-            "Credentials used (fingerprints):",
+            "Credentials they used (fingerprints):",
             *[f"  - {c}" for c in sorted(credentials)],
         ]
     if clients:
         lines += ["", "Seen from:", *[f"  - {c}" for c in sorted(clients)]]
-    if payees:
+    if destinations:
         lines += [
             "",
-            "Payees the attacker tried to pay (for the fraud team; no money moved):",
-            *[f"  - {p}" for p in payees],
+            "Destination accounts of attempted payouts (holders not verified; no",
+            "money moved):",
+            *[f"  - {d}" for d in destinations],
         ]
-    lines += ["", "Actions taken:"]
-    lines += [f"  - decision blocked, sealed record {h[:16]}" for h in blocked]
-    lines += [f"  - agent {a} suspended" for a in sorted(suspended)]
+    lines += ["", "What PrivateVault did:"]
+    lines += [f"  - refused an action before it ran: record {h[:16]}" for h in refused]
+    lines += [f"  - suspended agent {a}" for a in sorted(suspended)]
     if lockouts:
-        lines += ["  - bank logins to lock (waiting for a person):"]
+        lines += ["  - listed bank logins to lock (waiting for a person):"]
         lines += [f"      {item}" for item in lockouts]
-    if not (blocked or suspended or lockouts):
-        lines += ["  - none yet"]
+    if not (refused or suspended or lockouts):
+        lines += ["  - recorded the events below; nothing else"]
     lines += [
         "",
-        "Timeline:",
+        "Timeline (UTC, then IST):",
         *[
-            f"  {_when(e['occurred_at']).astimezone(IST):%H:%M:%S} IST  {e['kind']}"
-            + (f" by {e['agent_id']}" if e.get("agent_id") else "")
-            + (f" at {_text(e['where'], 40)}" if e.get("where") else "")
-            + (f": {_text(_event_of(e), 40)}" if _event_of(e) else "")
+            f"  {_millis(_when(e['occurred_at']))}  "
+            f"{_millis(_when(e['occurred_at']).astimezone(IST))}  {_describe(e)}"
             for e in ordered
         ],
         "",

@@ -42,8 +42,14 @@ Claims -> tests:
     ALLOW decided while it was being suspended is refused (review M7)
     -> test_a_suspended_agent_cannot_mint,
        test_an_allow_decided_while_suspended_is_refused
-  - The report draft is due six hours after detection
-    -> test_the_report_draft_is_due_six_hours_after_detection
+  - The report draft is a draft for review, not filed and not a finding: it
+    lists what the events show with the path each came from, names
+    destination accounts as unverified, gives when a report would be due if
+    the bank finds it reportable, and times events to the millisecond
+    -> test_the_report_draft_is_for_review_not_a_finding
+  - Suspensions and incident events are timed to the microsecond, in the
+    order they happen: suspension, first event, sealed record, second event
+    -> test_a_decoy_suspends_the_agent_with_an_ordinary_reply
   - Start-up refuses a registry without its key, under another key, not
     sealed, or whose key the runtime also signs with; /v1/runtime says only
     that decoys are checked; a bad edit later keeps the last registry
@@ -61,9 +67,11 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 import sqlite3
 import threading
 from contextlib import contextmanager
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -180,6 +188,14 @@ def bank(tmp_path, monkeypatch):
     }
 
 
+def _epoch(stamp: str) -> float:
+    return (
+        datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%fZ")
+        .replace(tzinfo=UTC)
+        .timestamp()
+    )
+
+
 def _decide(c, bank, agent, capability, arguments, **extra):
     return c.post(
         "/v1/decide",
@@ -262,8 +278,25 @@ def test_a_decoy_suspends_the_agent_with_an_ordinary_reply(bank):
             }
         ]
         assert decide_event["actions"] == ["blocked", "agent suspended"]
-        assert "agent collections-agent suspended" in detail["report"]["text"]
+        assert "suspended agent collections-agent" in detail["report"]["text"]
         assert record["record_hash"][:16] in detail["report"]["text"]
+        # the order the bank reads, to the microsecond: suspended, first
+        # event, sealed record, second event
+        suspended_at = (
+            sqlite3.connect(bank["tmp"] / "pv.db")
+            .execute(
+                "SELECT suspended_at FROM suspensions WHERE scope_id = 'collections-agent'"
+            )
+            .fetchone()[0]
+        )
+        stamps = [
+            suspended_at,
+            decide_event["occurred_at"],
+            sealed_event["occurred_at"],
+        ]
+        assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:]{8}\.\d{6}Z", s) for s in stamps)
+        moments = [_epoch(s) for s in stamps]
+        assert moments[0] <= moments[1] <= record["timestamp"] <= moments[2]
 
 
 def test_reads_by_readers_pass_and_reads_by_others_fire(bank):
@@ -495,11 +528,11 @@ def test_sightings_say_nothing_back(bank):
         ]
         report = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
         fields = report["report"]["fields"]
-        assert fields["stores_that_leaked"] == {
+        assert fields["planted_in"] == {
             "config-repo": ["payments/.env (key)"],
             "crm-leads": ["crm-leads#1 (phone)", "crm-leads#2 (email)"],
         }
-        assert "account_number 991100223344" in fields["attempted_payees"][0]
+        assert "account_number 991100223344" in fields["destination_accounts"][0]
         assert "vpn login m.sharma: awaiting a person" in report["report"]["text"]
 
         assert (
@@ -681,13 +714,13 @@ def test_an_allow_decided_while_suspended_is_refused(bank):
         assert reply.json()["record"]["decision"] == "block"
 
 
-def test_the_report_draft_is_due_six_hours_after_detection():
+def test_the_report_draft_is_for_review_not_a_finding():
     events = [
         {
             "seq": 7,
             "kind": "sighting",
             "event_hash": "a" * 64,
-            "occurred_at": "2026-12-14T06:00:00Z",
+            "occurred_at": "2026-12-14T06:00:00Z",  # an older, second-precise event
             "where": "payout-api",
             "hits": [
                 {"kind": "key", "store": "config-repo", "placement": "payments/.env"}
@@ -695,20 +728,47 @@ def test_the_report_draft_is_due_six_hours_after_detection():
             "detail": {
                 "event": "payout attempted",
                 "amount": 1000,
-                "beneficiary": {"name": "evil`name\ninjected", "vpa": "mule@psp"},
+                "beneficiary": {"name": "evil`name\ninjected", "vpa": "rk@psp"},
             },
             "lockouts": [],
-        }
+        },
+        {
+            "seq": 8,
+            "kind": "decide",
+            "event_hash": "b" * 64,
+            "occurred_at": "2026-12-14T06:00:01.482913Z",
+            "agent_id": "ops-agent",
+            "capability": "http.request",
+            "hits": [
+                {"kind": "key", "store": "config-repo", "placement": "payments/.env"}
+            ],
+            "actions": ["blocked", "agent suspended"],
+        },
     ]
     on_time = incident_report("inc-1", events, now=1_797_228_000.0)  # at detection
-    fields = on_time["fields"]
-    assert fields["detected_at"] == "14 Dec 2026 11:30 IST (2026-12-14 06:00 UTC)"
-    assert fields["report_due_by"] == "14 Dec 2026 17:30 IST (2026-12-14 12:00 UTC)"
+    fields, text = on_time["fields"], on_time["text"]
+    assert fields["status"] == "draft for review: not filed, not a finding"
+    assert fields["detected_at"] == "14 Dec 2026 11:30:00 IST (2026-12-14 06:00:00 UTC)"
+    assert fields["report_due_by"] == (
+        "14 Dec 2026 17:30:00 IST (2026-12-14 12:00:00 UTC)"
+    )
     assert fields["overdue"] is False
-    assert "Not filed" in on_time["text"]
-    assert "evil'name injected" in on_time["text"]  # one line, no backtick
+    assert fields["destination_accounts"] == [
+        "name evil'name injected, vpa rk@psp; amount Rs 1,000.00"
+    ]  # one line, no backtick
+    assert fields["planted_in"] == {"config-repo": ["payments/.env (key)"]}
+    assert fields["suspended_agents"] == ["ops-agent"]
+    assert "Not filed, and not a finding of fraud or of who is responsible" in text
+    assert "If reportable, due by:" in text
+    assert "Destination accounts of attempted payouts (holders not verified" in text
+    observed = " ".join(fields["observations"])
+    assert "outside PrivateVault: not blocked, and no money moved" in observed
+    assert "refused before it ran and the agent suspended" in observed
+    assert "06:00:01.482  11:30:01.482  ops-agent: http.request carrying" in text
+    for claim in ("mule", "payment fraud", "fraud team", "attacker"):
+        assert claim not in text.lower(), claim
     late = incident_report("inc-1", events, now=1_797_228_000.0 + 7 * 3600)
-    assert late["fields"]["overdue"] is True and "(OVERDUE)" in late["text"]
+    assert late["fields"]["overdue"] is True and "(PAST)" in late["text"]
     with pytest.raises(ValueError):
         incident_report("inc-2", [])
 

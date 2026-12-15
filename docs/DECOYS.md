@@ -1,13 +1,58 @@
 # Decoys on the agent's path
 
-The data and money an attacking agent is after are themselves the trap. The
-bank plants fake records, contact details and payout keys where agents look.
-PrivateVault decides every action of the agents it governs. The first time an
-agent uses a planted value through PrivateVault, the action is refused and
-the agent is suspended: caught and stopped, not only caught. The decision is
-[ADR 0068](adr/0068-decoys-on-the-agents-path.md).
+The bank plants fake records, contact details and payout keys where agents
+look. When an agent asks PrivateVault to decide an action (`POST
+/v1/decide`) that carries a planted value, PrivateVault refuses the action
+before it runs and suspends the agent, in the same request. Other uses of a
+planted value are separate events with their own responses, set out below.
+The decision is [ADR 0068](adr/0068-decoys-on-the-agents-path.md).
 
-## What happens when a planted value turns up
+## Separate events, separate responses
+
+| What happens | What PrivateVault does |
+|---|---|
+| An agent reads data directly: dumps a database, copies a file, opens the config file a planted payout key sits in | Nothing. It does not see a read it does not decide. |
+| An agent asks PrivateVault to decide an action carrying a planted value: a payout call authorised with the planted key, a text to a planted number | Refuses the action before it runs and suspends the agent, in the same request, and records signed incident events. |
+| An agent asks PrivateVault to decide a read of a store (one of its `read_capabilities`, or `channel.read` of its channels) naming a planted value, without being one of the store's readers | The same: refused, suspended, recorded. One of the store's readers reading it: nothing. |
+| One of the bank's batch agents, under a quiet rule, meets a planted value in its normal work | Refuses that one action without an incident, up to the rule's hourly cap. |
+| The planted payout key is used directly against the payout API, outside PrivateVault | Nothing at the time. The payout simulator answers, not PrivateVault: it behaves like a payout API, moves no money (it holds none) and reports a sighting, which PrivateVault records as a signed incident event naming the destination account. Nothing is blocked and no one is suspended: the simulator cannot tell which identity, if any, made the call. |
+| The bank's mail, SMS or payment systems see a planted contact detail in use and report it | Records the sighting. Nothing is blocked. |
+
+## Which paths enforce it
+
+Refusal and suspension happen on `POST /v1/decide` only. Once an agent is
+suspended, its next decide is refused, minting a permit for one of its
+earlier ALLOWs is refused (`/v1/authorize`, `AUTHORIZE_AGENT_SUSPENDED`), the
+dispatcher refuses its permits, and the signed revocation list names it for
+receivers that check it. Not covered:
+
+- the `pv wrap` gateway and the connector middleware, which decide
+  in-process and do not run the tripwire yet;
+- receivers that do not check the revocation list, which accept a permit
+  minted before the suspension until it expires;
+- anything an agent does outside PrivateVault: its own credentials, direct
+  database, file or HTTP access.
+
+## How quickly
+
+Measured with `python examples/decoy_lab/payout_demo.py --measure 50` on a
+two-core machine, PrivateVault in the same process on SQLite, 50 agents
+each attempting one payout through PrivateVault, twice:
+
+- the suspension was written a median 1.3 ms after the payout call was sent
+  (95th percentile at most 2.1 ms);
+- the refusal reached the agent's runtime a median 2.7 ms after the call
+  (95th percentile at most 3.5 ms), about as long as an allowed decision
+  took there (median 2.3 to 2.4 ms).
+
+Both happen in the one request: the suspension is written before the
+refusal is returned. A network adds its round trip and PostgreSQL its own;
+none of this has been measured on a bank's systems. A sighting is checked
+after its reporter has had its answer, so when it shows depends on the
+reporter. `python examples/decoy_lab/payout_demo.py` prints the time of
+every step of one attempt.
+
+## What counts on `/v1/decide`
 
 A value counts when it appears anywhere in what an agent sends to
 `/v1/decide` (its arguments, context, evidence, request and execution ids,
@@ -60,9 +105,9 @@ Uses that happen outside PrivateVault are reported as sightings:
   written to, called or paid.
 
 Touches join one incident when they share anything seen in the last day: a
-planted place, an agent, a credential, a client address, a payee or an
-execution. Each touch counts as seen again, so an attack that goes on for
-days is one incident with a timeline.
+planted place, an agent, a credential, a client address, a destination
+account or an execution. Each touch counts as seen again, so an attack that
+goes on for days is one incident with a timeline.
 
 ## Setting it up
 
@@ -201,13 +246,22 @@ millisecond. Change them with
 first, and the event chain's `head`: keep it somewhere the runtime cannot
 write (the SIEM), because deleting the newest events leaves a valid shorter
 chain that only an older head shows. `GET /v1/decoys/incidents/{incident_id}`
-returns the incident's signed events and a report draft: when it was
-detected, the six-hour deadline (CERT-In, 28 April 2022 directions), which
-stores leaked, the agents and credentials involved, where it was seen from,
-the payees the attacker tried to pay, what was done, and the event hashes as
-evidence. PrivateVault never files it. A person checks it against the
-reporting form in force, and the bank's other duties. Planted values in a
-sighting's detail are replaced by `[planted value]` before it is signed.
+returns the incident's signed events, timed to the microsecond, and a
+report draft.
+
+The draft is for a person to review. It is not filed, and it is not a
+finding of fraud or of who is responsible: it lists what the signed events
+show, each with the path it came from (a decide refused, a sighting
+reported), when the first event was recorded, when a report would be due if
+the bank decides the incident is reportable (six hours: CERT-In, 28 April
+2022 directions), where the planted values used were planted, the agents
+and credentials, where calls came from, the destination accounts of
+attempted payouts (who holds them is not verified), what PrivateVault did,
+a timeline to the millisecond, and the event hashes, verifiable with the
+runtime's public key. Whether anything is fraud, who holds an account and
+whether and what to report are the bank's decisions; PrivateVault never
+files anything. Planted values in a sighting's detail are replaced by
+`[planted value]` before it is signed.
 
 ## If the decoy key leaks
 
@@ -220,14 +274,26 @@ known to whoever has the key: take them out of the stores.
 ## Trying it
 
 ```
+python examples/decoy_lab/payout_demo.py
+```
+
+One attempted payout through PrivateVault: an agent reads the planted key
+(no event), asks PrivateVault to make the payout call with it (refused
+before the call is made: the payout API receives nothing), is suspended in
+the same request, and has its next call refused; then the incident's two
+signed events are verified and the report draft printed. Every step is
+shown with its time, and `--measure N` times the same attempt by N agents.
+
+```
 python examples/decoy_lab/run_lab.py
 ```
 
-A mock bank with decoys in its stores, PrivateVault on the agents' path, and
-a scripted attacker that dumps the database, finds the payout key, drops the
-rows that look unusual, phishes the rest through an agent's own tool and
-tries to pay a mule account. Everything is made up and stays on the
-machine.
+The longer story: a scripted attacker dumps the mock bank's database (no
+event), finds the payout key (no event), drops the rows that look unusual,
+texts the rest through an agent's tool (refused and suspended at the first
+planted number), and sends payouts straight to the payout API with the key
+(not blocked; the simulator moves no money and records the destination
+account). Everything is made up and stays on the machine.
 
 ## Limits
 

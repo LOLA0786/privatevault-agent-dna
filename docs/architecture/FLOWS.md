@@ -65,7 +65,7 @@ a route is added without a row here.
 | `DELETE /v1/channels/messages/{record_hash}` | `api/server.py::erase_channel_message` | messages only | Erase one kept message early; the record, digest and write event stay (ADR 0063) |
 | `POST /v1/decoys/sightings` | `api/server.py::decoy_sighting` | `decoys:report` only | A value seen in use outside the decide path (the payout simulator, the bank's mail, SMS or payment systems). Always `202 {}`; checked after the answer (`_record_sighting`): a decoy joins or opens an incident as a signed event, with planted values in its detail redacted. A `sighting_id` is recorded once a week per reporter; 600 a minute per reporter (ADR 0068) |
 | `GET /v1/decoys/incidents` | `api/server.py::decoy_incidents` | `decoys:read` only | Decoy incidents, newest first, and the event chain's head to keep elsewhere (ADR 0068) |
-| `GET /v1/decoys/incidents/{incident_id}` | `api/server.py::decoy_incident` | `decoys:read` only | One incident's signed events and its six-hour report draft (none while it has no events) (ADR 0068) |
+| `GET /v1/decoys/incidents/{incident_id}` | `api/server.py::decoy_incident` | `decoys:read` only | One incident's signed events and a report draft for review (not filed, not a finding) (none while it has no events) (ADR 0068) |
 | `GET /v1/envelope/{record_hash}` | `api/server.py::envelope` | full | Signed envelope of one record |
 | `GET /v1/verify` | `api/server.py::verify` | audit or full | Re-verify every chain in the store |
 | `GET /v1/audit/export` | `api/server.py::audit_export` | audit or full | All records as JSONL |

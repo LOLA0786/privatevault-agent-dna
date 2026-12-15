@@ -30,10 +30,11 @@ copy of it gives nothing to try a key against cheaply. A key is derived
 once per process and then remembered; at most two derivations run at a
 time, so keys made up to probe it cost one core or two, never all of them.
 
-It lies only to the holder of a decoy key. The first use of each key and
-each payout attempt are reported to PrivateVault as sightings (``POST
-/v1/decoys/sightings``), with the beneficiary the attacker tried to pay:
-the mule account the fraud team wants. Reports go from a background
+It lies only to the holder of a decoy key, and it blocks nothing: payouts
+look accepted, and no money moves, because it holds none. The first use of
+each key and each payout attempt are reported to PrivateVault as sightings
+(``POST /v1/decoys/sightings``), with the payout's destination account: who
+holds it is for the bank to establish. Reports go from a background
 thread, so a slow or unreachable PrivateVault adds nothing to an answer;
 they wait in memory, in order, and are retried every 30 seconds. Nothing a
 sighting carries is logged: it holds the key and the payee. PrivateVault's
