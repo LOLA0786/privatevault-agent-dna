@@ -5,6 +5,30 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### pv wrap decides on the server (ADR 0069)
+- **`pv wrap --server` decides every call on your PrivateVault first**, as
+  the agent it knows (`PV_ENFORCE_URL`, `PV_API_KEY`, `PV_AGENT_ID`): an
+  agent suspended there is refused through `pv wrap`, and a planted value in
+  a call trips the tripwire, with no database shared between the two.
+  Without `--server`, `pv wrap` decides on its own machine, and its startup
+  line says a suspension made on a server does not reach it.
+  `tests/test_wrap_server.py::test_an_agent_suspended_through_the_api_is_refused_through_pv_wrap`,
+  `::test_a_planted_value_through_pv_wrap_trips_the_server`.
+- **The server's signed record is the one evidence trail.** The gateway
+  binds what it sends to the server's record and reports there what became
+  of the call (`POST /v1/outcome`). This machine's own decision runs after
+  the server allows, can only refuse, and seals nothing here; its refusal is
+  reported to the server's record as the call's outcome (refused, not sent).
+  `::test_the_servers_record_is_the_evidence_and_this_machine_only_refuses`,
+  `tests/connector/test_middleware.py::test_check_decides_and_seals_nothing`.
+- **A server that cannot be reached refuses every call**, and the startup
+  line says so; `--if-server-unreachable local` decides here instead,
+  without the server's suspensions or planted-value check, said at startup
+  and when it starts. `::test_an_unreachable_server_refuses_unless_told_otherwise`,
+  `::test_server_flags_are_checked`.
+- **Not yet:** approving a held call through `pv wrap --server`, and the
+  same mode for the HTTPS egress gateway and the connector middleware.
+
 ### Decoys on the agent's path (ADR 0068)
 - **An action carrying a planted value, decided through `POST /v1/decide`,
   is refused before it runs, and the agent suspended in the same request.**
@@ -15,9 +39,10 @@ and a named test that runs in CI.
   one in any field it supplies, or reads its store without being one of the
   store's readers, is refused and the agent suspended: its next decide is
   refused and its sealed ALLOWs no longer mint. Reading data directly is no
-  event. The `pv wrap` gateway and the connector middleware refuse an agent
-  suspended in the database they share with `/v1/decide`, before the
-  engine, but do not look for planted values themselves.
+  event. `pv wrap --server` decides every call on the server (below), so a
+  suspended agent is refused through it; `pv wrap` without it, the HTTPS
+  egress gateway and the connector middleware decide on their own machine
+  and see a suspension only through a database they share with the server.
   `tests/test_decoys_api.py::test_a_decoy_suspends_the_agent_with_an_ordinary_reply`,
   `::test_every_field_of_a_decide_is_scanned`,
   `tests/connector/test_middleware.py::test_a_suspended_agent_is_refused_through_the_connector`.

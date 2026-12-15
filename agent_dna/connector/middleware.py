@@ -136,7 +136,26 @@ class ConnectorMiddleware:
                 record_hash=None,
             )
 
-    def _handle_unsafe(self, request: ToolCallRequest) -> ToolCallVerdict:
+    def check(self, request: ToolCallRequest) -> ToolCallVerdict:
+        """Decide as ``handle`` does, and seal nothing: for a gateway whose
+        calls are decided and recorded elsewhere (``pv wrap --server``),
+        where this machine's decision may only refuse. The engine's own
+        accounting (breaker windows, spend) still counts the call, and a
+        fault refuses. ``record_hash`` is None."""
+        try:
+            return self._handle_unsafe(request, seal=False)
+        except Exception as exc:
+            return ToolCallVerdict(
+                decision="block",
+                triggered_by="connector_fault",
+                reason=f"{type(exc).__name__}: {exc}",
+                agent_id=None,
+                record_hash=None,
+            )
+
+    def _handle_unsafe(  # noqa: C901 - one decision, sealed or not
+        self, request: ToolCallRequest, *, seal: bool = True
+    ) -> ToolCallVerdict:
         agent_id = self.keys.verify_scope(request.api_key, "full")
         if agent_id is None:
             return ToolCallVerdict(
@@ -218,6 +237,14 @@ class ConnectorMiddleware:
                 },
             )
 
+            if not seal:
+                return ToolCallVerdict(
+                    decision=result.decision.value,
+                    triggered_by=result.triggered_by,
+                    reason=result.reason,
+                    agent_id=agent_id,
+                    record_hash=None,
+                )
             rec = self.recorder.record(
                 action,
                 result,

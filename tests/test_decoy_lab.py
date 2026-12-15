@@ -140,11 +140,11 @@ def test_one_attempted_payout_never_executes(tmp_path, monkeypatch):
     printed = "\n".join(lines)
     assert "no event, PrivateVault does not see a file read" in printed
     assert "Payout API: 0 request(s), 0 payout(s)" in printed
+    assert "including every call through pv wrap --server" in printed
     assert (
-        "The pv wrap gateway and the connector middleware refuse a suspended "
-        "agent but do not look for decoys" in printed
+        "Not covered: pv wrap without --server, the HTTPS egress gateway and the "
+        "connector middleware, which decide on their own machine" in printed
     )
-    assert "Not covered: anything done outside PrivateVault" in printed
     assert "mule" not in printed.lower() and "payment fraud" not in printed.lower()
     steps = lines[3 : lines.index("", 3)]  # after the heading, before the summary
     times = [" ".join(line.split()[:2]) for line in steps]

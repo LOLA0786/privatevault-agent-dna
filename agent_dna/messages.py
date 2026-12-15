@@ -290,16 +290,25 @@ class Messages:
 
     def decide(self, payload: dict[str, Any]) -> tuple[int | None, Any]:
         """POST /v1/decide. (status, body), or (None, error text)."""
+        return self._post("/v1/decide", payload)
+
+    def report_outcome(self, payload: dict[str, Any]) -> tuple[int | None, Any]:
+        """POST /v1/outcome: what became of a decision this agent asked for
+        (sent and answered, refused before sending, indeterminate).
+        (status, body), or (None, error text)."""
+        return self._post("/v1/outcome", payload)
+
+    def _post(self, path: str, payload: dict[str, Any]) -> tuple[int | None, Any]:
         try:
             if self._client is not None:
                 response = self._client.post(
-                    f"{self.url}/v1/decide", json=payload, headers=self._headers
+                    f"{self.url}{path}", json=payload, headers=self._headers
                 )
             else:
                 # Not through a proxy: the answer decides what is sent.
                 with httpx2.Client(timeout=self._timeout, trust_env=False) as client:
                     response = client.post(
-                        f"{self.url}/v1/decide", json=payload, headers=self._headers
+                        f"{self.url}{path}", json=payload, headers=self._headers
                     )
         except httpx2.HTTPError as exc:
             return None, f"{type(exc).__name__}: {exc}"

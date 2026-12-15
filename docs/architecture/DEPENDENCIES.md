@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>16 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>18 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>81 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>52 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>53 modules"]
   L6["L6 Composition and entry points<br/>38 modules"]
   L2 -->|31| L1
   L3 -->|12| L1
@@ -23,7 +23,7 @@ flowchart BT
   L4 -->|52| L1
   L4 -->|2| L2
   L4 -->|6| L3
-  L5 -->|50| L1
+  L5 -->|51| L1
   L5 -->|25| L2
   L5 -->|12| L3
   L5 -->|13| L4
@@ -31,7 +31,7 @@ flowchart BT
   L6 -->|18| L2
   L6 -->|24| L3
   L6 -->|58| L4
-  L6 -->|40| L5
+  L6 -->|42| L5
   L2 -.->|1 upward| L4
   L2 -.->|2 upward| L6
   L3 -.->|5 upward| L4
@@ -75,7 +75,7 @@ flowchart BT
 | `agent_dna.quickstart.sandbox` | Claude Code's OS sandbox, configured for PrivateVault (ADR 0034) | `agent_dna.quickstart` | 2: `agent_dna.cli`, `agent_dna.quickstart` |
 | `agent_dna.quickstart.stores` | pv wrap --store: a shared store is a channel (ADR 0065) | `agent_dna.channels`, `agent_dna.connector.models`, `agent_dna.messages`, `agent_dna.quickstart` | 1: `agent_dna.quickstart.wrap` |
 | `agent_dna.quickstart.verify` | ``pv verify``: check the decision log of a running ``pv up`` the way an | `agent_dna`, `agent_dna.quickstart` | 2: `agent_dna.cli`, `agent_dna.mcp_control.cli` |
-| `agent_dna.quickstart.wrap` | ``pv wrap``: run an MCP server behind the PrivateVault gateway | `agent_dna.apikeys`, `agent_dna.composition`, `agent_dna.gateway`, `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.stdio_proxy`, `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.artifact`, `agent_dna.mcp_control.launch`, `agent_dna.mcp_control.pins`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.stores` | 1: `agent_dna.cli` |
+| `agent_dna.quickstart.wrap` | ``pv wrap``: run an MCP server behind the PrivateVault gateway | `agent_dna.apikeys`, `agent_dna.composition`, `agent_dna.gateway`, `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.server_decision`, `agent_dna.gateway.stdio_proxy`, `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.artifact`, `agent_dna.mcp_control.launch`, `agent_dna.mcp_control.pins`, `agent_dna.messages`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.stores` | 1: `agent_dna.cli` |
 | `agent_dna.scan` | Read-only analysis of logs a customer already has | `agent_dna.scan.ingest`, `agent_dna.scan.replay` | none |
 | `agent_dna.scan.calibrate` | Fit a behavioral profile from traces an operator already has | `agent_dna.adapters`, `agent_dna.dynamics`, `agent_dna.fingerprint`, `agent_dna.manifold`, `agent_dna.profile_store`, `agent_dna.scan.ingest`, `agent_dna.scorer`, `agent_dna.trace` | 1: `agent_dna.composition` |
 | `agent_dna.scan.ingest` | Normalize heterogeneous agent logs into AgentAction | `agent_dna.trace` | 3: `agent_dna.scan`, `agent_dna.scan.calibrate`, `agent_dna.scan.replay` |
@@ -126,11 +126,12 @@ flowchart BT
 | `agent_dna.gateway.metrics` | Gateway metrics — never authorize; labels must never carry secrets | nothing in the core | 2: `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime` |
 | `agent_dna.gateway.protocol` | MCP method classification and JSON-RPC id correlation | `agent_dna.gateway.errors` | 2: `agent_dna.gateway.framing`, `agent_dna.gateway.mediator` |
 | `agent_dna.gateway.runtime` | Gateway process entry — refuses to start without a production runtime | `agent_dna.composition`, `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.gateway.metrics`, `agent_dna.gateway.session`, `agent_dna.gateway.upstream` | 4: `agent_dna.gateway`, `agent_dna.gateway.__main__`, `agent_dna.gateway.http_sse_proxy`, `agent_dna.gateway.stdio_proxy` |
+| `agent_dna.gateway.server_decision` | A gateway's calls decided on a PrivateVault server (ADR 0069) | `agent_dna.connector.models`, `agent_dna.messages` | 1: `agent_dna.quickstart.wrap` |
 | `agent_dna.gateway.session` | Per-connection session identity for bypass measurement | nothing in the core | 2: `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime` |
 | `agent_dna.gateway.stdio_proxy` | Stdio MCP proxy loop — client stdin/stdout speak MCP; we mediate | `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.runtime` | 2: `agent_dna.gateway.__main__`, `agent_dna.quickstart.wrap` |
 | `agent_dna.gateway.upstream` | Upstream transports — the only place credentials are applied | `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing` | 3: `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime` |
 | `agent_dna.handoffs` | Hand-offs inside agent frameworks are messages too (ADR 0065) | `agent_dna.messages` | none |
-| `agent_dna.messages` | Send and read agent messages through PrivateVault (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits` | 4: `agent_dna.a2a.gateway`, `agent_dna.coverage`, `agent_dna.handoffs`, `agent_dna.quickstart.stores` |
+| `agent_dna.messages` | Send and read agent messages through PrivateVault (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits` | 6: `agent_dna.a2a.gateway`, `agent_dna.coverage`, `agent_dna.gateway.server_decision`, `agent_dna.handoffs`, `agent_dna.quickstart.stores`, ... |
 | `agent_dna.publisher` | Publish checkpoints on a schedule to witnesses and to storage the log's | `agent_dna.checkpoint`, `agent_dna.pq_signing`, `agent_dna.witness` | none |
 | `agent_dna.receiver` | Receiver-side enforcement: the system of record refuses unpermitted actions | `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | none |
 | `agent_dna.receiver.asgi` | HTTP deployment shapes for ``ReceiverGate`` | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.tls` | 1: `agent_dna.receiver` |
@@ -278,7 +279,7 @@ flowchart BT
 | `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 12: `agent_dna`, `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decide_reservation`, `agent_dna.decision`, ... |
 | `agent_dna.amount` | Canonical monetary amount coercion | nothing in the core | 8: `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.eav.invariant_engine`, `agent_dna.grant_spend`, `agent_dna.grants`, ... |
 | `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 29: `agent_dna.action_v01`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, `agent_dna.authorize_binding`, `agent_dna.backup`, ... |
-| `agent_dna.connector.models` | Canonical connector contract. Every adapter (MCP, OpenAI SDK, | nothing in the core | 6: `agent_dna.connector`, `agent_dna.connector.adapters.mcp`, `agent_dna.connector.middleware`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |
+| `agent_dna.connector.models` | Canonical connector contract. Every adapter (MCP, OpenAI SDK, | nothing in the core | 7: `agent_dna.connector`, `agent_dna.connector.adapters.mcp`, `agent_dna.connector.middleware`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |
 | `agent_dna.dispatch_context_v01` | Versioned dispatch-context digest (D1 / Phase 1, extended for wire binding) | `agent_dna.authority_v01`, `agent_dna.wire_serialization_v01` | 4: `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record`, `api.server` |
 | `agent_dna.envelope_custody` | Encrypted custody for Ed25519 and ML-DSA-65 signing keys (ADR 0066) | `agent_dna.key_custody`, `agent_dna.pq_signing` | 3: `agent_dna.decoys.values`, `agent_dna.pq_custody`, `agent_dna.signer_python` |
 | `agent_dna.evidence` | Evidence Engine | nothing in the core | 4: `agent_dna.control_posture`, `agent_dna.decision`, `agent_dna.mcp_control.launch`, `agent_dna.shell_guard` |
