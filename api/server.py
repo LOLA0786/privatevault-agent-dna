@@ -40,7 +40,7 @@ from typing import Annotated, Any, NoReturn, cast
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Response
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
 from agent_dna.advisory import Severity
@@ -1421,11 +1421,20 @@ def _now_stamp() -> str:
     return _datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def _scanned(req: DecideRequest) -> list[Any]:
-    """Every field an agent supplies besides its arguments."""
-    return [
-        req.model_dump(exclude={"agent_id", "capability", "timestamp", "arguments"})
-    ]
+def _scanned(req: DecideRequest) -> tuple[Any, ...]:
+    """Everything an agent supplies besides its identity, capability and
+    timestamp, each part read once. A decide that can mint a permit repeats
+    its arguments as ``execution_action.parameters``, which must equal them
+    (checked before the tripwire runs): they are read there, in place, and
+    not a second time, so the same document meets the same scan budget
+    whether or not the decide can mint a permit."""
+    rest = req.model_dump(exclude={"agent_id", "capability", "timestamp", "arguments"})
+    action = rest.get("execution_action")
+    if isinstance(action, dict) and _strict_json(
+        action.get("parameters")
+    ) == _strict_json(req.arguments or {}):
+        return (rest,)
+    return (req.arguments, rest)
 
 
 def _trip_incident(
@@ -1434,7 +1443,9 @@ def _trip_incident(
     """Suspend the agent and record the incident's first event, before
     anything is sealed, so a decide that dies half-way still leaves the agent
     suspended. The suspension is what must not fail: an incident or event
-    that cannot be written is logged, and the refusal stands."""
+    that cannot be written is logged, and the refusal stands. The event
+    says when the suspension had been written: a time taken once the write
+    has returned, so a slow write shows as slow."""
     ledger: DecoyLedger = state["decoy_ledger"]
     links = [f"place:{h.decoy.store}/{h.decoy.placement}" for h in hits]
     links += [f"agent:{req.agent_id}", f"credential:{principal.credential_fingerprint}"]
@@ -1454,6 +1465,7 @@ def _trip_incident(
         suspended_by="tripwire",
         suspended_at=_now_stamp(),
     )
+    written = _now_stamp()
     if incident is not None:
         try:
             ledger.append(
@@ -1466,6 +1478,7 @@ def _trip_incident(
                     "capability": req.capability,
                     "hits": [hit.to_dict() for hit in hits],
                     "actions": ["blocked", "agent suspended"],
+                    "suspension_written_at": written,
                     **({"note": note} if note else {}),
                 },
             )
@@ -1513,7 +1526,7 @@ def _suspended_or_tripped(
         return None, None
     registry = gate.registry
     try:
-        decoys = registry.find((req.arguments, *_scanned(req)))
+        decoys = registry.find(_scanned(req))
     except ScanTooLargeError as exc:
         _log.warning("decide from %s refused: %s", req.agent_id, exc)
         return _early_block(req, TOO_LARGE_REASON), None
@@ -2452,6 +2465,11 @@ class SightingRequest(BaseModel):
     lockouts: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
         default_factory=list, max_length=20
     )
+    # When the reporter saw the value, by its own clock: RFC 3339 with an
+    # offset, or seconds since the epoch. Recorded beside the time
+    # PrivateVault recorded the sighting, and labelled as the reporter's; a
+    # sighting delivered late is no longer timed as if it happened late.
+    observed_at: AwareDatetime | None = None
 
 
 SIGHTINGS_PER_MINUTE = 600
@@ -2494,11 +2512,12 @@ def _redacted(value: Any, gate: DecoyGate) -> Any:
 
 
 def _sighting_links(detail: dict[str, Any]) -> list[str]:
-    """Client address and payee join sightings to one incident."""
+    """A payee's account number or UPI ID joins sightings to one incident.
+    The client's address is kept in the event but joins nothing: many
+    clients share one (a NAT, a proxy, the reporter's own gateway), and
+    joining on it put unrelated touches into one incident, the newest
+    inheriting a detection time, and a report deadline, from a day before."""
     links = []
-    client = detail.get("client")
-    if isinstance(client, dict) and isinstance(client.get("ip"), str) and client["ip"]:
-        links.append(f"ip:{client['ip']}")
     payee = detail.get("beneficiary")
     if isinstance(payee, dict):
         for field_name in ("account_number", "vpa"):
@@ -2507,7 +2526,12 @@ def _sighting_links(detail: dict[str, Any]) -> list[str]:
     return links
 
 
-def _record_sighting(
+# Seconds to wait before each try at recording a sighting that holds a
+# planted value. The reporter has had its answer and will not retry.
+SIGHTING_WRITE_WAITS = (0.0, 0.2, 1.0)
+
+
+def _record_sighting(  # noqa: C901 - check, then try a few times, then release
     gate: DecoyGate,
     ledger: DecoyLedger,
     reporter: str,
@@ -2516,7 +2540,9 @@ def _record_sighting(
 ) -> None:
     """After the answer has gone: a planted value anywhere in the sighting
     joins or opens an incident as a signed event, with every planted value
-    in its detail redacted. Anything else is not recorded."""
+    in its detail redacted. Anything else is not recorded. A write that
+    keeps failing releases the sighting id, so the reporter sending the
+    sighting again records it rather than being taken for a replay."""
     try:
         found = {d.digest: d for d in gate.find(req.values)}
         found.update((d.digest, d) for d in gate.find([detail]))
@@ -2529,23 +2555,45 @@ def _record_sighting(
         return
     hits = [Hit(decoy, False, False) for decoy in found.values()]
     links = [f"place:{h.decoy.store}/{h.decoy.placement}" for h in hits]
-    try:
-        incident = ledger.open_incident([*links, *_sighting_links(detail)])
-        ledger.append(
-            "sighting",
-            {
-                "incident_id": incident,
-                "source": "sighting",
-                "where": req.where,
-                "reported_by": reporter,
-                "sighting_id": req.sighting_id,
-                "hits": [hit.to_dict() for hit in hits],
-                "detail": _redacted(detail, gate),
-                "lockouts": list(req.lockouts),
-            },
+    body: dict[str, Any] = {
+        "source": "sighting",
+        "where": req.where,
+        "reported_by": reporter,
+        "sighting_id": req.sighting_id,
+        "hits": [hit.to_dict() for hit in hits],
+        "detail": _redacted(detail, gate),
+        "lockouts": list(req.lockouts),
+    }
+    if req.observed_at is not None:
+        body["observed_at"] = req.observed_at.astimezone(UTC).strftime(
+            "%Y-%m-%dT%H:%M:%S.%fZ"
         )
+    failure = ""
+    for wait in SIGHTING_WRITE_WAITS:
+        if wait:
+            _time.sleep(wait)
+        try:
+            incident = ledger.open_incident([*links, *_sighting_links(detail)])
+            ledger.append("sighting", {"incident_id": incident, **body})
+            return
+        except Exception as exc:  # noqa: BLE001 - tried again, then released
+            failure = type(exc).__name__
+    _log.error(
+        "sighting %s from %s not recorded (%s); released, so sending it again "
+        "records it",
+        req.sighting_id,
+        reporter,
+        failure,
+    )
+    try:
+        ledger.release_sighting(reporter, req.sighting_id)
     except Exception as exc:  # noqa: BLE001 - logged; nothing to answer
-        _log.error("sighting not recorded: %s", type(exc).__name__)
+        _log.error(
+            "sighting %s from %s not released: %s",
+            req.sighting_id,
+            reporter,
+            type(exc).__name__,
+        )
 
 
 @app.post("/v1/decoys/sightings", status_code=202)
@@ -2553,9 +2601,10 @@ def decoy_sighting(
     req: SightingRequest, principal: DecoysReportPrincipal, background: BackgroundTasks
 ):
     """ADR 0068: the payout simulator, or the bank's mail, SMS or payment
-    systems, report a value seen in use. The answer is the same, and takes
-    the same time, whatever was reported: a reporting key cannot be used to
-    ask what is planted. The sighting is checked after the answer."""
+    systems, report a value seen in use, and when they saw it if they say
+    (``observed_at``). The answer is the same, and takes the same time,
+    whatever was reported: a reporting key cannot be used to ask what is
+    planted. The sighting is checked after the answer."""
     gate, ledger = _decoys()
     reporter = principal.agent_id or "reporter"
     if not _sighting_allowed(reporter):

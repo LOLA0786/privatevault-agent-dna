@@ -9,6 +9,12 @@ the bank decides the incident is reportable: CERT-In's directions of 28
 April 2022 ask for six hours from noticing it. Whether anything here is
 fraud, who holds a destination account and whether to report are for the
 bank to decide. PrivateVault never files it.
+
+The draft's shape is ``pv-decoy-report/0.2`` (``spec`` beside its fields and
+text). 0.2 renamed four fields of the unversioned first draft (0.1):
+``suggested_types`` is ``observations``, ``stores_that_leaked`` is
+``planted_in``, ``attempted_payees`` is ``destination_accounts`` and
+``blocked_decisions`` is ``refused_actions``.
 """
 
 from __future__ import annotations
@@ -18,6 +24,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
+REPORT_SPEC = "pv-decoy-report/0.2"
 REPORT_WINDOW = timedelta(hours=6)
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 STATUS = "draft for review: not filed, not a finding"
@@ -36,8 +43,17 @@ def _both(moment: datetime) -> str:
     )
 
 
-def _millis(moment: datetime) -> str:
-    return f"{moment:%H:%M:%S}.{moment.microsecond // 1000:03d}"
+def _utc(moment: datetime) -> str:
+    """Date and time in UTC, to the millisecond."""
+    utc = moment.astimezone(UTC)
+    return f"{utc:%Y-%m-%d %H:%M:%S}.{utc.microsecond // 1000:03d} UTC"
+
+
+def _stamp(moment: datetime) -> str:
+    """Date and time to the millisecond, in UTC and then IST: a timeline can
+    run over several days, and a time alone would read as one day."""
+    ist = moment.astimezone(IST)
+    return f"{_utc(moment)} ({ist:%d %b %Y %H:%M:%S}.{ist.microsecond // 1000:03d} IST)"
 
 
 def _text(value: Any, limit: int = 120) -> str:
@@ -103,10 +119,39 @@ def _describe(event: Mapping[str, Any]) -> str:
         return f"the refusal sealed as record {str(event.get('record_hash', ''))[:16]}"
     if kind == "sighting":
         what = _event_of(event)
-        return f"seen at {_text(event.get('where', '?'), 40)}" + (
+        text = f"seen at {_text(event.get('where', '?'), 40)}" + (
             f": {_text(what, 40)}" if what else ""
         )
+        seen = _moment(event.get("observed_at"))
+        if seen is not None:
+            text += f" (the reporter saw it at {_utc(seen)}, by its own clock)"
+        return text
     return _text(kind, 40)
+
+
+def _moment(stamp: Any) -> datetime | None:
+    """An optional time in an event, or None when absent or unreadable."""
+    if not isinstance(stamp, str):
+        return None
+    try:
+        return _when(stamp)
+    except ValueError:
+        return None
+
+
+def _timeline(events: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One line per event, in the order PrivateVault recorded them, with the
+    suspension written by a decide on a line of its own just before it."""
+    lines = []
+    for event in events:
+        written = _moment(event.get("suspension_written_at"))
+        if event["kind"] == "decide" and written is not None:
+            lines.append(
+                f"  {_stamp(written)}  {event.get('agent_id', '?')}: suspension "
+                "written; its next decide is refused"
+            )
+        lines.append(f"  {_stamp(_when(event['occurred_at']))}  {_describe(event)}")
+    return lines
 
 
 def incident_report(  # noqa: C901 - one section per kind of fact
@@ -245,14 +290,10 @@ def incident_report(  # noqa: C901 - one section per kind of fact
         lines += ["  - recorded the events below; nothing else"]
     lines += [
         "",
-        "Timeline (UTC, then IST):",
-        *[
-            f"  {_millis(_when(e['occurred_at']))}  "
-            f"{_millis(_when(e['occurred_at']).astimezone(IST))}  {_describe(e)}"
-            for e in ordered
-        ],
+        "Timeline, in the order PrivateVault recorded it (UTC, then IST):",
+        *_timeline(ordered),
         "",
         "Evidence: these signed events, verifiable with the runtime's public key:",
         *[f"  {e['event_hash']}" for e in ordered],
     ]
-    return {"fields": fields, "text": "\n".join(lines) + "\n"}
+    return {"spec": REPORT_SPEC, "fields": fields, "text": "\n".join(lines) + "\n"}

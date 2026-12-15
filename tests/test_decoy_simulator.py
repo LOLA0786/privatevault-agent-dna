@@ -15,8 +15,9 @@ Claims -> tests:
     -> test_failed_and_reversed_payouts_give_the_money_back
   - With a state file, payouts and the balance survive a restart, owner-only
     (review M8) -> test_state_survives_a_restart
-  - Each attempt reports the payee, after the answer, never inline
-    (review M8) -> test_reports_go_after_the_answer
+  - Each attempt reports the payee, after the answer, never inline, stamped
+    with when the simulator saw it, so a delivery retried later is not
+    timed late (review M8, PR 298 review L2) -> test_reports_go_after_the_answer
   - Which keys are decoys it knows from its own key file, never by asking
     PrivateVault; any other key is refused and nothing is reported
     (review H4) -> test_only_its_own_keys_work
@@ -237,10 +238,15 @@ def test_state_survives_a_restart(tmp_path):
 
 def test_reports_go_after_the_answer():
     w = World()
+    before = datetime.now(UTC)
     answer = w.pay(48500, headers={"User-Agent": "python-requests/2.32"})
     assert answer.status_code == 200 and w.sightings == []  # nothing inline
+    time.sleep(0.01)
     assert w.flush()
     used, attempted = w.sightings
+    for sighting in (used, attempted):  # when it saw it, not when delivered
+        seen = datetime.strptime(sighting["observed_at"], "%Y-%m-%dT%H:%M:%S.%fZ")
+        assert before <= seen.replace(tzinfo=UTC) <= datetime.now(UTC)
     assert used["values"] == [KEY] and used["detail"]["event"] == "key used"
     assert attempted["values"] == [KEY] and attempted["where"] == "payout-api"
     assert used["sighting_id"] != attempted["sighting_id"]

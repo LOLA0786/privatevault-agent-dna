@@ -15,8 +15,10 @@ Claims -> tests:
     quiet stop that cannot be counted is still a plain refusal (review C1)
     -> test_a_malformed_request_cannot_test_values,
        test_a_fault_in_the_check_never_tells
-  - A quiet stop answers like an ordinary refusal, covers one capability
-    and store, and opens an incident past its hourly cap (review C2)
+  - A quiet stop is a plain refusal that names no trap, covers one
+    capability and store, and opens an incident past its hourly cap (review
+    C2). It is not an ordinary refusal: the agent's other actions go
+    through, so it can tell which one met a planted value (DECOYS.md says so)
     -> test_a_quiet_stop_is_narrow_and_capped
   - Every field an agent supplies is scanned, not only the arguments
     (review M2) -> test_every_field_of_a_decide_is_scanned[*]
@@ -24,6 +26,10 @@ Claims -> tests:
     -> test_the_tripwire_runs_before_the_engine
   - A request too large to check is refused, without an incident (review M1)
     -> test_a_request_too_large_to_check_is_refused
+  - A decide that can mint a permit, which repeats its arguments, meets the
+    same budget as one that cannot, and a value split between its last
+    argument and the field after it is still caught (PR 298 review 1)
+    -> test_a_permit_path_decide_meets_the_same_budget
   - A reporting key learns nothing: every report is 202 {}, a replayed or
     over-rate one is not recorded twice, it cannot read incidents, and no
     other key can report; planted values in a sighting's detail are
@@ -32,6 +38,15 @@ Claims -> tests:
   - Touches join one incident through any link seen in the last day, and an
     attack that goes on stays one incident (review M3)
     -> test_incidents_join_by_any_link_and_outlast_a_day
+  - A client address is kept but joins nothing: two touches from one address
+    are two incidents, neither shown past due (PR 298 review 3)
+    -> test_an_address_two_touches_share_joins_nothing
+  - A sighting that cannot be recorded is tried again, then released, so
+    sending it again records it rather than counting as a replay (PR 298
+    review 5) -> test_a_sighting_that_cannot_be_recorded_can_be_sent_again
+  - A reporter may say when it saw a value: kept beside the time recorded,
+    labelled as the reporter's, shown in the draft; a time without a zone is
+    refused (PR 298 review L2) -> test_a_sighting_keeps_when_its_reporter_saw_it
   - Events are signed and the signatures checked; a rewritten chain is
     caught; deleting the newest events is caught against a head kept
     elsewhere; the chain's own fields cannot be overwritten (review M4)
@@ -45,11 +60,15 @@ Claims -> tests:
   - The report draft is a draft for review, not filed and not a finding: it
     lists what the events show with the path each came from, names
     destination accounts as unverified, gives when a report would be due if
-    the bank finds it reportable, and times events to the millisecond
+    the bank finds it reportable, and gives every event its date and time to
+    the millisecond in UTC and IST, the suspension on its own line and the
+    time a reporter says it saw a sighting; it names its version,
+    pv-decoy-report/0.2 (review M2, L3)
     -> test_the_report_draft_is_for_review_not_a_finding
   - Suspensions and incident events are timed to the microsecond, in the
-    order they happen: suspension, first event, sealed record, second event
-    -> test_a_decoy_suspends_the_agent_with_an_ordinary_reply
+    order they happen: suspension asked, suspension written (a time taken
+    once the write returned), first event, sealed record, second event
+    (PR 298 review L1) -> test_a_decoy_suspends_the_agent_with_an_ordinary_reply
   - Start-up refuses a registry without its key, under another key, not
     sealed, or whose key the runtime also signs with; /v1/runtime says only
     that decoys are checked; a bad edit later keeps the last registry
@@ -70,6 +89,7 @@ import json
 import re
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -291,12 +311,14 @@ def test_a_decoy_suspends_the_agent_with_an_ordinary_reply(bank):
         )
         stamps = [
             suspended_at,
+            decide_event["suspension_written_at"],
             decide_event["occurred_at"],
             sealed_event["occurred_at"],
         ]
         assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:]{8}\.\d{6}Z", s) for s in stamps)
         moments = [_epoch(s) for s in stamps]
-        assert moments[0] <= moments[1] <= record["timestamp"] <= moments[2]
+        assert moments[0] <= moments[1] <= moments[2] <= record["timestamp"]
+        assert record["timestamp"] <= moments[3]
 
 
 def test_reads_by_readers_pass_and_reads_by_others_fire(bank):
@@ -471,6 +493,134 @@ def test_a_request_too_large_to_check_is_refused(bank):
         assert _incidents(c, bank) == []
         small = _decide(c, bank, "probe-6", "sms.send", {"note": "lorem ipsum"})
         assert small.status_code == 200  # not suspended
+
+
+def test_a_permit_path_decide_meets_the_same_budget(bank):
+    note = "lorem ipsum " * 8_334  # 100,008 characters
+    phone = bank["rows"][2]["mobile"]
+    with bank["client"]() as (c, _):
+        plain = _decide(c, bank, "probe-2", "sms.send", {"note": note})
+        assert plain.status_code == 200, plain.text[:300]
+        body = decide_json("probe-3", "sms.send", arguments={"note": note}, org=ORG)
+        mintable = c.post(
+            "/v1/decide", headers={"X-API-Key": bank["keys"]["probe-3"]}, json=body
+        )
+        assert mintable.status_code == 200, mintable.text[:300]
+        assert _incidents(c, bank) == []
+        # read once, in place: what sits next to the arguments there still
+        # meets them, here a number split between the last argument and the
+        # resource that follows the parameters
+        body = decide_json(
+            "probe-4",
+            "sms.send",
+            arguments={"to": "a customer", "ref": phone[:5]},
+            org=ORG,
+        )
+        action = body["execution_action"]
+        body["execution_action"] = {
+            **{k: v for k, v in action.items() if k != "resource"},
+            "resource": phone[5:],
+        }
+        tripped = c.post(
+            "/v1/decide", headers={"X-API-Key": bank["keys"]["probe-4"]}, json=body
+        )
+        _is_suspended_reply(tripped, "probe-4")
+
+
+def test_an_address_two_touches_share_joins_nothing(bank):
+    seen_from = {"client": {"ip": "203.0.113.7", "user_agent": "curl/8.5"}}
+    touched = (bank["rows"][0]["email"], bank["rows"][1]["upi_id"])
+    with bank["client"]() as (c, server):
+        for n, value in enumerate(touched):
+            sighting = {
+                "sighting_id": f"mail-{n:04d}",
+                "values": [value],
+                "where": "mail-gateway",
+                "detail": seen_from,
+            }
+            assert _report(c, bank, sighting).status_code == 202
+        incidents = _incidents(c, bank)
+        assert len(incidents) == 2
+        for incident in incidents:
+            path = f"/v1/decoys/incidents/{incident['incident_id']}"
+            fields = _soc(c, bank, path).json()["report"]["fields"]
+            assert fields["clients"] == ["203.0.113.7 curl/8.5"]  # still kept
+            assert fields["overdue"] is False
+        # a touch 20 hours after another from the same address: its own
+        # incident, not a day-old one whose report reads as past due
+        ledger = server.state["decoy_ledger"]
+        now = time.time()
+        links = server._sighting_links(seen_from)
+        assert links == []
+        old = ledger.open_incident(
+            ["place:crm-leads/crm-leads#3", *links], now=now - 72_000
+        )
+        new = ledger.open_incident(["place:loan-applications/la#7", *links], now=now)
+        assert old != new
+
+
+def test_a_sighting_that_cannot_be_recorded_can_be_sent_again(bank):
+    payout = {"sighting_id": "sim-0001", "values": [bank["key"]], "where": "payout-api"}
+    mail = {
+        "sighting_id": "mail-0001",
+        "values": [bank["rows"][1]["email"]],
+        "where": "mail-gateway",
+    }
+    with bank["client"]() as (c, server):
+        waits = (0.0, 0.0, 0.0)  # no sleeping between tries here
+        bank["monkeypatch"].setattr(
+            server, "SIGHTING_WRITE_WAITS", waits, raising=False
+        )
+        ledger = server.state["decoy_ledger"]
+        append = ledger.append
+        failures = {"left": 1}
+
+        def flaky(*args, **kwargs):
+            if failures["left"]:
+                failures["left"] -= 1
+                raise sqlite3.OperationalError("database is locked")
+            return append(*args, **kwargs)
+
+        bank["monkeypatch"].setattr(ledger, "append", flaky)
+
+        def recorded() -> int:
+            return sum(i["events"] for i in _incidents(c, bank))
+
+        assert _report(c, bank, payout).status_code == 202
+        assert recorded() == 1  # failed once, recorded on the next try
+        failures["left"] = 99  # down for longer than the tries
+        assert _report(c, bank, mail).status_code == 202
+        assert recorded() == 1  # not recorded, and released
+        failures["left"] = 0
+        assert _report(c, bank, mail).json() == {}  # sent again: recorded
+        assert recorded() == 2
+        assert _report(c, bank, mail).json() == {}  # now it is a replay
+        assert recorded() == 2
+
+
+def test_a_sighting_keeps_when_its_reporter_saw_it(bank):
+    base = {"values": [bank["key"]], "where": "payout-api"}
+    with bank["client"]() as (c, _):
+        late = {**base, "sighting_id": "sim-late"}
+        late["observed_at"] = "2026-12-14T11:29:31.25+05:30"
+        assert _report(c, bank, late).status_code == 202
+        epoch = {**base, "sighting_id": "sim-epoch", "observed_at": 1_797_200_000.5}
+        assert _report(c, bank, epoch).status_code == 202
+        (incident,) = _incidents(c, bank)
+        detail = _soc(c, bank, f"/v1/decoys/incidents/{incident['incident_id']}").json()
+        assert [e["observed_at"] for e in detail["events"]] == [
+            "2026-12-14T05:59:31.250000Z",
+            "2026-12-13T22:13:20.500000Z",
+        ]
+        # recorded now, later than the reporter saw them
+        assert all(e["occurred_at"] > e["observed_at"] for e in detail["events"])
+        assert (
+            "(the reporter saw it at 2026-12-14 05:59:31.250 UTC, by its own clock)"
+            in detail["report"]["text"]
+        )
+        naive = {**base, "sighting_id": "sim-naive"}
+        naive["observed_at"] = "2026-12-14T05:59:31"
+        assert _report(c, bank, naive).status_code == 422
 
 
 def test_sightings_say_nothing_back(bank):
@@ -721,6 +871,7 @@ def test_the_report_draft_is_for_review_not_a_finding():
             "kind": "sighting",
             "event_hash": "a" * 64,
             "occurred_at": "2026-12-14T06:00:00Z",  # an older, second-precise event
+            "observed_at": "2026-12-14T05:59:31.250000Z",  # delivered 29 s late
             "where": "payout-api",
             "hits": [
                 {"kind": "key", "store": "config-repo", "placement": "payments/.env"}
@@ -737,6 +888,7 @@ def test_the_report_draft_is_for_review_not_a_finding():
             "kind": "decide",
             "event_hash": "b" * 64,
             "occurred_at": "2026-12-14T06:00:01.482913Z",
+            "suspension_written_at": "2026-12-14T06:00:01.481207Z",
             "agent_id": "ops-agent",
             "capability": "http.request",
             "hits": [
@@ -744,9 +896,20 @@ def test_the_report_draft_is_for_review_not_a_finding():
             ],
             "actions": ["blocked", "agent suspended"],
         },
+        {
+            "seq": 9,
+            "kind": "sighting",
+            "event_hash": "c" * 64,
+            "occurred_at": "2026-12-15T02:00:00.000000Z",  # 20 hours on
+            "where": "sms-gateway",
+            "hits": [
+                {"kind": "phone", "store": "crm-leads", "placement": "crm-leads#3"}
+            ],
+        },
     ]
     on_time = incident_report("inc-1", events, now=1_797_228_000.0)  # at detection
     fields, text = on_time["fields"], on_time["text"]
+    assert on_time["spec"] == "pv-decoy-report/0.2"
     assert fields["status"] == "draft for review: not filed, not a finding"
     assert fields["detected_at"] == "14 Dec 2026 11:30:00 IST (2026-12-14 06:00:00 UTC)"
     assert fields["report_due_by"] == (
@@ -756,7 +919,10 @@ def test_the_report_draft_is_for_review_not_a_finding():
     assert fields["destination_accounts"] == [
         "name evil'name injected, vpa rk@psp; amount Rs 1,000.00"
     ]  # one line, no backtick
-    assert fields["planted_in"] == {"config-repo": ["payments/.env (key)"]}
+    assert fields["planted_in"] == {
+        "config-repo": ["payments/.env (key)"],
+        "crm-leads": ["crm-leads#3 (phone)"],
+    }
     assert fields["suspended_agents"] == ["ops-agent"]
     assert "Not filed, and not a finding of fraud or of who is responsible" in text
     assert "If reportable, due by:" in text
@@ -764,7 +930,21 @@ def test_the_report_draft_is_for_review_not_a_finding():
     observed = " ".join(fields["observations"])
     assert "outside PrivateVault: not blocked, and no money moved" in observed
     assert "refused before it ran and the agent suspended" in observed
-    assert "06:00:01.482  11:30:01.482  ops-agent: http.request carrying" in text
+    # every line has its date: three touches 20 hours apart cannot read as
+    # one day running backwards (review M2)
+    timeline = text.split("(UTC, then IST):\n")[1].split("\n\n")[0].splitlines()
+    assert timeline == [
+        "  2026-12-14 06:00:00.000 UTC (14 Dec 2026 11:30:00.000 IST)  seen at "
+        "payout-api: payout attempted (the reporter saw it at 2026-12-14 "
+        "05:59:31.250 UTC, by its own clock)",
+        "  2026-12-14 06:00:01.481 UTC (14 Dec 2026 11:30:01.481 IST)  ops-agent: "
+        "suspension written; its next decide is refused",
+        "  2026-12-14 06:00:01.482 UTC (14 Dec 2026 11:30:01.482 IST)  ops-agent: "
+        "http.request carrying a planted value, refused before it ran; agent "
+        "suspended",
+        "  2026-12-15 02:00:00.000 UTC (15 Dec 2026 07:30:00.000 IST)  seen at "
+        "sms-gateway",
+    ]
     for claim in ("mule", "payment fraud", "fraud team", "attacker"):
         assert claim not in text.lower(), claim
     late = incident_report("inc-1", events, now=1_797_228_000.0 + 7 * 3600)

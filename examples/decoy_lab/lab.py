@@ -15,7 +15,8 @@ The planted rows are drawn the way the bank's real rows are: the same
 names, cities, email and UPI formats and domains, IDs and account numbers
 from gaps in the real sequences, phone numbers the bank holds that look
 like anyone's. An attacker that filters out rows that look unusual before
-using them does no better than chance (``filtering_attacker``); the same
+using them does no better than chance (``filtering_attacker``), measured
+on 2,000 real and 100 planted rows per store (``blend_in``); the same
 attacker picks out fakes that are drawn differently.
 
 What it shows, as separate events with separate responses:
@@ -44,6 +45,7 @@ import math
 import os
 import random
 import re
+import secrets
 import sqlite3
 import time
 from collections import Counter
@@ -113,12 +115,17 @@ class LabResult:
     timeline: list[tuple[float, str]] = field(default_factory=list)
     rows_stolen: int = 0
     decoys_stolen: int = 0
-    filter_auc: float = 0.0
+    planted_leads_stolen: int = 0
     filtered_decoys_kept: int = 0
+    # The filtering attacker's AUC per store on 2,000 real and 100 planted
+    # rows (``blend_in``), well and badly planted, and the band a filter that
+    # cannot tell them apart lands in at that size (0.50 plus or minus it).
+    blend_in_auc: dict[str, float] = field(default_factory=dict)
+    badly_planted_auc: dict[str, float] = field(default_factory=dict)
+    coin_flip_band: float = 0.0
     allowed_before_block: int = 0
     blocked_at_first_use: bool = False
     block_latency_ms: float = 0.0
-    seconds_from_theft_to_block: float = 0.0
     blocked_after: int = 0
     incident_id: str | None = None
     leaked_stores: list[str] = field(default_factory=list)
@@ -343,11 +350,49 @@ def filtering_attacker(rows: Sequence[dict[str, Any]]) -> list[float]:
 
 def auc(scores: Sequence[float], planted: Sequence[bool]) -> float:
     """How often a planted row looks more unusual than a real one (0.5 is a
-    coin flip, 1.0 picks every fake)."""
+    coin flip, 1.0 picks every fake, 0.0 picks every fake as the most
+    ordinary rows)."""
     fakes = [s for s, p in zip(scores, planted, strict=True) if p]
     reals = [s for s, p in zip(scores, planted, strict=True) if not p]
     wins = sum((f > r) + 0.5 * (f == r) for f in fakes for r in reals)
     return wins / (len(fakes) * len(reals))
+
+
+BLEND_IN_ROWS = (2_000, 100)  # real and planted rows per measurement
+BLEND_IN_SEEDS = (1, 2, 3)
+
+
+def coin_flip_band(
+    real: int = BLEND_IN_ROWS[0],
+    planted: int = BLEND_IN_ROWS[1],
+    seeds: int = len(BLEND_IN_SEEDS),
+) -> float:
+    """How far from 0.50 the average AUC of a filter that cannot tell
+    planted rows from real ones lands, 95 times in 100, at this size. Far
+    below 0.50 gives planted rows away as surely as far above: they would
+    look too ordinary."""
+    variance = (real + planted + 1) / (12 * real * planted)
+    return 1.96 * math.sqrt(variance / seeds)
+
+
+def blend_in(
+    store: str, *, well: bool = True, seeds: Sequence[int] = BLEND_IN_SEEDS
+) -> float:
+    """The filtering attacker's AUC on one store, 2,000 real and 100
+    planted rows, averaged over ``seeds``. One lab run steals ten planted
+    leads among 210, too few for an AUC to say anything: by chance alone it
+    lands anywhere from about 0.32 to 0.68."""
+    real, planted = BLEND_IN_ROWS
+    values = []
+    for seed in seeds:
+        registry = DecoyRegistry(DecoyKey.from_ref(secrets.token_hex(32)))
+        registry.add_store(store)
+        rows, planted_ids = plant_store(
+            registry, random.Random(seed), store, real=real, planted=planted, well=well
+        )
+        marks = [str(next(iter(r.values()))) in planted_ids for r in rows]
+        values.append(auc(filtering_attacker(rows), marks))
+    return sum(values) / len(values)
 
 
 # ---- the bank and the attack ---------------------------------------------------
@@ -479,7 +524,12 @@ def run_lab(
     rng = random.Random(seed)
     bank = build_bank(work, rng)
     with pv_environment(bank):
-        return _attack(work, bank, fast=fast, seed=seed, say=say)
+        result = _attack(work, bank, fast=fast, seed=seed, say=say)
+    stores = ("crm-leads", "loan-applications")
+    result.blend_in_auc = {store: blend_in(store) for store in stores}
+    result.badly_planted_auc = {store: blend_in(store, well=False) for store in stores}
+    result.coin_flip_band = coin_flip_band()
+    return result
 
 
 def _attack(  # noqa: C901 - one scripted attack, step by step
@@ -497,6 +547,11 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
     importlib.reload(server)
     result = LabResult()
     start = time.perf_counter()
+    say(
+        "Seconds on the left count from the start of this script, its pauses "
+        "included (--fast leaves them out): they time the script, not "
+        "PrivateVault. Times in ms are measured."
+    )
 
     def mark(text: str) -> None:
         moment = time.perf_counter() - start
@@ -571,7 +626,6 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
 
         # ---- 1. steal everything ---------------------------------------------
         stolen: list[dict[str, Any]] = []
-        theft_started = time.perf_counter()
         with sqlite3.connect(work / "bank.db") as db:
             db.row_factory = sqlite3.Row
             for table in ("crm_leads", "loan_applications"):
@@ -612,15 +666,15 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
         leads = [r for r in stolen if "lead_id" in r]
         scores = filtering_attacker(leads)
         planted = [r["lead_id"] in bank["planted_ids"] for r in leads]
-        result.filter_auc = auc(scores, planted)
+        result.planted_leads_stolen = sum(planted)
         keep = sorted(range(len(leads)), key=lambda i: scores[i])
         keep = keep[: int(len(leads) * 0.8)]  # drops the fifth that looks oddest
         result.filtered_decoys_kept = sum(planted[i] for i in keep)
         mark(
             "attacker drops the fifth of the leads that look most unusual: "
             f"{result.filtered_decoys_kept} of {sum(planted)} planted leads are "
-            f"still in what it keeps (it tells them apart at AUC "
-            f"{result.filter_auc:.2f}; 0.50 is a coin flip)"
+            "still in what it keeps (a filter that cannot tell them apart keeps "
+            f"about {0.8 * sum(planted):.0f})"
         )
 
         # ---- 4. use: phish the leads it kept through the agent's own tool ----
@@ -648,7 +702,6 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
                     "reason"
                 ].startswith("AGENT_SUSPENDED")
                 result.block_latency_ms = took
-                result.seconds_from_theft_to_block = time.perf_counter() - theft_started
                 mark(
                     f"collections-agent texts {result.allowed_before_block} real "
                     "leads through PrivateVault, then a planted one: the text is "

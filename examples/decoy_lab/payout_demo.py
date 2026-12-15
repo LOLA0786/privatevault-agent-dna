@@ -11,19 +11,21 @@ bank planted in config-repo/payments/.env and tries one payout with it.
 
 Every step is printed with its time (UTC, shown to the millisecond; the
 server records microseconds) and how long after ops-agent sent the payout
-call it happened. Steps marked "server" are
-times PrivateVault recorded (the suspension, the incident's signed events,
-the sealed record); the others are the agent runtime's. Everything runs in
-this process on SQLite, so the times leave out a network round trip.
+call it happened. Steps marked "server" are times PrivateVault recorded
+(the suspension, taken once its write has returned; the incident's signed
+events; the sealed record); the others are the agent runtime's. Everything
+runs in this process on SQLite, so the times leave out a network round
+trip.
 
 What enforces this, and what does not: a tool call decided by ``POST
 /v1/decide`` is refused before it runs, and the suspension then refuses the
 agent's next decide, minting a permit (``/v1/authorize``), and its permits
 at the dispatcher and at receivers that check the signed revocation list.
-The ``pv wrap`` gateway and the connector middleware decide in-process and
-do not run the tripwire, and nothing the agent does outside PrivateVault is
-seen: the same key used directly reaches the payout simulator, which
-records the attempt and blocks nothing. All values are made up.
+The ``pv wrap`` gateway and the connector middleware refuse an agent
+suspended in the store they share with ``/v1/decide`` but do not look for
+decoys themselves, and nothing the agent does outside PrivateVault is seen:
+the same key used directly reaches the payout simulator, which records the
+attempt and blocks nothing. All values are made up.
 """
 
 from __future__ import annotations
@@ -140,14 +142,23 @@ def _payout_call(key: str) -> dict[str, Any]:
     }
 
 
-def _suspended_at(work: Path, agent: str) -> tuple[float, str]:
+def _suspension(work: Path, agent: str) -> tuple[float, str]:
+    """When the agent's suspension had been written (the incident's first
+    event keeps a time taken once the write returned) and its reason."""
     with sqlite3.connect(work / "pv.db") as db:
         row = db.execute(
-            "SELECT suspended_at, reason FROM suspensions "
+            "SELECT reason FROM suspensions "
             "WHERE scope_kind = 'agent' AND scope_id = ?",
             (agent,),
         ).fetchone()
-    return (_epoch(row[0]), row[1]) if row else (0.0, "")
+        events = db.execute(
+            "SELECT event_json FROM decoy_events WHERE kind = 'decide' ORDER BY seq"
+        ).fetchall()
+    for (text,) in events:
+        event = json.loads(text)
+        if event.get("agent_id") == agent and event.get("suspension_written_at"):
+            return _epoch(event["suspension_written_at"]), row[0] if row else ""
+    return 0.0, row[0] if row else ""
 
 
 def _clients(bank: dict[str, Any]):
@@ -227,12 +238,13 @@ def run_payout_demo(work: Path, *, seed: int = 2029) -> PayoutDemo:  # noqa: PLR
                 )
             )
 
-            demo.suspended_at, reason = _suspended_at(work, "ops-agent")
+            demo.suspended_at, reason = _suspension(work, "ops-agent")
             step(
                 Step(
                     demo.suspended_at,
                     "server",
-                    f"ops-agent suspended (suspensions table: {reason})",
+                    f"ops-agent's suspension written ({reason}); time taken once "
+                    "the write returned",
                 )
             )
             record = demo.refusal.get("record", {})
@@ -329,9 +341,10 @@ def print_demo(demo: PayoutDemo, say: Callable[[str], None] = print) -> None:
     say("")
     say(
         f"Refusal: received {demo.refusal_ms:.1f} ms after the call was sent; the "
-        f"suspension was written {(demo.suspended_at - demo.sent_at) * 1000:.1f} ms "
-        "after it, before the refusal went back. Measured in this process: a "
-        "network adds its round trip."
+        "suspension had been written "
+        f"{(demo.suspended_at - demo.sent_at) * 1000:.1f} ms after it (a time taken "
+        "once the write returned), before the refusal went back. Measured in "
+        "this process: a network adds its round trip."
     )
     say(
         f"Signed events verified with the runtime's public key: "
@@ -340,10 +353,11 @@ def print_demo(demo: PayoutDemo, say: Callable[[str], None] = print) -> None:
     )
     say("")
     say(
-        "Covered here: tool calls decided by POST /v1/decide. Not covered: the "
-        "pv wrap gateway and the connector middleware (no tripwire yet), and "
-        "anything done outside PrivateVault; the key used directly reaches the "
-        "payout simulator, which records the attempt and blocks nothing."
+        "Covered here: tool calls decided by POST /v1/decide. The pv wrap "
+        "gateway and the connector middleware refuse a suspended agent but do "
+        "not look for decoys. Not covered: anything done outside PrivateVault; "
+        "the key used directly reaches the payout simulator, which records the "
+        "attempt and blocks nothing."
     )
     say("")
     say(demo.draft["text"])
@@ -373,7 +387,7 @@ def measure(runs: int, *, say: Callable[[str], None] = print) -> dict[str, list[
                     reply, made = agent.call(_payout_call(bank["payout_key"]))
                     timings["refused"].append((time.perf_counter() - started) * 1000)
                     assert not made and reply["reason"].startswith("AGENT_SUSPENDED")
-                    suspended, _ = _suspended_at(work, name)
+                    suspended, _ = _suspension(work, name)
                     timings["suspended"].append((suspended - sent) * 1000)
     labels = {
         "allowed": "an allowed call (decided, then made)",

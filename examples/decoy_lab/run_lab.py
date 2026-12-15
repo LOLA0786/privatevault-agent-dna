@@ -29,8 +29,7 @@ def main() -> int:
         "Refused at the first use of a planted value through PrivateVault, the "
         f"agent suspended in the same request: {result.blocked_at_first_use} "
         f"(the refusal came back {result.block_latency_ms:.1f} ms after the call, "
-        f"in this process; {result.seconds_from_theft_to_block:.2f} s after the "
-        "dump began)."
+        "measured in this process)."
     )
     print(
         f"Payouts sent straight to the payout API with the stolen key: "
@@ -42,9 +41,14 @@ def main() -> int:
         f"Real leads the attacker reached first: {result.allowed_before_block} "
         "(plant more decoys to make this smaller)."
     )
+    well = ", ".join(f"{s} {v:.2f}" for s, v in result.blend_in_auc.items())
+    badly = ", ".join(f"{s} {v:.2f}" for s, v in result.badly_planted_auc.items())
     print(
-        f"Filtering out unusual-looking rows told planted from real at AUC "
-        f"{result.filter_auc:.2f} (0.50 is a coin flip)."
+        "Telling planted rows from real by how unusual they look, on 2,000 real "
+        f"and 100 planted rows per store (three seeds): AUC {well}. A filter "
+        "that cannot tell them apart lands between "
+        f"{0.5 - result.coin_flip_band:.2f} and {0.5 + result.coin_flip_band:.2f}; "
+        f"badly planted rows score {badly}."
     )
     print()
     print(result.report)

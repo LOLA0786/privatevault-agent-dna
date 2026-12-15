@@ -55,7 +55,7 @@ flowchart LR
   n2 -->|2| n0
   n3 -->|3| n16
   n3 -->|1| n25
-  n5 -->|20| n0
+  n5 -->|22| n0
   n5 -->|5| n13
   n5 -->|1| n18
   n6 -->|1| n0
@@ -141,10 +141,10 @@ flowchart LR
 | Module | Imported by | Imports |
 |---|---:|---:|
 | `agent_dna.authority_v01` | 47 | 1 |
-| `agent_dna.decision` | 32 | 6 |
+| `agent_dna.decision` | 33 | 6 |
 | `agent_dna` | 31 | 21 |
 | `agent_dna.trace` | 31 | 0 |
-| `agent_dna.advisory` | 19 | 0 |
+| `agent_dna.advisory` | 20 | 0 |
 | `agent_dna.signer_python` | 18 | 4 |
 | `agent_dna.checkpoint` | 16 | 6 |
 | `agent_dna.pq_signing` | 16 | 0 |

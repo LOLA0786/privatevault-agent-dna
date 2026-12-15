@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4243+ automated tests, run in CI on every commit
+- 4250+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1495,8 +1495,12 @@ gets; sightings from the payout simulator and the bank's systems answer
 `tests/test_decoys_api.py`, `tests/test_decoy_simulator.py`,
 `tests/test_decoy_lab.py`). In the lab, on a two-core machine with
 PrivateVault in-process on SQLite, a payout call carrying the planted key
-was refused a median 2.7 ms after it was sent and the agent suspended at
-1.3 ms (`examples/decoy_lab/payout_demo.py --measure 50`). Not claimed:
+was refused a median 3.6 to 4.0 ms after it was sent, the agent's
+suspension written by 2.1 to 2.2 ms (timed once the write had returned;
+four runs on one day, and 2.7 ms for the refusal on another), with
+`examples/decoy_lab/payout_demo.py --measure 50`. The gateway and the
+connector middleware refuse an agent suspended in the database they share
+with `/v1/decide` (`tests/connector/test_middleware.py`). Not claimed:
 
 - Detecting a theft as it happens. A database dump, a file copy or an
   export is invisible until a planted value is used through PrivateVault or
@@ -1513,29 +1517,36 @@ was refused a median 2.7 ms after it was sent and the agent suspended at
 - That reading a planted value raises anything. Opening the file a planted
   key sits in, or dumping a store, is not an event.
 - Detection outside `/v1/decide`. The `pv wrap` gateway and the connector
-  middleware decide in-process and do not run the tripwire. Mail, SMS and
+  middleware refuse an agent already suspended (when they record to the
+  database `/v1/decide` suspends it in) but do not look for planted values:
+  one used through them is neither refused nor recorded. Mail, SMS and
   payment systems must post their own sightings; none is integrated.
 - That a payout made outside PrivateVault is blocked. The planted key used
   directly reaches the payout simulator, which answers like a payout API,
   moves no money because it holds none, and records the attempt; nobody is
   suspended for it.
 - Speed anywhere but the lab. The milliseconds above were measured in one
-  process; a network, PostgreSQL and a bank's own systems add their time,
-  and none of it has been measured there. A sighting is recorded only when
-  its reporter sends it.
+  process and move with the machine's load; a network, PostgreSQL and a
+  bank's own systems add their time, and none of it has been measured
+  there. A sighting is recorded only when its reporter sends it; the time
+  the reporter says it saw it is the reporter's clock, not checked. The
+  lab's own seconds time its script, pauses included, not PrivateVault.
 - That every receiver stops a suspended agent. Permits minted before the
   suspension are refused by the dispatcher and by receivers that check the
   signed revocation list; a receiver that does not check it accepts them
   until they expire.
 - That a suspended agent cannot guess why. Its replies name no trap, but an
   agent suspended right after using a value can suspect that value. A quiet
-  agent sees which of its actions are stopped: taken over, it can learn up
-  to its hourly cap of decoys before an incident opens.
+  stop is a plain refusal but not an ordinary one, and a quiet agent sees
+  which of its actions are stopped while the rest go through: taken over, it
+  can learn up to its hourly cap of decoys before an incident opens.
 - That decoys cannot be told apart. They are as believable as the sources
   the bank gives them; the lab's filtering attacker, which ranks rows by how
-  unusual they look, does no better than chance against decoys drawn the
-  bank's way, but it is one attacker, and the payout simulator's realism has
-  been checked by tests, not by an attacker.
+  unusual they look, does no better than chance in either direction against
+  decoys drawn the bank's way (AUC 0.51 per store on 2,000 real and 100
+  planted rows, where chance lands between 0.47 and 0.53), but it is one
+  attacker, and the payout simulator's realism has been checked by tests,
+  not by an attacker.
 - That the event chain shows deletions by itself. Deleting the newest events
   leaves a valid shorter chain; only a head kept elsewhere shows it.
 - That the registry stays secret if the decoy key leaks. Whoever holds the
