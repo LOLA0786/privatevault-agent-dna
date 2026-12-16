@@ -21,15 +21,18 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .advisory import AdvisorySignal
+from .approval_fallback import apply_no_approver_fallback, approver_is_configured
 from .circuit_breaker import GuardedEngine
 from .decision import Decision, DecisionEngine, DecisionResult
 from .observability.metrics import MetricsExporter
+from .policy.schema import NetworkPolicy
 from .shell_guard import (
     attach_shell_evidence,
     attach_shell_record_item,
     escalate_with_shell,
 )
 from .trace import AgentAction
+from .url_guard import block_internal_targets
 
 
 @dataclass
@@ -58,6 +61,17 @@ class _LocalState:
 
     def set(self, capability: str | None) -> None:
         self._value = capability
+
+
+def _network_policy(engine: object) -> NetworkPolicy:
+    """The policy file's ``network`` object, or the deny-internal default."""
+    core = getattr(engine, "engine", engine)
+    checker = getattr(core, "policy", None)
+    document = getattr(checker, "document", None)
+    network = getattr(document, "network", None)
+    if isinstance(network, NetworkPolicy):
+        return network
+    return NetworkPolicy()
 
 
 class RuntimeMonitor:
@@ -111,9 +125,18 @@ class RuntimeMonitor:
         # arguments (never caller-authored), then any finding escalates.
         evidence = attach_shell_evidence(action.capability, action.arguments, evidence)
         previous = self.previous_capability  # read once: one baseline per decision
-        result = self.engine.decide(action, previous, evidence=evidence, **extra)
-        result = escalate_with_shell(result, (evidence or {}).get("shell"))
-        result = attach_shell_record_item(result, (evidence or {}).get("shell"))
+        # URL guard before the engine, so an internal target spends nothing.
+        # It only tightens: a shell command is left to the shell guard.
+        blocked = block_internal_targets(action, _network_policy(self.engine), evidence)
+        if blocked is not None:
+            result = blocked
+        else:
+            result = self.engine.decide(action, previous, evidence=evidence, **extra)
+            result = escalate_with_shell(result, (evidence or {}).get("shell"))
+            result = attach_shell_record_item(result, (evidence or {}).get("shell"))
+        result = apply_no_approver_fallback(
+            result, approver_configured=approver_is_configured(self.engine)
+        )
 
         # decide() already scored internally and is itself fail-closed.
         # Rebuild the advisory for the event record too, but never let

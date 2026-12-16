@@ -5,6 +5,35 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Internal URL targets are denied, and a hold with no approver is explicit
+- **A URL argument that points at a private, loopback, link-local or
+  cloud-metadata address is a block.** The reason names the class. Decimal,
+  hex and octal IPv4, IPv4-mapped and compatible IPv6, NAT64 and 6to4 are
+  classified as the IPv4 address they stand for, and a name is classified
+  by the worst address it resolves to. `network.allow_targets` in the policy
+  file names hosts, IPs or CIDRs that may be internal;
+  `network.block_internal_targets: false` turns the guard off. Shell
+  commands stay with the shell guard.
+  `tests/test_url_guard.py::test_internal_url_targets_are_denied`,
+  `::test_a_name_that_resolves_to_a_private_address_is_denied`,
+  `::test_allowlist_lets_one_address_through_and_not_another`.
+- **`require_approval` with no approver follows `PV_NO_APPROVER_FALLBACK`.**
+  Set `deny` when no person will approve: the action does not run, and the
+  reason says why. That is the setting for an app that has no approver.
+  Unset leaves the hold, so a client that asks a person still can. `queue`
+  also leaves it. `allow` runs it, and says that no person approved. A
+  pinned `PV_APPROVER_TRUST_BUNDLE` is unchanged. A blank or unrecognised
+  value is deny.
+  `tests/test_no_approver_fallback.py::test_deny_blocks_and_says_why`,
+  `::test_unset_keeps_the_hold_so_a_person_can_be_asked`,
+  `::test_allow_does_not_lift_a_block`.
+- **The core install does not require PyJWT.** `cryptography` accepts
+  Debian stable's 43.0.0, and the integrations extra no longer pins
+  `PyJWT>=2.10`. The MCP SDK, which requires `PyJWT>=2.10.1`, is the `mcp`
+  extra (and still part of the dev extra and the container image). Debian
+  bookworm's python3-jwt 2.6.0 cannot satisfy that extra; trixie's 2.10.1
+  can. `tests/test_debian_pyjwt.py::test_core_install_does_not_require_pyjwt_or_mcp`.
+
 ### pv wrap decides on the server (ADR 0069)
 - **`pv wrap --server` decides every call on your PrivateVault first**, as
   the agent it knows (`PV_ENFORCE_URL`, `PV_API_KEY`, `PV_AGENT_ID`): an

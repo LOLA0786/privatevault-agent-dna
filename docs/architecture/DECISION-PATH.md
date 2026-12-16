@@ -109,7 +109,13 @@ BLOCK is final. Only `drift` is probabilistic.
 Outside the ladder: the circuit breaker runs **before** it
 (`agent_dna/circuit_breaker.py::GuardedEngine.decide`), any exception inside
 it becomes BLOCK `engine_fault`, and cross-agent escalation runs **after** it
-and can only tighten a verdict.
+and can only tighten a verdict. The URL guard
+(`agent_dna/url_guard.py::block_internal_targets`) runs in the monitor
+before the engine and denies a URL target that is private, loopback,
+link-local or cloud-metadata, including a name that resolves to one,
+unless the policy's `network` object allows it. When no approver bundle
+is pinned, `agent_dna/approval_fallback.py::apply_no_approver_fallback`
+follows `PV_NO_APPROVER_FALLBACK`: unset keeps the hold, `deny` blocks it.
 
 ## Trust boundaries
 

@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4256+ automated tests, run in CI on every commit
+- 4314+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -231,9 +231,26 @@ What this does **not** claim:
   `xargs rm`, `mv`) are visible in `evidence.shell` but not blocked; that is
   the policy's job (`examples/config/shell-policy.json`).
 
-An ungranted capability returns `require_approval` by default; under
-`PV_SECURE_PROFILE` (or `PV_UNGRANTED_DECISION=block`) it is a hard BLOCK
-that no approval can turn into an ALLOW.
+An ungranted capability is `require_approval` from the authorization level.
+With no approver bundle pinned, set `PV_NO_APPROVER_FALLBACK=deny` to block
+that hold; unset leaves it, `queue` leaves it, and `allow` runs it. A blank
+or unrecognised value is deny. Under `PV_SECURE_PROFILE` (or
+`PV_UNGRANTED_DECISION=block`) the authorization level itself is a hard
+BLOCK that no approval can turn into an ALLOW
+(`tests/test_no_approver_fallback.py::test_deny_blocks_and_says_why`).
+
+A URL in an action argument, and a sealed destination that is already an
+IP, localhost or a cloud-metadata name, is denied when the target is
+private, loopback, link-local or cloud-metadata
+(`agent_dna/url_guard.py::block_internal_targets`,
+`tests/test_url_guard.py::test_internal_url_targets_are_denied`). A name is
+denied when it resolves to one of those addresses. This does not cover a
+URL written inside a larger string, a shell command (that is the shell
+guard), a redirect the tool follows after the decision, a name that does
+not resolve or resolves only after the decision, or a hostname sealed as a
+destination (it is not looked up). `network.allow_targets` and
+`network.block_internal_targets: false` are the opt-outs; an allowlisted
+name is trusted even if it resolves to an internal address.
 
 ## Capability grants
 

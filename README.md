@@ -18,7 +18,7 @@ The learned drift score can send an action to a person. It cannot allow or block
 
 ```bash
 uv sync --locked --extra dev
-python -m pytest -q                    # 4256+ tests
+python -m pytest -q                    # 4314+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 

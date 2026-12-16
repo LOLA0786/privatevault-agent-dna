@@ -535,7 +535,9 @@ def _attach_approvals(
             "detail": (
                 f"set {APPROVER_TRUST_BUNDLE_ENV} (approver keys with usage "
                 "approval_signer); decide requests carrying an approval are "
-                "refused"
+                "refused. With no approver, set PV_NO_APPROVER_FALLBACK=deny "
+                "to block a hold (recommended when no person will approve); "
+                "unset keeps the hold, queue keeps it, allow runs it"
             ),
         }
     from .approval_bridge import ApprovalBridge

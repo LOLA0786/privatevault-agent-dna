@@ -25,18 +25,20 @@ dependencies = [
     "jsonschema>=4.21",
     "pynacl>=1.5",
     "PyYAML>=6.0",
-    "mcp>=2.2,<3",
     # The HTTP client of the A2A gateway, the message SDK and the coverage
-    # report (ADR 0065); already installed through mcp
+    # report (ADR 0065).
     "httpx2>=2.5.0",
     "prometheus-client>=0.20",
-    # agent TLS client certificates (tools/init_secure_profile.py, ADR 0028);
-    # already installed through mcp -> pyjwt[crypto]
-    "cryptography>=44",
+    # agent TLS client certificates (tools/init_secure_profile.py, ADR 0028).
+    # >=43 matches Debian stable's python3-cryptography (43.0.0). A tighter
+    # floor forces pip to replace that distro package, which has no RECORD
+    # and fails the install outside a virtualenv.
+    "cryptography>=43",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "mcp>=2.2,<3",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "ruff>=0.6.0",
@@ -58,7 +60,6 @@ postgres = [
 ]
 integrations = [
     "prometheus-client>=0.20",
-    "PyJWT>=2.10",
     "pandas>=2.2",
     "pyarrow>=16.0",
     "requests>=2.32",
@@ -69,6 +70,13 @@ integrations = [
 ]
 examples = [
     "langgraph>=1.0,<2",
+]
+# MCP is optional. The SDK requires PyJWT>=2.10.1 (pyjwt[crypto]), which
+# Debian bookworm's python3-jwt 2.6.0 cannot satisfy and which pip cannot
+# uninstall over the distro package. The decision API does not import it.
+# Debian stable (trixie) ships PyJWT 2.10.1, which does satisfy the extra.
+mcp = [
+    "mcp>=2.2,<3",
 ]
 live = [
     "anthropic>=1.0",
