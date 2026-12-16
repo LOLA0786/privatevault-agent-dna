@@ -260,7 +260,8 @@ CASES = [
                 "prompt": "p",
             },
         },
-        "ask",
+        # Loopback is denied by the URL guard, not asked of a person.
+        "deny",
     ),
     (
         "cfg-claude-settings",
