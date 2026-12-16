@@ -535,9 +535,9 @@ def _attach_approvals(
             "detail": (
                 f"set {APPROVER_TRUST_BUNDLE_ENV} (approver keys with usage "
                 "approval_signer); decide requests carrying an approval are "
-                "refused. With no approver, set PV_NO_APPROVER_FALLBACK=deny "
-                "to block a hold (recommended when no person will approve); "
-                "unset keeps the hold, queue keeps it, allow runs it"
+                "refused. PV_NO_APPROVER_FALLBACK=deny (the only mode, and the "
+                "default) keeps a hold and does not turn it into an allow; a "
+                "pinned approver can sign it. allow is not a mode"
             ),
         }
     from .approval_bridge import ApprovalBridge
@@ -1081,6 +1081,30 @@ def build_production_runtime(
 
     execution_bundle, sidecar = _compose_egress_sidecar(cfg, store, secure, comp)
     comp["post_quantum_tls"] = post_quantum_tls
+    from .approval_fallback import no_approver_fallback_mode
+    from .url_guard import network_policy_of
+
+    network = network_policy_of(engine)
+    comp["no_approver_fallback"] = {
+        "status": no_approver_fallback_mode(),
+        "detail": (
+            "the only mode is deny, and it is the default. A require_approval "
+            "stays a hold: with no approver the reason says it is not an "
+            "allow, and a pinned approver leaves the reason unchanged so "
+            "they can sign it. allow and queue are not modes"
+        ),
+    }
+    comp["url_guard"] = {
+        "status": "on" if network.block_internal_targets else "off",
+        "detail": (
+            "network URL arguments only (http, https, ws, wss, ftp, gopher); "
+            f"block_internal_targets={str(network.block_internal_targets).lower()}; "
+            f"allow_targets={len(network.allow_hosts) + len(network.allow_networks)}; "
+            "literals and IP forms only, names are not resolved; the sealed "
+            "bound destination is not checked; the walk stops at 32 levels "
+            "without blocking for depth"
+        ),
+    }
     status, detail = checkpointer.describe(checkpoint_schedule, signer)
     comp["checkpoints"] = {"status": status, "detail": detail}
 

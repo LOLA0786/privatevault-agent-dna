@@ -5,34 +5,44 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-### Internal URL targets are denied, and a hold with no approver is explicit
-- **A URL argument that points at a private, loopback, link-local or
-  cloud-metadata address is a block.** The reason names the class. Decimal,
-  hex and octal IPv4, IPv4-mapped and compatible IPv6, NAT64 and 6to4 are
-  classified as the IPv4 address they stand for, and a name is classified
-  by the worst address it resolves to. `network.allow_targets` in the policy
-  file names hosts, IPs or CIDRs that may be internal;
-  `network.block_internal_targets: false` turns the guard off. Shell
-  commands stay with the shell guard.
+### Review of the URL guard and the no-approver hold
+- **`mcp` is a core dependency again.** `pv up` and `pv wrap` import it
+  while building the runtime, so a plain install (no extras) starts both.
+  `cryptography` still accepts Debian stable's 43.0.0, and this package
+  still does not pin PyJWT itself.
+  `tests/test_plain_install.py::test_pv_up_and_pv_wrap_start_without_extras`,
+  `tests/test_debian_pyjwt.py::test_cryptography_accepts_debian_stable_and_pyjwt_is_not_pinned`.
+- **`PV_NO_APPROVER_FALLBACK` is deny, the only mode, and the default.**
+  A `require_approval` stays a hold. It is not turned into an allow.
+  `allow` and `queue` are not modes. With no approver the reason says the
+  hold is not an allow; a pinned approver leaves the reason unchanged so
+  they can sign it. A hold becomes an allow only through that signed
+  approval. Startup states the mode.
+  `tests/test_no_approver_fallback.py::test_the_default_is_deny_and_keeps_the_hold`,
+  `::test_allow_is_not_a_mode`,
+  `::test_the_monitor_keeps_the_hold_when_an_approver_is_pinned`.
+- **The URL guard checks network schemes only, and does not resolve names.**
+  `http:/169.254.169.254`, `http:169.254.169.254` and a percent-encoded host
+  are the metadata address. `100.64.0.0/10` and `fec0::/10` are internal.
+  A bare IP under `host`, and a scheme-less URL under `base_url` or
+  `webhook_url`, are checked. An empty host is a block. `file:` and
+  `postgresql:` are not. The walk stops at 32 levels and does not block for
+  that. The sealed bound destination is not checked, so a private system of
+  record can still be allowed. Startup states the guard.
   `tests/test_url_guard.py::test_internal_url_targets_are_denied`,
-  `::test_a_name_that_resolves_to_a_private_address_is_denied`,
-  `::test_allowlist_lets_one_address_through_and_not_another`.
-- **`require_approval` with no approver follows `PV_NO_APPROVER_FALLBACK`.**
-  Set `deny` when no person will approve: the action does not run, and the
-  reason says why. That is the setting for an app that has no approver.
-  Unset leaves the hold, so a client that asks a person still can. `queue`
-  also leaves it. `allow` runs it, and says that no person approved. A
-  pinned `PV_APPROVER_TRUST_BUNDLE` is unchanged. A blank or unrecognised
-  value is deny.
-  `tests/test_no_approver_fallback.py::test_deny_blocks_and_says_why`,
-  `::test_unset_keeps_the_hold_so_a_person_can_be_asked`,
-  `::test_allow_does_not_lift_a_block`.
-- **The core install does not require PyJWT.** `cryptography` accepts
-  Debian stable's 43.0.0, and the integrations extra no longer pins
-  `PyJWT>=2.10`. The MCP SDK, which requires `PyJWT>=2.10.1`, is the `mcp`
-  extra (and still part of the dev extra and the container image). Debian
-  bookworm's python3-jwt 2.6.0 cannot satisfy that extra; trixie's 2.10.1
-  can. `tests/test_debian_pyjwt.py::test_core_install_does_not_require_pyjwt_or_mcp`.
+  `::test_non_network_schemes_are_not_blocked`,
+  `::test_a_url_deeper_than_the_walk_is_not_blocked_for_depth`,
+  `::test_a_bound_private_destination_still_allows_and_can_mint`,
+  `tests/test_authorize_binding.py::test_a_private_bound_destination_still_mints`.
+- **`EvidenceAdapter` and `tools/run_adversarial.py` use that same path.**
+  The adversarial corpus includes the metadata spellings above.
+  `spec/adversarial/attack_corpus.py`.
+- **A held call through `pv wrap --server` says approving there is not built.**
+- **`Messages._post` scrubs the API key and URL password from every exception,
+  not only HTTP errors.**
+- **A sighting id is remembered for 30 days**, the same window as
+  `observed_at`.
+- **The comment above `OBSERVED_AHEAD_SECONDS` no longer describes a retry wait.**
 
 ### pv wrap decides on the server (ADR 0069)
 - **`pv wrap --server` decides every call on your PrivateVault first**, as

@@ -23,20 +23,20 @@ flowchart BT
   L4 -->|54| L1
   L4 -->|2| L2
   L4 -->|6| L3
-  L5 -->|52| L1
+  L5 -->|51| L1
   L5 -->|25| L2
   L5 -->|12| L3
-  L5 -->|16| L4
+  L5 -->|15| L4
   L6 -->|39| L1
   L6 -->|18| L2
   L6 -->|24| L3
-  L6 -->|58| L4
-  L6 -->|42| L5
+  L6 -->|59| L4
+  L6 -->|43| L5
   L2 -.->|1 upward| L4
   L2 -.->|2 upward| L6
   L3 -.->|5 upward| L4
   L3 -.->|1 upward| L5
-  L4 -.->|1 upward| L5
+  L4 -.->|2 upward| L5
   L5 -.->|3 upward| L6
 ```
 
@@ -53,7 +53,7 @@ flowchart BT
 | `agent_dna.audit_connector.server` | PrivateVault Audit: a read-only remote MCP server for risk and audit teams | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.oauth` | 2: `agent_dna.audit_connector`, `agent_dna.audit_connector.__main__` |
 | `agent_dna.backup` | Backups of the PrivateVault ledgers, and restores that prove themselves | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.pg_store`, `agent_dna.sqlite_store` | none |
 | `agent_dna.cli` | pv — PrivateVault command line | `agent_dna.authority_v01`, `agent_dna.coverage`, `agent_dna.decoys.cli`, `agent_dna.discovery`, `agent_dna.grant_revocation`, `agent_dna.mcp_control.cli`, `agent_dna.mcp_control.pin_cli`, `agent_dna.pg_store`, `agent_dna.policy_gate`, `agent_dna.policy_miner`, `agent_dna.policy_replay`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals`, `agent_dna.quickstart.sandbox`, `agent_dna.quickstart.verify`, `agent_dna.quickstart.wrap`, `agent_dna.security.loop_discovery`, `agent_dna.sqlite_store` | none |
-| `agent_dna.composition` | Production composition root (audit Commit set 3) | `agent_dna`, `agent_dna.adapters_policy.opa`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.authority_v01`, `agent_dna.checkpointer`, `agent_dna.circuit_breaker`, `agent_dna.connector`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.connector.adapters.execution_trust`, `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.connector.cross_agent`, `agent_dna.consensus`, `agent_dna.decision`, `agent_dna.decision_recorder`, `agent_dna.economics`, `agent_dna.grant_revocation`, `agent_dna.grant_spend`, `agent_dna.grants`, `agent_dna.key_custody`, `agent_dna.multi_agent_security.gate`, `agent_dna.multi_agent_security.nonce_ledger`, `agent_dna.open_authorizer`, `agent_dna.pg_compat`, `agent_dna.pg_shared_state`, `agent_dna.pg_store`, `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy_replay`, `agent_dna.pq_tls`, `agent_dna.runtime`, `agent_dna.scan.calibrate`, `agent_dna.scorer`, `agent_dna.signer_python`, `agent_dna.sqlite_store`, `agent_dna.uaal_layer` | 4: `agent_dna.gateway.__main__`, `agent_dna.gateway.runtime`, `agent_dna.quickstart.wrap`, `api.server` |
+| `agent_dna.composition` | Production composition root (audit Commit set 3) | `agent_dna`, `agent_dna.adapters_policy.opa`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_fallback`, `agent_dna.approval_policy`, `agent_dna.authority_v01`, `agent_dna.checkpointer`, `agent_dna.circuit_breaker`, `agent_dna.connector`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.connector.adapters.execution_trust`, `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.connector.cross_agent`, `agent_dna.consensus`, `agent_dna.decision`, `agent_dna.decision_recorder`, `agent_dna.economics`, `agent_dna.grant_revocation`, `agent_dna.grant_spend`, `agent_dna.grants`, `agent_dna.key_custody`, `agent_dna.multi_agent_security.gate`, `agent_dna.multi_agent_security.nonce_ledger`, `agent_dna.open_authorizer`, `agent_dna.pg_compat`, `agent_dna.pg_shared_state`, `agent_dna.pg_store`, `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy_replay`, `agent_dna.pq_tls`, `agent_dna.runtime`, `agent_dna.scan.calibrate`, `agent_dna.scorer`, `agent_dna.signer_python`, `agent_dna.sqlite_store`, `agent_dna.uaal_layer`, `agent_dna.url_guard` | 4: `agent_dna.gateway.__main__`, `agent_dna.gateway.runtime`, `agent_dna.quickstart.wrap`, `api.server` |
 | `agent_dna.discovery` | Offline, low-compute discovery loop for PrivateVault controls | `agent_dna.policy.checker`, `agent_dna.policy.schema`, `agent_dna.policy_gate`, `agent_dna.policy_miner`, `agent_dna.security.loop_discovery`, `agent_dna.validation.metrics` | 2: `agent_dna`, `agent_dna.cli` |
 | `agent_dna.gateway.__main__` | Out-of-process MCP / HTTPS-egress gateway | `agent_dna.composition`, `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.http_sse_proxy`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.runtime`, `agent_dna.gateway.stdio_proxy` | none |
 | `agent_dna.key_lifecycle` | Key rotation as a governed action | `agent_dna.decision`, `agent_dna.signer`, `agent_dna.trace` | none |
@@ -93,7 +93,7 @@ flowchart BT
 | `agent_dna.a2a.receiver` | The receiving end: nothing reaches an A2A server without a permit (ADR 0065) | `agent_dna.a2a.protocol`, `agent_dna.message_permits` | 1: `agent_dna.a2a` |
 | `agent_dna.apikeys` | API key auth for the pilot deployment. Deliberately minimal: | `agent_dna.identity` | 4: `agent_dna.composition`, `agent_dna.connector.middleware`, `agent_dna.quickstart.wrap`, `api.server` |
 | `agent_dna.approval_bridge` | Approval bridge (ADR 0020): a verified, single-use human approval turns | `agent_dna.approval_policy`, `agent_dna.approval_v01`, `agent_dna.authority_v01`, `agent_dna.identity`, `agent_dna.multi_agent_security.gate` | 5: `agent_dna.authority_deadline`, `agent_dna.composition`, `agent_dna.connector.middleware`, `agent_dna.decision`, `api.server` |
-| `agent_dna.approval_fallback` | What require_approval means when nobody is configured to approve it | `agent_dna.advisory`, `agent_dna.decision` | 1: `agent_dna.runtime` |
+| `agent_dna.approval_fallback` | A hold is not an allow when no approver is configured | `agent_dna.decision` | 3: `agent_dna.adapters_framework.base`, `agent_dna.composition`, `agent_dna.runtime` |
 | `agent_dna.approval_policy` | Who must approve what: quorums and roles for human approvals (ADR 0031) | `agent_dna.identity` | 2: `agent_dna.approval_bridge`, `agent_dna.composition` |
 | `agent_dna.authority_deadline` | How long a sealed ALLOW may still be turned into a permit | `agent_dna.approval_bridge` | 1: `api.server` |
 | `agent_dna.checkpointer` | Checkpoints on a schedule, made by the log service itself (ADR 0056) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.log_tree` | 2: `agent_dna.composition`, `api.server` |
@@ -139,7 +139,7 @@ flowchart BT
 | `agent_dna.receiver.gate` | Receiver gate: enforcement at the system of record, not at the agent | `agent_dna.authority_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody`, `agent_dna.presenter_identity`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts`, `agent_dna.receiver.transactions`, `agent_dna.revocation_list`, `agent_dna.wire_serialization_v01` | 2: `agent_dna.receiver`, `agent_dna.receiver.asgi` |
 | `agent_dna.receiver.tls` | mTLS for the receiver gate: who presented the permit (ADR 0022) | `agent_dna.presenter_identity` | 1: `agent_dna.receiver.asgi` |
 | `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger` |
-| `agent_dna.runtime` | Streaming Runtime Monitor | `agent_dna.advisory`, `agent_dna.approval_fallback`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.observability.metrics`, `agent_dna.policy.schema`, `agent_dna.shell_guard`, `agent_dna.trace`, `agent_dna.url_guard` | 4: `agent_dna`, `agent_dna.composition`, `agent_dna.connector.middleware`, `api.server` |
+| `agent_dna.runtime` | Streaming Runtime Monitor | `agent_dna.advisory`, `agent_dna.approval_fallback`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.observability.metrics`, `agent_dna.shell_guard`, `agent_dna.trace`, `agent_dna.url_guard` | 4: `agent_dna`, `agent_dna.composition`, `agent_dna.connector.middleware`, `api.server` |
 | `agent_dna.witness` | A witness: an independent party that countersigns a log's checkpoints | `agent_dna.checkpoint`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.publisher` |
 
 ## L4: Decision engine: the precedence ladder and what it consults
@@ -148,7 +148,7 @@ flowchart BT
 |---|---|---|---|
 | `agent_dna.adapters` | Adapters: how real and synthetic traces get into Agent DNA | `agent_dna.trace` | 1: `agent_dna.scan.calibrate` |
 | `agent_dna.adapters_framework` | Evidence adapter framework — the pattern any future data-source | `agent_dna.adapters_framework.base` | none |
-| `agent_dna.adapters_framework.base` | EvidenceAdapter base class | `agent_dna.decision`, `agent_dna.trace` | 1: `agent_dna.adapters_framework` |
+| `agent_dna.adapters_framework.base` | EvidenceAdapter base class | `agent_dna.approval_fallback`, `agent_dna.decision`, `agent_dna.trace`, `agent_dna.url_guard` | 1: `agent_dna.adapters_framework` |
 | `agent_dna.adapters_policy` | Policy Adapter Layer — consumes existing enterprise policies | `agent_dna.adapters_policy.local`, `agent_dna.adapters_policy.opa`, `agent_dna.adapters_policy.skill_adapter` | none |
 | `agent_dna.adapters_policy.git_bundle` | DEPRECATED shim — GitBundleAdapter is experimental, not core | nothing in the core | none |
 | `agent_dna.adapters_policy.local` | LocalPolicyAdapter — a real, minimal filesystem policy source | `agent_dna.policy.checker`, `agent_dna.policy.loader` | 2: `agent_dna.adapters_policy`, `agent_dna.adapters_policy.skill_adapter` |
@@ -208,7 +208,7 @@ flowchart BT
 | `agent_dna.policy` | Customer-configurable policy layer. Rules are data (YAML/JSON), not | `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy.schema` | none |
 | `agent_dna.policy.checker` | PolicyChecker — evaluates an action against a customer-supplied | `agent_dna.policy.schema` | 6: `agent_dna.adapters_policy.local`, `agent_dna.adapters_policy.skill_adapter`, `agent_dna.composition`, `agent_dna.discovery`, `agent_dna.policy`, ... |
 | `agent_dna.policy.loader` | Policy file loader — YAML or JSON, auto-detected by extension | `agent_dna.policy.schema` | 3: `agent_dna.adapters_policy.local`, `agent_dna.composition`, `agent_dna.policy` |
-| `agent_dna.policy.schema` | Policy rule schema — the data shape a customer's policy file must | nothing in the core | 7: `agent_dna.discovery`, `agent_dna.policy`, `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy_gate`, ... |
+| `agent_dna.policy.schema` | Policy rule schema — the data shape a customer's policy file must | nothing in the core | 6: `agent_dna.discovery`, `agent_dna.policy`, `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy_gate`, ... |
 | `agent_dna.policy_gate` | Policy change gate — make a rule change a reviewable, testable artifact | `agent_dna.policy.checker`, `agent_dna.policy.schema`, `agent_dna.policy_replay`, `agent_dna.sqlite_store` | 2: `agent_dna.cli`, `agent_dna.discovery` |
 | `agent_dna.policy_miner` | Policy mining — derive the controls that SHOULD exist from the | nothing in the core | 2: `agent_dna.cli`, `agent_dna.discovery` |
 | `agent_dna.rate` | Burst / Rate Anomaly Detection | `agent_dna.manifold` | 1: `agent_dna.scorer` |
@@ -222,7 +222,7 @@ flowchart BT
 | `agent_dna.similarity` | Behavioral Identity Similarity Engine | `agent_dna.fingerprint` | 3: `agent_dna`, `agent_dna.diff`, `agent_dna.timeline` |
 | `agent_dna.timeline` | Behavior Timeline | `agent_dna.fingerprint`, `agent_dna.similarity` | 1: `agent_dna` |
 | `agent_dna.uaal_layer` | UAAL Layer (L0) — enterprise deterministic constraints, evaluated | `agent_dna.amount`, `agent_dna.eav`, `agent_dna.trace` | 1: `agent_dna.composition` |
-| `agent_dna.url_guard` | Deny URL targets that point at internal or cloud-metadata addresses | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.policy.schema`, `agent_dna.shell_guard`, `agent_dna.trace` | 1: `agent_dna.runtime` |
+| `agent_dna.url_guard` | Deny network URL targets that are internal or cloud-metadata addresses | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.policy.schema`, `agent_dna.shell_guard`, `agent_dna.trace` | 3: `agent_dna.adapters_framework.base`, `agent_dna.composition`, `agent_dna.runtime` |
 | `agent_dna.validation` | Model validation for the advisory drift layer (pv-validation/1) | `agent_dna.validation.drift`, `agent_dna.validation.guard`, `agent_dna.validation.metrics`, `agent_dna.validation.report` | none |
 | `agent_dna.validation.drift` | Label-shift vs concept-drift distinction, and prior-odds correction | `agent_dna.validation.metrics` | 2: `agent_dna.validation`, `agent_dna.validation.report` |
 | `agent_dna.validation.guard` | Optional runtime guard driven by a pv-validation/1 report | nothing in the core | 1: `agent_dna.validation` |
@@ -278,7 +278,7 @@ flowchart BT
 | Module | What it is | Depends on (core) | Used by |
 |---|---|---|---|
 | `agent_dna.action_v01` | The canonical execution action, and its digest | `agent_dna.authority_v01` | 6: `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record`, `agent_dna.execution_v01`, `agent_dna.quickstart.approvals`, ... |
-| `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 14: `agent_dna`, `agent_dna.approval_fallback`, `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decide_reservation`, ... |
+| `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 13: `agent_dna`, `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decide_reservation`, `agent_dna.decision`, ... |
 | `agent_dna.amount` | Canonical monetary amount coercion | nothing in the core | 8: `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.eav.invariant_engine`, `agent_dna.grant_spend`, `agent_dna.grants`, ... |
 | `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 29: `agent_dna.action_v01`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, `agent_dna.authorize_binding`, `agent_dna.backup`, ... |
 | `agent_dna.connector.models` | Canonical connector contract. Every adapter (MCP, OpenAI SDK, | nothing in the core | 7: `agent_dna.connector`, `agent_dna.connector.adapters.mcp`, `agent_dna.connector.middleware`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |
@@ -313,6 +313,7 @@ function (no import-time cycle); top-level ones are candidates to move.
 | From | To | Kind |
 |---|---|---|
 | `agent_dna.a2a.gateway` (L5) | `agent_dna` (L6) | import time |
+| `agent_dna.adapters_framework.base` (L4) | `agent_dna.approval_fallback` (L5) | lazy |
 | `agent_dna.checkpoint` (L2) | `agent_dna` (L6) | import time |
 | `agent_dna.checkpointer` (L5) | `agent_dna` (L6) | import time |
 | `agent_dna.decide_reservation` (L3) | `agent_dna.decision` (L4) | import time |

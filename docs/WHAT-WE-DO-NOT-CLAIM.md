@@ -232,25 +232,31 @@ What this does **not** claim:
   the policy's job (`examples/config/shell-policy.json`).
 
 An ungranted capability is `require_approval` from the authorization level.
-With no approver bundle pinned, set `PV_NO_APPROVER_FALLBACK=deny` to block
-that hold; unset leaves it, `queue` leaves it, and `allow` runs it. A blank
-or unrecognised value is deny. Under `PV_SECURE_PROFILE` (or
-`PV_UNGRANTED_DECISION=block`) the authorization level itself is a hard
+`PV_NO_APPROVER_FALLBACK` has one mode, `deny`, and that is the default.
+Deny keeps the hold: it does not become an allow. The reason says so when
+no approver bundle is pinned. A pinned approver leaves the reason
+unchanged, and a signed approval from that approver is what turns the hold
+into an allow. `allow` and `queue` are not modes. Under `PV_SECURE_PROFILE`
+(or `PV_UNGRANTED_DECISION=block`) the authorization level itself is a hard
 BLOCK that no approval can turn into an ALLOW
-(`tests/test_no_approver_fallback.py::test_deny_blocks_and_says_why`).
+(`tests/test_no_approver_fallback.py::test_the_default_is_deny_and_keeps_the_hold`).
 
-A URL in an action argument, and a sealed destination that is already an
-IP, localhost or a cloud-metadata name, is denied when the target is
-private, loopback, link-local or cloud-metadata
-(`agent_dna/url_guard.py::block_internal_targets`,
-`tests/test_url_guard.py::test_internal_url_targets_are_denied`). A name is
-denied when it resolves to one of those addresses. This does not cover a
-URL written inside a larger string, a shell command (that is the shell
-guard), a redirect the tool follows after the decision, a name that does
-not resolve or resolves only after the decision, or a hostname sealed as a
-destination (it is not looked up). `network.allow_targets` and
-`network.block_internal_targets: false` are the opt-outs; an allowlisted
-name is trusted even if it resolves to an internal address.
+A network URL in an action argument (http, https, ws, wss, ftp, gopher) is
+denied when the target is a private, loopback, link-local, shared
+(`100.64.0.0/10`) or site-local (`fec0::/10`) address, or a cloud-metadata
+address, including decimal, hex and octal IPv4, IPv4 written inside IPv6,
+and the spellings `http:/…` and `http:…`. The host is percent-decoded
+first (`agent_dna/url_guard.py::block_internal_targets`,
+`tests/test_url_guard.py::test_internal_url_targets_are_denied`). Names are
+not resolved on decide, so a hostname that is not a known metadata or
+localhost name is not denied here. `file:` and `postgresql:` are not
+checked. A URL nested deeper than 32 levels is not scanned and that limit
+is not itself a block. A URL inside a larger string, a shell command, and
+a redirect after the decision are not covered. The sealed bound destination
+is the system of record and is not checked
+(`tests/test_url_guard.py::test_a_bound_private_destination_still_allows_and_can_mint`).
+`network.allow_targets` and `network.block_internal_targets: false` are the
+opt-outs.
 
 ## Capability grants
 

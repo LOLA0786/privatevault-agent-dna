@@ -96,19 +96,18 @@ surface; the HTTP status code carries the verdict.
 | `202` | require_approval |
 | `403` | block |
 
-A URL argument (or a sealed destination that is already an IP, localhost or
-a cloud-metadata name) whose target is private, loopback, link-local or a
-cloud-metadata address is `403`. The reason names the class. A name is
-denied when it resolves to one of those addresses. A policy file can list
+A network URL argument (http, https, ws, wss, ftp, gopher) whose target is
+a private, loopback, link-local, shared-address or cloud-metadata literal
+is `403`. The reason names the class. Names are not resolved. The sealed
+destination of the system of record is not checked. A policy file can list
 exceptions in `network.allow_targets` or set `network.block_internal_targets`
 to `false`.
 
-With `PV_APPROVER_TRUST_BUNDLE` unset, set `PV_NO_APPROVER_FALLBACK=deny`
-when no person will approve the hold: the decide is then `403` and the
-reason says there is no approver. That is the setting to use. Unset leaves
-the `202`, so a client that asks a person still can. `queue` also keeps the
-`202`. `allow` returns `200`. A blank or unrecognised value is `deny`. A
-pinned approver is unchanged.
+`PV_NO_APPROVER_FALLBACK` is `deny`, the only mode and the default. A
+`require_approval` stays `202`. With no approver bundle the reason says the
+hold is not an allow. A pinned approver leaves that reason unchanged, and a
+signed approval from them is what turns the hold into an allow. `allow` and
+`queue` are not modes.
 
 **Response body** (same shape for all three)
 

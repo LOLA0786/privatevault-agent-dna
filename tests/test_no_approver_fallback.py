@@ -1,7 +1,9 @@
-"""require_approval with no approver follows PV_NO_APPROVER_FALLBACK.
+"""A hold is kept when no approver is pinned. It is never turned into an allow.
 
-The default is deny. queue keeps the hold. allow is an explicit opt-in
-and never turns a block into an allow. A pinned approver is left alone.
+The only mode is deny, and it is the default (unset, blank, allow and queue
+all mean deny). Deny keeps require_approval. With an approver pinned the
+reason is unchanged, so a person can approve it. With none, the reason says
+the hold is not an allow. A block stays a block.
 """
 
 from __future__ import annotations
@@ -31,14 +33,14 @@ class _Scorer:
         )
 
 
-def _hold() -> DecisionResult:
+def _hold(trigger: str = "authorization") -> DecisionResult:
     return DecisionResult(
         decision=Decision.REQUIRE_APPROVAL,
-        triggered_by="authorization",
-        reason="Capability 'web.fetch_page' is not covered by an approved grant.",
+        triggered_by=trigger,
+        reason=f"held by {trigger}",
         capability="web.fetch_page",
         agent_id="agent",
-        drift_score=0.0,
+        drift_score=0.2,
         severity=Severity.INFO,
     )
 
@@ -55,61 +57,49 @@ def _block() -> DecisionResult:
     )
 
 
-def test_unset_keeps_the_hold_so_a_person_can_be_asked(monkeypatch):
+def test_the_default_is_deny_and_keeps_the_hold(monkeypatch):
     monkeypatch.delenv(FALLBACK_ENV, raising=False)
-    assert no_approver_fallback_mode() == "queue"
+    assert no_approver_fallback_mode() == "deny"
     result = apply_no_approver_fallback(_hold(), approver_configured=False)
     assert result.decision is Decision.REQUIRE_APPROVAL
     assert result.triggered_by == "authorization"
+    assert "is not an allow" in result.reason
+    assert "held by authorization" in result.reason
 
 
-def test_deny_blocks_and_says_why(monkeypatch):
+def test_deny_keeps_drift_consensus_economics_and_ungranted(monkeypatch):
     monkeypatch.setenv(FALLBACK_ENV, "deny")
-    result = apply_no_approver_fallback(_hold(), approver_configured=False)
-    assert result.decision is Decision.BLOCK
-    assert result.triggered_by == "no_approver"
-    assert "denied" in result.reason
-    assert "PV_APPROVER_TRUST_BUNDLE is unset" in result.reason
-    assert "authorization" in result.reason
+    for trigger in ("drift", "consensus", "economics", "authorization"):
+        result = apply_no_approver_fallback(_hold(trigger), approver_configured=False)
+        assert result.decision is Decision.REQUIRE_APPROVAL, trigger
+        assert result.decision is not Decision.ALLOW
+        assert result.triggered_by == trigger
+        assert f"held by {trigger}" in result.reason
 
 
-def test_queue_keeps_the_hold(monkeypatch):
+def test_allow_is_not_a_mode(monkeypatch):
+    monkeypatch.setenv(FALLBACK_ENV, "allow")
+    assert no_approver_fallback_mode() == "deny"
+    result = apply_no_approver_fallback(_hold("drift"), approver_configured=False)
+    assert result.decision is Decision.REQUIRE_APPROVAL
+    assert result.decision is not Decision.ALLOW
+
+
+def test_queue_is_not_a_mode(monkeypatch):
     monkeypatch.setenv(FALLBACK_ENV, "queue")
     result = apply_no_approver_fallback(_hold(), approver_configured=False)
     assert result.decision is Decision.REQUIRE_APPROVAL
-    assert result.triggered_by == "authorization"
+    assert "is not an allow" in result.reason
 
 
-def test_allow_is_explicit_and_says_so(monkeypatch):
-    monkeypatch.setenv(FALLBACK_ENV, "allow")
-    result = apply_no_approver_fallback(_hold(), approver_configured=False)
-    assert result.decision is Decision.ALLOW
-    assert "allow" in result.reason
-    assert "no person" in result.reason
-
-
-def test_allow_does_not_lift_a_block(monkeypatch):
+def test_a_block_stays_a_block(monkeypatch):
     monkeypatch.setenv(FALLBACK_ENV, "allow")
     result = apply_no_approver_fallback(_block(), approver_configured=False)
     assert result.decision is Decision.BLOCK
     assert result.triggered_by == "policy"
 
 
-def test_an_unknown_mode_is_deny(monkeypatch):
-    monkeypatch.setenv(FALLBACK_ENV, "yes")
-    result = apply_no_approver_fallback(_hold(), approver_configured=False)
-    assert result.decision is Decision.BLOCK
-    assert result.triggered_by == "no_approver"
-
-
-def test_a_configured_approver_keeps_the_hold(monkeypatch):
-    monkeypatch.delenv(FALLBACK_ENV, raising=False)
-    result = apply_no_approver_fallback(_hold(), approver_configured=True)
-    assert result.decision is Decision.REQUIRE_APPROVAL
-    assert result.triggered_by == "authorization"
-
-
-def test_the_monitor_denies_an_ungranted_call_when_no_approver_is_set(monkeypatch):
+def test_the_monitor_keeps_an_ungranted_hold_and_says_it_is_not_an_allow(monkeypatch):
     monkeypatch.setenv(FALLBACK_ENV, "deny")
     engine = DecisionEngine(scorer=_Scorer(), authorizer=GrantRegistry())
     action = AgentAction(
@@ -119,20 +109,24 @@ def test_the_monitor_denies_an_ungranted_call_when_no_approver_is_set(monkeypatc
         arguments={"query": "docs"},
     )
     result = RuntimeMonitor(engine).process(action)
-    assert result.decision is Decision.BLOCK
-    assert result.triggered_by == "no_approver"
+    assert result.decision is Decision.REQUIRE_APPROVAL
+    assert result.triggered_by == "authorization"
+    assert "is not an allow" in result.reason
     assert "web.fetch_page" in result.reason
 
 
 def test_the_monitor_keeps_the_hold_when_an_approver_is_pinned(monkeypatch):
-    monkeypatch.delenv(FALLBACK_ENV, raising=False)
+    monkeypatch.setenv(FALLBACK_ENV, "deny")
     engine = DecisionEngine(scorer=_Scorer(), authorizer=GrantRegistry())
     engine.approvals = object()
     action = AgentAction(
         agent_id="agent",
         capability="web.fetch_page",
         timestamp=time.time(),
-        arguments={},
+        arguments={"query": "docs"},
     )
     result = RuntimeMonitor(engine).process(action)
     assert result.decision is Decision.REQUIRE_APPROVAL
+    assert result.triggered_by == "authorization"
+    assert "no_approver" not in result.reason
+    assert "is not an allow" not in result.reason

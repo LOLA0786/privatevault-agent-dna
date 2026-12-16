@@ -44,7 +44,7 @@ flowchart LR
   n0 -->|2| n13
   n0 -->|3| n14
   n0 -->|1| n15
-  n0 -->|8| n16
+  n0 -->|7| n16
   n0 -.->|5| n17
   n0 -.->|1| n19
   n0 -->|3| n20
@@ -52,7 +52,7 @@ flowchart LR
   n0 -->|1| n22
   n0 -->|2| n26
   n1 -->|6| n0
-  n2 -->|2| n0
+  n2 -->|4| n0
   n3 -->|3| n16
   n3 -->|1| n25
   n5 -->|22| n0
@@ -93,7 +93,7 @@ flowchart LR
   n24 -->|1| n25
   n25 -->|15| n0
   n25 -->|1| n6
-  n27 -->|67| n0
+  n27 -->|68| n0
   n27 -->|3| n5
   n27 -->|3| n14
   n27 -->|1| n16
@@ -144,7 +144,7 @@ flowchart LR
 | `agent_dna.decision` | 35 | 6 |
 | `agent_dna.trace` | 32 | 0 |
 | `agent_dna` | 31 | 21 |
-| `agent_dna.advisory` | 22 | 0 |
+| `agent_dna.advisory` | 21 | 0 |
 | `agent_dna.signer_python` | 18 | 4 |
 | `agent_dna.checkpoint` | 16 | 6 |
 | `agent_dna.pq_signing` | 16 | 0 |

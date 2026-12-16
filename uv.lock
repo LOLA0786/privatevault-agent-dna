@@ -1313,6 +1313,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "jsonschema" },
+    { name = "mcp" },
     { name = "prometheus-client" },
     { name = "pydantic" },
     { name = "pynacl" },
@@ -1355,9 +1356,6 @@ kms-aws = [
 live = [
     { name = "anthropic" },
 ]
-mcp = [
-    { name = "mcp" },
-]
 postgres = [
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-pool" },
@@ -1386,8 +1384,8 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.21" },
     { name = "kafka-python", marker = "extra == 'integrations'", specifier = ">=2.0" },
     { name = "langgraph", marker = "extra == 'examples'", specifier = ">=1.0,<2" },
+    { name = "mcp", specifier = ">=2.2,<3" },
     { name = "mcp", marker = "extra == 'dev'", specifier = ">=2.2,<3" },
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.2,<3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.11.0" },
     { name = "opentelemetry-api", marker = "extra == 'integrations'", specifier = ">=1.30" },
     { name = "opentelemetry-sdk", marker = "extra == 'integrations'", specifier = ">=1.30" },
@@ -1412,7 +1410,7 @@ requires-dist = [
     { name = "typing-extensions", specifier = ">=4.12" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
 ]
-provides-extras = ["dev", "kms-aws", "postgres", "integrations", "examples", "mcp", "live"]
+provides-extras = ["dev", "kms-aws", "postgres", "integrations", "examples", "live"]
 
 [package.metadata.requires-dev]
 dev = [

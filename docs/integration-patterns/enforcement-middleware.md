@@ -42,10 +42,9 @@ def enforced_tool_call(agent_id, capability, arguments, evidence=None):
         raise ActionBlocked(decision.json()["reason"])
 
     if decision.status_code == 202:
-        # REQUIRE_APPROVAL. An app with no person to approve should set
-        # PV_NO_APPROVER_FALLBACK=deny: the server then returns 403 and this
-        # branch is not reached. Unset, the server keeps the 202 so a person
-        # can still be asked. Do NOT execute on a 202.
+        # REQUIRE_APPROVAL. Deny is the only fallback and the default: this
+        # stays a hold and is not an allow. Do not execute it until a pinned
+        # approver has signed it. allow is not a mode.
         route_to_approval_queue(decision.json())
         return
 
