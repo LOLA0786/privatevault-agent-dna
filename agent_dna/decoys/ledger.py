@@ -47,7 +47,7 @@ GENESIS = "0" * 64
 _DOMAIN = b"pv-decoy-event/0.1\x00"
 JOIN_WINDOW_SECONDS = 86_400
 QUIET_WINDOW_SECONDS = 3_600
-SIGHTING_MEMORY_SECONDS = 7 * 86_400  # a sighting id is refused again for a week
+SIGHTING_MEMORY_SECONDS = 30 * 86_400  # same window as observed_at: 30 days
 SIGHTING_LEASE_SECONDS = 60  # a stored sighting being checked is not taken twice
 MAX_DETAIL_BYTES = 16_384
 RESERVED = frozenset({"spec", "seq", "prev_event_hash", "kind", "occurred_at"})
@@ -298,8 +298,8 @@ class DecoyLedger:
         *,
         now: float | None = None,
     ) -> bool:
-        """Store a sighting before it is answered: its id, remembered for a
-        week so a sighting sent twice is recorded once, and the sighting
+        """Store a sighting before it is answered: its id, remembered for 30
+        days so a sighting sent twice is recorded once, and the sighting
         itself, kept until it has been checked (``lease_sightings``,
         ``finish_sighting``). Both or neither. False for an id already
         seen; an exception when nothing could be stored."""

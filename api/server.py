@@ -669,12 +669,28 @@ def _assert_presenters_match_trust_bundle(bundle: PresenterBundle | None) -> Non
         )
 
 
+# Stated with their own status word, not as "not attached".
+_STATED_AT_START = ("no_approver_fallback", "url_guard")
+
+
 def _announce_composition(composition: dict[str, dict[str, Any]]) -> None:
     """The startup banner: each level that is not attached, and post-quantum
-    TLS either way, so it is stated on or off, never inferred (ADR 0055)."""
+    TLS either way, so it is stated on or off, never inferred (ADR 0055).
+    The no-approver fallback and the URL guard are stated with their setting.
+    """
     for level, info in composition.items():
+        if level in _STATED_AT_START:
+            continue
         if info["status"] != "attached":
             print(f"RUNTIME: {level} not attached -- {info['detail']}", file=sys.stderr)
+    for level in _STATED_AT_START:
+        stated = composition.get(level)
+        if stated is None:
+            continue
+        print(
+            f"RUNTIME: {level} {stated['status']} -- {stated['detail']}",
+            file=sys.stderr,
+        )
     pq_tls_status = composition.get("post_quantum_tls", {})
     if pq_tls_status.get("status") == "attached":
         print(
@@ -2530,11 +2546,8 @@ def _sighting_links(detail: dict[str, Any]) -> list[str]:
     return links
 
 
-# Seconds to wait before each try at recording a sighting that holds a
-# planted value. The reporter has had its answer and will not retry.
-# A reporter's clock may run this far ahead, and a sighting be delivered this
-# long after it was seen; an observed_at outside is refused (422) before
-# anything is stored.
+# A reporter's clock may run this far ahead. An observed_at outside the
+# window is refused (422) before anything is stored.
 OBSERVED_AHEAD_SECONDS = 300
 OBSERVED_MAX_AGE_SECONDS = 30 * 86_400
 

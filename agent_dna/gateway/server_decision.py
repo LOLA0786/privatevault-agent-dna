@@ -222,9 +222,8 @@ class ServerDecisionMiddleware:
             reason = str(reply.get("reason") or answer.detail)
             if answer.kind == HELD:
                 reason += (
-                    f" (held by PrivateVault at {self.messages.shown_url}, where it is "
-                    "approved; pv approve on this machine does not apply with "
-                    "--server)"
+                    f" (held by PrivateVault at {self.messages.shown_url}; approving "
+                    "through pv wrap --server is not built)"
                 )
             return ToolCallVerdict(
                 decision="require_approval" if answer.kind == HELD else "block",

@@ -111,11 +111,13 @@ Outside the ladder: the circuit breaker runs **before** it
 it becomes BLOCK `engine_fault`, and cross-agent escalation runs **after** it
 and can only tighten a verdict. The URL guard
 (`agent_dna/url_guard.py::block_internal_targets`) runs in the monitor
-before the engine and denies a URL target that is private, loopback,
-link-local or cloud-metadata, including a name that resolves to one,
-unless the policy's `network` object allows it. When no approver bundle
-is pinned, `agent_dna/approval_fallback.py::apply_no_approver_fallback`
-follows `PV_NO_APPROVER_FALLBACK`: unset keeps the hold, `deny` blocks it.
+before the engine and denies a network URL argument that is a private,
+loopback, link-local or cloud-metadata literal, unless the policy's
+`network` object allows it. Names are not resolved.
+`agent_dna/approval_fallback.py::apply_no_approver_fallback` is `deny`,
+the only mode and the default: a hold stays a hold and becomes an allow
+only when a pinned approver signs it. The startup manifest states both
+settings (`no_approver_fallback`, `url_guard`).
 
 ## Trust boundaries
 

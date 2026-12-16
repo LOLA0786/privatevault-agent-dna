@@ -1,9 +1,10 @@
-"""URL targets that resolve to internal addresses are denied.
+"""Network URL arguments that are internal addresses are denied.
 
 Adversarial cases: decimal and hex IPs, octal, IPv4-mapped and compatible
-IPv6, NAT64, 6to4, cloud-metadata names and the metadata IPv6 address, and
-a public name that resolves to a private address. An allowlist entry and
-``network.block_internal_targets: false`` are the only ways through.
+IPv6, NAT64, 6to4, cloud-metadata names and the metadata IPv6 address,
+Node fetch spellings, and a percent-encoded host. Names are not resolved.
+An allowlist entry and ``network.block_internal_targets: false`` are the
+only ways through.
 """
 
 from __future__ import annotations
@@ -51,14 +52,6 @@ def _monitor(policy=None):
     return RuntimeMonitor(engine)
 
 
-@pytest.fixture(autouse=True)
-def _no_dns(monkeypatch):
-    def explode(host):
-        raise AssertionError(f"unexpected DNS lookup for {host}")
-
-    monkeypatch.setattr("agent_dna.url_guard.resolve_host", explode)
-
-
 @pytest.mark.parametrize(
     ("url", "word"),
     [
@@ -86,8 +79,13 @@ def _no_dns(monkeypatch):
         ("http://10.1.2.3/secret", "private"),
         ("http://172.16.5.4/", "private"),
         ("http://192.168.1.9/", "private"),
+        ("http://100.64.1.1/", "private"),
         ("http://[fc00::1]/", "private"),
+        ("http://[fec0::1]/", "private"),
         ("http://[fe80::1]/", "link-local"),
+        ("http:/169.254.169.254/latest/meta-data/", "cloud-metadata"),
+        ("http:169.254.169.254/latest/meta-data/", "cloud-metadata"),
+        ("http://%31%36%39.254.169.254/latest/", "cloud-metadata"),
         ("http://user:hunter2@169.254.169.254/", "cloud-metadata"),
         ("http://good.example@169.254.169.254/", "cloud-metadata"),
     ],
@@ -101,33 +99,12 @@ def test_internal_url_targets_are_denied(url, word):
     assert "hunter2" not in result.reason
 
 
-def test_a_public_url_is_not_denied(monkeypatch):
-    monkeypatch.setattr(
-        "agent_dna.url_guard.resolve_host", lambda host: ["93.184.216.34"]
-    )
+def test_a_hostname_is_not_resolved_on_decide():
     assert block_internal_targets(_action({"url": "https://docs.example/"})) is None
+    assert block_internal_targets(_action({"page": "https://cdn.example/file"})) is None
 
 
-def test_a_name_that_resolves_to_a_private_address_is_denied(monkeypatch):
-    monkeypatch.setattr("agent_dna.url_guard.resolve_host", lambda host: ["10.0.0.7"])
-    result = block_internal_targets(_action({"page": "https://cdn.example/file"}))
-    assert result is not None
-    assert "private" in result.reason
-    assert "10.0.0.7" in result.reason
-
-
-def test_one_private_address_among_public_ones_is_denied(monkeypatch):
-    monkeypatch.setattr(
-        "agent_dna.url_guard.resolve_host",
-        lambda host: ["93.184.216.34", "169.254.169.254"],
-    )
-    result = block_internal_targets(_action({"url": "https://cdn.example/"}))
-    assert result is not None
-    assert "cloud-metadata" in result.reason
-
-
-def test_an_unresolved_name_is_not_denied(monkeypatch):
-    monkeypatch.setattr("agent_dna.url_guard.resolve_host", lambda host: None)
+def test_an_unresolved_name_is_not_denied():
     assert block_internal_targets(_action({"url": "https://missing.example/"})) is None
 
 
@@ -148,23 +125,33 @@ def test_nested_url_field_is_a_target():
     assert "private" in result.reason
 
 
-def test_a_metadata_destination_on_the_sealed_dispatch_is_denied():
-    result = block_internal_targets(
-        _action({}),
-        evidence={"bound": {"destination": "http://169.254.169.254/latest"}},
-    )
-    assert result is not None
-    assert "cloud-metadata" in result.reason
-
-
-def test_a_hostname_destination_is_not_looked_up():
-    assert (
-        block_internal_targets(
-            _action({}),
-            evidence={"bound": {"destination": "example.test"}},
+def test_a_sealed_bound_destination_is_not_an_ssrf_target():
+    for destination in (
+        "http://10.1.2.3/v1/orders",
+        "http://127.0.0.1:8080/pay",
+        "http://169.254.169.254/latest",
+        "example.test",
+    ):
+        assert (
+            block_internal_targets(
+                _action({"amount": 10}),
+                evidence={"bound": {"destination": destination}},
+            )
+            is None
         )
-        is None
-    )
+
+
+def test_a_bound_private_destination_still_allows_and_can_mint():
+    """The system of record is often on a private address. The guard must
+    not turn that destination into a block, so an otherwise allowed action
+    stays allow (the permit is minted from an allow)."""
+    for destination in ("http://10.2.3.4/v1/refunds", "http://127.0.0.1:8443/pay"):
+        result = _monitor().process(
+            _action({"amount": 10}),
+            evidence={"bound": {"destination": destination}},
+        )
+        assert result.decision is Decision.ALLOW, destination
+        assert result.triggered_by != TRIGGERED_BY_URL
 
 
 def test_the_guard_does_not_reclassify_shell_commands():
@@ -194,10 +181,7 @@ def test_allowlist_lets_one_address_through_and_not_another():
     assert denied.decision is Decision.BLOCK
 
 
-def test_an_allowlisted_name_is_trusted(monkeypatch):
-    monkeypatch.setattr(
-        "agent_dna.url_guard.resolve_host", lambda host: ["169.254.169.254"]
-    )
+def test_an_allowlisted_name_is_trusted():
     policy = {
         "network": {"allow_targets": ["metadata.google.internal"]},
         "policies": [],
@@ -217,6 +201,33 @@ def test_opt_out_allows_a_metadata_address():
 def test_a_whole_internet_allow_entry_is_refused():
     with pytest.raises(ValueError, match="every address"):
         parse_policy_dict({"network": {"allow_targets": ["0.0.0.0/0"]}, "policies": []})
+
+
+def test_non_network_schemes_are_not_blocked():
+    assert block_internal_targets(_action({"uri": "file:///etc/passwd"})) is None
+    assert block_internal_targets(_action({"url": "postgresql:///db"})) is None
+
+
+def test_bare_ip_and_schemeless_url_fields_are_blocked():
+    host = block_internal_targets(_action({"host": "169.254.169.254"}))
+    assert host is not None and "cloud-metadata" in host.reason
+    base = block_internal_targets(_action({"base_url": "10.1.2.3:8080/hook"}))
+    assert base is not None and "private" in base.reason
+    hook = block_internal_targets(_action({"webhook_url": "//192.168.0.9/cb"}))
+    assert hook is not None and "private" in hook.reason
+
+
+def test_an_empty_network_host_is_blocked():
+    result = block_internal_targets(_action({"url": "http://"}))
+    assert result is not None
+    assert "no usable host" in result.reason
+
+
+def test_a_url_deeper_than_the_walk_is_not_blocked_for_depth():
+    node: dict = {"url": "http://169.254.169.254/"}
+    for _ in range(40):
+        node = {"child": node}
+    assert block_internal_targets(_action(node)) is None
 
 
 def test_a_url_in_the_allowlist_is_refused():

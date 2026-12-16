@@ -1,45 +1,26 @@
-"""What require_approval means when nobody is configured to approve it.
+"""A hold is not an allow when no approver is configured.
 
-The authorization and policy levels can hold an action for a person. With
-``PV_APPROVER_TRUST_BUNDLE`` unset, that hold follows
-``PV_NO_APPROVER_FALLBACK``:
+``PV_NO_APPROVER_FALLBACK`` has one mode, ``deny``, and that is the default.
+Deny keeps the hold: ``require_approval`` stays ``require_approval``. It does
+not become an allow. A pinned approver is what can satisfy the hold, through
+a signed approval. ``allow`` and ``queue`` are not modes; a value other than
+``deny`` is still deny, so a typo cannot run the action.
 
-* unset — the hold is unchanged, so a client that asks a person still can
-  (the Claude Code hook, ADR 0037)
-* ``deny`` — the action is blocked, and the reason says so. This is the
-  value to set when no person will approve; an app that only has a model
-  should set it
-* ``queue`` — the hold is unchanged, for a queue outside PrivateVault
-* ``allow`` — the action is allowed; an explicit opt-in
-
-An unrecognised or blank value is deny. A configured approver leaves the
-verdict unchanged, and a block is never turned into anything else.
+Missing authority therefore never ends in an allow (INVARIANTS.md 2).
 """
 
 from __future__ import annotations
 
-import os
-
-from agent_dna.advisory import Severity
 from agent_dna.decision import Decision, DecisionResult
 
 FALLBACK_ENV = "PV_NO_APPROVER_FALLBACK"
-MODES = frozenset({"deny", "allow", "queue"})
+MODE = "deny"
 TRIGGERED_BY_NO_APPROVER = "no_approver"
 
 
 def no_approver_fallback_mode() -> str:
-    """``deny``, ``allow`` or ``queue``.
-
-    Unset keeps the hold (``queue``). A blank or unrecognised value is deny.
-    """
-    raw = os.environ.get(FALLBACK_ENV)
-    if raw is None:
-        return "queue"
-    raw = raw.strip().lower()
-    if raw in MODES:
-        return raw
-    return "deny"
+    """Always ``deny``. Unset, blank, ``allow``, ``queue`` and anything else."""
+    return MODE
 
 
 def approver_is_configured(engine: object) -> bool:
@@ -54,45 +35,22 @@ def apply_no_approver_fallback(
     approver_configured: bool,
     mode: str | None = None,
 ) -> DecisionResult:
-    """Apply the fallback to a hold when no approver is configured."""
+    """Keep a hold. Never turn it into an allow.
+
+    ``mode`` is ignored: ``allow`` and ``queue`` are not modes. Deny, the
+    only mode, keeps ``require_approval`` so a person can still be asked
+    when an approver is pinned, and so a missing approver cannot run the
+    action either. The approver flag is part of the call so a pinned
+    approver is what the tests set, not an unset default.
+    """
+    del mode
     if approver_configured or result.decision is not Decision.REQUIRE_APPROVAL:
         return result
-    chosen = no_approver_fallback_mode() if mode is None else mode.strip().lower()
-    if chosen not in MODES:
-        chosen = "deny"
-    if chosen == "queue":
-        return result
-    held = f"Held by {result.triggered_by}: {result.reason}"
-    if chosen == "allow":
-        reason = (
-            f"{TRIGGERED_BY_NO_APPROVER}: PV_APPROVER_TRUST_BUNDLE is unset and "
-            f"{FALLBACK_ENV}=allow, so this require_approval ran with no person. "
-            f"{held}"
-        )
-        decision = Decision.ALLOW
-        severity = result.severity
-    else:
-        reason = (
-            f"{TRIGGERED_BY_NO_APPROVER}: PV_APPROVER_TRUST_BUNDLE is unset, so "
-            f"this require_approval is denied ({FALLBACK_ENV}=deny). Set "
-            f"{FALLBACK_ENV}=queue to keep the hold, or =allow to run it. {held}"
-        )
-        decision = Decision.BLOCK
-        severity = Severity.CRITICAL
-    return DecisionResult(
-        decision=decision,
-        triggered_by=TRIGGERED_BY_NO_APPROVER,
-        reason=reason,
-        capability=result.capability,
-        agent_id=result.agent_id,
-        drift_score=result.drift_score,
-        severity=severity,
-        invariant_message=result.invariant_message,
-        advisory_reasons=list(result.advisory_reasons),
-        evidence=result.evidence,
-        grant_id=result.grant_id,
-        policy_id=result.policy_id,
-        approval_artifact_digest=result.approval_artifact_digest,
-        also_fired=[result.triggered_by, *result.also_fired],
-        delegation_seal=result.delegation_seal,
+    note = (
+        f"{TRIGGERED_BY_NO_APPROVER}: PV_APPROVER_TRUST_BUNDLE is unset "
+        f"({FALLBACK_ENV}=deny). This hold is kept and is not an allow."
     )
+    if note in result.reason:
+        return result
+    result.reason = f"{result.reason} {note}"
+    return result

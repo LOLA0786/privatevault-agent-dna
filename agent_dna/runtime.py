@@ -25,14 +25,13 @@ from .approval_fallback import apply_no_approver_fallback, approver_is_configure
 from .circuit_breaker import GuardedEngine
 from .decision import Decision, DecisionEngine, DecisionResult
 from .observability.metrics import MetricsExporter
-from .policy.schema import NetworkPolicy
 from .shell_guard import (
     attach_shell_evidence,
     attach_shell_record_item,
     escalate_with_shell,
 )
 from .trace import AgentAction
-from .url_guard import block_internal_targets
+from .url_guard import block_internal_targets, network_policy_of
 
 
 @dataclass
@@ -61,17 +60,6 @@ class _LocalState:
 
     def set(self, capability: str | None) -> None:
         self._value = capability
-
-
-def _network_policy(engine: object) -> NetworkPolicy:
-    """The policy file's ``network`` object, or the deny-internal default."""
-    core = getattr(engine, "engine", engine)
-    checker = getattr(core, "policy", None)
-    document = getattr(checker, "document", None)
-    network = getattr(document, "network", None)
-    if isinstance(network, NetworkPolicy):
-        return network
-    return NetworkPolicy()
 
 
 class RuntimeMonitor:
@@ -127,7 +115,9 @@ class RuntimeMonitor:
         previous = self.previous_capability  # read once: one baseline per decision
         # URL guard before the engine, so an internal target spends nothing.
         # It only tightens: a shell command is left to the shell guard.
-        blocked = block_internal_targets(action, _network_policy(self.engine), evidence)
+        blocked = block_internal_targets(
+            action, network_policy_of(self.engine), evidence
+        )
         if blocked is not None:
             result = blocked
         else:
