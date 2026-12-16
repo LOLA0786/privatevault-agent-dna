@@ -3,6 +3,12 @@
 uvx --from the repository runs `pv up` without extras. The runtime imports
 mcp while it builds, so mcp is a core dependency. This installs that tree
 into a clean venv and starts both commands far enough to import it.
+
+The venv is the standard library's (``python -m venv`` plus ``pip install``
+of this repo, no extras). That is what the Rust conformance job can run:
+it has no uv. When uv is already on PATH it only speeds the same install
+up, and it still installs no extras. The runner's pip or uv cache is used.
+A missing installer is a failure, not a skip.
 """
 
 from __future__ import annotations
@@ -11,6 +17,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -18,13 +25,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def _uv() -> str:
-    found = shutil.which("uv")
-    if found is None:
-        pytest.fail("uv is required to install a clean environment")
-    return found
+_VENV_TIMEOUT = 60
+_INSTALL_TIMEOUT = 180
 
 
 def _free_port() -> int:
@@ -33,13 +35,65 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
+def _run(cmd: list[str], *, timeout: int, env: dict[str, str] | None = None) -> None:
+    try:
+        done = subprocess.run(
+            cmd,
+            cwd=ROOT,
+            env=env,
+            timeout=timeout,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+    except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout or ""
+        stderr = exc.stderr or ""
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode("utf-8", "replace")
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        pytest.fail(
+            f"timed out after {timeout}s: {' '.join(cmd)}\n{stdout[-1500:]}\n{stderr[-1500:]}"
+        )
+    if done.returncode != 0:
+        pytest.fail(
+            f"exit {done.returncode}: {' '.join(cmd)}\n"
+            f"{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
+        )
+
+
 def _install(tmp_path: Path) -> Path:
-    uv = _uv()
+    """This package in a new venv, core dependencies only."""
     venv = tmp_path / "venv"
-    subprocess.run([uv, "venv", "--seed", str(venv)], check=True, cwd=ROOT)
-    pip = venv / "bin" / "pip"
-    subprocess.run([str(pip), "install", str(ROOT)], check=True, cwd=ROOT)
-    return venv / "bin" / "pv"
+    uv = shutil.which("uv")
+    if uv is not None:
+        # Same install, faster resolver. Caches already on the runner are kept.
+        _run([uv, "venv", "--seed", str(venv)], timeout=_VENV_TIMEOUT)
+        _run(
+            [
+                uv,
+                "pip",
+                "install",
+                "--python",
+                str(venv / "bin" / "python"),
+                str(ROOT),
+            ],
+            timeout=_INSTALL_TIMEOUT,
+        )
+    else:
+        _run([sys.executable, "-m", "venv", str(venv)], timeout=_VENV_TIMEOUT)
+        env = os.environ.copy()
+        env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+        _run(
+            [str(venv / "bin" / "python"), "-m", "pip", "install", str(ROOT)],
+            timeout=_INSTALL_TIMEOUT,
+            env=env,
+        )
+    pv = venv / "bin" / "pv"
+    if not pv.is_file():
+        pytest.fail(f"plain install produced no {pv}")
+    return pv
 
 
 def _wait_until_healthy(up: subprocess.Popen[str], port: int) -> None:
