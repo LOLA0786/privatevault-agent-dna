@@ -1,3 +1,11 @@
+
+
+https://github.com/user-attachments/assets/4fab6944-7ddd-4f61-ae73-e19a91164a73
+
+
+
+https://github.com/user-attachments/assets/23c3fd70-8d2e-479f-92d1-b6dae6481ddd
+
 # PrivateVault
 
 [![ci](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/ci.yml/badge.svg)](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/ci.yml)
