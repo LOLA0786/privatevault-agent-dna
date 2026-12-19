@@ -1,5 +1,5 @@
-# Mirror of pyproject core dependencies — pip install -e ".[dev]" is
-# canonical; this file exists for docker and pip -r workflows only.
+# Mirror of pyproject core dependencies. pip install -e ".[dev]" is
+# canonical; this file exists for docker and pip -r workflows.
 # Optional integrations: pip install -e ".[integrations]"
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
@@ -11,4 +11,4 @@ PyYAML>=6.0
 mcp>=2.2,<3
 httpx2>=2.5.0
 prometheus-client>=0.20
-cryptography>=44
+cryptography>=43

@@ -28,7 +28,7 @@ npm install some-package          blocked: program not on the allowlist (ls, cat
                                   tail, grep, find, wc, sort, uniq, cut, tr, diff, git,
                                   python, pytest, uv, curl, ... edit config/policy.json)
 Write ~/.privatevault/policy.json blocked: PrivateVault's own policy ... not the agent's to change
-WebFetch http://169.254.169.254/  blocked: cloud metadata and link-local addresses hand out credentials
+WebFetch http://169.254.169.254/  blocked: url_guard: http://169.254.169.254/ is a cloud-metadata address
 cat .env, cat $'.env', cat .e*    asks you: command reads credentials
 Read .env                         asks you: reads credentials
 Write .claude/settings.json       asks you: changes Claude Code or git configuration ...
