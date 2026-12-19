@@ -136,7 +136,9 @@ def merged_policy_and_grants(run_dir: Path) -> tuple[Path, Path, list[str]]:
     return policy_file, grants_file, sorted(capabilities)
 
 
-def _env_lines(root: str, *, upstream: str, capabilities: list[str], decision_public_key: str) -> str:
+def _env_lines(
+    root: str, *, upstream: str, capabilities: list[str], decision_public_key: str
+) -> str:
     lines = {
         "PV_TRUSTED_PUBLIC_KEYS": decision_public_key,
         "PV_DB_PATH": f"{root}/privatevault/pv.db",
