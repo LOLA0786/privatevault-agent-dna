@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # run as a script
 
 from demos.live_checkout.events import log, short  # noqa: E402
 from demos.live_checkout.services._asgi_log import json_or_none  # noqa: E402
-from demos.live_checkout.services.privatevault import REQUIRED  # noqa: E402
+from demos.live_checkout.services.privatevault import REQUIRED, load_signing_keys  # noqa: E402
 from demos.treasury import config as cfg  # noqa: E402
 
 
@@ -82,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(
             f"privatevault: missing {', '.join(missing)}; run bootstrap.py"
         )
+    load_signing_keys(cfg.run_dir())
     from demos.live_checkout.services.privatevault import build_app
 
     app = build_app()
