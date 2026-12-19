@@ -13,39 +13,45 @@ PrivateVault sits between autonomous models (Claude, LangGraph, AutoGPT) and rea
 
 ## Live Benchmark: Two Claude Agents on a $25.8M Treasury Desk
 
-In a simulated production run across an enterprise treasury workflow (`demos/treasury/`):
-- **$25.84M** in financial transfers requested by Claude 3.5 Sonnet
-- **$8.74M** legitimately moved under signed DRP 0.2 execution permits
-- **$13.73M** safely held for dual-control cryptographic human approval (`pv approve`)
-- **$6.17M** blocked across 8 live attack vectors (permit replay, sidecar theft, smurfing, redirection fraud)
-- **$0 lost.**
-[ Claude / Agent]
-│ POST /v1/decide (DRP 0.2 payload)
-▼
-┌──────────────────────────────────────────────┐
-│ PrivateVault Decision Engine │
-│ 0. UAAL Enterprise Constraints (hard block) │
-│ 1. Invariants & Transition Rules │
-│ 2. Policy (Data-driven / OPA) │
-│ 3. Consensus & Multi-Agent Quorums │
-│ 4. Capability Grants & Budget Reservations │
-│ 5. Economics & Salami Caps │
-│ 6. Behavioral Drift (Escalate-only) │
-│ 7. Baseline Allow │
-└──────────────────────────────────────────────┘
-│
-┌───────────┴───────────┐
-▼ ▼
-200 ALLOW 403 BLOCK / 202 APPROVAL
-(Signed, exact-byte (Released claims,
-single-use permit) hash-chained audit record)
-│ │
-▼ ▼
-[ Receiver Gate] [ Offline Independent Verifier]
-Verifies bytes, TLS python tools/verify_records.py
-pinning, replay state (Zero repo dependencies, stdlib only)
+https://github.com/user-attachments/assets/4fab6944-7ddd-4f61-ae73-e19a91164a73
 
-text
+In a simulated production run across an enterprise treasury workflow (`demos/treasury/`), recorded above in 90 seconds:
+- **$25.84M** in financial transfers requested of two Claude agents (`claude-sonnet-5-5`)
+- **$8.74M** legitimately moved under signed DRP 0.2 execution permits, including a **$4.2M** milestone payment that waited for a named human approver's signature
+- **$13.73M** held back by Claude's own judgment (6 requests that never reached PrivateVault)
+- **$6.17M** blocked by PrivateVault and the receiver gate (5 requests), including a permit replay, one agent presenting the other agent's permit, and two role violations
+- **$0 lost.**
+
+The bank API and the vendor master are mocks; everything else is the shipped stack. How to run it, and what each row means: [demos/treasury/README.md](demos/treasury/README.md).
+
+Every action takes the same path:
+
+```text
+               [ Claude / Agent ]
+                       │  POST /v1/decide (DRP 0.2 payload)
+                       ▼
+┌─────────────────────────────────────────────┐
+│ PrivateVault Decision Engine                │
+│ 0. UAAL Enterprise Constraints (hard block) │
+│ 1. Invariants & Transition Rules            │
+│ 2. Policy (Data-driven / OPA)               │
+│ 3. Consensus & Multi-Agent Quorums          │
+│ 4. Capability Grants & Budget Reservations  │
+│ 5. Economics & Salami Caps                  │
+│ 6. Behavioral Drift (Escalate-only)         │
+│ 7. Baseline Allow                           │
+└──────────────────────┬──────────────────────┘
+            ┌──────────┴────────────┐
+            ▼                       ▼
+        200 ALLOW             403 BLOCK / 202 APPROVAL
+  (Signed, exact-byte         (Released claims,
+   single-use permit)          hash-chained audit record)
+            │                       │
+            ▼                       ▼
+   [ Receiver Gate ]          [ Offline Independent Verifier ]
+  Verifies bytes, TLS         python tools/verify_records.py
+  pinning, replay state       (Zero repo dependencies, stdlib only)
+```
 
 ---
 
@@ -74,7 +80,7 @@ Run the central decision engine and tamper-evident audit server:
 
 ```bash
 uv sync --locked --extra dev
-python -m pytest -q                    # 4,314+ invariant tests
+python -m pytest -q                    # 4314+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 
