@@ -88,9 +88,9 @@ class _InstrumentedSession:
         self._parent = parent
         self.peer_identity_bytes = inner.peer_identity_bytes
 
-    def write(self, wire: bytes, *, operation: str):
+    def write(self, wire: bytes, *, operation: str, extra_headers=None):
         self._parent.write_count += 1
-        return self._inner.write(wire, operation=operation)
+        return self._inner.write(wire, operation=operation, extra_headers=extra_headers)
 
     def close(self) -> None:
         self._inner.close()
