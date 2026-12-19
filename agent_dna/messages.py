@@ -326,7 +326,7 @@ class Messages:
                     response = client.post(
                         f"{self.url}{path}", json=payload, headers=self._headers
                     )
-        except httpx2.HTTPError as exc:
+        except Exception as exc:
             return None, f"{type(exc).__name__}: {exc}"
         try:
             return response.status_code, response.json()
