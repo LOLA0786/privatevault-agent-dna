@@ -314,6 +314,14 @@ class Messages:
         (status, body), or (None, error text)."""
         return self._post("/v1/outcome", payload)
 
+    def _public_error(self, exc: BaseException) -> str:
+        """An error string safe to log or return: no API key, no URL password."""
+        text = f"{type(exc).__name__}: {exc}"
+        key = self._headers.get("X-API-Key", "")
+        if key:
+            text = text.replace(key, "<redacted>")
+        return without_userinfo(text)
+
     def _post(self, path: str, payload: dict[str, Any]) -> tuple[int | None, Any]:
         try:
             if self._client is not None:
@@ -327,7 +335,7 @@ class Messages:
                         f"{self.url}{path}", json=payload, headers=self._headers
                     )
         except Exception as exc:
-            return None, f"{type(exc).__name__}: {exc}"
+            return None, self._public_error(exc)
         try:
             return response.status_code, response.json()
         except ValueError:
