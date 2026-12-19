@@ -99,7 +99,7 @@ class MultiOrgTrustStore:
     """Per-organisation validated trust bundles for a receiver."""
 
     def __init__(self, bundles: Sequence[Mapping[str, Any]]) -> None:
-        self._by_org: dict[str, dict[str, dict[str, Any]]] = {}
+        self._by_org: dict[str, dict[str, Mapping[str, Any]]] = {}
         for bundle in bundles:
             org_id = bundle.get("organisation_id")
             if not isinstance(org_id, str) or not org_id:
@@ -112,7 +112,7 @@ class MultiOrgTrustStore:
     def organisation_ids(self) -> frozenset[str]:
         return frozenset(self._by_org)
 
-    def keys_for(self, organisation_id: str) -> dict[str, dict[str, Any]]:
+    def keys_for(self, organisation_id: str) -> dict[str, Mapping[str, Any]]:
         keys = self._by_org.get(organisation_id)
         if keys is None:
             raise MultiOrgPolicyError(f"untrusted organisation: {organisation_id}")
@@ -129,136 +129,68 @@ class IntersectionResult:
     verified_organisations: frozenset[str]
 
 
-def evaluate_policy_intersection(
+def _fail(reason: str, verified: frozenset[str] = frozenset()) -> IntersectionResult:
+    return IntersectionResult(False, reason, None, None, None, verified)
+
+
+def _verify_endorsement(
+    raw: Mapping[str, Any],
     *,
     trust_store: MultiOrgTrustStore,
-    required_orgs: Sequence[str],
+    required: frozenset[str],
+    seen: dict[str, dict[str, Any]],
     action_digest: str,
-    endorsements: Sequence[Mapping[str, Any]],
-    now: datetime | None = None,
+    now: datetime,
+) -> tuple[str, dict[str, Any]] | str:
+    if not isinstance(raw, Mapping) or set(raw) != _FIELDS:
+        return "endorsement field set mismatch"
+    doc = dict(raw)
+    if doc["spec"] != POLICY_ENDORSEMENT_SPEC:
+        return "unsupported endorsement spec"
+    if doc["action_digest"] != action_digest:
+        return "action_digest mismatch"
+    org_id = doc["organisation_id"]
+    if org_id not in required:
+        return f"unexpected organisation: {org_id}"
+    if org_id in seen:
+        return f"duplicate endorsement for {org_id}"
+    try:
+        key = trust_store.keys_for(org_id).get(doc["signer_key_id"])
+    except MultiOrgPolicyError as exc:
+        return str(exc)
+    if key is None or _SIGNER_USAGE not in key["usages"]:
+        return f"untrusted signer for {org_id}"
+    try:
+        valid = verify_document_signature(
+            doc, signature_field="signature", public_key=key["public_key"]
+        )
+    except (AuthorityFormatError, BadSignatureError, ValueError) as exc:
+        return f"invalid signature for {org_id}: {exc}"
+    if not valid:
+        return f"invalid signature for {org_id}"
+    try:
+        issued, expires = _parse_ts(doc["issued_at"]), _parse_ts(doc["expires_at"])
+    except (TypeError, ValueError):
+        return f"bad timestamps for {org_id}"
+    if expires <= issued or now >= expires:
+        return f"endorsement expired for {org_id}"
+    if doc["decision"] != "ALLOW":
+        return f"organisation {org_id} returned {doc['decision']}"
+    return org_id, doc
+
+
+def _intersect_constraints(
+    docs: Sequence[dict[str, Any]], verified: frozenset[str]
 ) -> IntersectionResult:
-    """Verify every required organisation's endorsement and intersect bounds."""
-    now = now or datetime.now(UTC)
-    required = frozenset(required_orgs)
-    if not required:
-        return IntersectionResult(
-            False, "no required organisations configured", None, None, None, frozenset()
-        )
-
-    seen: dict[str, dict[str, Any]] = {}
-    for raw in endorsements:
-        if not isinstance(raw, Mapping) or set(raw) != _FIELDS:
-            return IntersectionResult(
-                False, "endorsement field set mismatch", None, None, None, frozenset()
-            )
-        doc = dict(raw)
-        if doc["spec"] != POLICY_ENDORSEMENT_SPEC:
-            return IntersectionResult(
-                False, "unsupported endorsement spec", None, None, None, frozenset()
-            )
-        if doc["action_digest"] != action_digest:
-            return IntersectionResult(
-                False, "action_digest mismatch", None, None, None, frozenset()
-            )
-        org_id = doc["organisation_id"]
-        if org_id not in required:
-            return IntersectionResult(
-                False,
-                f"unexpected organisation: {org_id}",
-                None,
-                None,
-                None,
-                frozenset(),
-            )
-        if org_id in seen:
-            return IntersectionResult(
-                False,
-                f"duplicate endorsement for {org_id}",
-                None,
-                None,
-                None,
-                frozenset(),
-            )
-        try:
-            keys = trust_store.keys_for(org_id)
-        except MultiOrgPolicyError as exc:
-            return IntersectionResult(False, str(exc), None, None, None, frozenset())
-        key = keys.get(doc["signer_key_id"])
-        if key is None or _SIGNER_USAGE not in key["usages"]:
-            return IntersectionResult(
-                False, f"untrusted signer for {org_id}", None, None, None, frozenset()
-            )
-        try:
-            valid = verify_document_signature(
-                doc, signature_field="signature", public_key=key["public_key"]
-            )
-        except (AuthorityFormatError, BadSignatureError, ValueError) as exc:
-            return IntersectionResult(
-                False,
-                f"invalid signature for {org_id}: {exc}",
-                None,
-                None,
-                None,
-                frozenset(),
-            )
-        if not valid:
-            return IntersectionResult(
-                False, f"invalid signature for {org_id}", None, None, None, frozenset()
-            )
-        try:
-            issued = _parse_ts(doc["issued_at"])
-            expires = _parse_ts(doc["expires_at"])
-        except (TypeError, ValueError):
-            return IntersectionResult(
-                False, f"bad timestamps for {org_id}", None, None, None, frozenset()
-            )
-        if expires <= issued or now >= expires:
-            return IntersectionResult(
-                False,
-                f"endorsement expired for {org_id}",
-                None,
-                None,
-                None,
-                frozenset(),
-            )
-        if doc["decision"] != "ALLOW":
-            return IntersectionResult(
-                False,
-                f"organisation {org_id} returned {doc['decision']}",
-                None,
-                None,
-                None,
-                frozenset(seen),
-            )
-        seen[org_id] = doc
-
-    missing = required - frozenset(seen)
-    if missing:
-        return IntersectionResult(
-            False,
-            f"missing endorsements: {','.join(sorted(missing))}",
-            None,
-            None,
-            None,
-            frozenset(seen),
-        )
-
     min_amount: float | None = None
     earliest_expiry: datetime | None = None
     allowed_actions: frozenset[str] | None = None
-    for doc in seen.values():
+    for doc in docs:
         exp = _parse_ts(doc["expires_at"])
         earliest_expiry = exp if earliest_expiry is None else min(earliest_expiry, exp)
         constraints = doc["constraints"]
         if not isinstance(constraints, Mapping):
-            return IntersectionResult(
-                False,
-                "constraints must be a mapping",
-                None,
-                None,
-                None,
-                frozenset(seen),
-            )
+            return _fail("constraints must be a mapping", verified)
         if "max_amount" in constraints:
             val = float(constraints["max_amount"])
             min_amount = val if min_amount is None else min(min_amount, val)
@@ -274,14 +206,51 @@ def evaluate_policy_intersection(
                     min_amount,
                     earliest_expiry,
                     allowed_actions,
-                    frozenset(seen),
+                    verified,
                 )
-
     return IntersectionResult(
         True,
         "all required organisations allowed",
         min_amount,
         earliest_expiry,
         allowed_actions,
-        frozenset(seen),
+        verified,
     )
+
+
+def evaluate_policy_intersection(
+    *,
+    trust_store: MultiOrgTrustStore,
+    required_orgs: Sequence[str],
+    action_digest: str,
+    endorsements: Sequence[Mapping[str, Any]],
+    now: datetime | None = None,
+) -> IntersectionResult:
+    """Verify every required organisation's endorsement and intersect bounds."""
+    now = now or datetime.now(UTC)
+    required = frozenset(required_orgs)
+    if not required:
+        return _fail("no required organisations configured")
+
+    seen: dict[str, dict[str, Any]] = {}
+    for raw in endorsements:
+        outcome = _verify_endorsement(
+            raw,
+            trust_store=trust_store,
+            required=required,
+            seen=seen,
+            action_digest=action_digest,
+            now=now,
+        )
+        if isinstance(outcome, str):
+            return _fail(outcome, frozenset(seen))
+        org_id, doc = outcome
+        seen[org_id] = doc
+
+    missing = required - frozenset(seen)
+    if missing:
+        return _fail(
+            f"missing endorsements: {','.join(sorted(missing))}",
+            frozenset(seen),
+        )
+    return _intersect_constraints(list(seen.values()), frozenset(seen))
