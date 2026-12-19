@@ -4,6 +4,12 @@
 
 [advisories]
 yanked = "deny"
+ignore = [
+  # Not applicable here: in curve25519-dalek 4.1.3 the AVX-512 backend is
+  # compiled only on nightly, and this crate is built only on stable. The
+  # reasoning, and when to remove this, is in .cargo/audit.toml.
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in curve25519-dalek 4.1.3; this crate builds only on stable" },
+]
 
 [licenses]
 # pv_runtime itself is commercial/unpublished -- exempt from the

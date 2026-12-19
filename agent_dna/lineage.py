@@ -59,6 +59,8 @@ REFERENCE_UNKNOWN = "LINEAGE_REFERENCE_UNKNOWN"
 APPROVE_TARGET_NOT_INITIATE = "LINEAGE_APPROVE_TARGET_NOT_INITIATE"
 MAKER_EQUALS_CHECKER = "LINEAGE_MAKER_EQUALS_CHECKER"
 ALREADY_APPROVED = "LINEAGE_INITIATE_ALREADY_APPROVED"
+# ADR 0063, part 2: the checker is joined to the maker by channel contact.
+MAKER_CHECKER_IN_CONTACT = "LINEAGE_MAKER_CHECKER_IN_CONTACT"
 
 LINEAGE_EVENT_SPEC = "pv-lineage-event/0.1"
 LINEAGE_GENESIS = "0" * 64
@@ -182,6 +184,7 @@ class LineageContext:
     flow_id: str | None  # None: this decide opens a new flow
     parent_record_hash: str | None = None
     approves_record_hash: str | None = None
+    maker_norm: str | None = None  # who initiated what this decide approves
     findings: list[LineageFinding] = field(default_factory=list)
 
     def report(self, mode: str) -> dict[str, Any]:
@@ -345,6 +348,7 @@ class LineageLedger:
                 else:
                     ctx.approves_record_hash = initiate["record_hash"]
                     ctx.flow_id = initiate["flow_id"]
+                    ctx.maker_norm = initiate["agent_norm"]
                     if initiate["agent_norm"] == ctx.agent_norm:
                         ctx.findings.append(
                             LineageFinding(

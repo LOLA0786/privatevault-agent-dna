@@ -1,9 +1,10 @@
 # PrivateVault for Claude Code
 
 AI agent security for Claude Code. Before Claude runs a shell command, reads
-or writes a file, fetches a URL or calls an MCP tool, this plugin asks your PrivateVault
-policy whether that exact action is allowed. Every decision is sealed into a
-hash-chained ledger you can verify afterwards.
+or writes a file, fetches a URL, calls an MCP tool or hands work to a
+subagent, this plugin asks your PrivateVault policy whether that exact action
+is allowed. Every decision is sealed into a hash-chained ledger you can
+verify afterwards.
 
 | PrivateVault says | Claude Code does |
 |---|---|
@@ -27,7 +28,7 @@ npm install some-package          blocked: program not on the allowlist (ls, cat
                                   tail, grep, find, wc, sort, uniq, cut, tr, diff, git,
                                   python, pytest, uv, curl, ... edit config/policy.json)
 Write ~/.privatevault/policy.json blocked: PrivateVault's own policy ... not the agent's to change
-WebFetch http://169.254.169.254/  blocked: cloud metadata and link-local addresses hand out credentials
+WebFetch http://169.254.169.254/  blocked: url_guard: http://169.254.169.254/ is a cloud-metadata address
 cat .env, cat $'.env', cat .e*    asks you: command reads credentials
 Read .env                         asks you: reads credentials
 Write .claude/settings.json       asks you: changes Claude Code or git configuration ...
@@ -39,7 +40,10 @@ ls, git status, reading and writing project files   allowed
 Every decision `pv up` makes is signed, and the plugin accepts an "allow"
 only when it is signed by the key `pv up` created and names that exact tool
 call, so nothing else on the network or the machine can answer for
-PrivateVault.
+PrivateVault. From 0.8.0 it also accepts a decision signed Ed25519 +
+ML-DSA-65 (a server with `PV_HYBRID_RECORDS=1`, ADR 0058) by checking its
+Ed25519 half, which names the ML-DSA key too; `pv verify` checks the ML-DSA
+half.
 
 An action the policy sends for approval is shown to you only in Claude
 Code's default and plan modes. In any other mode (auto, bypass permissions,
@@ -65,7 +69,9 @@ uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv up
 This runs the API on `127.0.0.1:8000` with the starter policy and keeps its
 state in `~/.privatevault` (`ledger.db`, `policy.json`, `grants.json`). Edit
 the policy and grants there; restart `pv up` to load them. Your edits are
-never overwritten. Options: `--port`, `--home`, `--workdir` (the folder the
+never overwritten. Every decision is signed Ed25519, and a checkpoint of the
+whole log is signed Ed25519 + ML-DSA-65 every second (the keys are made on
+first run, owner-only); see "Check the log" below. Options: `--port`, `--home`, `--workdir` (the folder the
 shell guard may read to check what a command touches; default: the current
 folder). `pv up --print-env` shows the settings without starting.
 
@@ -103,6 +109,29 @@ still record every decision. See ADR 0034.
 If PrivateVault is not running when a session starts, the plugin says so and
 shows the command above; until it is running, checked tool calls are refused.
 
+## Check the log: `pv verify`
+
+While `pv up` runs, check every decision Claude Code's sessions left, the
+way an auditor would:
+
+```bash
+uv run pv verify          # from a clone; see below for uvx
+```
+
+It fetches the signed export (the records and a manifest signed Ed25519 +
+ML-DSA-65), the envelopes and the newest checkpoint into
+`~/.privatevault/audit/`, and runs the standalone verifier with this
+machine's keys pinned. It also checks the log against the checkpoint it
+verified last, so each run shows the log only grew since the one before; a
+record dropped or changed in between fails. Exit 0 is a pass, 1 a failure,
+2 nothing to check (PrivateVault not running, an empty log).
+
+The verifier (`tools/verify_records.py`) ships in the repository, not the
+package. Installed with `uvx`, `pv verify --verifier PATH` takes a copy of
+it; without one, `pv verify` fetches the files and prints the command. The
+keys it pins live beside the seeds in `~/.privatevault`, so this checks the
+log against this machine, not against someone outside it.
+
 ## Keep MCP keys out of Claude's reach: `pv wrap`
 
 Run an MCP server behind the PrivateVault gateway, so its API key is held by
@@ -131,6 +160,21 @@ What changes for that server:
 {"agent_id": "claude-code", "capability": "mcp.stripe.list_customers",
  "granted_by": "you@your-company.example", "expires_at": null}
 ```
+
+**Pin the server to the files it first ran from.** Add `--pin` and
+`pv wrap` installs the server into a read-only folder of its own the first
+time it starts, with install scripts off, and from then on runs only those
+files. A newer upload, a changed dependency or a changed file is refused and
+recorded until you accept it with `pv pin update stripe`, which shows what
+changed first (ADR 0060):
+
+```bash
+claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna \
+    pv wrap --name stripe --pin -- npx -y @stripe/mcp
+```
+
+To keep the first start from waiting on the install, pin it beforehand with
+`pv pin add stripe -- npx -y @stripe/mcp`; `pv pin list` shows what is pinned.
 
 **Approve payments one at a time.** Grant the payment tool and add a policy
 rule that sends it for approval (`"outcome": "require_approval"`, for example
@@ -179,10 +223,33 @@ Set these in the environment Claude Code starts from:
 | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | `fs.write` | the file path and its `zone` |
 | `WebFetch` | `net.fetch` | the URL and its `host_class` |
 | `mcp__<server>__<tool>` | `mcp.<server>.<tool>` | the whole tool input; over 256 KiB it is refused |
+| `Task`, `Agent` (a hand-off to a subagent) | `channel.write` to `subagent.<type>` | the whole tool input as the body, in NFC; over 256 KiB it is refused |
+| `SendMessage` (to a running subagent) | `channel.write` to `subagent.messages` | likewise |
 
 Every call also carries `input_sha256`, the digest of the whole tool input
 (for a write, the new content), so a signed decision covers those exact
-bytes and no others.
+bytes and no others. A hand-off needs no digest: its body is the whole input.
+
+A hand-off to a subagent is a message between agents, so it is decided as one
+(ADR 0063). When the subagent finishes, `hooks/pv_posttool.py` decides its
+answer as a `channel.write` to the same channel. The subagent has already
+run by then; an answer PrivateVault refuses or holds is flagged to Claude,
+with the reason, so it does not act on it. With `PV_CHANNELS_FILE` set on
+the server, pin a channel per kind of subagent you use:
+
+```json
+{"channels": {
+  "subagent.general-purpose": {"writers": ["claude-code"], "readers": ["claude-code"],
+                               "format": "text", "max_bytes": 262144},
+  "subagent.Explore":         {"writers": ["claude-code"], "readers": ["claude-code"],
+                               "format": "text", "max_bytes": 262144}
+}}
+```
+
+A kind of subagent with no channel is then refused, and a hand-off whose text
+carries hidden characters or long encoded runs asks you first. The starter
+grants include `channel.write`; a `grants.json` from before 0.9.0 does not,
+so each hand-off asks you until you add it (`pv up` says so when it starts).
 
 A path's `zone` is one of `privatevault` (PrivateVault's state),
 `claude-config` (`~/.claude`, the project's `.claude/` and `.mcp.json`),
@@ -194,7 +261,8 @@ resolve in time is `private`, never `public`, and carries `host_resolved:
 false`. Policy rules can match these fields.
 
 Edit `config/policy.json` (rules) and `config/grants.json` (what the agent may
-do at all) to fit your project. An MCP tool with no grant asks you first. Add
+do at all) to fit your project. An MCP tool with no grant asks you first, and
+so does a hand-off to a subagent without the `channel.write` grant. Add
 a grant for the tools you trust, or a policy rule to block the ones you don't.
 
 To review the record:
@@ -246,10 +314,18 @@ curl -s localhost:8000/v1/verify                # check the hash chain
 - `host_class` resolves the host name when the hook runs. The fetch resolves
   it again, so a name that changes its answer in between (DNS rebinding) is
   not caught.
-- `touches` looks for PrivateVault, Claude Code and git configuration paths
-  in the command text. A command that builds such a path at run time is not
-  recognised; one that runs code that way is still subject to the guard's
-  other checks.
+- The API parses each shell command itself and judges every path it names
+  and every file it writes in the zones it uses for file paths
+  (`evidence.shell.path_zones` and `write_zones`), with quoting, escaping and
+  variables assigned earlier in the command resolved. Naming PrivateVault's
+  state is blocked; naming Claude Code or git configuration asks; writing
+  outside the project, to credentials, or to a target the shell decides only
+  when it runs (an inherited variable, a glob) asks. `touches`, the hook's own
+  scan of the text, is a first look only. A path built by code the guard
+  cannot see is caught by its other checks: inline code, `$(...)` and `eval`
+  are refused.
+- A git command that names a URL, or points a remote at one, counts as
+  network and asks; a named remote (`git push origin main`) does not.
 - Glob patterns are expanded against the project to look for credentials;
   outside it they are judged by name.
 - "Ask" is Claude Code's own prompt. Your answer is not recorded in

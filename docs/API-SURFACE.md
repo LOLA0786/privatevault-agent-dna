@@ -18,6 +18,7 @@ Companion documents:
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
+| `GET /` | open | Product summary, signing keys (with an ML-DSA key: the key id for each kind it co-signs, `records` among them with `PV_HYBRID_RECORDS=1`, and `pq_backend`, the ML-DSA code that signs; ADR 0058), and `post_quantum_tls`: the key-exchange group a TLS handshake inside the process negotiated, whether it is ML-KEM, and whether `PV_REQUIRE_PQ_TLS` is on (ADR 0055). The OpenSSL version and groups offered are in `GET /v1/runtime` |
 | `GET /health` | open | Liveness |
 | `GET /ready` | open | Store readiness (orchestration gate) |
 | `GET /metrics` | open | Prometheus text exposition |
@@ -35,7 +36,7 @@ Two scopes:
 | Scope | Grants |
 |---|---|
 | `full` | Every endpoint, including enforcement |
-| `audit` | Read-only audit endpoints only (`/v1/verify`, `/v1/audit/export`, `/v1/audit/checkpoint`) |
+| `audit` | Read-only audit endpoints only (`/v1/verify`, `/v1/audit/export`, `/v1/audit/export/signed`, `/v1/audit/checkpoint`) |
 
 An `audit` key is explicitly rejected on enforcement endpoints. Full
 scope satisfies audit requirements; the reverse does not.
@@ -94,6 +95,19 @@ surface; the HTTP status code carries the verdict.
 | `200` | allow |
 | `202` | require_approval |
 | `403` | block |
+
+A network URL argument (http, https, ws, wss, ftp, gopher) whose target is
+a private, loopback, link-local, shared-address or cloud-metadata literal
+is `403`. The reason names the class. Names are not resolved. The sealed
+destination of the system of record is not checked. A policy file can list
+exceptions in `network.allow_targets` or set `network.block_internal_targets`
+to `false`.
+
+`PV_NO_APPROVER_FALLBACK` is `deny`, the only mode and the default. A
+`require_approval` stays `202`. With no approver bundle the reason says the
+hold is not an allow. A pinned approver leaves that reason unchanged, and a
+signed approval from them is what turns the hold into an allow. `allow` and
+`queue` are not modes.
 
 **Response body** (same shape for all three)
 
@@ -224,6 +238,13 @@ wire format. `GET /v1/envelope/{record_hash}` returns the Ed25519
 signature envelope for a sealed record. Export and verify require
 `audit` or `full` scope.
 
+`GET /v1/audit/export/signed` returns a zip of that export (`records.jsonl`)
+and `manifest.json`: the file's SHA-256, its record count, when and for
+which key it was exported, signed with the service's key, hybrid with an
+ML-DSA key (ADR 0057). `verify_records.py records.jsonl --manifest
+manifest.json --trusted-key ...` checks the file is the one exported. It is
+refused (503) without a signing key.
+
 `GET /v1/audit/checkpoint` returns a signed `pv-checkpoint/1` commitment to
 every record the store holds at that moment: the record count, a running
 hash over all record hashes in append order, and each agent's chain head.
@@ -232,6 +253,13 @@ a chain, that an agent is missing, or that an execution event was removed.
 A checkpoint can: `verify_records.py --checkpoint` fails any export that
 does not extend it. It only helps if someone other than the operator keeps
 it, so fetch it on a schedule into storage this service cannot write.
+
+With `PV_CHECKPOINT_EVERY=1` the service also makes a version 2 checkpoint
+every second, or as soon as `PV_CHECKPOINT_EVERY_RECORDS` records wait
+(default 1000), signed once, hybrid with an ML-DSA key: `GET
+/v1/audit/checkpoint/latest` returns the newest, 404 until the first. Both
+come from a tree kept as records arrive, so their cost does not grow with
+the log (ADR 0056).
 
 Signatures are over the `record_hash`, never over a re-serialized
 body. Rationale in `drp-spec/docs/SIGNING.md`.

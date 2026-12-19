@@ -22,9 +22,51 @@ server as its child and sits between them (``agent_dna.gateway``):
 - Decisions are sealed in ``~/.privatevault/mcp/<name>.db``, one hash chain
   per server (one process writes each ledger).
 
+With ``--allowlist`` and ``--trust`` (ADR 0059) the server starts only if a
+list signed by a trusted issuer, and still in force, approves it and its files
+on disk have the fingerprint they were approved with; then the approved
+command runs, not one typed after ``--``. Every launch decision, allowed or
+refused, is sealed in the same ledger as ``mcp-launch.<name>``, and variables
+that change what code runs (NODE_OPTIONS, PYTHONPATH, LD_PRELOAD...) are never
+passed to the server.
+
+    pv wrap --name notes --allowlist /etc/pv/mcp-allowlist.json \
+        --trust /etc/pv/mcp-trust.json
+
+With ``--pin`` (ADR 0060) the same check runs against the developer's own
+pins (``pv pin``): the server starts only from the files it was pinned to,
+with the command it was pinned with. Given a command after ``--``, ``pv wrap``
+pins the server the first time it starts, and refuses it, recorded, when the
+command is later not the pinned one.
+
+    pv wrap --name notes --pin -- npx -y @acme/notes-mcp
+
 The child gets only a short list of ordinary variables (PATH, HOME, locale,
 temp folders), the ones named with ``--pass-env`` (a proxy, a CA bundle) and
 its credentials: not your shell's other secrets.
+
+With ``--store`` (ADR 0065) the server is a store agents share, such as a
+memory server or a vector store, and it becomes a channel: its writes and
+reads are decided as ``channel.write`` and ``channel.read`` on your
+PrivateVault (``PV_ENFORCE_URL``, ``PV_API_KEY``, ``PV_AGENT_ID``) before the
+local decision, and any tool named neither a write nor a read is refused
+(``agent_dna/quickstart/stores.py``).
+
+    pv wrap --name memory --store store.memory --store-writes create_entities,add_observations \
+        --store-reads read_graph,search_nodes,open_nodes -- npx -y @modelcontextprotocol/server-memory
+
+With ``--server`` (ADR 0069) every call is decided on your PrivateVault
+(``PV_ENFORCE_URL``, ``PV_API_KEY``, ``PV_AGENT_ID``) before anything else,
+so its suspensions and its check for planted values (ADR 0068) apply here,
+and its signed record is the call's one evidence trail: what became of the
+call is reported there too. This machine's own decision then can only
+refuse, and seals nothing. If that PrivateVault cannot be reached, calls
+are refused; ``--if-server-unreachable local`` decides them here instead,
+without its suspensions or planted-value check. Without ``--server``, calls
+are decided on this machine only, and a suspension made on a PrivateVault
+server does not reach them.
+
+    pv wrap --name stripe --server -- npx -y @stripe/mcp
 """
 
 from __future__ import annotations
@@ -38,6 +80,7 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from agent_dna.gateway.credentials import UpstreamCredentials
 from agent_dna.quickstart import (
@@ -229,6 +272,61 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
         help="also give the server this variable from your environment, e.g. "
         "HTTPS_PROXY or NODE_EXTRA_CA_CERTS (not for secrets: use pv secret set)",
     )
+    wrap.add_argument(
+        "--allowlist",
+        type=Path,
+        help="start the server only as a signed MCP allowlist approves it, and run "
+        "its approved command (ADR 0059); needs --trust",
+    )
+    wrap.add_argument(
+        "--trust",
+        type=Path,
+        help="the allowlist issuers this machine accepts (trust.json from "
+        "pv mcp keygen)",
+    )
+    wrap.add_argument(
+        "--pin",
+        action="store_true",
+        help="start the server only from the files pinned for it (pv pin, ADR "
+        "0060); with a command after --, pin it the first time it starts",
+    )
+    wrap.add_argument(
+        "--store",
+        metavar="CHANNEL",
+        help="the server is a store agents share: decide its writes and reads "
+        "as writes and reads of this channel on your PrivateVault "
+        "(PV_ENFORCE_URL, PV_API_KEY, PV_AGENT_ID; ADR 0065)",
+    )
+    wrap.add_argument(
+        "--store-writes",
+        action="append",
+        default=[],
+        metavar="TOOLS",
+        help="with --store: the tools that put things in the store (comma list)",
+    )
+    wrap.add_argument(
+        "--store-reads",
+        action="append",
+        default=[],
+        metavar="TOOLS",
+        help="with --store: the tools that take things out (comma list); any "
+        "other tool is refused",
+    )
+    wrap.add_argument(
+        "--server",
+        action="store_true",
+        help="decide every call on your PrivateVault first (PV_ENFORCE_URL, "
+        "PV_API_KEY, PV_AGENT_ID; ADR 0069): its suspensions and planted-value "
+        "check apply, its record is the evidence, and this machine can only "
+        "refuse",
+    )
+    wrap.add_argument(
+        "--if-server-unreachable",
+        choices=["refuse", "local"],
+        default=None,
+        help="with --server: when your PrivateVault cannot be reached, refuse "
+        "calls (the default) or decide them on this machine alone",
+    )
     wrap.add_argument("command", nargs=argparse.REMAINDER, help="-- server command")
     wrap.set_defaults(func=cmd_wrap)
 
@@ -272,6 +370,241 @@ def cmd_secret_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _store(args: argparse.Namespace) -> tuple[Any, Any] | None:
+    """ADR 0065: the store settings and the agent's own PrivateVault client,
+    read before the PV_* environment is replaced with the gateway's."""
+    from agent_dna.quickstart.stores import store_client, store_config
+
+    settings = store_config(args.store, args.store_writes, args.store_reads)
+    if settings is None:
+        return None
+    return settings, store_client()
+
+
+def _wrap_store(gateway: Any, name: str, store: tuple[Any, Any] | None) -> None:
+    if store is None:
+        return
+    from agent_dna.quickstart.stores import StoreChannelMiddleware
+
+    settings, client = store
+    gateway.wrap_middleware(
+        lambda inner: StoreChannelMiddleware(
+            inner, store=settings, messages=client, prefix=f"mcp.{name}."
+        )
+    )
+    print(
+        f"pv wrap: {name} is the store {settings.channel}: "
+        f"{len(settings.writes)} write tool(s) and {len(settings.reads)} read "
+        f"tool(s) decided on {client.shown_url} as {client.agent_id}; any other "
+        "tool is refused",
+        file=sys.stderr,
+    )
+
+
+def _server(args: argparse.Namespace) -> Any:
+    """ADR 0069: the agent's own client to its PrivateVault, read before the
+    PV_* environment is replaced with the gateway's; None without --server."""
+    if args.if_server_unreachable is not None and not args.server:
+        raise QuickstartError("--if-server-unreachable goes with --server")
+    if not args.server:
+        return None
+    from agent_dna.messages import Messages
+
+    try:
+        return Messages.from_env(dict(os.environ))
+    except ValueError as exc:
+        raise QuickstartError(
+            f"--server decides on your PrivateVault: {exc} (and PV_ENFORCE_URL "
+            "if it is not http://127.0.0.1:8000)"
+        ) from exc
+
+
+def _wrap_server(
+    gateway: Any, name: str, client: Any, on_unreachable: str | None
+) -> None:
+    if client is None:
+        return
+    on_unreachable = on_unreachable or "refuse"
+    from agent_dna.gateway.server_decision import ServerDecisionMiddleware
+
+    gateway.wrap_middleware(
+        lambda inner: ServerDecisionMiddleware(
+            inner,
+            messages=client,
+            gateway=f"pv wrap {name}",
+            on_unreachable=on_unreachable,
+            warn=lambda line: print(f"pv wrap: {name}: {line}", file=sys.stderr),
+        )
+    )
+    if on_unreachable == "local":
+        unreachable = (
+            "if it cannot be reached, calls are decided on this machine alone, "
+            "without its suspensions or planted-value check "
+            "(--if-server-unreachable local)"
+        )
+    else:
+        unreachable = (
+            "if it cannot be reached, calls are refused (--if-server-unreachable "
+            "refuse)"
+        )
+    print(
+        f"pv wrap: {name}: every call is decided on {client.shown_url} as "
+        f"{client.agent_id} and recorded there; this machine can only refuse; "
+        f"{unreachable}",
+        file=sys.stderr,
+    )
+
+
+def _started_line(name: str, env: dict[str, str], server: Any, given: int) -> str:
+    """The startup line: where decisions are made and kept, and how many
+    variables the wrapped server is given (a count; never their values)."""
+    where = (
+        f"launch decisions in {env['PV_DB_PATH']}"
+        if server is not None
+        else f"decisions in {env['PV_DB_PATH']}, on this machine only (a "
+        "suspension made on a PrivateVault server does not reach them: --server)"
+    )
+    return (
+        f"pv wrap: {name} behind PrivateVault; {where}; {given} credential(s) "
+        "for the server only"
+    )
+
+
+def _check_wrap_usage(
+    args: argparse.Namespace, command: list[str], pinned: bool
+) -> None:
+    """QuickstartError for a pv wrap command line that cannot run."""
+    if args.pin and (pinned or args.trust is not None):
+        raise QuickstartError(
+            "--pin starts what you pinned, --allowlist what a signed list "
+            "approves: use one"
+        )
+    if pinned != (args.trust is not None):
+        raise QuickstartError("--allowlist and --trust go together")
+    if pinned and command:
+        raise QuickstartError(
+            "with --allowlist the approved command runs; remove the command after --"
+        )
+    if not (pinned or args.pin) and not command:
+        raise QuickstartError("give the server command after --")
+    if pinned or args.pin:
+        from agent_dna.mcp_control.launch import CODE_LOADING_VARS
+
+        loaders = sorted(set(args.pass_env) & CODE_LOADING_VARS)
+        if loaders:
+            mode = "--pin" if args.pin else "--allowlist"
+            raise QuickstartError(
+                f"--pass-env {', '.join(loaders)}: with {mode}, variables that "
+                "change what code runs are never passed to the server"
+            )
+    if not 0 < args.timeout <= 600:
+        raise QuickstartError("--timeout must be between 0 and 600 seconds")
+
+
+def _decided(runtime, verdict, env: dict[str, str]) -> bool:
+    """Seal the launch decision in the server's ledger, then tell the person.
+    True only for an allowed launch that was recorded: a launch that cannot
+    be recorded does not happen."""
+    from agent_dna.mcp_control.launch import launch_record
+
+    action, result = launch_record(verdict, AGENT_ID)
+    try:
+        runtime.recorder.record(action, result)
+    except Exception as exc:  # noqa: BLE001 - nothing launches unrecorded
+        print(f"pv wrap: cannot record the launch decision: {exc}", file=sys.stderr)
+        return False
+    if not verdict.allowed:
+        print(
+            f"pv wrap: {verdict.server} refused: {verdict.code}: {verdict.message}\n"
+            f"pv wrap: the refusal is recorded in {env['PV_DB_PATH']}",
+            file=sys.stderr,
+        )
+    return verdict.allowed
+
+
+def _pinned_command(
+    runtime, name: str, allowlist: Path, trust: Path, env: dict[str, str]
+) -> list[str] | None:
+    """The approved command if the allowlist lets ``name`` start, else None.
+    Either way the decision is sealed in the server's ledger first."""
+    from agent_dna.mcp_control.launch import check_launch
+
+    verdict = check_launch(name, allowlist.expanduser(), trust.expanduser())
+    if not _decided(runtime, verdict, env):
+        return None
+    _started(verdict)
+    return list(verdict.command)
+
+
+def _started(verdict) -> None:
+    print(
+        f"pv wrap: {verdict.server} {verdict.version} starts from its approved "
+        f"files ({verdict.approved_digest}) under allowlist {verdict.allowlist_id} "
+        f"revision {verdict.revision}",
+        file=sys.stderr,
+    )
+
+
+# What to do next, after a --pin launch is refused for these reasons.
+PIN_HINTS = {
+    "MCP_NOT_ALLOWLISTED": "to pin it: pv pin add {name} -- COMMAND, or give the "
+    "command after -- to pin it the first time it starts",
+    "MCP_ARTIFACT_CHANGED": "its pinned files changed on disk; to install them "
+    "again and see what differs: pv pin update {name}",
+    "MCP_ARTIFACT_UNREADABLE": "its pinned files cannot be read; to install them "
+    "again: pv pin update {name}",
+}
+
+
+def _launch_command(
+    runtime, args: argparse.Namespace, name: str, command: list[str], env, pins
+) -> list[str] | None:
+    """What starts: the command given, or with --allowlist or --pin the
+    approved one, once its launch decision is recorded; None if refused."""
+    if args.allowlist is not None:
+        return _pinned_command(runtime, name, args.allowlist, args.trust, env)
+    if not args.pin:
+        return command
+    store, refusal = pins
+    if refusal is not None:
+        verdict, lines = refusal
+        _decided(runtime, verdict, env)
+        print("\n".join(f"pv wrap:   {line}" for line in lines), file=sys.stderr)
+        return None
+    from agent_dna.mcp_control.launch import check_launch
+
+    verdict = check_launch(name, store.allowlist, store.trust)
+    if _decided(runtime, verdict, env):
+        _started(verdict)
+        return list(verdict.command)
+    hint = PIN_HINTS.get(verdict.code)
+    if hint:
+        print(f"pv wrap: {hint.format(name=name)}", file=sys.stderr)
+    return None
+
+
+def _prepare_pins(home: Path, name: str, command: list[str]):
+    """(the pin store, a refusal or None) for ``pv wrap --pin``, after pinning
+    ``name`` on first use; None when it cannot be pinned."""
+    from agent_dna.mcp_control.allowlist import AllowlistError
+    from agent_dna.mcp_control.artifact import ArtifactError
+    from agent_dna.mcp_control.pins import PinError, PinStore, prepare_launch
+
+    store = PinStore(home)
+    try:
+        note, refusal = prepare_launch(store, name, command)
+    except (PinError, AllowlistError, ArtifactError) as exc:
+        print(f"pv wrap: cannot pin {name}: {exc}", file=sys.stderr)
+        return None
+    if note:
+        print(
+            f"pv wrap: {note}\npv wrap: from now on it starts only from these "
+            f"files; to accept a change: pv pin update {name}",
+            file=sys.stderr,
+        )
+    return store, refusal
+
+
 def cmd_wrap(args: argparse.Namespace) -> int:
     command = list(args.command)
     if command[:1] == ["--"]:
@@ -282,12 +615,12 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     mcp_out = os.fdopen(os.dup(1), "wb", buffering=0)
     os.dup2(2, 1)
     sys.stdout = sys.stderr
+    pinned = args.allowlist is not None
     try:
-        if not command:
-            raise QuickstartError("give the server command after --")
-        if not 0 < args.timeout <= 600:
-            raise QuickstartError("--timeout must be between 0 and 600 seconds")
+        _check_wrap_usage(args, command, pinned)
         name = _check_name(args.name)
+        store = _store(args)
+        server = _server(args)
         home = args.home.expanduser().resolve()
         prepare_home(home)
         secrets = read_secrets(secret_file(home, name))
@@ -297,6 +630,9 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     except QuickstartError as exc:
         print(f"pv wrap: {exc}", file=sys.stderr)
         return 2
+    pins = _prepare_pins(home, name, command) if args.pin else None
+    if args.pin and pins is None:
+        return 1
 
     for var in [n for n in os.environ if n.startswith("PV_")]:
         del os.environ[var]
@@ -310,6 +646,14 @@ def cmd_wrap(args: argparse.Namespace) -> int:
 
     try:
         runtime = build_production_runtime(RuntimeConfig.from_env())
+    except (GatewayStartupError, RuntimeError, ValueError, OSError) as exc:
+        print(f"pv wrap: gateway refused to start: {exc}", file=sys.stderr)
+        return 1
+    started = _launch_command(runtime, args, name, command, env, pins)
+    if started is None:
+        return 3
+    command = started
+    try:
         gateway = McpGateway.from_stdio_command(
             runtime,
             config=GatewayConfig(
@@ -332,6 +676,8 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     gateway.wrap_middleware(
         lambda inner: ApprovingMiddleware(inner, home, configured=configured)
     )
+    _wrap_server(gateway, name, server, args.if_server_unreachable)
+    _wrap_store(gateway, name, store)
     unpassed = [
         v for v in PROXY_VARS if os.environ.get(v) and v not in credentials.passthrough
     ]
@@ -341,11 +687,7 @@ def cmd_wrap(args: argparse.Namespace) -> int:
             "if it needs the network through a proxy, add --pass-env for each",
             file=sys.stderr,
         )
-    print(
-        f"pv wrap: {name} behind PrivateVault; decisions in "
-        f"{env['PV_DB_PATH']}; {len(secrets)} credential(s) for the server only",
-        file=sys.stderr,
-    )
+    print(_started_line(name, env, server, len(secrets)), file=sys.stderr)
     try:
         serve_stdio(gateway, client_out=mcp_out)
     except FramingProtocolError as exc:

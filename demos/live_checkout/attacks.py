@@ -58,9 +58,9 @@ from demos.live_checkout.approvals import ApprovalInbox  # noqa: E402
 from demos.live_checkout.bootstrap import bootstrap  # noqa: E402
 from demos.live_checkout.refunds import RefundLedger, load_queue  # noqa: E402
 
-SERVICES = ("privatevault", "gate", "payments_api")
-HEALTH = {"privatevault": "/ready", "gate": "/_health", "payments_api": "/_health"}
-PORT_KEY = {"privatevault": "privatevault", "gate": "gate", "payments_api": "payments"}
+SERVICES = tuple(name for name, _, _ in cfg.SERVICES)
+HEALTH = {name: path for name, _, path in cfg.SERVICES if path}
+PORT_KEY = {name: key for name, key, _ in cfg.SERVICES if key}
 
 PASS, FAIL, NOT_PREVENTED = "PASS", "FAIL", "NOT PREVENTED"
 # Things a scenario saw that moved no money but a reader should know.
@@ -165,7 +165,7 @@ def _wait(url: str, timeout_s: float = 60.0) -> None:
 def start_world(run_dir: Path, *, without: tuple[str, ...] = ()) -> World:
     """Bootstrap and start the demo. ``without`` removes settings from the
     shipped ``services.env``, to show what the layer beneath does alone."""
-    ports = _free_ports(("privatevault", "gate", "payments"))
+    ports = _free_ports(tuple(PORT_KEY.values()))
     bootstrap(run_dir, force=True, ports=ports)
     if without:
         env_file = run_dir / "services.env"
@@ -189,10 +189,7 @@ def start_world(run_dir: Path, *, without: tuple[str, ...] = ()) -> World:
                         sys.executable,
                         "-m",
                         f"demos.live_checkout.services.{name}",
-                        "--host",
-                        "127.0.0.1",
-                        "--port",
-                        str(ports[PORT_KEY[name]]),
+                        *cfg.service_args(name, ports),
                         "--run-dir",
                         str(run_dir),
                     ],
@@ -202,7 +199,7 @@ def start_world(run_dir: Path, *, without: tuple[str, ...] = ()) -> World:
                     stderr=subprocess.STDOUT,
                 )
             )
-        for name in SERVICES:
+        for name in HEALTH:
             _wait(f"http://127.0.0.1:{ports[PORT_KEY[name]]}{HEALTH[name]}")
         world.procs.append(
             subprocess.Popen(

@@ -38,7 +38,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 3293+ automated tests, run in CI on every commit
+- 4314+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -231,14 +231,40 @@ What this does **not** claim:
   `xargs rm`, `mv`) are visible in `evidence.shell` but not blocked; that is
   the policy's job (`examples/config/shell-policy.json`).
 
-An ungranted capability returns `require_approval` by default; under
-`PV_SECURE_PROFILE` (or `PV_UNGRANTED_DECISION=block`) it is a hard BLOCK
-that no approval can turn into an ALLOW.
+An ungranted capability is `require_approval` from the authorization level.
+`PV_NO_APPROVER_FALLBACK` has one mode, `deny`, and that is the default.
+Deny keeps the hold: it does not become an allow. The reason says so when
+no approver bundle is pinned. A pinned approver leaves the reason
+unchanged, and a signed approval from that approver is what turns the hold
+into an allow. `allow` and `queue` are not modes. Under `PV_SECURE_PROFILE`
+(or `PV_UNGRANTED_DECISION=block`) the authorization level itself is a hard
+BLOCK that no approval can turn into an ALLOW
+(`tests/test_no_approver_fallback.py::test_the_default_is_deny_and_keeps_the_hold`).
+
+A network URL in an action argument (http, https, ws, wss, ftp, gopher) is
+denied when the target is a private, loopback, link-local, shared
+(`100.64.0.0/10`) or site-local (`fec0::/10`) address, or a cloud-metadata
+address, including decimal, hex and octal IPv4, IPv4 written inside IPv6,
+and the spellings `http:/…` and `http:…`. The host is percent-decoded
+first (`agent_dna/url_guard.py::block_internal_targets`,
+`tests/test_url_guard.py::test_internal_url_targets_are_denied`). Names are
+not resolved on decide, so a hostname that is not a known metadata or
+localhost name is not denied here. `file:` and `postgresql:` are not
+checked. A URL nested deeper than 32 levels is not scanned and that limit
+is not itself a block. A URL inside a larger string, a shell command, and
+a redirect after the decision are not covered. The sealed bound destination
+is the system of record and is not checked
+(`tests/test_url_guard.py::test_a_bound_private_destination_still_allows_and_can_mint`).
+`network.allow_targets` and `network.block_internal_targets: false` are the
+opt-outs.
 
 ## Capability grants
 
-**We do not claim delegation chains or mid-session grant rescoping are
-shipped.** Approval binding is shipped as ADR 0020: a signed, single-use
+**We do not claim mid-session grant rescoping is shipped.** Delegation
+chains are checked on `/v1/decide` when `PV_DELEGATION_FILE` is set; what
+that covers and what it does not is in
+[MULTI-AGENT-SECURITY.md](MULTI-AGENT-SECURITY.md). Approval binding is
+shipped as ADR 0020: a signed, single-use
 `approval_v01` artifact from an operator-pinned approver, bound to the
 exact execution action and subject to separation of duties, turns a policy
 or authorization REQUIRE_APPROVAL into an ALLOW whose permit names the
@@ -247,10 +273,16 @@ approval (`tests/test_approval_bridge.py`,
 approval policy (`PV_APPROVAL_POLICY_FILE`) requires N distinct approvers
 per capability, each holding a listed role, with required roles filled by
 different people; the artifacts are claimed all or none and the permit
-names the set (`tests/test_approval_quorum.py`). Not claimed: approval of
+names the set (`tests/test_approval_quorum.py`). Since ADR 0067 a rule can
+also require, for an action under a delegation chain, one approval from
+someone the policy names for the chain's root, besides its own quorum
+(`tests/multi_agent_security/test_root_approval.py`). Not claimed: approval of
 drift or consensus escalations; roles from SSO/OIDC/SAML or SCIM (roles
-come from the policy file); or detecting one human holding two
-credentials under different principals. What is shipped and tested for grants:
+come from the policy file); detecting one human holding two
+credentials under different principals; an approval that names the chain
+it was given under (it binds the action, and is judged against the chain
+the decision is made under); or stand-ins signed by the root (the policy
+file names them). What is shipped and tested for grants:
 grants with expiry, revocation, and cumulative budget, with failures
 naming their specific condition (e.g. "grant expired," "grant revoked
 by security@corp," "budget exceeded"). Amounts on the grant-budget and
@@ -403,14 +435,24 @@ not terminate TLS. Deploying without TLS in front of it sends keys in
 plaintext. TLS is the deployment's responsibility and we say so
 rather than imply otherwise.
 
-**We do not claim live key installation, revocation, or a secrets
-manager.** Caller-provisioned `new_seed_hex` can produce a verified
-rotation envelope and public metadata. The non-secret new public key
-is bound into the authorized action before the rotation is performed
-(`tests/test_key_rotation_provisioned.py`). That does not install the
-new private key as the active signer, update trust roots, or store
-the seed. Omitted seed fails closed. No filesystem secret store or
-`secret_ref` is shipped.
+**`rotate_and_record` does not install the new seed.**
+Caller-provisioned `new_seed_hex` can produce a verified rotation
+envelope and public metadata
+(`tests/test_key_rotation_provisioned.py`). That path does not make
+the new private key the active signer and does not update
+`PV_TRUSTED_PUBLIC_KEYS`. Omitted seed fails closed.
+
+**Envelope custody stores a wrapped seed.** `agent_dna/envelope_custody.py`
+(ADR 0066) can hold an Ed25519 or ML-DSA-65 seed in a local scrypt
+file, under an AWS KMS data key, or under HashiCorp Vault Transit.
+The file is mode 0600. Rotation keeps every earlier public key, so a
+record signed before the rotation still verifies
+(`tests/test_envelope_custody.py::test_rotation_keeps_old_records_verifiable`).
+Signing unwraps the seed into the process. This is not a key that
+stays inside KMS or Vault, and a host that can read process memory
+can still copy it. The AWS and Vault tests use stand-in clients, not
+live services. Google Cloud KMS envelope wrapping is not wired.
+`PV_SECURE_PROFILE` does not require a `custody:` reference.
 
 **Signing keys can live in AWS KMS or Google Cloud KMS** (ADR 0023,
 `agent_dna/key_custody.py`): the execution signer, the decision receipt
@@ -772,6 +814,16 @@ Residual gaps we explicitly do **not** claim closed:
   configured with; the gateway and dispatcher protect only traffic routed
   through them. Full enforcement depends on the agent having no other way
   to act.
+- **`pv verify` checks a log against keys on the same machine.** `pv up`
+  keeps both seeds in `~/.privatevault`, and `pv verify` pins their public
+  halves and the checkpoint it verified last, from the same folder. It shows
+  the files match their signatures and that the log only grew since the last
+  check; it does not stop someone who can write that folder, who could
+  replace the keys and the kept checkpoint together. Checkpoints held by
+  someone else do: a witness and the publisher, as the live refund demo
+  runs them. The standalone verifier ships in the repository, not the
+  package: installed with `uvx`, `pv verify` prints the command instead of
+  running it (`tests/test_pv_verify.py`).
 - **`pv claude` (ADR 0034) relies on Claude Code's own sandbox.** It covers
   Bash and the processes Bash starts, only when Claude Code is started with
   the settings file, and on Linux only where bubblewrap and socat are
@@ -1006,13 +1058,140 @@ and signature verification.
   interval between fetches is the exposure.
 - It must be kept by a party who cannot rewrite it. A checkpoint fetched
   from the operator together with the export proves only that the two
-  agree. No transparency log or external anchoring is shipped; scheduling
-  the fetch into customer-held storage is the deployment's job.
-- The log head depends on export order. Both stores export in insertion
-  order (`ORDER BY seq`); a store migration that renumbers rows would make
-  old checkpoints unverifiable.
+  agree. Witnesses and the publisher (ADR 0054) are how it leaves the
+  operator's hands; running them is the deployment's job.
+- The log head depends on export order. Both stores export records in the
+  order the log gave them leaves, then any not yet sequenced by seq
+  (ADR 0056). On SQLite that is insertion order; on PostgreSQL a record
+  that committed late follows records numbered after it. A migration that
+  renumbers rows or drops `log_leaves` would make old checkpoints
+  unverifiable.
 - Without `--checkpoint` the verifier prints `completeness : NOT VERIFIED`
   and still returns PASS for a consistent file.
+
+## A checkpoint every second covers decisions only once someone else holds it
+
+`PV_CHECKPOINT_EVERY=1` signs a version 2 checkpoint every second from a
+tree the log keeps as records arrive (ADR 0056); CI's `latency` job shows
+decision latency stays within budget on a 100,000-record log. Limits:
+
+- A scheduled checkpoint shortens the window only when it leaves the
+  operator's hands: the publisher (`--latest --every 1`) to witnesses or
+  create-only storage. Kept only in the log's own database, it proves what
+  any checkpoint fetched from the operator proves.
+- It is off by default. Without it a checkpoint is made only when someone
+  asks, and the window is however often they ask.
+- Each checkpoint lists every agent's chain head, as before. With many
+  agents at one a second, that size is the cost; a round with no new
+  records signs nothing and the publisher publishes each checkpoint once.
+- The latency budget is measured on SQLite, where the sequencer shares the
+  write lock with decisions, on CI runners and a cloud VM, not on your
+  hardware, and with the log in RAM: the disk syncs a round adds are not in
+  the budget, and on a slow disk they can still lengthen the slowest
+  decisions (`tools/latency_guard.py --on-disk` measures them). On
+  PostgreSQL the sequencer does not block inserts, and only correctness is
+  tested there.
+- The first round after upgrading a large log sequences all of it once
+  (100,000 records took 0.67 s here), and SQLite indexes record hashes at
+  first start.
+
+## Post-quantum signatures cover the evidence that leaves the operator, not every artifact
+
+With `PV_RECEIPT_PQ_SIGNING_KEY` set, checkpoints, witness cosignatures,
+export manifests and counterparty acknowledgements carry a hybrid Ed25519 +
+ML-DSA-65 signature (ADRs 0050 and 0057, `tests/test_pq_checkpoint_signatures.py`,
+`tests/test_hybrid_evidence.py`), and with `PV_HYBRID_RECORDS=1` every record
+envelope does too (ADR 0058, `tests/test_hybrid_records.py`). Pinning the
+ML-DSA key id (`verify_records.py --trusted-pq-key-id`) makes both halves
+required, so one stripped back to Ed25519 fails. Limits:
+
+- Only those. Permits, dispatch witnesses, receiver receipts, approvals,
+  revocation lists and backup manifests are Ed25519 only, and so are record
+  envelopes unless `PV_HYBRID_RECORDS=1`; an adversary with a quantum
+  computer could forge any of them individually. What stays protected is a
+  record covered by a hybrid-signed checkpoint that someone other than the
+  operator holds: changing it needs a SHA-256 second preimage.
+- `PV_HYBRID_RECORDS` is off by default and `pv up` leaves it off: verifiers
+  before ADR 0058 and the Claude Code plugin before 0.8.0 refuse a hybrid
+  record. A log switched on part-way has Ed25519-only records before the
+  switch; `--require-hybrid-records` fails on them, and without it the
+  verifier says how many record envelopes were hybrid.
+- The Claude Code plugin checks a hybrid record's Ed25519 half only (the
+  hook runs on the standard library); `pv verify` checks the ML-DSA half.
+- ML-DSA signs in Rust (libcrux-ml-dsa, pre-1.0) when the `pv_runtime` wheel
+  is installed. Its README claims formal verification for parts of the
+  portable and AVX2 code, not the whole scheme; OpenSSL checks every
+  signature before it is used, so one OpenSSL rejects is never stored. CI
+  tests the wheel on x86_64 only: the NEON code (Apple silicon, Graviton) is
+  not tested there. The speed-up is measured on one two-core machine
+  (`tools/bench_record_signing.py`), and a hybrid record still stores
+  14.4 KB per decision against 2.3 KB.
+- An export manifest (`GET /v1/audit/export/signed`, `verify_records.py
+  --manifest`) proves custody from export on: that this file is the one
+  the operator exported, when, and for whom. An operator who rewrote the
+  log before exporting can sign a manifest over the rewritten file; origin
+  and completeness still need the envelopes and checkpoints held elsewhere.
+  The signed export does not include the envelopes, which are fetched as
+  before; a decision arriving between the two downloads makes them
+  disagree, and the verifier fails.
+- Records written after the newest held hybrid checkpoint have Ed25519
+  alone. The fetch interval is the exposure, as for completeness above;
+  the publisher (ADR 0054) makes it the publishing interval.
+- Witnesses (ADR 0054) are as independent as whoever runs them; one
+  PrivateVault runs is independent of the customer's operator, not of
+  PrivateVault. A witness trusts the first tree it sees for a log, and
+  witnesses do not gossip: two shown different histories each stay
+  consistent; only a verifier requiring both on one checkpoint catches the
+  split. The S3 Object Lock sink is tested against the S3 API model, not a
+  live bucket, and does not check that Object Lock is enabled.
+- New checkpoints are signed bound (ADR 0051): both halves sign one message
+  naming the hash and both keys, so a stripped or re-paired signature fails
+  even unpinned. Without `--trusted-pq-key-id`, though, the ML-DSA key is
+  vouched for by the Ed25519 key alone, which a forger holding the Ed25519
+  key can also do; the verifier says the key is NOT PINNED. Checkpoints
+  signed before ADR 0051 are parallel: unpinned, only their Ed25519 half is
+  checked. The counterparty ledger takes ML-DSA pins, and without them
+  learns the key from the first bound checkpoint it holds (ADR 0052); a
+  ledger that learns only after Ed25519 can be forged learns the forger's.
+- By default the ML-DSA key is a seed in the API's environment. It can
+  instead sit in a separate signer process (`unix:`) or an AWS KMS
+  `ML_DSA_65` key (`awskms:`, ADR 0053), which sign without returning it;
+  the AWS path is tested against the KMS API model, not a live key.
+  `custody:` (ADR 0066) is a third option: the seed is wrapped with a
+  KMS data key, Vault Transit, or a local scrypt file, and unwrapped
+  in this process to sign. That wrap does not need KMS to speak
+  ML-DSA. Google Cloud KMS and PKCS#11 HSMs are not wired, the Rust
+  signer refuses to start with a post-quantum key set, and an attacker
+  in the API process can still request signatures while there, so the
+  compromised-signer limit above applies to signing. With `custody:`
+  it also applies to the unwrapped seed in memory.
+- The implementation is OpenSSL's, used through pyca/cryptography. We claim
+  no FIPS 140-3 validation of it, and PrivateVault does no key exchange of
+  its own: post-quantum TLS is a property of the TLS stack, not of this
+  repository (ADR 0055 checks it; see below).
+
+## Post-quantum TLS is checked where TLS ends in the runtime, not everywhere
+
+On OpenSSL 3.5 or later the runtime's TLS offers hybrid ML-KEM
+(X25519MLKEM768) first, and a handshake run inside the process at startup
+shows it (`GET /`, the banner, `PV_REQUIRE_PQ_TLS=1`; ADR 0055). That is the
+extent of the claim:
+
+- TLS that ends at an ingress controller or a cloud load balancer in front
+  of the API is outside the process. The self-test says nothing about it;
+  check it with `tools/check_pq_tls.py`.
+- A peer without ML-KEM gets classical key exchange, and the runtime cannot
+  tell per connection (Python 3.12 has no API for the negotiated group).
+  `PV_REQUIRE_PQ_TLS=1` proves the runtime offers and accepts ML-KEM, not
+  that every connection used it.
+- An OpenSSL configuration that lists only ML-KEM groups removes classical
+  ECDHE, but Python's default client still offers TLS 1.2 DHE suites; we do
+  not claim a classical fallback is impossible.
+- The self-test uses the library's default contexts. It stands for the
+  runtime's contexts only while none chooses its own groups (a test
+  enforces this), and not for a client a third-party SDK builds itself.
+- Certificates, and so authentication, stay classical. The OpenSSL
+  implementation of ML-KEM carries no FIPS 140-3 validation claim from us.
 
 ## Role-based influence control is not on the /v1/decide path
 
@@ -1173,3 +1352,245 @@ given; the mint response lists it under `caller_asserted`.
   measured throughput at scale: `/v1/verify`, exports and backups still
   read the whole ledger on purpose, and no multi-host load test has been
   run.
+
+## MCP Control (ADR 0059)
+
+`pv wrap --allowlist` starts an MCP server only if a list signed by a trusted
+issuer, and in force, approves it and its files on disk have the fingerprint
+they were approved with (`tests/test_mcp_control.py`). Limits:
+
+- It holds on the managed launch path only: where Claude Code starts servers
+  through `pv wrap --allowlist` because managed settings fix it, and
+  developers cannot write to the approved folders, the list or the trust
+  file. Someone with administrator rights, or another way to start a program,
+  is outside it. The demo does not configure Claude Code's managed settings.
+- The files are fingerprinted, then the server starts: a change in between is
+  not caught unless the folder is write-protected.
+- The command's program is pinned by path, with its fingerprint recorded, not
+  checked; files the command reads from outside its folder are not covered.
+- Approval fixes which files run, not what they do: no vulnerability or
+  behavior scan is run. A remote MCP server's code is not covered by
+  approving its URL.
+- The report covers one machine's ledgers. Which machines stopped reporting,
+  and rollout through device management, are not built.
+- The fingerprint is of the folder as installed: two installs of one package
+  can differ, so approve the folder you distribute.
+
+## pv pin (ADR 0060)
+
+`pv wrap --pin` starts an MCP server only from the read-only folder pv
+installed it into, with the command it was pinned with
+(`tests/test_mcp_pins.py`). Limits:
+
+- Trust on first use: the first install is trusted as found. A package that
+  was already malicious when first pinned runs, as pinned.
+- The pin list's signing keys are in the developer's own account. Anything
+  that runs as the developer can re-pin; pins stop silent updates and
+  tampering by other accounts, not a compromised account.
+- It holds where servers are started with `pv wrap --pin`. A server started
+  another way is not checked.
+- pv installs `npx` and `uvx` servers only; other commands are pinned by a
+  folder the developer names (`--artifact`), and remote servers, `docker
+  run`, `pnpm dlx` and `bunx` are not pinned.
+- Install scripts are off by default; with `--allow-scripts` they run, as the
+  developer, before anything is pinned.
+- Reproducible installs are shown for npm and uv on one machine and one
+  folder layout. Different registries, mirrors or interpreters install
+  different files, and so pin different fingerprints.
+
+## The fingerprint log (ADR 0061)
+
+With a log named (`pv pin log`), every npm package in a pinned server's tree
+is checked against what the log recorded from the public registry, with a
+signed checkpoint, an inclusion proof and a consistency proof
+(`tests/test_fingerprint_log.py`). Limits:
+
+- It shows a machine got the same bytes as everyone else, not that the bytes
+  are safe: a version malicious when published is recorded as published.
+- The log fetches from one vantage point. A registry that serves the log bad
+  bytes first has them recorded.
+- PyPI packages are not in the log; `uvx` servers are marked "not checked".
+- The log learns which public packages a machine installs. Packages from
+  other registries and scopes named private are never looked up.
+- Witnesses countersign the log's checkpoints, but clients do not yet
+  require their countersignatures.
+- No public log is configured by default; whoever runs one holds its keys.
+
+## The report check page (ADR 0062)
+
+`verify.html` checks a report folder in the browser with the verifier's
+checks 1 to 11, the allowlist check, and the launches the signed records hold
+(`tests/test_browser_check.py`). Limits:
+
+- The same verdict and output as `tools/verify_records.py` is shown on the
+  inputs the tests run (vectors, signed and fuzzed ledgers, crafted
+  signatures), not proven for every input. Known differences: JSON nested
+  more than 900 levels deep, characters newer than Unicode 15.0 in a
+  message, a message Python cannot print to UTF-8, and allowlist, trust or
+  report.json files that only Python's lenient JSON reading accepts.
+- It checks what the folder holds against keys the folder holds, unless the
+  reviewer enters their own. A folder made with keys of its maker's choosing
+  passes on its own keys.
+- Completeness is not checked: the folder has no checkpoint.
+- A page shipped inside a folder can have been replaced by the folder's
+  maker; the published copy, or the reviewer's own, is the one to trust.
+
+## Agent messages (ADR 0063)
+
+A write to a channel pinned in `PV_CHANNELS_FILE` is decided on `/v1/decide`
+as `channel.write`, normalized to NFC, held to its channel's format, and
+recorded as a signed `pv-channel-event/0.1` with contact between the writer
+and every reader (`tests/test_channels.py`). Limits:
+
+- Nothing reads, translates or scores what a message means. A text channel's
+  checks narrow what it can carry: JSON numbers past a limit and strings
+  that are not text are refused, hidden characters and encoded-looking runs
+  are held for a person. Meaning hidden in word choice, spacing or look-alike
+  letters passes, and so do the few bits a joiner inside a script run or one
+  variation selector per character can carry.
+- Only writes that go through the gate are seen. Agents that share a file, a
+  database, memory or any other route can talk without a record; the
+  deployment has to make channel tools the only way agents reach each other.
+- A `vectors` channel is declared, not checked: the gate cannot tell a vector
+  from other bytes.
+- Agents joined by channel contact are one party for maker != checker (with
+  `PV_LINEAGE` on) and for `require_distinct.party`, and nowhere else: the
+  other separation rules still compare identities, and `model`, `provider`
+  and `operator` are still what the operator declared. A party is measured
+  when the approval or quorum is checked; contact after that is not seen.
+- Contact counts every reader a channel names, whether or not it read the
+  message, and a held write that nobody approves. It is about identities: one
+  controller with two keys is two parties unless they write to each other
+  through the gate.
+- Kept messages (`"keep": "bytes"`) are message content, kept for `keep_days`
+  in the decision store's database and protected only as well as it is; the
+  gate adds no encryption. They are deleted at startup, at least hourly while
+  the gate runs and before any read, so one can outlive `kept_until` by up to
+  an hour on disk, never in a read. Backups hold them too: restoring a backup
+  taken before an erasure brings that message back until it expires, so
+  erase it again after a restore.
+- Hidden-character rules follow the Unicode version of the Python running
+  the gate: a character newer than that is unassigned to it, and held.
+
+## The only path between agents (ADR 0065)
+
+A message carries its signed decision, and a receiver accepts it only with
+that permit, once, for exactly those bytes; A2A goes through a gateway,
+hand-offs and stores through decisions, agent pods are confined to the
+gateways, and `pv channels coverage` matches deliveries to decisions
+(`tests/test_a2a.py`, `tests/test_coverage.py`). Limits:
+
+- It is the only path only where every piece is deployed. Agents that share
+  a process, a filesystem, a database credential or a network route the
+  operator left open can still talk without a record. The NetworkPolicy
+  confines only the pods it selects, and only on a cluster whose network
+  plugin enforces NetworkPolicy.
+- Hand-offs inside one process (Claude Code subagents, the framework
+  adapters) are decided and recorded, but there is no separate receiver to
+  check a permit: code in the same process can hand an object over
+  directly. The OpenAI Agents SDK, CrewAI and Google ADK adapters are
+  tested against stand-ins with the shape of each framework's documented
+  hook, not against the frameworks; LangGraph runs for real where it is
+  installed.
+- The coverage report covers receivers that keep receipts. A message to an
+  agent that runs no receiver, or one whose operator deleted the receiver's
+  whole ledger, is not in it. It verifies receipts against the receiver
+  keys you pin; unpinned, it says so and uses the key in the export.
+- Only the JSON-RPC binding of A2A goes through the gateway; the agent card
+  it serves drops other transports. A held message or answer is not
+  delivered later by itself.
+- The TypeScript receiver verifies Ed25519 decision signatures only, and
+  refuses a hybrid Ed25519 + ML-DSA-65 envelope; integers past 2^53 lose
+  precision in its parsed body (the decided text keeps them).
+- Each message and answer costs a decision round trip, and A2A a gateway
+  hop; no latency figure is claimed for either.
+
+## Decoys on the agent's path (ADR 0068)
+
+Values the bank owns are planted where agents look, unique to each place and
+kept as keyed hashes in a sealed registry; on `/v1/decide`, before the
+engine, a use of one in any field an agent supplies, or a read by an agent
+with no reason to read its store, refuses the action before it runs and
+suspends the agent in the same request, with the reply any suspended agent
+gets; sightings from the payout simulator and the bank's systems answer
+`202 {}` and are recorded as signed events with a report draft for review
+(`tests/test_decoys.py`, `tests/test_decoy_matching.py`,
+`tests/test_decoys_api.py`, `tests/test_decoy_simulator.py`,
+`tests/test_decoy_lab.py`). In the lab, on a two-core machine with
+PrivateVault in-process on SQLite, a payout call carrying the planted key
+was refused a median 3.6 to 4.0 ms after it was sent, the agent's
+suspension written by 2.1 to 2.2 ms (timed once the write had returned;
+four runs on one day, and 2.7 ms for the refusal on another), with
+`examples/decoy_lab/payout_demo.py --measure 50`. `pv wrap --server`
+decides every call on the server, so a suspended agent is refused through it
+and a planted value in a call trips the tripwire (`tests/test_wrap_server.py`).
+Not claimed:
+
+- Detecting a theft as it happens. A database dump, a file copy or an
+  export is invisible until a planted value is used through PrivateVault or
+  reported as a sighting, and how soon that is depends on how many decoys
+  are planted: in the lab, with one decoy in 21 records, the attacker
+  reached a few real leads before the first.
+- Seeing what a read returns. The tripwire checks what an agent sends, not
+  the results it gets back: a broad search that returns decoys raises
+  nothing until one of them is used.
+- Matching every rewrite. Reformatting, other scripts' digits, invisible
+  characters, %-encoding, "[at]", base64 and hex once, and values split
+  across fields are matched; a value encrypted, spelled out in words,
+  reversed or glued to other digits is not, until it is used.
+- That reading a planted value raises anything. Opening the file a planted
+  key sits in, or dumping a store, is not an event.
+- Detection outside `/v1/decide`. `pv wrap` without `--server`, the HTTPS
+  egress gateway and the connector middleware decide on their own machine:
+  a planted value used through them is neither refused nor recorded, and a
+  suspension reaches them only through a database they share with the
+  server. With `--server`, a call the server holds for approval cannot be
+  approved through `pv wrap`, and while the server cannot be reached calls
+  are refused, or decided here without its checks if the operator chose
+  that. Mail, SMS and payment systems must post their own sightings; none is
+  integrated.
+- That a payout made outside PrivateVault is blocked. The planted key used
+  directly reaches the payout simulator, which answers like a payout API,
+  moves no money because it holds none, and records the attempt; nobody is
+  suspended for it.
+- Speed anywhere but the lab. The milliseconds above were measured in one
+  process and move with the machine's load; a network, PostgreSQL and a
+  bank's own systems add their time, and none of it has been measured
+  there. A sighting is recorded only when its reporter sends it; the time
+  the reporter says it saw it is the reporter's clock, not checked. The
+  lab's own seconds time its script, pauses included, not PrivateVault.
+- That every receiver stops a suspended agent. Permits minted before the
+  suspension are refused by the dispatcher and by receivers that check the
+  signed revocation list; a receiver that does not check it accepts them
+  until they expire.
+- That a suspended agent cannot guess why. Its replies name no trap, but an
+  agent suspended right after using a value can suspect that value. A quiet
+  stop is a plain refusal but not an ordinary one, and a quiet agent sees
+  which of its actions are stopped while the rest go through: taken over, it
+  can learn up to its hourly cap of decoys before an incident opens.
+- That decoys cannot be told apart. They are as believable as the sources
+  the bank gives them; the lab's filtering attacker, which ranks rows by how
+  unusual they look, does no better than chance in either direction against
+  decoys drawn the bank's way (AUC 0.51 per store on 2,000 real and 100
+  planted rows, where chance lands between 0.47 and 0.53), but it is one
+  attacker, and the payout simulator's realism has been checked by tests,
+  not by an attacker.
+- That the event chain shows deletions by itself. Deleting the newest events
+  leaves a valid shorter chain; only a head kept elsewhere shows it.
+- That the registry stays secret if the decoy key leaks. Whoever holds the
+  key can open the registry and test values offline; the remedy is a new key
+  and registry, replanted.
+- That planting is lawful or allowed for a given bank or payment rail.
+  Whether NPCI rules allow decoy UPI IDs has not been checked, and a bank's
+  security, legal and compliance teams decide where decoys may go.
+- That the report draft matches CERT-In's current form, or any RBI format.
+  It is a draft from the signed events, for a person to review.
+- That anything recorded is a finding. A report draft is not a filed report
+  and not a finding of fraud or of who is responsible; whether to report,
+  and what, is the bank's decision.
+- That a destination account belongs to whoever made the attempt, or to a
+  mule. It is the account an attempted payout named; who holds it, and why,
+  is for the bank to establish.
+- That the lab reproduces the Group-IB case. It follows the case's public
+  outline with a script, not its steps and not a language model, and has
+  not been run against open-source attack agents.

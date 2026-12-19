@@ -446,6 +446,21 @@ def sealed_delegation(reason: Any) -> dict[str, Any] | None:
     return sealed
 
 
+def chain_root(reason: Any) -> str | None:
+    """Whom a decision made under a chain acts for: the pinned root that
+    signed the chain's first link, read from the seal (ADR 0067).
+
+    None when the decision ran under no chain. Raises ValueError when a seal
+    is present but unreadable, as ``sealed_delegation`` does.
+    """
+    sealed = sealed_delegation(reason)
+    if sealed is None:
+        return None
+    if not sealed["parties"]:
+        raise ValueError("sealed delegation names no parties")
+    return str(sealed["parties"][0])
+
+
 _SKIPPED = GateVerdict(checked=False, refused=False)
 
 

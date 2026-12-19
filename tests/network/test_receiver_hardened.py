@@ -33,6 +33,11 @@ Claims -> tests:
   - The image runs serve.py, and the entrypoint hands the TLS key and the
     revocation API key to the gate user like the receipt key
     -> test_image_serves_mtls_by_default, test_entrypoint_hands_over_every_secret
+  - PV_REQUIRE_PQ_TLS=1 (ADR 0055) refuses plaintext and a TLS stack without
+    ML-KEM; a value other than 0 or 1 refuses; the start-up summary names the
+    key exchange either way, and the image build checks it
+    -> test_require_pq_tls_needs_tls_and_ml_kem,
+       test_summary_names_the_key_exchange, test_image_build_checks_ml_kem
 """
 
 from __future__ import annotations
@@ -535,3 +540,75 @@ def test_entrypoint_hands_over_every_secret(tmp_path):
             assert path.stat().st_uid == 4242 and path.stat().st_mode & 0o777 == 0o600
     finally:
         shutil.rmtree("/run/pv", ignore_errors=True)
+
+
+# ---- post-quantum TLS (ADR 0055) ---------------------------------------------------
+
+
+def _pq_reports():
+    from agent_dna import pq_tls
+
+    hybrid = pq_tls.Report(
+        openssl="OpenSSL 3.5.4 30 Sep 2025",
+        offered=("X25519MLKEM768", "x25519"),
+        group="X25519MLKEM768",
+    )
+    classical = pq_tls.Report(
+        openssl="OpenSSL 3.0.13 30 Jan 2024", offered=("x25519",), group="x25519"
+    )
+    return pq_tls, hybrid, classical
+
+
+def test_require_pq_tls_needs_tls_and_ml_kem(tmp_path, monkeypatch):
+    pq_tls, hybrid, classical = _pq_reports()
+    env = _hardened(tmp_path, **_revocation(tmp_path), PV_REQUIRE_PQ_TLS="1")
+    with pytest.raises(
+        config.ConfigError, match="needs TLS, and the gate serves plain"
+    ):
+        config.settings_from_env({**env, "PV_RECEIVER_ALLOW_PLAINTEXT": "1"})
+    mtls = {**env, **_tls_files(tmp_path)}
+    monkeypatch.setattr(pq_tls, "self_test", lambda: classical)
+    with pytest.raises(config.ConfigError) as refused:
+        config.settings_from_env(mtls)
+    assert str(refused.value).startswith("PV_REQUIRE_PQ_TLS=1, but OpenSSL 3.0.13")
+    assert "offers no ML-KEM group" in str(refused.value)
+    monkeypatch.setattr(pq_tls, "self_test", lambda: hybrid)
+    assert config.settings_from_env(mtls).require_pq_tls is True
+    with pytest.raises(config.ConfigError, match="PV_REQUIRE_PQ_TLS must be 0 or 1"):
+        config.settings_from_env({**mtls, "PV_REQUIRE_PQ_TLS": "2"})
+
+
+def test_summary_names_the_key_exchange(tmp_path, monkeypatch):
+    pq_tls, hybrid, classical = _pq_reports()
+    env = _hardened(tmp_path, **_revocation(tmp_path), **_tls_files(tmp_path))
+    monkeypatch.setattr(pq_tls, "self_test", lambda: hybrid)
+    required = config.settings_from_env({**env, "PV_REQUIRE_PQ_TLS": "1"})
+    assert (
+        "  key exchange         X25519MLKEM768 (hybrid ML-KEM) in a self-test "
+        "handshake; required (ADR 0055)"
+    ) in config.describe(required, config.build_gate(required))
+    monkeypatch.setattr(pq_tls, "self_test", lambda: classical)
+    settings = config.settings_from_env(env)
+    assert (
+        "  key exchange         classical only: OpenSSL 3.0.13 30 Jan 2024 offers "
+        "no ML-KEM group (ADR 0055)"
+    ) in config.describe(settings, config.build_gate(settings))
+    demo = config.settings_from_env(
+        {
+            **_hardened(tmp_path, **_revocation(tmp_path)),
+            "PV_RECEIVER_ALLOW_PLAINTEXT": "1",
+        }
+    )
+    assert "  key exchange         none: PLAINTEXT\n" in config.describe(
+        demo, config.build_gate(demo)
+    )
+
+
+def test_image_build_checks_ml_kem():
+    for dockerfile in (KIT / "Dockerfile", KIT.parents[1] / "Dockerfile"):
+        text = dockerfile.read_text()
+        check = 'RUN if [ "$PV_PQ_TLS_CHECK" = 1 ]; then python -m agent_dna.pq_tls --require; fi'
+        assert "ARG PV_PQ_TLS_CHECK=1" in text and check in text, dockerfile
+        assert text.index(check) > text.index(
+            "COPY --chown=privatevault:privatevault agent_dna/"
+        )

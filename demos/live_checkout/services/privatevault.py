@@ -6,6 +6,10 @@ Configuration comes from ``services.env`` in the run directory (written by
 ``bootstrap.py``) or from the process environment under Docker. The app is
 ``api.server.app`` unchanged; the wrapper only reads what goes by on
 ``/v1/decide`` and ``/v1/authorize`` and prints one line per call.
+
+The decision log's two signing seeds come from ``decision.key`` and
+``decision-pq.key`` (owner-only files) into this process alone, so
+``services.env``, which every service reads, carries no secret.
 """
 
 from __future__ import annotations
@@ -87,7 +91,26 @@ def observed(
     )
 
 
+# setting -> the run directory file holding it (a 64-hex seed)
+SIGNING_KEY_FILES = {
+    "PV_RECEIPT_SIGNING_KEY": "decision.key",
+    "PV_RECEIPT_PQ_SIGNING_KEY": "decision-pq.key",
+}
+
+
+def load_signing_keys(run_dir: Path) -> list[str]:
+    """Set each signing key from its file unless already set; the names set."""
+    loaded = []
+    for name, filename in SIGNING_KEY_FILES.items():
+        path = run_dir / filename
+        if not os.environ.get(name) and path.exists():
+            os.environ[name] = path.read_text(encoding="utf-8").strip()
+            loaded.append(name)
+    return loaded
+
+
 def build_app() -> Any:
+    load_signing_keys(cfg.run_dir())
     missing = [name for name in REQUIRED if not os.environ.get(name)]
     if missing:
         raise SystemExit(
@@ -105,6 +128,17 @@ def build_app() -> Any:
     if quiet:
         logging.getLogger("pv.api").setLevel(logging.WARNING)
     return EventLog(server.app, observed)
+
+
+def _mldsa_backend() -> str | None:
+    """The ML-DSA code that will sign: Rust (libcrux, and which CPU path)
+    when pv_runtime is installed, else OpenSSL (ADR 0058)."""
+    seed = os.environ.get("PV_RECEIPT_PQ_SIGNING_KEY")
+    if not seed:
+        return None
+    from agent_dna.pq_signing import MLDSASigner
+
+    return MLDSASigner(seed).backend
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -127,6 +161,26 @@ def main(argv: list[str] | None = None) -> int:
         policy=os.environ["PV_POLICY_FILE"],
         approvers=os.environ["PV_APPROVER_TRUST_BUNDLE"],
         auth="api-key",
+        signing=(
+            "Ed25519+ML-DSA-65"
+            if os.environ.get("PV_RECEIPT_PQ_SIGNING_KEY")
+            else "Ed25519"
+            if os.environ.get("PV_RECEIPT_SIGNING_KEY")
+            else None
+        ),
+        records=(
+            "Ed25519+ML-DSA-65"
+            if os.environ.get("PV_HYBRID_RECORDS") == "1"
+            and os.environ.get("PV_RECEIPT_PQ_SIGNING_KEY")
+            else None
+        ),
+        mldsa=_mldsa_backend(),
+        checkpoints=(
+            f"every {os.environ['PV_CHECKPOINT_EVERY']}s"
+            if os.environ.get("PV_CHECKPOINT_EVERY")
+            else None
+        ),
+        log=os.environ.get("PV_LOG_ORIGIN"),
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0

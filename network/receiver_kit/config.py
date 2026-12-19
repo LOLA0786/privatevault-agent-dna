@@ -20,7 +20,8 @@ unless a fresh signed revocation list is installed. Each relaxation is an
 explicit flag for a local demo: ``PV_RECEIVER_ALLOW_PLAINTEXT=1``,
 ``PV_RECEIVER_REQUIRE_PRESENTER=0``, ``PV_RECEIVER_ALLOW_NO_REVOCATION=1``,
 ``PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY=1``.
-The ledger is SQLite: run one receiver host.
+The ledger is SQLite: run one receiver host. ``PV_REQUIRE_PQ_TLS=1`` refuses
+to start unless the gate's TLS negotiates ML-KEM (ADR 0055).
 
 Business transaction keys (ADR 0030): ``PV_RECEIVER_TRANSACTION_KEYS`` is a
 JSON object from ``"METHOD PATH"`` to the dotted body field that identifies
@@ -49,6 +50,7 @@ from typing import Any
 
 from nacl.signing import SigningKey
 
+from agent_dna import pq_tls
 from agent_dna.authority_v01 import (
     CANONICALIZATION,
     TRUST_SPEC,
@@ -292,6 +294,8 @@ class GateSettings:
     # Tolerated clock difference with the permit issuer, applied to both
     # ends of a permit's window (0..30 s; ADR 0044). 0 unless set.
     clock_skew_seconds: int = 0
+    # ADR 0055: refuse to start unless the gate's TLS negotiates ML-KEM.
+    require_pq_tls: bool = False
 
     @property
     def mtls(self) -> bool:
@@ -498,6 +502,19 @@ def _clock_skew(env: Mapping[str, str]) -> int:
     return int(raw)
 
 
+def _ledger_path(env: Mapping[str, str]) -> Path:
+    raw = _require(env, "PV_LEDGER_PATH")
+    if "://" in raw:
+        # Path() would fold the URL into a local file name and the gate would
+        # run on a private SQLite ledger while the operator believed it shared.
+        # The value is not echoed: a database URL usually carries a password.
+        raise ConfigError(
+            "PV_LEDGER_PATH is a file path; it looks like a database URL, which "
+            "would be read as a local file name rather than a shared ledger"
+        )
+    return Path(raw)
+
+
 def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
     source = os.environ if env is None else env
     bundle_file = source.get("PV_TRUST_BUNDLE_FILE", "").strip()
@@ -519,7 +536,7 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         receipt_key_file=_key_ref(_require(source, "PV_RECEIPT_KEY_FILE")),
         receipt_key_id=_require(source, "PV_RECEIPT_KEY_ID"),
         upstream=_require(source, "PV_UPSTREAM"),
-        ledger_path=Path(_require(source, "PV_LEDGER_PATH")),
+        ledger_path=_ledger_path(source),
         allow_http_upstream=_flag(source, "PV_ALLOW_HTTP_UPSTREAM"),
         unprotected_operations=tuple(
             part.strip()
@@ -537,6 +554,7 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         or None,
         allow_no_transaction_key=_flag(source, "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY"),
         clock_skew_seconds=_clock_skew(source),
+        require_pq_tls=_flag(source, pq_tls.REQUIRE_ENV),
         **_tls_settings(source),
         **_revocation_settings(source),
     )
@@ -544,7 +562,38 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
     # file that cannot be loaded or disagrees with the issuer values refuses
     # to start the gate.
     _ = settings.trust_bundle
+    _check_post_quantum_tls(settings)
     return settings
+
+
+def _check_post_quantum_tls(settings: GateSettings) -> None:
+    """ADR 0055: with PV_REQUIRE_PQ_TLS=1 the gate starts only if it serves
+    TLS and a handshake inside this process negotiates an ML-KEM group."""
+    if not settings.require_pq_tls:
+        return
+    if not settings.mtls:
+        raise ConfigError(
+            f"{pq_tls.REQUIRE_ENV}=1 needs TLS, and the gate serves plain HTTP "
+            "(PV_RECEIVER_ALLOW_PLAINTEXT=1)"
+        )
+    reason = pq_tls.problem(pq_tls.self_test())
+    if reason:
+        raise ConfigError(f"{pq_tls.REQUIRE_ENV}=1, but {reason}")
+
+
+def key_exchange_line(settings: GateSettings) -> str:
+    """What the gate's TLS negotiates, for the startup summary."""
+    if not settings.mtls:
+        return "none: PLAINTEXT"
+    report = pq_tls.self_test()
+    reason = pq_tls.problem(report)
+    if reason is None:
+        line = f"{pq_tls.describe_group(report)} in a self-test handshake"
+    elif not report.ml_kem_offered:
+        line = f"classical only: {report.openssl} offers no ML-KEM group"
+    else:
+        line = f"NOT post-quantum: {reason}"
+    return line + ("; required" if settings.require_pq_tls else "") + " (ADR 0055)"
 
 
 def build_gate(settings: GateSettings) -> ReceiverGate:
@@ -606,6 +655,7 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
             if settings.mtls
             else "off: PLAINTEXT, local demo only (presenters cannot be authenticated)"
         ),
+        f"  key exchange         {key_exchange_line(settings)}",
         f"  presenter            {'required' if settings.require_presenter else 'checked when a permit binds one'}",
         "  revocation list      "
         + (

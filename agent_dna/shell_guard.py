@@ -588,6 +588,8 @@ class _Acc:
     # NAME=value assignments seen so far in this command, so "F=.env; cat $F"
     # is judged as "cat .env" (red team 2026-10-23, F5).
     assigned: dict[str, str] = field(default_factory=dict)
+    path_args: list[str] = field(default_factory=list)
+    git_remote: bool = False
 
     def note_exe(self, name: str) -> None:
         if name not in self.executables:
@@ -1635,6 +1637,187 @@ def _has_inline_flag(name: str, args: list[str]) -> bool:
     return False
 
 
+# ---------------------------------------------------------------- writes and zones
+# Programs that write the files they are given. Only redirections used to
+# count, so "sort -o", "uniq IN OUT" and "find -fprintf" wrote outside the
+# project in silence where the Write tool asks a person (audit, edge H2).
+_WRITES_EVERY_OPERAND = frozenset(
+    {"tee", "touch", "truncate", "mkdir", "rmdir", "rm", "unlink", "shred"}
+)
+_WRITES_AFTER_FIRST = frozenset({"chmod", "chown", "chgrp"})
+_WRITES_LAST_OPERAND = frozenset({"cp", "mv", "install", "ln"})
+_FIND_WRITERS = frozenset({"-fprint", "-fprint0", "-fprintf", "-fls"})
+# git subcommands that reach another machine. Pushing to a URL used to count
+# as local work, so a repository could be sent anywhere unasked (audit, edge
+# M1). A named remote ("git push origin main") is the user's own and stays
+# quiet; naming a URL, or pointing a remote at one, is network.
+_GIT_REMOTE = frozenset(
+    {"push", "pull", "fetch", "clone", "ls-remote", "send-email", "request-pull"}
+)
+_GIT_URL = re.compile(r"://|^[\w.+-]+@[\w.-]+:|^[\w-]+(\.[\w-]+)+:")
+# a target the shell decides only when it runs: a variable, a glob, ~user
+_UNRESOLVED_PATH = re.compile(r"[$`*?\[{]|^~[^/]")
+
+
+def _operands(args: list[str]) -> list[str]:
+    out: list[str] = []
+    options_ended = False
+    for arg in args:
+        if not options_ended and arg == "--":
+            options_ended = True
+        elif options_ended or not arg.startswith("-") or arg == "-":
+            out.append(arg)
+    return out
+
+
+def _option_values(args: list[str], short: str, long_: str) -> list[str]:
+    values: list[str] = []
+    for i, arg in enumerate(args):
+        if arg in (short, long_):
+            if i + 1 < len(args):
+                values.append(args[i + 1])
+        elif arg.startswith(long_ + "="):
+            values.append(arg.split("=", 1)[1])
+        elif (
+            arg.startswith(short) and not arg.startswith("--") and len(arg) > len(short)
+        ):
+            values.append(arg[len(short) :])
+    return values
+
+
+def _write_targets(name: str, args: list[str]) -> list[str]:  # noqa: C901 - one branch per program
+    """The files a program writes, from its arguments (over-approximated)."""
+    operands = _operands(args)
+    if name in _WRITES_EVERY_OPERAND:
+        return operands
+    if name in _WRITES_AFTER_FIRST:
+        return operands[1:]
+    if name in _WRITES_LAST_OPERAND:
+        directory = _option_values(args, "-t", "--target-directory")
+        return directory or (operands[-1:] if len(operands) >= 2 else [])
+    if name == "dd":
+        return [arg[3:] for arg in args if arg.startswith("of=")]
+    if name == "sort":
+        return _option_values(args, "-o", "--output")
+    if name == "uniq":
+        return operands[1:2]
+    if name == "find":
+        targets = [
+            args[i + 1] for i, arg in enumerate(args[:-1]) if arg in _FIND_WRITERS
+        ]
+        if "-delete" in args:
+            starts: list[str] = []
+            for arg in args:
+                if arg.startswith(("-", "(", "!")):
+                    break
+                starts.append(arg)
+            targets += starts or ["."]
+        return targets
+    if name in {"sed", "perl"} and any(
+        arg == "-i" or arg.startswith(("-i", "--in-place")) for arg in args
+    ):
+        return operands[1:]
+    if name == "curl":
+        return _option_values(args, "-o", "--output")
+    if name == "wget":
+        return _option_values(args, "-O", "--output-document")
+    if name == "tar":
+        targets = _option_values(args, "-C", "--directory")
+        bundle = args[0].lstrip("-") if args and not args[0].startswith("--") else ""
+        if "c" in bundle or "--create" in args:
+            targets += _option_values(args, "-f", "--file")
+            if "f" in bundle and len(args) > 1 and not args[0].startswith("-f"):
+                targets.append(args[1])
+        return targets
+    return []
+
+
+def _note_paths(name: str, argv: list[str], acc: _Acc) -> None:
+    """Record the paths a command names, and the files it would write."""
+    for tok in argv[1:]:
+        if tok.startswith("-"):
+            if "=" not in tok:
+                continue
+            tok = tok.split("=", 1)[1]
+        if "://" not in tok and ("/" in tok or tok.startswith((".", "~"))):
+            acc.path_args.append(_expand_vars(tok, acc))
+    acc.writes_files.extend(
+        _expand_vars(target, acc) for target in _write_targets(name, argv[1:])
+    )
+
+
+def _git_reaches_a_url(argv: list[str]) -> bool:
+    """A git command that sends to, or fetches from, an address it names."""
+    i = 1
+    while i < len(argv) and argv[i].startswith("-"):
+        i += 2 if argv[i] == "-c" or argv[i] in _GIT_OPTS_WITH_ARG else 1
+    if i >= len(argv):
+        return False
+    sub, operands = argv[i], _operands(argv[i + 1 :])
+    names_url = any(_GIT_URL.search(op) for op in operands)
+    if sub in _GIT_REMOTE:
+        return names_url
+    if sub == "remote":
+        return bool(operands) and operands[0] in {"add", "set-url"} and names_url
+    if sub == "config":
+        return names_url and any(
+            op.startswith("remote.") and op.endswith(".url") for op in operands
+        )
+    return False
+
+
+def _path_zone(path: str, cwd: Any) -> str:  # noqa: C901 - one check per zone, as the hook's zone_of
+    """Where a path a shell command names points, judged as the Claude Code
+    hook judges a Write tool's path: PrivateVault's own state, Claude Code or
+    git configuration, credentials, outside the project, or the project; or
+    "unresolved" when the shell decides the target only when it runs."""
+    if not path or _UNRESOLVED_PATH.search(path):
+        return "unresolved"
+    project_dir = cwd if isinstance(cwd, str) and cwd.startswith("/") else None
+    expanded = os.path.expanduser(path)
+    if not expanded.startswith("/"):
+        if project_dir is None:
+            return "unresolved"
+        expanded = posixpath.join(project_dir, expanded)
+    places = _as_written_and_real(_lexical(expanded))
+
+    def roots(where: str) -> list[str]:
+        return _as_written_and_real(_lexical(os.path.expanduser(where)))
+
+    def under(place: str, root: str) -> bool:
+        return place == root or place.startswith(root.rstrip("/") + "/")
+
+    homes = roots("~/.privatevault") + (
+        roots(os.environ["PV_HOME"]) if os.environ.get("PV_HOME") else []
+    )
+    if any(under(place, root) for place in places for root in homes):
+        return "privatevault"
+    claude = roots(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
+    project = roots(project_dir) if project_dir else []
+    for place in places:
+        if any(under(place, root) for root in claude) or any(
+            under(place, posixpath.join(root, ".claude"))
+            or place == posixpath.join(root, ".mcp.json")
+            for root in project
+        ):
+            return "claude-config"
+        if ".git" in place.split("/")[:-1]:
+            return "git-internals"
+    home = os.path.expanduser("~")
+    if any(
+        _SENSITIVE.search(place)
+        or _SENSITIVE_PATTERN.search(place)
+        or _home_or_above(place, home)
+        for place in places
+    ):
+        return "credentials"
+    if not project or not all(
+        any(under(place, root) for root in project) for place in places
+    ):
+        return "outside-project"
+    return "project"
+
+
 def _analyze_argv(argv: list[str], acc: _Acc, depth: int) -> None:  # noqa: C901
     if depth > MAX_DEPTH:
         raise _UnparseableError("nesting exceeds limit")
@@ -1649,6 +1832,7 @@ def _analyze_argv(argv: list[str], acc: _Acc, depth: int) -> None:  # noqa: C901
     acc.note_exe(name)
     _note_glued_directory(name, argv, acc)
     _note_followed_links(name, argv, acc)
+    _note_paths(name, argv, acc)
 
     if name == "uv":
         _uv(argv, acc, depth)
@@ -1658,6 +1842,8 @@ def _analyze_argv(argv: list[str], acc: _Acc, depth: int) -> None:  # noqa: C901
         return
     if name == "git":
         _git(argv, acc, depth)
+        if _git_reaches_a_url(argv):
+            acc.git_remote = True
 
     if name in WRAPPERS:
         if name == "busybox" and len(argv) > 1:
@@ -1951,6 +2137,8 @@ def analyze_shell_arguments(arguments: Mapping[str, Any] | None) -> dict[str, An
     acc = _Acc()
     error: str | None = None
     form = None
+    write_zones: list[str] = []
+    path_zones: list[str] = []
     pins: dict[str, Any] = {
         "files": {},
         "tokens": {},
@@ -1997,13 +2185,30 @@ def analyze_shell_arguments(arguments: Mapping[str, Any] | None) -> dict[str, An
             # a recursive reader pointed at, or run from, a home directory
             # or a directory that contains one
             sensitive_reads.append("~")
+        # Zones of the files the command writes and of every path it names,
+        # judged from the parsed command: quoting, escaping and assigned
+        # variables are already resolved here, unlike in the raw text the
+        # Claude Code hook's "touches" scans (audit, edge H1).
+        # variables assigned earlier in the command are resolved first, so
+        # "T=~/.privatevault/policy.json; cat p > $T" names what it writes
+        written = [_expand_vars(path, acc) for path in dict.fromkeys(acc.writes_files)]
+        write_zones = sorted({_path_zone(path, caller) for path in written})
+        named_paths = [
+            _expand_vars(path, acc) for path in acc.path_args + reads
+        ] + written
+        named = {_path_zone(path, caller) for path in dict.fromkeys(named_paths)}
+        if isinstance(caller, str) and caller.startswith("/"):
+            here = _path_zone(caller, None)
+            if here in {"privatevault", "claude-config", "git-internals"}:
+                named.add(here)  # a relative path from inside it names it too
+        path_zones = sorted(named)
     finally:
         _PINS.reset(reset)
     pinned = [
         {**info, "tokens": sorted(set(pins["tokens"].get(real, [])))}
         for real, info in sorted(pins["files"].items())
     ]
-    network = any(e in NETWORK for e in acc.executables)
+    network = any(e in NETWORK for e in acc.executables) or acc.git_remote
     return {
         "parse_ok": error is None,
         "error": error,
@@ -2019,6 +2224,8 @@ def analyze_shell_arguments(arguments: Mapping[str, Any] | None) -> dict[str, An
         or any(e in DESTRUCTIVE or e.startswith("mkfs") for e in acc.executables),
         "reads_files": reads,
         "writes_files": list(dict.fromkeys(acc.writes_files)),
+        "write_zones": write_zones,
+        "path_zones": path_zones,
         "touches_sensitive": bool(acc.sensitive_args or sensitive_reads),
         "secret_egress": network and bool(acc.sensitive_args or sensitive_reads),
         "script_secret": list(dict.fromkeys(acc.script_secret)),

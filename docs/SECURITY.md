@@ -82,11 +82,16 @@ actions, plus a tamper-evident evidence layer. Two security goals:
   reported (G2 catches what G1 cannot reach).
 - **A2 — Host integrity.** The host running the PDP and the signing
   keys (`PV_RECEIPT_SIGNING_KEY`, `PV_EXECUTION_SIGNER_KEY`; a local
-  seed, or a KMS reference per ADR 0023, never committed) are trusted.
-  With KMS custody the private key cannot be copied off the host, but
-  a compromised host can still request signatures while compromised. A root-level attacker on this host defeats
-  G1; already-emitted signed records remain verifiable, and forward
-  tampering of the chain remains detectable by external copies.
+  seed, a KMS reference per ADR 0023, or an envelope-wrapped seed per
+  ADR 0066, never committed) are trusted. With KMS signing the private
+  key cannot be copied off the host. Envelope custody
+  (`agent_dna/envelope_custody.py::EnvelopeStore`) keeps the seed
+  encrypted on disk and unwraps it in the process to sign, so a reader
+  of process memory can still copy it. A compromised host can still
+  request signatures while compromised. A root-level attacker on this
+  host defeats G1; already-emitted signed records remain verifiable,
+  and forward tampering of the chain remains detectable by external
+  copies.
 - **A3 — Policy authorship.** Customer policies are trusted input.
   A malicious policy author can weaken L2 for themselves; they cannot
   weaken L0/L1 or forge records.

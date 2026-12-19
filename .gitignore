@@ -17,6 +17,7 @@ htmlcov/
 # Frontend
 dashboard/node_modules/
 dashboard/dist/
+tools/browser_check/node_modules/
 
 # Generated architecture map (tools/gen_architecture.py)
 architecture.html
@@ -30,11 +31,14 @@ audit.json
 audit.parquet
 files.txt
 proof-of-run.json
+pq-demo/
+witness-demo/
 demos/agent_checkout/report.html
 demos/agent_checkout/receiver-receipts.jsonl
 demos/live_checkout/.run/
 demos/live_checkout/.env
 demos/treasury/.run/
+demos/mcp_control/.run/
 demos/treasury/.env
 *.pre-claude-code
 *.pre-closure-*
@@ -53,8 +57,15 @@ deploy/partners/campfire-blackbox/runtime/
 # Local gate evidence (not a committed proof format)
 .artifacts/
 
-# Rust build output
+# Rust build output. Copies already in history are removed by
+# scripts/purge-history.sh; do not commit new ones.
 rust/target/
+*.rlib
+*.rmeta
+
+# Generated stand-in for the old ~61 MB transactions extract.
+# tools/generate_amlsim_sample.py writes it. It is not the AMLSim dataset.
+data/amlsim/transactions.csv
 
 # Local treasury demo runs (the committed examples stay tracked)
 demos/treasury/runs/*.jsonl
@@ -62,6 +73,6 @@ demos/treasury/runs/*.jsonl
 # continuous challenger runs (demos/live_checkout/challenger.py)
 demos/live_checkout/.challenger/
 
-# Local run output
-ablation-*/
+# Local ablation and live-checkout runs (committed examples stay tracked)
+/ablation-*/
 demos/live_checkout/runs/*.jsonl

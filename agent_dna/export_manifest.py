@@ -10,9 +10,11 @@ embedded inside it -- the exported JSONL stays byte-identical to
 what verify_records.py already consumes, unchanged. The manifest is
 a separate, small, signable artifact: hash of the exported file,
 timestamp, who requested the export, and (if a signer is available)
-an Ed25519 signature over that manifest, using the same
-SignatureEnvelope shape and verify_envelope logic as decision
-records -- no second, inconsistent signature format.
+a signature over that manifest: Ed25519, or a bound hybrid Ed25519 +
+ML-DSA-65 envelope when the signer holds an ML-DSA key (ADR 0057), the
+same envelope checkpoints carry -- no second, inconsistent signature
+format. A manifest outlives the export it describes, so it is signed
+like the other evidence that has to hold up for years.
 
 A third party who later verifies:
   1. verify_records.py against the JSONL (internal consistency), AND
@@ -21,6 +23,10 @@ A third party who later verifies:
      and the manifest's signature (was the manifest itself produced
      by the claimed operator, not forged after the fact)
 ...gets both properties this module exists to distinguish.
+
+``GET /v1/audit/export/signed`` returns an export and its signed manifest
+together, and ``tools/verify_records.py --manifest`` checks one without
+this codebase.
 """
 
 from __future__ import annotations
@@ -33,6 +39,9 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .checkpoint import envelope_problem
+from .pq_signing import HYBRID_ALGORITHM, parse_trusted_pq_key_ids, sign_evidence
 
 
 def _hash_file(path: Path) -> str:
@@ -104,9 +113,7 @@ def create_export_manifest(
     )
 
     if signer is not None:
-        manifest_hash = manifest._content_hash()
-        envelope = signer.sign_hash(manifest_hash)
-        manifest.signature = envelope.to_dict()
+        manifest.signature = sign_evidence(signer, manifest._content_hash())
 
     return manifest
 
@@ -116,13 +123,22 @@ def verify_export_manifest(
     exported_path: Path,
     *,
     trusted_keys: Collection[str] | None = None,
+    trusted_pq_key_ids: Collection[str] = (),
 ) -> dict[str, Any]:
     """Standalone verification a third party runs: does the manifest's
     recorded hash match the file they actually have, and (if signed)
     does the signature validate against the manifest's own content
-    hash. Returns a structured result -- never raises, always reports
-    what it found."""
-    from .signer import verify_trusted_envelope
+    hash. Returns a structured result -- never raises on a bad
+    signature, always reports what it found.
+
+    ``trusted_pq_key_ids`` pins ML-DSA keys (ADR 0057): the manifest must
+    then carry a hybrid signature by one of them with both halves valid,
+    so one re-signed with the Ed25519 key alone is refused.
+    ``post_quantum_verified`` is True only then; a bound hybrid signature
+    checked without a pin verifies, but only the Ed25519 key vouches for
+    its ML-DSA key."""
+    trusted = frozenset(key.lower() for key in trusted_keys or ())
+    pins = parse_trusted_pq_key_ids(trusted_pq_key_ids)
 
     manifest = ExportManifest(
         manifest_id=manifest_dict["manifest_id"],
@@ -135,18 +151,22 @@ def verify_export_manifest(
 
     file_matches = manifest.verify_against_file(exported_path)
 
+    envelope = manifest.signature
     signature_valid = None
-    if manifest.signature is not None:
-        expected_hash = manifest._content_hash()
-        signature_valid = verify_trusted_envelope(
-            manifest.signature,
-            expected_hash,
-            trusted_keys=trusted_keys,
-        )
+    problem = None
+    if envelope is not None:
+        problem = envelope_problem(envelope, manifest._content_hash(), trusted, pins)
+        signature_valid = problem is None
+    algorithm = envelope.get("algorithm") if isinstance(envelope, dict) else None
 
     return {
         "file_hash_matches": file_matches,
         "signature_valid": signature_valid,
+        "signature_problem": problem,
+        "signature_algorithm": algorithm,
+        "post_quantum_verified": bool(
+            signature_valid and algorithm == HYBRID_ALGORITHM and pins
+        ),
         "content_integrity_verified": file_matches,
         "custody_verified": file_matches and signature_valid is True,
     }

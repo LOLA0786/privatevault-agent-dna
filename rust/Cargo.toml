@@ -30,6 +30,21 @@ uuid = { version = "1", features = ["v4"] }
 
 indexmap = { version = "2", features = ["serde"] }
 
+# ML-DSA-65 (FIPS 204) for the post-quantum half of hybrid envelopes
+# (ADR 0058). Pinned exactly: pre-1.0. Its code is picked at run time
+# (AVX2 / NEON / portable); libcrux-platform is the same CPU check, so
+# pv_runtime.mldsa_backend() reports what actually runs.
+libcrux-platform = "=0.0.4"
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa65", "simd256"] }
+
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa65", "simd128"] }
+
+[target.'cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa65"] }
+
 [dev-dependencies]
 # tests embed a Python interpreter (Python::with_gil) -> need init
 pyo3 = { version = "0.30", features = ["auto-initialize"] }

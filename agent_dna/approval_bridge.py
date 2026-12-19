@@ -30,6 +30,12 @@ count, satisfy the capability, and all the artifacts are claimed in one
 transaction (all or none). The decision seals one digest naming the set.
 Without a policy, one valid approval suffices, as before.
 
+The person a delegation chain acts for (ADR 0067): when the decision was
+made under a verified chain, the caller passes the chain's seal and the
+policy hears whom the chain acts for (its root, as sealed). A rule that sets
+``root_must_approve`` then needs one approval from someone the policy names
+for that root, on top of everything else it asks.
+
 Anything else leaves the verdict exactly as it was. An approval never
 overrides BLOCK and is never consumed by a decision that was already ALLOW.
 The bridge judges validity by its own clock, never by anything the caller
@@ -56,6 +62,7 @@ from agent_dna.authority_v01 import (
     validate_trust_bundle,
 )
 from agent_dna.identity import fold_agent_id
+from agent_dna.multi_agent_security.gate import chain_root
 
 APPROVAL_BLOCK_FIELDS = frozenset({"request", "artifact", "approver_authority_receipt"})
 
@@ -72,6 +79,8 @@ APPROVAL_LEDGER_UNAVAILABLE = "APPROVAL_LEDGER_UNAVAILABLE"
 # ADR 0031
 APPROVAL_QUORUM_NOT_MET = "APPROVAL_QUORUM_NOT_MET"
 APPROVAL_SET_SPEC = "pv-approval-set/0.1"
+# ADR 0067: none of the approvals is from the person the chain acts for.
+APPROVAL_ROOT_REQUIRED = "APPROVAL_ROOT_REQUIRED"
 
 TRIGGERED_BY_APPROVAL = "approval"
 # Only these verdict sources may be satisfied by a human approval.
@@ -149,12 +158,19 @@ class ApprovalBridge:
         context: ApprovalContext,
         agent_id: str,
         capability: str | None = None,
+        delegation_seal: str = "",
     ) -> ApprovalVerdict:
         """Evaluate an approval (or a quorum of them) for one decision.
-        ``capability`` selects the approval policy's rule. Never raises."""
+        ``capability`` selects the approval policy's rule;
+        ``delegation_seal`` is the decision's ``DecisionResult.delegation_seal``,
+        empty when it ran under no chain. Never raises."""
         try:
             return self._consider(
-                approval, context=context, agent_id=agent_id, capability=capability
+                approval,
+                context=context,
+                agent_id=agent_id,
+                capability=capability,
+                delegation_seal=delegation_seal,
             )
         except Exception as exc:  # fail closed on anything unexpected
             return ApprovalVerdict(
@@ -168,6 +184,7 @@ class ApprovalBridge:
         context: ApprovalContext,
         agent_id: str,
         capability: str | None,
+        delegation_seal: str,
     ) -> ApprovalVerdict:
         if isinstance(approval, Mapping) and set(approval) == {"approvals"}:
             blocks = approval["approvals"]
@@ -184,6 +201,14 @@ class ApprovalBridge:
                 False,
                 APPROVAL_REQUIRES_BOUND_DECISION,
                 "an approval can only satisfy a decision bound to an execution action",
+            )
+        try:
+            # Read from the seal an approved ALLOW carries into its record, so
+            # the approval is judged against the chain it is sealed under.
+            on_behalf_of = chain_root(delegation_seal)
+        except ValueError as exc:
+            return ApprovalVerdict(
+                False, APPROVAL_MALFORMED, f"the decision's delegation seal: {exc}"
             )
         now = self.clock()
         checked: list[ApprovalVerdict] = []
@@ -215,9 +240,16 @@ class ApprovalBridge:
                 return ApprovalVerdict(
                     False, APPROVAL_QUORUM_NOT_MET, "no capability to select a rule"
                 )
-            quorum = self.policy.evaluate(capability, principals)
+            quorum = self.policy.evaluate(
+                capability, principals, on_behalf_of=on_behalf_of
+            )
             if not quorum.ok:
-                return ApprovalVerdict(False, APPROVAL_QUORUM_NOT_MET, quorum.detail)
+                code = (
+                    APPROVAL_ROOT_REQUIRED
+                    if quorum.root_missing
+                    else APPROVAL_QUORUM_NOT_MET
+                )
+                return ApprovalVerdict(False, code, quorum.detail)
             quorum_detail = f" ({quorum.detail})"
         elif len(checked) > 1:
             return ApprovalVerdict(

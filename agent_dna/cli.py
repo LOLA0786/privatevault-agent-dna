@@ -11,7 +11,11 @@ with a contract:
 
 `pv up` runs a local, single-developer PrivateVault for the Claude Code
 plugin, and `pv wrap` runs an MCP server behind the gateway with its
-credentials kept out of Claude's reach (agent_dna/quickstart).
+credentials kept out of Claude's reach (agent_dna/quickstart). `pv mcp`
+approves MCP servers by their exact files, and `pv wrap --allowlist` starts
+only what a signed list approves (agent_dna/mcp_control, ADR 0059). `pv pin`
+does the same for one developer: each server runs only from the files it was
+pinned to, until a change is accepted (ADR 0060).
 
 `pv policy check` is the policy-change gate: run it in a pull request
 and a rule change becomes reviewable evidence instead of a leap.
@@ -902,6 +906,9 @@ def build_parser() -> argparse.ArgumentParser:
     from agent_dna.quickstart import add_parser as add_up_parser
 
     add_up_parser(sub)
+    from agent_dna.quickstart.verify import add_parser as add_verify_parser
+
+    add_verify_parser(sub)
     from agent_dna.quickstart.wrap import add_parsers as add_wrap_parsers
 
     add_wrap_parsers(sub)
@@ -911,6 +918,18 @@ def build_parser() -> argparse.ArgumentParser:
     from agent_dna.quickstart.approvals import add_parsers as add_approval_parsers
 
     add_approval_parsers(sub)
+    from agent_dna.mcp_control.cli import add_parser as add_mcp_parser
+
+    add_mcp_parser(sub)
+    from agent_dna.mcp_control.pin_cli import add_parser as add_pin_parser
+
+    add_pin_parser(sub)
+    from agent_dna.coverage import add_parser as add_channels_parser
+
+    add_channels_parser(sub)
+    from agent_dna.decoys.cli import add_parser as add_decoys_parser
+
+    add_decoys_parser(sub)
 
     return p
 

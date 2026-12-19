@@ -2,9 +2,16 @@
 """PrivateVault gate for Claude Code (PreToolUse hook).
 
 Before Claude Code runs a shell command, reads or writes a file, fetches a
-URL or calls an MCP tool, this hook asks a PrivateVault API (POST
-/v1/decide) whether the action is allowed, and every decision is sealed
-into PrivateVault's hash-chained ledger.
+URL, calls an MCP tool or hands work to a subagent, this hook asks a
+PrivateVault API (POST /v1/decide) whether the action is allowed, and every
+decision is sealed into PrivateVault's hash-chained ledger.
+
+A hand-off to a subagent (the Task or Agent tool) and a message to a running
+one (SendMessage) are messages between agents, so they are decided as
+``channel.write`` to ``subagent.<type>`` (or ``subagent.messages``) with the
+whole tool input as the body, in NFC (ADR 0063). With PV_CHANNELS_FILE set
+on the server those channels are checked like any other; pv_posttool.py
+checks the subagent's answer on its way back.
 
 With each file path it sends the path's zone, and with each URL the kind
 of host, so the policy can tell PrivateVault's own state, Claude Code and
@@ -15,7 +22,8 @@ git configuration, credentials and cloud metadata from ordinary work:
     host_class metadata | link-local | loopback | private | public | invalid
                (names are resolved; the worst address wins)
     touches    zones a shell command names (privatevault, claude-config,
-               git-internals)
+               git-internals); a first look: the API derives path_zones and
+               write_zones from the parsed command and decides on those
 
     allow             -> no output: Claude Code's own permission rules apply
                          as usual (PrivateVault only ever adds restrictions)
@@ -39,7 +47,11 @@ Settings (environment):
                      "ask" counts only if the decision record is signed by
                      that key and names this exact call; anything else is
                      refused. Default: PV_HOME/decision-key.pub, which pv up
-                     writes. Neither: every call is refused (ADR 0038).
+                     writes. Neither: every call is refused (ADR 0038). A
+                     record signed Ed25519 + ML-DSA-65 (ADR 0058) is checked
+                     here by its Ed25519 half, over the bound message that
+                     names the ML-DSA key too; its ML-DSA half needs more
+                     than the standard library, and pv verify checks it.
     PV_ALLOW_UNSIGNED  "1": with no key pinned, accept unsigned answers
                      (the old behaviour; for a server that cannot sign)
 
@@ -65,6 +77,7 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -75,8 +88,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pv_ed25519  # noqa: E402  (beside this file; standard library only)
 
 MAX_INPUT_BYTES = 262_144  # whole MCP/other tool input sent to PrivateVault
+# A hybrid record envelope's halves both sign BOUND_PREFIX || hash || Ed25519
+# key || ML-DSA key id (ADRs 0051, 0058).
+HYBRID_ALGORITHM = "Ed25519+ML-DSA-65"
+BOUND_BINDING = "pv-hybrid-envelope/2"
+_HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 READ_TOOLS = {"Read", "Grep"}
+# Hand-offs between agents (ADR 0063): Claude Code's subagent tool, by either
+# of its names, and a follow-up message to a running subagent.
+SUBAGENT_TOOLS = {"Task", "Agent"}
+MESSAGE_TOOLS = {"SendMessage"}
+CHANNEL_WRITE = "channel.write"
+DEFAULT_SUBAGENT = "general-purpose"
 # Same names as agent_dna.shell_guard._SENSITIVE (tests keep them in step).
 SENSITIVE = re.compile(
     r"(^|/)(\.env(\.[^/]*)?|\.netrc|\.npmrc|\.pypirc|\.git-credentials|"
@@ -122,8 +146,34 @@ def start_hint() -> str:
     )
 
 
+def nfc(value: Any) -> Any:
+    """Every string in a JSON value in NFC, as the server decides on it."""
+    if isinstance(value, str):
+        return unicodedata.normalize("NFC", value)
+    if isinstance(value, list):
+        return [nfc(item) for item in value]
+    if isinstance(value, dict):
+        return {nfc(key): nfc(item) for key, item in value.items()}
+    return value
+
+
+def subagent_channel(tool_name: str, tool_input: dict[str, Any]) -> str:
+    """The channel a hand-off is written to: one per kind of subagent."""
+    if tool_name in MESSAGE_TOOLS:
+        return "subagent.messages"
+    kind = tool_input.get("subagent_type") or DEFAULT_SUBAGENT
+    return f"subagent.{kind}"
+
+
 def capability_for(tool_name: str, tool_input: dict[str, Any]) -> tuple[str, dict]:
     """Map a Claude Code tool call to a PrivateVault capability and arguments."""
+    if tool_name in SUBAGENT_TOOLS or tool_name in MESSAGE_TOOLS:
+        # A message to another agent is an action (ADR 0063): the whole
+        # input is the body, so the signed decision names every byte of it.
+        return CHANNEL_WRITE, {
+            "channel": subagent_channel(tool_name, tool_input),
+            "body": nfc(tool_input),
+        }
     if tool_name == "Bash":
         return "shell.exec", {"command": str(tool_input.get("command", ""))}
     if tool_name in READ_TOOLS:
@@ -340,7 +390,15 @@ def host_class(url: str) -> str:
 
 
 def touches(command: str) -> list[str]:
-    """Zones a shell command names by path."""
+    """Zones a shell command names by path.
+
+    The text is also read with quotes and backslashes removed: the shell joins
+    ~/.private''vault and ~/.private\\vault into ~/.privatevault before it
+    runs, so a plain substring test missed them (audit, edge H1). This is a
+    first look only; the API derives the zones from the parsed command
+    (evidence.shell.path_zones and write_zones) and its policy decides on those.
+    """
+    command = command + "\n" + re.sub(r"[\"'\\\\]", "", command)
     found = []
     if ".privatevault" in command or (
         os.environ.get("PV_HOME") and os.environ["PV_HOME"] in command
@@ -389,7 +447,7 @@ def input_too_large(capability: str, tool_input: dict[str, Any]) -> str | None:
     """Why this input is refused before asking PrivateVault, or None. MCP and
     other tools send their whole input; a preview would let the hidden part
     through unchecked."""
-    if capability.split(".", 1)[0] not in ("mcp", "tool"):
+    if capability.split(".", 1)[0] not in ("mcp", "tool", "channel"):
         return None
     size = len(_canonical(tool_input))
     if size <= MAX_INPUT_BYTES:
@@ -449,8 +507,9 @@ def signature_problem(  # noqa: C901 - one check per line of the contract
     record_hash = record.get("record_hash")
     if not isinstance(record_hash, str) or _record_hash(record) != record_hash:
         return "the decision record does not match its hash"
+    algorithm = envelope.get("algorithm")
     if (
-        envelope.get("algorithm") != "Ed25519"
+        algorithm not in ("Ed25519", HYBRID_ALGORITHM)
         or envelope.get("signed_hash") != record_hash
     ):
         return "the signature is not over this record"
@@ -460,7 +519,21 @@ def signature_problem(  # noqa: C901 - one check per line of the contract
         signature = bytes.fromhex(str(envelope.get("signature", "")))
     except ValueError:
         return "the signature is malformed"
-    if not pv_ed25519.verify(key, record_hash.encode(), signature):
+    signed = record_hash.encode()
+    if algorithm == HYBRID_ALGORITHM:
+        pq_key_id = envelope.get("pq_key_id")
+        if envelope.get("binding") != BOUND_BINDING or not (
+            isinstance(pq_key_id, str) and _HEX64.match(pq_key_id)
+        ):
+            return "the signature is not over this record"
+        signed = (
+            BOUND_BINDING.encode()
+            + b"\x00"
+            + bytes.fromhex(record_hash)
+            + key
+            + bytes.fromhex(pq_key_id)
+        )
+    if not pv_ed25519.verify(key, signed, signature):
         return "the signature does not verify"
     expected = {
         "agent_id": payload.get("agent_id"),
@@ -622,7 +695,8 @@ def main() -> int:
         capability, arguments = capability_for(tool_name, tool_input)
         cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else os.getcwd()
         arguments = classify(capability, arguments, cwd)
-        arguments["input_sha256"] = input_sha256(tool_input)
+        if capability != CHANNEL_WRITE:  # a message's body is its whole input
+            arguments["input_sha256"] = input_sha256(tool_input)
         payload = {
             "agent_id": os.environ.get("PV_AGENT_ID", "claude-code"),
             "capability": capability,

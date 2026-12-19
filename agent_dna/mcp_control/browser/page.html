@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Check an MCP launch report</title>
+<style>
+:root { --ink:#17202c; --muted:#5a6573; --rule:#d8dde4; --wash:#f4f6f8;
+  --allow:#1d6b45; --refuse:#a8261b; --accent:#28466e; }
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); background:#fff;
+  font:15px/1.55 "Charter","Iowan Old Style","Georgia",serif; }
+main { max-width:1120px; margin:0 auto; padding:48px 32px 64px; }
+main p, main li { max-width:82ch; }
+h1 { font-size:30px; line-height:1.2; margin:0 0 6px; font-weight:600; }
+h2 { font-size:19px; margin:40px 0 10px; font-weight:600;
+  border-bottom:1px solid var(--rule); padding-bottom:6px; }
+p.lede { color:var(--muted); margin:0 0 24px; max-width:70ch; }
+.sans, table, .note, button, input, label.choose, .drop small, details summary {
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+.drop { border:1px dashed #9aa6b4; padding:40px 24px; text-align:center;
+  background:var(--wash); margin:8px 0 16px; }
+.drop.over { border-color:var(--accent); background:#e9eef5; }
+.drop p { margin:0 auto 14px; font-size:20px; max-width:none; }
+.drop small { display:block; color:var(--muted); font-size:12px; margin-top:14px; }
+label.choose, button { display:inline-block; font-size:14px; padding:8px 14px;
+  border:1px solid var(--accent); color:var(--accent); background:#fff; cursor:pointer; }
+label.choose:hover, button:hover { background:#e9eef5; }
+label.choose:focus-within, button:focus-visible, input:focus-visible, summary:focus-visible {
+  outline:2px solid var(--accent); outline-offset:2px; }
+input[type=file] { position:absolute; width:1px; height:1px; opacity:0; }
+details.keys { margin:0 0 8px; }
+details.keys summary { cursor:pointer; color:var(--accent); font-size:14px; }
+.fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 20px; margin:12px 0 4px; }
+.fields label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+.fields input { width:100%; font:12px/1.4 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  padding:7px 8px; border:1px solid var(--rule); }
+.verdict { border-left:4px solid var(--muted); padding:6px 0 6px 18px; margin:28px 0 8px; }
+.verdict.good { border-color:var(--allow); } .verdict.bad { border-color:var(--refuse); }
+.verdict h2 { border:0; margin:0 0 4px; padding:0; font-size:26px; }
+.verdict.good h2 { color:var(--allow); } .verdict.bad h2 { color:var(--refuse); }
+.verdict p { margin:0; color:var(--muted); }
+ul.problems { margin:12px 0 0; padding-left:20px; }
+ul.problems li { margin:2px 0; }
+.facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px;
+  background:var(--rule); border:1px solid var(--rule); margin:24px 0 8px; }
+.fact { background:#fff; padding:14px 16px; }
+.fact b { display:block; font-size:26px; font-weight:600; }
+.fact span { color:var(--muted); font-size:13px; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+table { width:100%; border-collapse:collapse; font-size:13px; line-height:1.45; }
+th { text-align:left; color:var(--muted); font-weight:600; padding:8px 10px;
+  border-bottom:1px solid var(--rule); }
+td { padding:8px 10px; border-bottom:1px solid var(--rule); vertical-align:top; }
+tr:last-child td { border-bottom:0; }
+code, pre { font:12px/1.4 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace; }
+code { overflow-wrap:anywhere; }
+pre { background:var(--wash); padding:12px 14px; overflow-x:auto; margin:8px 0; white-space:pre-wrap;
+  overflow-wrap:anywhere; }
+.status { font-weight:600; white-space:nowrap; }
+.nowrap { white-space:nowrap; }
+details.output { margin:6px 0; }
+details.output summary { cursor:pointer; color:var(--accent); font-size:13px; }
+.allow { color:var(--allow); } .refuse { color:var(--refuse); }
+.muted { color:var(--muted); }
+.note { background:var(--wash); padding:14px 16px; margin:12px 0; font-size:13px; line-height:1.5; }
+dl.list { display:grid; grid-template-columns:max-content 1fr; gap:4px 18px; margin:8px 0;
+  font:13px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+dl.list dt { color:var(--muted); } dl.list dd { margin:0; }
+ul.limits { padding-left:20px; color:var(--muted); }
+footer { margin-top:48px; color:var(--muted); font-size:13px; }
+[hidden] { display:none !important; }
+@media print { main { padding:0; } .drop, details.keys { display:none; } tr { break-inside:avoid; } }
+@media (max-width:700px) { .facts, .fields { grid-template-columns:1fr; } main { padding:24px 16px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Check an MCP launch report</h1>
+<p class="lede">Drop the folder that <code>pv mcp report</code> wrote. This page checks its
+signed ledgers, its allowlist and the two files that list its launches, here on this
+computer. It cannot load or send anything: its Content-Security-Policy allows no
+network use, which you can read at the top of its source.</p>
+
+<div class="drop" id="drop">
+<p>Drop the report folder here</p>
+<label class="choose">Choose the folder<input type="file" id="pick" webkitdirectory multiple></label>
+<small>Your browser may call choosing a folder an upload. Nothing leaves this computer.</small>
+</div>
+
+<details class="keys" id="keys">
+<summary>Keys you already hold (optional)</summary>
+<p class="sans muted">A report folder carries the keys it was checked with, and a folder
+can be made with keys of its maker's choosing. If you have these keys from their
+owners, enter them: the check then trusts yours and not the folder's.</p>
+<div class="fields">
+<div><label for="decision-key">The machine's decision key (Ed25519, 64 hex)</label>
+<input id="decision-key" spellcheck="false" autocomplete="off"></div>
+<div><label for="issuer-key">The allowlist issuer's key (Ed25519, 64 hex)</label>
+<input id="issuer-key" spellcheck="false" autocomplete="off"></div>
+</div>
+<button type="button" id="again" hidden>Check again with these keys</button>
+</details>
+
+<p class="sans muted" id="busy" hidden>Checking&hellip;</p>
+<section id="result" aria-live="polite"></section>
+
+<footer>PrivateVault report check (ADR 0062). The same page for every report: compare
+this file with your own copy, or with <code>docs/mcp-control/verify.html</code> in the
+PrivateVault repository.</footer>
+</main>
+{{SCRIPTS}}
+</body>
+</html>

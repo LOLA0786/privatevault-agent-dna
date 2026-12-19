@@ -13,10 +13,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = [
-    "architecture.html",
-    "scenarios.html",
-    "meeting-dashboard.html",
-    "test-index.html",
+    "docs/generated/architecture.html",
+    "docs/generated/scenarios.html",
+    "docs/generated/meeting-dashboard.html",
+    "docs/generated/test-index.html",
 ]
 CREDENTIAL = re.compile(
     r"(?:sk|rk)_live_[A-Za-z0-9]{20,}"

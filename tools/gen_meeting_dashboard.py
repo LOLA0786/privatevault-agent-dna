@@ -15,7 +15,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "meeting-dashboard.html"
+OUT = ROOT / "docs" / "generated" / "meeting-dashboard.html"
 
 # ---------------------------------------------------------------- use cases
 # Each rule: (use_case_id, regex over full node id). Ordered, first match wins.

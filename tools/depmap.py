@@ -41,6 +41,11 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.wire_serialization_v01",
             "agent_dna.dispatch_context_v01",
             "agent_dna.key_custody",
+            "agent_dna.envelope_custody",
+            "agent_dna.pq_signing",
+            "agent_dna.pq_custody",
+            "agent_dna.merkle",
+            "agent_dna.pq_tls",
             "agent_dna.presenter_identity",
             "agent_dna.execution_record",
             "agent_dna.request_bounds",
@@ -72,6 +77,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.revocation_list",
             "agent_dna.export_manifest",
             "agent_dna.checkpoint",
+            "agent_dna.log_tree",
             "agent_dna.authorize_binding",
         ),
     ),
@@ -87,6 +93,8 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.grant_spend",
             "agent_dna.grant_revocation",
             "agent_dna.lineage",
+            "agent_dna.channels",
+            "agent_dna.message_permits",
             "agent_dna.decide_reservation",
             "agent_dna.decide_limits",
             "agent_dna.fact_sources",
@@ -140,6 +148,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.adapters_framework.*",
             "agent_dna.shell_guard",
             "agent_dna.shell_pin",
+            "agent_dna.url_guard",
             "agent_dna.governance",
             "agent_dna.governance.*",
             "agent_dna.multi_agent",
@@ -162,7 +171,11 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.circuit_breaker",
             "agent_dna.runtime",
             "agent_dna.decision_recorder",
+            "agent_dna.witness",
+            "agent_dna.publisher",
+            "agent_dna.checkpointer",
             "agent_dna.approval_bridge",
+            "agent_dna.approval_fallback",
             "agent_dna.approval_policy",
             "agent_dna.authority_deadline",
             "agent_dna.connector",
@@ -171,6 +184,13 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.receiver.*",
             "agent_dna.gateway",
             "agent_dna.gateway.*",
+            "agent_dna.messages",
+            "agent_dna.handoffs",
+            "agent_dna.coverage",
+            "agent_dna.a2a",
+            "agent_dna.a2a.*",
+            "agent_dna.decoys",
+            "agent_dna.decoys.*",
         ),
     ),
     (
@@ -183,6 +203,8 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.cli",
             "agent_dna.quickstart",
             "agent_dna.quickstart.*",
+            "agent_dna.mcp_control",
+            "agent_dna.mcp_control.*",
             "agent_dna.audit_connector",
             "agent_dna.audit_connector.*",
             "agent_dna.mcp_public_verifier",
@@ -196,7 +218,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
 ]
 
 # Entry points that sit inside a lower package but start a process.
-ENTRY_POINTS = ("agent_dna.gateway.__main__",)
+ENTRY_POINTS = ("agent_dna.gateway.__main__", "agent_dna.a2a.__main__")
 
 
 def layer_of(module: str) -> str:

@@ -12,9 +12,11 @@ not into it.
 
 from __future__ import annotations
 
+import os
 import random
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -34,6 +36,75 @@ from .execution_record import (
 )
 from .trace import AgentAction
 
+HYBRID_RECORDS_ENV = "PV_HYBRID_RECORDS"
+
+
+def hybrid_records_from_env(value: str | None = None) -> bool:
+    """``PV_HYBRID_RECORDS``: 1/true/yes signs every record Ed25519 +
+    ML-DSA-65 (ADR 0058); unset, 0/false/no keeps record envelopes Ed25519.
+    Anything else is refused rather than guessed."""
+    raw = value if value is not None else os.getenv(HYBRID_RECORDS_ENV, "")
+    choice = raw.strip().lower()
+    if choice in ("1", "true", "yes"):
+        return True
+    if choice in ("", "0", "false", "no"):
+        return False
+    raise ValueError(f"{HYBRID_RECORDS_ENV} must be 1 or 0, not {raw!r}")
+
+
+class EnvelopeMap:
+    """record_hash -> envelope, for the recorder and the API.
+
+    Without a store that keeps envelopes, every envelope lives here: nothing
+    else holds them. With one, only the ``cache_size`` most recent stay in
+    memory and older ones are read back from the store, so memory no longer
+    grows with the log: a hybrid envelope is about 11 KB (ADR 0058), and
+    holding every one would cost that much per decision ever made."""
+
+    DEFAULT_CACHE_SIZE = 4096
+
+    def __init__(self, store: Any = None, cache_size: int = DEFAULT_CACHE_SIZE) -> None:
+        self._store = store if getattr(store, "SUPPORTS_ENVELOPES", False) else None
+        self._limit = cache_size if self._store is not None else None
+        self._recent: OrderedDict[str, dict] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def __setitem__(self, record_hash: str, envelope: dict) -> None:
+        with self._lock:
+            self._recent[record_hash] = envelope
+            self._recent.move_to_end(record_hash)
+            if self._limit is not None:
+                while len(self._recent) > self._limit:
+                    self._recent.popitem(last=False)
+
+    def get(self, record_hash: str, default: dict | None = None) -> dict | None:
+        with self._lock:
+            envelope = self._recent.get(record_hash)
+        if envelope is None and self._store is not None:
+            envelope = self._store.get_envelope(record_hash)
+        return envelope if envelope is not None else default
+
+    def __getitem__(self, record_hash: str) -> dict:
+        envelope = self.get(record_hash)
+        if envelope is None:
+            raise KeyError(record_hash)
+        return envelope
+
+    def __contains__(self, record_hash: object) -> bool:
+        return isinstance(record_hash, str) and self.get(record_hash) is not None
+
+    def __len__(self) -> int:
+        """Every envelope kept: in memory, or in the store when there is one."""
+        if self._store is not None:
+            count: int = self._store.envelope_count()
+            return count
+        return self.cached()
+
+    def cached(self) -> int:
+        """How many envelopes are held in memory."""
+        with self._lock:
+            return len(self._recent)
+
 
 @dataclass
 class _ChainState:
@@ -48,6 +119,7 @@ class DecisionRecorder:
         store=None,  # optional DecisionStore
         signer=None,  # optional ReceiptSigner
         multi_writer_safe: bool = False,
+        hybrid_records: bool | None = None,
     ) -> None:
         """multi_writer_safe: when True, every record() call reads the
         chain head LIVE from the store (via store.get_chain_head) and
@@ -57,12 +129,29 @@ class DecisionRecorder:
         cannot see another process's writes. Requires a store that
         implements get_chain_head/append_atomic (SQLiteDecisionStore).
         Single-process deployments should leave this False (default);
-        the in-memory fast path is correct and faster for that case."""
+        the in-memory fast path is correct and faster for that case.
+
+        hybrid_records: sign every record and execution event Ed25519 +
+        ML-DSA-65 (ADR 0058); None reads PV_HYBRID_RECORDS. It needs a
+        signer that holds an ML-DSA key: asked for hybrid, the recorder never
+        signs a record with the Ed25519 half alone."""
         self.graph = graph if graph is not None else DecisionGraph()
         self.store = store
         self.signer = signer
         self.multi_writer_safe = multi_writer_safe
-        self.envelopes: dict[str, dict] = {}  # record_hash -> envelope
+        self.hybrid_records = (
+            hybrid_records_from_env() if hybrid_records is None else hybrid_records
+        )
+        if (
+            self.hybrid_records
+            and signer is not None
+            and getattr(signer, "pq_signer", None) is None
+        ):
+            raise ValueError(
+                f"{HYBRID_RECORDS_ENV}=1 signs every record Ed25519 + ML-DSA-65, "
+                "but the signer holds no ML-DSA key: set PV_RECEIPT_PQ_SIGNING_KEY"
+            )
+        self.envelopes = EnvelopeMap(store)
         # opt-in retrospective-replay input capture (composition sets this)
         self.replay_capture: Callable[[str, str, str, dict[str, Any]], None] | None = (
             None
@@ -91,8 +180,6 @@ class DecisionRecorder:
         record from GENESIS instead of the last persisted hash — a
         chain break in our own audit trail. Returns records restored."""
         restored = self.store.load_graph()
-        if getattr(self.store, "SUPPORTS_ENVELOPES", False):
-            self.envelopes = self.store.load_envelopes()
         # adopt the restored graph wholesale (verified record-by-record
         # inside load_graph via graph.add / add_execution)
         self.graph = restored
@@ -190,9 +277,7 @@ class DecisionRecorder:
         # complete, repaired by restore_chains() on restart. The old
         # order (graph -> store -> sign) could commit a record whose
         # envelope lived only in memory.
-        env_dict = None
-        if self.signer is not None:
-            env_dict = self.signer.sign_record(rec).to_dict()
+        env_dict = self._envelope(rec)
         if self.store is not None:
             if env_dict is not None and getattr(
                 self.store, "SUPPORTS_ENVELOPES", False
@@ -257,11 +342,7 @@ class DecisionRecorder:
                     anchor_hash=anchor_hash if is_fresh_chain else None,
                     request_id=getattr(action, "request_id", None),
                 )
-            env_dict = (
-                self.signer.sign_record(rec).to_dict()
-                if self.signer is not None
-                else None
-            )
+            env_dict = self._envelope(rec)
             if self.store.append_atomic(rec, envelope=env_dict):
                 if env_dict is not None:
                     self.envelopes[rec.record_hash] = env_dict
@@ -347,9 +428,18 @@ class DecisionRecorder:
         not) honoured, so they are signed exactly like decisions. An
         unsigned event could be rewritten or deleted by anyone holding
         the export without the verifier noticing."""
+        return self._envelope(event)
+
+    def _envelope(self, record: Any) -> dict | None:
+        """The detached envelope for a sealed record or event: bound
+        Ed25519 + ML-DSA-65 with hybrid records on, else Ed25519; None
+        unsigned. Both refuse an unsealed or tampered record (Rule 4)."""
         if self.signer is None:
             return None
-        return self.signer.sign_record(event).to_dict()
+        if self.hybrid_records:
+            envelope: dict = self.signer.sign_record_hybrid(record)
+            return envelope
+        return self.signer.sign_record(record).to_dict()
 
     def _append_event(self, event: ExecutionEvent, env_dict: dict | None) -> None:
         if env_dict is not None and getattr(self.store, "SUPPORTS_ENVELOPES", False):

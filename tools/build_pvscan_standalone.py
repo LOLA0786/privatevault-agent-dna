@@ -98,6 +98,14 @@ def build() -> str:
         commit = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True
         ).strip()
+        # Say so when the bundled sources differ from that commit: a header
+        # naming a commit the file was not built from would mislead an auditor.
+        changed = subprocess.run(
+            ["git", "diff", "--quiet", "HEAD", "--", *[path for path, _ in SOURCES]],
+            cwd=ROOT,
+        )
+        if changed.returncode == 1:
+            commit += "+changes"
     except Exception:
         pass
 

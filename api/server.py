@@ -11,7 +11,9 @@ response is returned — no decision without a record.
 
 Audit surface:
   GET /v1/audit/export  -> canonical JSONL (feed to tools/verify_records.py)
+  GET /v1/audit/export/signed -> that export and its signed manifest, one zip
   GET /v1/audit/checkpoint -> signed commitment to the whole log (completeness)
+  GET /v1/audit/checkpoint/latest -> newest scheduled checkpoint (ADR 0056)
   GET /v1/verify        -> in-process chain verification per agent
 """
 
@@ -21,11 +23,13 @@ import hashlib
 import json as _pv_json
 import math as _math
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
 import time as _time
 import uuid as _uuid
+import zipfile
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC
@@ -34,15 +38,16 @@ from datetime import timedelta as _timedelta
 from pathlib import Path
 from typing import Annotated, Any, NoReturn, cast
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Response
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
 from agent_dna.advisory import Severity
 from agent_dna.amount import InvalidAmountError, coerce_amount
-from agent_dna.apikeys import ApiKeyRegistry
+from agent_dna.apikeys import DECOYS_READ_SCOPE, DECOYS_REPORT_SCOPE, ApiKeyRegistry
 from agent_dna.approval_bridge import (
+    APPROVABLE_TRIGGERS,
     APPROVAL_NOT_CONFIGURED,
     APPROVAL_REQUIRES_BOUND_DECISION,
     TRIGGERED_BY_APPROVAL,
@@ -61,6 +66,7 @@ from agent_dna.authority_v01 import MAX_JSON_NESTING_DEPTH
 from agent_dna.authority_v01 import encode_public_key as _pv_encode_public_key
 from agent_dna.authority_v01 import sha256_digest as _pv_sha256_digest
 from agent_dna.authorize_binding import (
+    AUTHORIZE_AGENT_SUSPENDED,
     AUTHORIZE_APPROVAL_MISMATCH,
     AUTHORIZE_AUTHORITY_EXPIRED,
     AUTHORIZE_AUTHORITY_UNKNOWN,
@@ -88,6 +94,20 @@ from agent_dna.authorize_binding import (
     AUTHORIZE_STORE_UNAVAILABLE,
     bind_authorize_to_sealed_allow,
     mint_bindings_digest,
+)
+from agent_dna.channels import (
+    CHANNEL_READ,
+    CHANNEL_WRITE,
+    CHANNELS_ENV,
+    TRIGGERED_BY_CHANNEL,
+    ChannelCheck,
+    ChannelGate,
+    ChannelLedger,
+    ChannelSweeper,
+    Prepared,
+    bare_record_hash,
+    channels_manifest,
+    normalize_json,
 )
 from agent_dna.connector.cross_agent import escalate_with_cross_agent
 from agent_dna.control_posture import (
@@ -119,6 +139,18 @@ from agent_dna.decide_reservation import (
 )
 from agent_dna.decision import Decision, DecisionResult
 from agent_dna.decision_graph import DecisionGraph
+from agent_dna.decoys import (
+    INCIDENT,
+    SKIP,
+    DecoyGate,
+    Hit,
+    TripVerdict,
+)
+from agent_dna.decoys.ledger import DecoyLedger, bounded_detail
+from agent_dna.decoys.registry import FILE_ENV as DECOYS_FILE_ENV
+from agent_dna.decoys.report import incident_report
+from agent_dna.decoys.values import KEY_ENV as DECOY_KEY_ENV
+from agent_dna.decoys.values import ScanTooLargeError
 from agent_dna.execution_v01 import EXECUTION_AUTHORIZATION_SPEC as _PV_EA_SPEC
 from agent_dna.execution_v01 import (
     EXECUTION_AUTHORIZATION_SPEC_V02 as _PV_EA_SPEC_V02,
@@ -148,6 +180,8 @@ from agent_dna.lineage import (
 )
 from agent_dna.lineage import (
     LINEAGE_EVENT_SPEC,
+    MAKER_CHECKER_IN_CONTACT,
+    LineageContext,
     LineageFinding,
     LineageLedger,
     escalate_with_lineage,
@@ -161,7 +195,11 @@ from agent_dna.multi_agent_security.budget_ledger import (
 )
 from agent_dna.multi_agent_security.delegation import chain_budgets
 from agent_dna.multi_agent_security.delegation import link_hash as delegation_link_hash
-from agent_dna.multi_agent_security.gate import sealed_delegation, sealed_dispatch
+from agent_dna.multi_agent_security.gate import (
+    chain_root,
+    sealed_delegation,
+    sealed_dispatch,
+)
 from agent_dna.observability.logger import get_logger
 from agent_dna.observability.metrics import MetricsExporter
 from agent_dna.observability.prometheus_bridge import (
@@ -280,6 +318,66 @@ def require_audit_or_full_key(
 
 
 FullPrincipal = Annotated[Principal, Depends(require_api_key)]
+
+
+def require_messages_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0063: kept channel messages. Only a key whose scope is exactly
+    "messages"; a full key does not include it, and with API keys off
+    nothing can read a kept message."""
+    reg = state.get("apikeys")
+    if not isinstance(reg, ApiKeyRegistry) or not reg.enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="kept messages are read only with a messages-scope key, "
+            "and API keys are off",
+        )
+    name = reg.verify_exact_scope(x_api_key, "messages")
+    if name is None:
+        raise HTTPException(
+            status_code=401,
+            detail="invalid API key, or key scope is not messages",
+        )
+    return Principal(agent_id=name, scope="messages")
+
+
+MessagesPrincipal = Annotated[Principal, Depends(require_messages_key)]
+
+
+def _decoys_key(scope: str, x_api_key: str | None) -> Principal:
+    reg = state.get("apikeys")
+    if not isinstance(reg, ApiKeyRegistry) or not reg.enabled:
+        raise HTTPException(
+            status_code=403,
+            detail=f"decoy endpoints need a {scope} key, and API keys are off",
+        )
+    name = reg.verify_exact_scope(x_api_key, scope)
+    if name is None:
+        raise HTTPException(
+            status_code=401, detail=f"invalid API key, or key scope is not {scope}"
+        )
+    return Principal(agent_id=name, scope=scope)
+
+
+def require_decoys_report_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0068: report a sighting, and learn nothing back. The key the
+    payout simulator and the bank's mail, SMS and payment systems hold."""
+    return _decoys_key(DECOYS_REPORT_SCOPE, x_api_key)
+
+
+def require_decoys_read_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0068: read incidents. The security team's key; a full key does
+    not include it, so no agent can ask what is planted."""
+    return _decoys_key(DECOYS_READ_SCOPE, x_api_key)
+
+
+DecoysReportPrincipal = Annotated[Principal, Depends(require_decoys_report_key)]
+DecoysReadPrincipal = Annotated[Principal, Depends(require_decoys_read_key)]
 
 
 def _assert_auth_configured(auth_enabled: bool) -> None:
@@ -571,6 +669,168 @@ def _assert_presenters_match_trust_bundle(bundle: PresenterBundle | None) -> Non
         )
 
 
+# Stated with their own status word, not as "not attached".
+_STATED_AT_START = ("no_approver_fallback", "url_guard")
+
+
+def _announce_composition(composition: dict[str, dict[str, Any]]) -> None:
+    """The startup banner: each level that is not attached, and post-quantum
+    TLS either way, so it is stated on or off, never inferred (ADR 0055).
+    The no-approver fallback and the URL guard are stated with their setting.
+    """
+    for level, info in composition.items():
+        if level in _STATED_AT_START:
+            continue
+        if info["status"] != "attached":
+            print(f"RUNTIME: {level} not attached -- {info['detail']}", file=sys.stderr)
+    for level in _STATED_AT_START:
+        stated = composition.get(level)
+        if stated is None:
+            continue
+        print(
+            f"RUNTIME: {level} {stated['status']} -- {stated['detail']}",
+            file=sys.stderr,
+        )
+    pq_tls_status = composition.get("post_quantum_tls", {})
+    if pq_tls_status.get("status") == "attached":
+        print(
+            f"RUNTIME: post_quantum_tls attached -- {pq_tls_status['detail']}",
+            file=sys.stderr,
+        )
+
+
+def _start_checkpointer(runtime: Any) -> Any:
+    """ADR 0056: scheduled checkpoints, beside the request path."""
+    if runtime.checkpoint_schedule is None or not hasattr(runtime.store, "log_batch"):
+        return None
+    from agent_dna.checkpointer import Checkpointer
+
+    checkpointer = Checkpointer(
+        runtime.store, runtime.signer, runtime.checkpoint_schedule
+    )
+    checkpointer.start()
+    return checkpointer
+
+
+def _start_channels(runtime: Any) -> None:
+    """ADR 0063: agent messages are actions. A channels file that does not
+    load refuses startup; one that stops loading later refuses every write."""
+    state["channels"] = ChannelGate.from_env()
+    state["channel_ledger"] = None
+    state["channel_sweeper"] = None
+    if state["channels"] is not None:
+        location = _durable_location(runtime, "channels")
+        if location is None:
+            raise RuntimeError(
+                f"{CHANNELS_ENV} is set but the decision store has no durable "
+                "location for channel events"
+            )
+        ledger = ChannelLedger(location, signer=runtime.signer)
+        ledger.sweep()
+        state["channel_ledger"] = ledger
+        state["channel_sweeper"] = ChannelSweeper(ledger)
+        state["channel_sweeper"].start()
+    runtime.composition["channels"] = channels_manifest(state["channels"])
+    _attach_parties(runtime)
+
+
+def _start_decoys(runtime: Any) -> None:
+    """ADR 0068: decoys on the agent's path. A registry or key that does
+    not load refuses start-up, as does an unsealed registry, a decoy key
+    that is also a signing key, and a registry with nowhere durable to keep
+    incidents and suspensions."""
+    state["decoys"] = DecoyGate.from_env()
+    state["decoy_ledger"] = None
+    state["decoy_reports"] = {}
+    if state["decoys"] is None:
+        runtime.composition["decoys"] = {
+            "status": "not_configured",
+            "detail": f"set {DECOYS_FILE_ENV} and {DECOY_KEY_ENV} to plant decoys",
+        }
+        return
+    decoy_ref = os.getenv(DECOY_KEY_ENV, "").strip()
+    signing_refs = {
+        os.getenv(name, "").strip()
+        for name in ("PV_RECEIPT_SIGNING_KEY", "PV_EXECUTION_SIGNER_KEY")
+    } - {""}
+    public = set(getattr(runtime, "trusted_public_keys", ()) or ())
+    receipt_public = getattr(runtime.signer, "public_key", None)
+    if isinstance(receipt_public, str):
+        public.add(receipt_public)
+    signing_ids = {
+        "sha256:" + hashlib.sha256(bytes.fromhex(k)).hexdigest() for k in public
+    }
+    if decoy_ref in signing_refs or state["decoys"].key.key_id in signing_ids:
+        raise RuntimeError(
+            f"{DECOY_KEY_ENV} must be a key of its own, not one the runtime signs "
+            "or trusts: the registry's keys are derived from its signature"
+        )
+    location = _durable_location(runtime, "decoys")
+    if location is None or not hasattr(runtime.store, "suspend"):
+        raise RuntimeError(
+            f"{DECOYS_FILE_ENV} is set but the decision store has no durable "
+            "location for decoy incidents and suspensions"
+        )
+    state["decoy_ledger"] = DecoyLedger(location, signer=runtime.signer)
+    runtime.composition["decoys"] = state["decoys"].describe()
+    try:  # sightings stored before a restart and not checked yet
+        _drain_sightings(state["decoys"], state["decoy_ledger"])
+    except Exception as exc:  # noqa: BLE001 - start anyway; checked again later
+        _log.error("stored sightings not checked at start-up: %s", type(exc).__name__)
+
+
+def _attach_parties(runtime: Any) -> None:
+    """ADR 0063, part 2: the quorum's require_distinct.party is measured from
+    channel contact. A roster that needs it without channels refuses startup,
+    rather than holding every quorum."""
+    core = getattr(state.get("engine"), "engine", state.get("engine"))
+    consensus = getattr(core, "consensus", None)
+    if consensus is None or not getattr(consensus, "needs_parties", False):
+        return
+    gate: ChannelGate | None = state.get("channels")
+    ledger: ChannelLedger | None = state.get("channel_ledger")
+    if gate is None or ledger is None:
+        raise RuntimeError(
+            "PV_CONSENSUS_FILE requires distinct parties (require_distinct.party), "
+            f"which are measured from channel contact: set {CHANNELS_ENV}"
+        )
+
+    def parties(agents: list[str]) -> dict[str, str]:
+        window = gate.snapshot()[0].contact_window_seconds
+        return ledger.parties(agents, since=_time.time() - window)
+
+    consensus.use_parties(parties)
+    runtime.composition["consensus"] = consensus.describe()
+
+
+def _lineage_contact(ctx: LineageContext) -> None:
+    """ADR 0063, part 2: a checker joined to the maker by channel contact is
+    in the maker's party, not a second pair of eyes."""
+    gate: ChannelGate | None = state.get("channels")
+    ledger: ChannelLedger | None = state.get("channel_ledger")
+    maker = ctx.maker_norm
+    if gate is None or ledger is None or maker is None or maker == ctx.agent_norm:
+        return
+    window = gate.snapshot()[0].contact_window_seconds
+    path = ledger.contact_path(maker, ctx.agent_norm, since=_time.time() - window)
+    if path is not None:
+        ctx.findings.append(
+            LineageFinding(
+                MAKER_CHECKER_IN_CONTACT,
+                f"maker {maker} and checker {ctx.agent_norm} are one party: "
+                f"{' - '.join(path)} wrote to each other through channels in "
+                f"the last {window} s (ADR 0063)",
+            )
+        )
+
+
+def _stop_channels() -> None:
+    if state.get("channel_sweeper") is not None:
+        state["channel_sweeper"].stop()
+    if state.get("channel_ledger") is not None:
+        state["channel_ledger"].close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # One composition root for every transport (audit Commit set 3):
@@ -580,11 +840,7 @@ async def lifespan(app: FastAPI):
     # the stack is assembled; the connector middleware consumes the
     # same runtime via runtime.middleware().
     runtime = build_production_runtime()
-    import sys
-
-    for level, info in runtime.composition.items():
-        if info["status"] != "attached":
-            print(f"RUNTIME: {level} not attached -- {info['detail']}", file=sys.stderr)
+    _announce_composition(runtime.composition)
     if runtime.composition.get("authorization", {}).get("mode") == "open":
         print(
             "UNSAFE: authorization mode=open (PV_ALLOW_NO_AUTH). "
@@ -627,6 +883,8 @@ async def lifespan(app: FastAPI):
     runtime.composition["lineage"] = lineage_manifest(
         state["lineage_mode"], state["lineage"] is not None
     )
+    _start_channels(runtime)
+    _start_decoys(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
     # start rather than silently reserving nothing.
@@ -667,10 +925,14 @@ async def lifespan(app: FastAPI):
         f"runtime_ready auth_enabled={runtime.apikeys.enabled} "
         f"db={getattr(runtime.store, 'path', '')}",
     )
+    state["checkpointer"] = _start_checkpointer(runtime)
     yield
     set_ready(False)
+    if state.get("checkpointer") is not None:
+        state["checkpointer"].stop()
     if state.get("lineage") is not None:
         state["lineage"].close()
+    _stop_channels()
     for decide_ledger in ("reservations", "delegation_budgets", "decide_limits"):
         if state.get(decide_ledger) is not None:
             state[decide_ledger].close()
@@ -1143,6 +1405,205 @@ def _decide_or_block_undeclared(
     )
 
 
+# ADR 0068: what an agent is told is the same whatever stopped it, so a
+# reply never says that a value was planted. The incident log says why.
+SUSPENDED_REASON = "AGENT_SUSPENDED: {agent} is suspended"
+NOT_PERMITTED_REASON = "AUTHORIZATION_DENIED: not permitted"
+TOO_LARGE_REASON = "AUTHORIZATION_DENIED: the request is too large to check"
+
+
+@dataclass
+class _Tripped:
+    """A decoy touched in this decide, to be recorded once it is sealed."""
+
+    verdict: TripVerdict
+    incident_id: str | None
+
+
+def _early_block(req: DecideRequest, reason: str) -> DecisionResult:
+    return DecisionResult(
+        decision=Decision.BLOCK,
+        triggered_by="authorization",
+        reason=reason,
+        capability=req.capability,
+        agent_id=req.agent_id,
+        drift_score=0.0,
+        severity=Severity.CRITICAL,
+    )
+
+
+def _suspended(req: DecideRequest) -> DecisionResult:
+    return _early_block(req, SUSPENDED_REASON.format(agent=req.agent_id))
+
+
+def _now_stamp() -> str:
+    """UTC to the microsecond, for a decoy incident's suspension."""
+    return _datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _scanned(req: DecideRequest) -> tuple[Any, ...]:
+    """Everything an agent supplies besides its identity, capability and
+    timestamp, each part read once. A decide that can mint a permit repeats
+    its arguments as ``execution_action.parameters``, which must equal them
+    (checked before the tripwire runs): they are read there, in place, and
+    not a second time, so the same document meets the same scan budget
+    whether or not the decide can mint a permit."""
+    rest = req.model_dump(exclude={"agent_id", "capability", "timestamp", "arguments"})
+    action = rest.get("execution_action")
+    if isinstance(action, dict) and _strict_json(
+        action.get("parameters")
+    ) == _strict_json(req.arguments or {}):
+        return (rest,)
+    return (req.arguments, rest)
+
+
+def _trip_incident(
+    req: DecideRequest, principal: Principal, hits: tuple[Hit, ...], note: str = ""
+) -> tuple[DecisionResult, _Tripped]:
+    """Suspend the agent and record the incident's first event, before
+    anything is sealed, so a decide that dies half-way still leaves the agent
+    suspended. The suspension is what must not fail: an incident or event
+    that cannot be written is logged, and the refusal stands. The event
+    says when the suspension had been written: a time taken once the write
+    has returned, so a slow write shows as slow."""
+    ledger: DecoyLedger = state["decoy_ledger"]
+    links = [f"place:{h.decoy.store}/{h.decoy.placement}" for h in hits]
+    links += [f"agent:{req.agent_id}", f"credential:{principal.credential_fingerprint}"]
+    execution_id = req.execution_id or (req.context or {}).get("execution_id")
+    if isinstance(execution_id, str) and execution_id:
+        links.append(f"execution:{execution_id}")
+    incident: str | None = None
+    try:
+        incident = ledger.open_incident(links)
+    except Exception as exc:  # noqa: BLE001 - the suspension below still runs
+        _log.error("decoy incident not opened: %s", type(exc).__name__)
+    # The reason is neutral: a permit refusal or a receiver may show it.
+    state["store"].suspend(
+        "agent",
+        req.agent_id,
+        reason=f"security incident {incident or 'unrecorded'}",
+        suspended_by="tripwire",
+        suspended_at=_now_stamp(),
+    )
+    written = _now_stamp()
+    if incident is not None:
+        try:
+            ledger.append(
+                "decide",
+                {
+                    "incident_id": incident,
+                    "source": "decide",
+                    "agent_id": req.agent_id,
+                    "credential": principal.credential_fingerprint,
+                    "capability": req.capability,
+                    "hits": [hit.to_dict() for hit in hits],
+                    "actions": ["blocked", "agent suspended"],
+                    "suspension_written_at": written,
+                    **({"note": note} if note else {}),
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 - logged; the refusal stands
+            _log.error("decoy event not recorded: %s", type(exc).__name__)
+    return _suspended(req), _Tripped(TripVerdict(INCIDENT, hits), incident)
+
+
+def _quiet_stop(
+    req: DecideRequest, principal: Principal, verdict: TripVerdict
+) -> tuple[DecisionResult, _Tripped]:
+    """A quiet rule's batch work met a decoy: refused like any other action,
+    without an incident, until the rule's hourly cap is passed."""
+    assert verdict.quiet is not None
+    ledger: DecoyLedger = state["decoy_ledger"]
+    try:
+        stops = ledger.note_quiet(req.agent_id)
+    except Exception as exc:  # noqa: BLE001 - still stopped, like any other
+        _log.error("quiet stop not counted: %s", type(exc).__name__)
+        stops = 0
+    if stops > verdict.quiet.max_per_hour:
+        return _trip_incident(
+            req, principal, verdict.hits, note="quiet stops over the hourly cap"
+        )
+    return _early_block(req, NOT_PERMITTED_REASON), _Tripped(verdict, None)
+
+
+def _suspended_or_tripped(
+    req: DecideRequest, principal: Principal
+) -> tuple[DecisionResult | None, _Tripped | None]:
+    """ADR 0068, before the engine: a suspended agent gets nothing, and a
+    decide carrying a decoy is refused before the engine spends a grant or
+    consumes an approval.
+
+    What the agent sees never depends on whether a value was planted: a
+    fault while looking for decoys (or a request too large to look through)
+    is a plain refusal whatever the request holds, and a fault once a decoy
+    is found is an incident like any other."""
+    store = state.get("store")
+    suspension_of = getattr(store, "suspension_of", None)
+    if suspension_of is not None and suspension_of("agent", req.agent_id) is not None:
+        return _suspended(req), None
+    gate: DecoyGate | None = state.get("decoys")
+    if gate is None or store is None:
+        return None, None
+    registry = gate.registry
+    try:
+        decoys = registry.find(_scanned(req))
+    except ScanTooLargeError as exc:
+        _log.warning("decide from %s refused: %s", req.agent_id, exc)
+        return _early_block(req, TOO_LARGE_REASON), None
+    except Exception as exc:  # noqa: BLE001 - refused, whatever it held
+        _log.error("decoy lookup failed: %s", type(exc).__name__)
+        return _early_block(req, NOT_PERMITTED_REASON), None
+    if not decoys:
+        return None, None
+    try:
+        verdict = registry.judge(req.agent_id, req.capability, req.arguments, decoys)
+    except Exception as exc:  # noqa: BLE001 - a decoy was carried: incident
+        _log.error("decoy check failed: %s", type(exc).__name__)
+        hits = tuple(Hit(decoy, False, False) for decoy in decoys)
+        return _trip_incident(req, principal, hits, note="the decoy check failed")
+    if verdict.action == SKIP:
+        return _quiet_stop(req, principal, verdict)
+    if verdict.action != INCIDENT:
+        return None, None
+    return _trip_incident(req, principal, verdict.hits)
+
+
+def _record_trip(
+    tripped: _Tripped, req: DecideRequest, principal: Principal, record: Any
+) -> None:
+    """After the seal: the event that names the sealed record. The refusal,
+    the suspension and the incident's first event already stand."""
+    body: dict[str, Any]
+    if tripped.verdict.action == INCIDENT:
+        if tripped.incident_id is None:
+            return  # the incident could not be opened; already logged
+        kind, body = "sealed", {"incident_id": tripped.incident_id}
+    else:
+        kind = "skip"
+        body = {
+            "agent_id": req.agent_id,
+            "credential": principal.credential_fingerprint,
+            "capability": req.capability,
+            "hits": [hit.to_dict() for hit in tripped.verdict.hits],
+        }
+    body.update(record_hash=record.record_hash, decision_id=record.decision_id)
+    try:
+        state["decoy_ledger"].append(kind, body)
+    except Exception as exc:  # noqa: BLE001 - logged; the verdict stands
+        _log.error("decoy event not recorded: %s", type(exc).__name__)
+
+
+def _suspended_since(result: DecisionResult, req: DecideRequest) -> DecisionResult:
+    """ADR 0068: an ALLOW for an agent suspended while it was being decided
+    (another of its decides tripped) is refused before it is sealed."""
+    if result.decision is not Decision.ALLOW or state.get("decoys") is None:
+        return result
+    suspension_of = getattr(state.get("store"), "suspension_of", None)
+    if suspension_of is None or suspension_of("agent", req.agent_id) is None:
+        return result
+    return _suspended(req)
+
+
 def _decided_permit_evidence(result: DecisionResult) -> dict[str, str]:
     """ADR 0026: the references a permit for this decision will cite, fixed
     now from this server's configuration and the grant the engine used."""
@@ -1434,9 +1895,174 @@ def _seal_decision(
     return record
 
 
+def _prepare_channel_write(
+    req: DecideRequest,
+) -> tuple[DecideRequest, Prepared | None]:
+    """ADR 0063: a write's strings in NFC before anything reads them, so the
+    engine, delegation constraints, binding and digest all see one form.
+    ADR 0065: a read's too."""
+    gate: ChannelGate | None = state.get("channels")
+    if gate is None or req.capability not in (CHANNEL_WRITE, CHANNEL_READ):
+        return req, None
+    prepared = gate.prepare(req.arguments)
+    if not prepared.normalized:
+        return req, prepared
+    if req.expected_wire_bytes_digest is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{req.capability} arguments are not in NFC; normalize them "
+            "before computing expected_wire_bytes_digest",
+        )
+    update: dict[str, Any] = {"arguments": prepared.arguments}
+    action = req.execution_action
+    if isinstance(action, dict) and "parameters" in action:
+        try:
+            parameters, _ = normalize_json(action["parameters"])
+        except ValueError:
+            parameters = action["parameters"]  # then refused as not matching
+        update["execution_action"] = {**action, "parameters": parameters}
+    return req.model_copy(update=update), prepared
+
+
+def _channel_result(
+    result: DecisionResult, decision: Decision, reason: str, severity: Severity
+) -> DecisionResult:
+    return DecisionResult(
+        decision=decision,
+        triggered_by=TRIGGERED_BY_CHANNEL,
+        reason=reason,
+        capability=result.capability,
+        agent_id=result.agent_id,
+        drift_score=result.drift_score,
+        severity=severity,
+        advisory_reasons=list(result.advisory_reasons),
+        evidence=result.evidence,
+        grant_id=result.grant_id,
+        policy_id=result.policy_id,
+        delegation_seal=result.delegation_seal,
+    )
+
+
+def _with_note(result: DecisionResult, note: str) -> DecisionResult:
+    """Add to an ALLOW's reason, keeping a delegation seal last."""
+    seal = result.delegation_seal
+    if seal and result.reason.endswith(seal):
+        result.reason = result.reason[: -len(seal)] + note + seal
+    else:
+        result.reason += note
+    return result
+
+
+def _approve_channel_hold(
+    result: DecisionResult,
+    req: DecideRequest,
+    approval_context: ApprovalContext | None,
+    held: str,
+) -> DecisionResult:
+    """A signed approval for exactly this write lifts a channel hold, as
+    ADR 0020 lifts a policy hold; refused, the hold stands and says why."""
+    engine = state.get("engine")
+    approvals = getattr(getattr(engine, "engine", engine), "approvals", None)
+    hold = _channel_result(result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED)
+    if approvals is None or approval_context is None:
+        return hold
+    verdict = approvals.consider(
+        req.approval,
+        context=approval_context,
+        agent_id=req.agent_id,
+        capability=req.capability,
+        delegation_seal=result.delegation_seal,
+    )
+    if not verdict.ok:
+        hold.reason += "; " + verdict.refusal
+        return hold
+    return DecisionResult(
+        decision=Decision.ALLOW,
+        triggered_by=TRIGGERED_BY_APPROVAL,
+        reason=f"{verdict.detail}; satisfied: {TRIGGERED_BY_CHANNEL}: {held}; "
+        f"{result.reason}",
+        capability=result.capability,
+        agent_id=result.agent_id,
+        drift_score=result.drift_score,
+        severity=result.severity,
+        invariant_message=result.invariant_message,
+        advisory_reasons=list(result.advisory_reasons),
+        evidence=result.evidence,
+        grant_id=result.grant_id,
+        policy_id=result.policy_id,
+        approval_artifact_digest=verdict.artifact_digest,
+        delegation_seal=result.delegation_seal,
+    )
+
+
+def _approval_needed(result: DecisionResult) -> dict[str, Any] | None:
+    """ADR 0067: a hold that an approval may lift, made under a chain whose
+    rule asks for the approval of the person the chain acts for, says who
+    may give it. Not sealed: the record's reason says why it is held."""
+    if result.decision is not Decision.REQUIRE_APPROVAL or not result.delegation_seal:
+        return None
+    approvable = (*APPROVABLE_TRIGGERS, TRIGGERED_BY_CHANNEL)
+    if any(t not in approvable for t in (result.triggered_by, *result.also_fired)):
+        return None
+    engine = state.get("engine")
+    approvals = getattr(getattr(engine, "engine", engine), "approvals", None)
+    policy = getattr(approvals, "policy", None)
+    if policy is None:
+        return None
+    try:
+        root = chain_root(result.delegation_seal)
+    except ValueError:
+        return None
+    return None if root is None else policy.approval_needed(result.capability, root)
+
+
+def _apply_channel_check(
+    result: DecisionResult,
+    check: ChannelCheck,
+    req: DecideRequest,
+    approval_context: ApprovalContext | None,
+) -> DecisionResult:
+    """ADR 0063: escalate-only. A limit or a string that is not text blocks;
+    anything that only looks unusual is held for a person."""
+    if not check.findings or result.decision is Decision.BLOCK:
+        return result
+    if check.blocking:
+        return _channel_result(
+            result,
+            Decision.BLOCK,
+            check.reason(check.blocking),
+            Severity.CRITICAL,
+        )
+    held = check.reason()
+    if result.decision is Decision.REQUIRE_APPROVAL:
+        result.reason += f"; also held by {TRIGGERED_BY_CHANNEL}: {held}"
+        return result
+    if result.triggered_by == TRIGGERED_BY_APPROVAL:
+        # The signed approval for exactly this write already lifted a hold.
+        return _with_note(
+            result, f"; {TRIGGERED_BY_CHANNEL} held, satisfied by it too: {held}"
+        )
+    if req.approval is not None:
+        return _approve_channel_hold(result, req, approval_context, held)
+    return _channel_result(result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED)
+
+
+def _stage_channel_write(
+    check: ChannelCheck | None, result: DecisionResult
+) -> str | None:
+    """Contact (and a kept message) before the seal, so a sealed ALLOW never
+    lacks its contact. A blocked write is never delivered: nothing staged.
+    A read stages nothing: its reader is in contact from each write."""
+    if check is None or check.reading or result.decision is Decision.BLOCK:
+        return None
+    ledger: ChannelLedger = state["channel_ledger"]
+    return ledger.stage(check)
+
+
 @app.post("/v1/decide")
 def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     _enforce_identity(principal, req.agent_id)
+    req, channel_prepared = _prepare_channel_write(req)
     execution_action, dispatch_context = _validate_decide_binding(req)
     context = dict(req.context or {})
     execution_id = req.execution_id or context.get("execution_id")
@@ -1480,17 +2106,25 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     reserved_key: TransactionKey | None = None
     limit_claim: LimitClaim | None = None
     budget_charge: Charge | None = None
+    channel_check: ChannelCheck | None = None
+    channel_staging: str | None = None
     reservation_holder = f"hold-{_uuid.uuid4().hex}"
+    tripped: _Tripped | None = None
     try:
         with collect_spend() as grant_spend:
-            result = _decide_or_block_undeclared(
-                req,
-                monitor,
-                action,
-                evidence,
-                approval_context,
-                execution_action,
-                dispatch_context,
+            early, tripped = _suspended_or_tripped(req, principal)
+            result = (
+                early
+                if early is not None
+                else _decide_or_block_undeclared(
+                    req,
+                    monitor,
+                    action,
+                    evidence,
+                    approval_context,
+                    execution_action,
+                    dispatch_context,
+                )
             )
         result = escalate_with_cross_agent(
             state.get("cross_agent"),
@@ -1516,6 +2150,16 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         )
         result, budget_charge = _charge_delegation_budget(result, req)
 
+        # ADR 0063: a channel write, checked after the engine. Escalate-only.
+        # ADR 0065: a read, likewise.
+        if channel_prepared is not None:
+            channel_check = state["channels"].check(
+                req.agent_id,
+                channel_prepared,
+                reading=req.capability == CHANNEL_READ,
+            )
+            result = _apply_channel_check(result, channel_check, req, approval_context)
+
         # ADR 0021: server-derived lineage. Escalate-only; enforce blocks on
         # any finding, shadow reports without changing the verdict.
         ledger: LineageLedger | None = state.get("lineage")
@@ -1528,6 +2172,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 capability=req.capability,
                 lineage=req.lineage.model_dump() if req.lineage else None,
             )
+            _lineage_contact(lineage_ctx)
             if mode == "enforce":
                 result = escalate_with_lineage(result, lineage_ctx.findings)
                 if (
@@ -1550,6 +2195,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         engine = state.get("engine")
         authorizer = getattr(engine, "authorizer", None)
         runtime = state.get("runtime")
+        result = _suspended_since(result, req)
         attach_control_posture(
             result,
             {
@@ -1565,6 +2211,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 PERMIT_EVIDENCE_KEY: _decided_permit_evidence(result),
             },
         )
+        channel_staging = _stage_channel_write(channel_check, result)
     except BaseException:
         _release_claims(
             reserved_key, reservation_holder, budget_charge, limit_claim, grant_spend
@@ -1582,6 +2229,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         limit_claim,
         grant_spend,
     )
+    if tripped is not None:
+        _record_trip(tripped, req, principal, record)
 
     content: dict[str, Any] = {
         "decision": result.decision.value,
@@ -1591,6 +2240,26 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         "record": record.to_dict(),
     }
     _attach_envelope(content, record.record_hash)
+    approval_needed = _approval_needed(result)
+    if approval_needed is not None:
+        content["approval_needed"] = approval_needed
+    if channel_check is not None and channel_check.reading:
+        content["channel"] = state["channel_ledger"].record_read(
+            channel_check,
+            record_hash=record.record_hash,
+            decision_id=record.decision_id,
+            decision=result.decision.value,
+            arguments_digest=record.arguments_digest,
+        )
+    elif channel_check is not None:
+        content["channel"] = state["channel_ledger"].record_write(
+            channel_check,
+            staging_id=channel_staging,
+            record_hash=record.record_hash,
+            decision_id=record.decision_id,
+            decision=result.decision.value,
+            arguments_digest=record.arguments_digest,
+        )
     if ledger is not None and lineage_ctx is not None:
         ledger.record(
             lineage_ctx,
@@ -1629,7 +2298,20 @@ def runtime_composition():
     """The composition manifest: which enforcement levels are attached
     and why the rest are not. Honesty surface -- an operator or
     auditor can see exactly what this deployment enforces."""
-    return {"composition": state["runtime"].composition}
+    composition = state["runtime"].composition
+    if state.get("channels") is not None:  # reloads the file if it changed
+        composition = {**composition, "channels": channels_manifest(state["channels"])}
+    if state.get("decoys") is not None:  # reloads the registry if it changed
+        composition = {**composition, "decoys": state["decoys"].describe()}
+    if state.get("checkpointer") is not None:
+        composition = {
+            **composition,
+            "checkpoints": {
+                **composition["checkpoints"],
+                "live": state["checkpointer"].status(),
+            },
+        }
+    return {"composition": composition}
 
 
 # ---------- query surface ----------------------------------------------------
@@ -1767,6 +2449,302 @@ def flow_export(flow_id: str):
     if not events:
         raise HTTPException(status_code=404, detail="unknown flow")
     return {"flow_id": flow_id, "spec": LINEAGE_EVENT_SPEC, "events": events}
+
+
+def _channel_ledger() -> ChannelLedger:
+    ledger: ChannelLedger | None = state.get("channel_ledger")
+    if ledger is None:
+        raise HTTPException(
+            status_code=404, detail=f"{CHANNELS_ENV} is not set; there are no channels"
+        )
+    return ledger
+
+
+def _message_hash(record_hash: str) -> str:
+    try:
+        return bare_record_hash(record_hash)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class SightingRequest(BaseModel):
+    """ADR 0068: a value seen in use outside the decide path."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Unique per reporter: a sighting sent twice is recorded once.
+    sighting_id: str = Field(
+        min_length=8, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$"
+    )
+    values: list[Annotated[str, Field(min_length=1, max_length=4096)]] = Field(
+        min_length=1, max_length=20
+    )
+    where: str = Field(min_length=1, max_length=80)
+    detail: dict[str, Any] | None = None
+    # Bank logins the reporter saw used; they wait for a person to lock.
+    lockouts: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        default_factory=list, max_length=20
+    )
+    # When the reporter saw the value, by its own clock: RFC 3339 with an
+    # offset, or seconds since the epoch. Recorded beside the time
+    # PrivateVault recorded the sighting, and labelled as the reporter's; a
+    # sighting delivered late is no longer timed as if it happened late.
+    observed_at: AwareDatetime | None = None
+
+
+SIGHTINGS_PER_MINUTE = 600
+
+
+def _decoys() -> tuple[DecoyGate, DecoyLedger]:
+    gate: DecoyGate | None = state.get("decoys")
+    ledger: DecoyLedger | None = state.get("decoy_ledger")
+    if gate is None or ledger is None:
+        raise HTTPException(
+            status_code=404, detail=f"{DECOYS_FILE_ENV} is not set; there are no decoys"
+        )
+    return gate, ledger
+
+
+def _sighting_allowed(reporter: str) -> bool:
+    """A fixed window per reporter, per process."""
+    window = int(_time.time() // 60)
+    counts: dict[tuple[str, int], int] = state.setdefault("decoy_reports", {})
+    for stale in [k for k in counts if k[1] < window]:
+        del counts[stale]
+    counts[(reporter, window)] = counts.get((reporter, window), 0) + 1
+    return counts[(reporter, window)] <= SIGHTINGS_PER_MINUTE
+
+
+def _redacted(value: Any, gate: DecoyGate) -> Any:
+    """Detail as reported, with every string that holds a planted value
+    replaced: the incident log must not become a list of what is fake."""
+    if isinstance(value, dict):
+        return {k: _redacted(v, gate) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redacted(v, gate) for v in value]
+    if isinstance(value, str):
+        try:
+            planted = bool(gate.find([value]))
+        except ScanTooLargeError:
+            planted = True
+        return "[planted value]" if planted else value
+    return value
+
+
+def _sighting_links(detail: dict[str, Any]) -> list[str]:
+    """A payee's account number or UPI ID joins sightings to one incident.
+    The client's address is kept in the event but joins nothing: many
+    clients share one (a NAT, a proxy, the reporter's own gateway), and
+    joining on it put unrelated touches into one incident, the newest
+    inheriting a detection time, and a report deadline, from a day before."""
+    links = []
+    payee = detail.get("beneficiary")
+    if isinstance(payee, dict):
+        for field_name in ("account_number", "vpa"):
+            if isinstance(payee.get(field_name), str) and payee[field_name]:
+                links.append(f"payee:{payee[field_name].lower()}")
+    return links
+
+
+# A reporter's clock may run this far ahead. An observed_at outside the
+# window is refused (422) before anything is stored.
+OBSERVED_AHEAD_SECONDS = 300
+OBSERVED_MAX_AGE_SECONDS = 30 * 86_400
+
+
+def _observed_in_window(observed_at: Any) -> bool:
+    if observed_at is None:
+        return True
+    try:
+        seen = observed_at.timestamp()
+    except (OverflowError, OSError, ValueError):
+        return False
+    now = _time.time()
+    return now - OBSERVED_MAX_AGE_SECONDS <= seen <= now + OBSERVED_AHEAD_SECONDS
+
+
+def _record_sighting(
+    gate: DecoyGate,
+    ledger: DecoyLedger,
+    reporter: str,
+    req: SightingRequest,
+    detail: dict[str, Any],
+) -> None:
+    """A stored sighting, checked after its answer: a planted value anywhere
+    in it joins or opens an incident as a signed event, with every planted
+    value in its detail redacted, and the stored sighting is let go in the
+    same write. Anything else is let go unrecorded. A failure raises, and
+    the sighting stays stored, to be checked again."""
+    try:
+        found = {d.digest: d for d in gate.find(req.values)}
+        found.update((d.digest, d) for d in gate.find([detail]))
+    except ScanTooLargeError:
+        _log.warning(
+            "sighting %s from %s too large to check", req.sighting_id, reporter
+        )
+        ledger.finish_sighting(reporter, req.sighting_id)
+        return
+    if not found:
+        ledger.finish_sighting(reporter, req.sighting_id)
+        return
+    hits = [Hit(decoy, False, False) for decoy in found.values()]
+    links = [f"place:{h.decoy.store}/{h.decoy.placement}" for h in hits]
+    body: dict[str, Any] = {
+        "source": "sighting",
+        "where": req.where,
+        "reported_by": reporter,
+        "sighting_id": req.sighting_id,
+        "hits": [hit.to_dict() for hit in hits],
+        "detail": _redacted(detail, gate),
+        "lockouts": list(req.lockouts),
+    }
+    if req.observed_at is not None:
+        body["observed_at"] = req.observed_at.astimezone(UTC).strftime(
+            "%Y-%m-%dT%H:%M:%S.%fZ"
+        )
+    incident = ledger.open_incident([*links, *_sighting_links(detail)])
+    ledger.append(
+        "sighting",
+        {"incident_id": incident, **body},
+        sighting=(reporter, req.sighting_id),
+    )
+
+
+def _drain_sightings(gate: DecoyGate, ledger: DecoyLedger) -> int:
+    """Check the stored sightings not checked yet, oldest first. One whose
+    check or record fails stays stored and is taken again once its lease
+    runs out: after the next sighting, at start-up, or when incidents are
+    read. How many were checked."""
+    checked = 0
+    for reporter, sighting_id, stored in ledger.lease_sightings():
+        try:
+            req = SightingRequest.model_validate(stored)
+            _record_sighting(gate, ledger, reporter, req, bounded_detail(req.detail))
+            checked += 1
+        except Exception as exc:  # noqa: BLE001 - kept, and checked again
+            _log.error(
+                "sighting %s from %s not checked yet (%s); kept, and tried again",
+                sighting_id,
+                reporter,
+                type(exc).__name__,
+            )
+    return checked
+
+
+@app.post("/v1/decoys/sightings", status_code=202)
+def decoy_sighting(
+    req: SightingRequest, principal: DecoysReportPrincipal, background: BackgroundTasks
+):
+    """ADR 0068: the payout simulator, or the bank's mail, SMS or payment
+    systems, report a value seen in use, and when they saw it if they say
+    (``observed_at``). The sighting is stored before it is answered, so a
+    202 means it is kept until it has been checked; storing fails with a
+    503, to be sent again. The answer is the same, and takes the same time,
+    whatever was reported: a reporting key cannot be used to ask what is
+    planted. The sighting is checked after the answer."""
+    gate, ledger = _decoys()
+    reporter = principal.agent_id or "reporter"
+    if not _sighting_allowed(reporter):
+        raise HTTPException(status_code=429, detail="too many sightings this minute")
+    try:
+        detail = bounded_detail(req.detail)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not _observed_in_window(req.observed_at):
+        raise HTTPException(
+            status_code=422,
+            detail="observed_at must be within the last 30 days and no more than "
+            "5 minutes ahead of PrivateVault's clock",
+        )
+    stored = {**req.model_dump(mode="json"), "detail": detail}
+    try:
+        accepted = ledger.accept_sighting(reporter, req.sighting_id, stored)
+    except Exception as exc:  # noqa: BLE001 - nothing stored: send it again
+        _log.error(
+            "sighting %s from %s not stored: %s",
+            req.sighting_id,
+            reporter,
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503, detail="the sighting could not be stored; send it again"
+        ) from exc
+    if accepted:
+        background.add_task(_drain_sightings, gate, ledger)
+    return {}
+
+
+@app.get("/v1/decoys/incidents")
+def decoy_incidents(principal: DecoysReadPrincipal, limit: int = 100):
+    """ADR 0068: incidents, newest first, and the event chain's head to keep
+    elsewhere (deleting the newest events is caught only against it).
+    Stored sightings not checked yet are checked first."""
+    gate, ledger = _decoys()
+    _drain_sightings(gate, ledger)
+    return {"incidents": ledger.incidents(limit=limit), "head": ledger.head()}
+
+
+@app.get("/v1/decoys/incidents/{incident_id}")
+def decoy_incident(
+    incident_id: str, principal: DecoysReadPrincipal, organisation: str | None = None
+):
+    """ADR 0068: one incident's signed events and its report draft. Stored
+    sightings not checked yet are checked first."""
+    gate, ledger = _decoys()
+    _drain_sightings(gate, ledger)
+    if not ledger.known(incident_id):
+        raise HTTPException(status_code=404, detail="unknown incident")
+    events = ledger.events(incident_id)
+    return {
+        "incident_id": incident_id,
+        "events": events,
+        "report": (
+            incident_report(incident_id, events, organisation=organisation)
+            if events
+            else None
+        ),
+    }
+
+
+@app.get("/v1/channels/messages/{record_hash}")
+def channel_message(record_hash: str, principal: MessagesPrincipal):
+    """ADR 0063: one kept message, for a messages-scope key only. The read
+    is itself a signed channel event naming the key."""
+    message = _channel_ledger().read_message(
+        _message_hash(record_hash), reader=principal.agent_id or ""
+    )
+    if message is None:
+        raise HTTPException(
+            status_code=404,
+            detail="no kept message for that record: never kept, expired or erased",
+        )
+    return message
+
+
+@app.delete("/v1/channels/messages/{record_hash}")
+def erase_channel_message(record_hash: str, principal: MessagesPrincipal):
+    """ADR 0063: erase one kept message early. The record, its digest and
+    the write event stay; the erasure is a signed event of its own."""
+    sealed = _channel_ledger().erase_message(
+        _message_hash(record_hash), by=principal.agent_id or ""
+    )
+    if sealed is None:
+        raise HTTPException(
+            status_code=404,
+            detail="no kept message for that record: never kept, expired or erased",
+        )
+    return {"erased": _message_hash(record_hash), "erase_event": sealed}
+
+
+@app.get("/v1/channels/events", dependencies=[Depends(require_audit_or_full_key)])
+def channel_events(after: int = 0, limit: int = 500):
+    """ADR 0063: the channel event chain, oldest first, without content."""
+    if after < 0 or not 1 <= limit <= 1000:
+        raise HTTPException(
+            status_code=422, detail="after must be >= 0 and limit 1 to 1000"
+        )
+    events = _channel_ledger().export_events(after=after, limit=limit)
+    return {"spec": "pv-channel-event/0.1", "events": events}
 
 
 @app.get("/v1/envelope/{record_hash}", dependencies=[Depends(require_api_key)])
@@ -1915,20 +2893,141 @@ def audit_envelope_export():
     )
 
 
+@app.get("/v1/audit/export/signed")
+def audit_export_signed(
+    principal: Annotated[Principal, Depends(require_audit_or_full_key)],
+):
+    """The audit export and its signed manifest, as one zip (ADR 0057).
+
+    ``records.jsonl`` is what ``GET /v1/audit/export`` returns; ``manifest.json``
+    names its SHA-256, its record count, when and for whom it was exported,
+    signed with the runtime's key: hybrid Ed25519 + ML-DSA-65 when
+    ``PV_RECEIPT_PQ_SIGNING_KEY`` is set. ``verify_records.py records.jsonl
+    --manifest manifest.json --trusted-key ...`` checks it. Refused without a
+    signing key: an unsigned manifest proves nothing about custody."""
+    from agent_dna.export_manifest import create_export_manifest
+
+    signer = state.get("signer")
+    if signer is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "no signing key: a signed export needs PV_RECEIPT_SIGNING_KEY "
+                "(and PV_RECEIPT_PQ_SIGNING_KEY for a post-quantum signature)"
+            ),
+        )
+    workdir = Path(tempfile.mkdtemp(prefix="pv-signed-export-"))
+    try:
+        records = Path(state["store"].export_jsonl(workdir / "records.jsonl"))
+        with open(records, encoding="utf-8") as handle:
+            count = sum(1 for line in handle if line.strip())
+        manifest = create_export_manifest(
+            records, count, requested_by=principal.agent_id, signer=signer
+        )
+        bundle = workdir / "privatevault_audit_signed.zip"
+        with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as out:
+            out.write(records, "records.jsonl")
+            out.writestr(
+                "manifest.json",
+                _pv_json.dumps(manifest.to_dict(), indent=2, sort_keys=True) + "\n",
+            )
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    return FileResponse(
+        bundle,
+        media_type="application/zip",
+        filename=bundle.name,
+        background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True),
+    )
+
+
 @app.get(
     "/v1/audit/checkpoint",
     dependencies=[Depends(require_audit_or_full_key)],
 )
-def audit_checkpoint():
+def audit_checkpoint(version: int = 1):
     """Signed commitment to every record the store holds right now.
 
     Fetch it on a schedule and keep it somewhere this service cannot
     write. ``verify_records.py --checkpoint`` then refuses any later export
     that does not extend it, which is how removed records are detected.
+    ``?version=2`` adds the log's origin and a Merkle root, which witnesses
+    and single-decision proofs check against (ADR 0054).
     """
     from agent_dna.checkpoint import checkpoint_for_store
 
-    return checkpoint_for_store(state["store"], signer=state.get("signer"))
+    if version not in (1, 2):
+        raise HTTPException(status_code=400, detail="version is 1 or 2")
+    return checkpoint_for_store(
+        state["store"], signer=state.get("signer"), version=version
+    )
+
+
+@app.get(
+    "/v1/audit/checkpoint/latest",
+    dependencies=[Depends(require_audit_or_full_key)],
+)
+def audit_latest_checkpoint():
+    """The newest scheduled checkpoint (``PV_CHECKPOINT_EVERY``, ADR 0056),
+    signed once when it was made: what ``agent_dna.publisher --latest``
+    takes to witnesses. Reading it signs nothing. 404 until the first."""
+    store = state["store"]
+    latest = (
+        store.log_latest_checkpoint()
+        if hasattr(store, "log_latest_checkpoint")
+        else None
+    )
+    if latest is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "no scheduled checkpoint yet; set PV_CHECKPOINT_EVERY, or use "
+                "GET /v1/audit/checkpoint for one made now"
+            ),
+        )
+    return latest
+
+
+@app.get(
+    "/v1/audit/proof/inclusion",
+    dependencies=[Depends(require_audit_or_full_key)],
+)
+def audit_inclusion_proof(record_hash: str, tree_size: int):
+    """RFC 9162 proof that one record is among the first ``tree_size``,
+    checked against a version 2 checkpoint of that size
+    (``tools/verify_inclusion.py``)."""
+    from agent_dna import log_tree
+    from agent_dna.checkpoint import inclusion_proof_for, store_record_hashes
+
+    store = state["store"]
+    try:
+        if hasattr(store, "log_batch"):  # from the kept tree (ADR 0056)
+            return log_tree.inclusion(store, record_hash.lower(), tree_size)
+        return inclusion_proof_for(
+            store_record_hashes(store), record_hash.lower(), tree_size
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get(
+    "/v1/audit/proof/consistency",
+    dependencies=[Depends(require_audit_or_full_key)],
+)
+def audit_consistency_proof(first: int, second: int):
+    """RFC 9162 proof that the first ``first`` records are a prefix of the
+    first ``second``: what a witness checks before countersigning."""
+    from agent_dna import log_tree
+    from agent_dna.checkpoint import consistency_proof_for, store_record_hashes
+
+    store = state["store"]
+    try:
+        if hasattr(store, "log_batch"):  # from the kept tree (ADR 0056)
+            return log_tree.consistency(store, first, second)
+        return consistency_proof_for(store_record_hashes(store), first, second)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # ---------- misc -------------------------------------------------------------------
@@ -1948,15 +3047,69 @@ def root():
             "summary": "GET /v1/ops/summary",
             "console": "operator dashboard (compose profile: platform)",
         },
-        "calibration": "synthetic behavioral profile — pilot trace pending",
+        "calibration": _calibration_summary(),
         "certification": "none — see docs/WHAT-WE-DO-NOT-CLAIM.md",
         "signing": (
-            {"algorithm": "Ed25519", "public_key": state["signer"].public_key}
+            {
+                "algorithm": "Ed25519",
+                "public_key": state["signer"].public_key,
+                # ADR 0050: what an auditor pins as --trusted-pq-key-id;
+                # export manifests are signed the same way (ADR 0057), and
+                # with PV_HYBRID_RECORDS=1 every record too (ADR 0058)
+                **(
+                    {
+                        **{
+                            kind: {
+                                "algorithm": "Ed25519+ML-DSA-65",
+                                "pq_key_id": state["signer"].pq_key_id,
+                            }
+                            for kind in _hybrid_signed_kinds()
+                        },
+                        "pq_backend": getattr(
+                            state["signer"].pq_signer, "backend", "custody"
+                        ),
+                    }
+                    if getattr(state["signer"], "pq_key_id", None)
+                    else {}
+                ),
+            }
             if state.get("signer")
             else "disabled"
         ),
+        "post_quantum_tls": _post_quantum_tls_summary(),
         "status": "running",
         "started_at": state.get("started_at"),
+    }
+
+
+def _hybrid_signed_kinds() -> tuple[str, ...]:
+    """What the ML-DSA-65 key co-signs in this deployment."""
+    recorder = state.get("recorder")
+    records = ("records",) if getattr(recorder, "hybrid_records", False) else ()
+    return ("checkpoints", "export_manifests", *records)
+
+
+def _calibration_summary() -> str:
+    """What GET / says about the drift profile. Synthetic unless a log was fit."""
+    runtime = state.get("runtime")
+    entry = runtime.composition.get("calibration") if runtime is not None else None
+    summary = entry.get("summary") if isinstance(entry, dict) else None
+    if isinstance(summary, str) and summary:
+        return summary
+    return "synthetic behavioral profile — pilot trace pending"
+
+
+def _post_quantum_tls_summary() -> dict[str, Any] | str:
+    """ADR 0055, without the OpenSSL version: that, and the groups offered,
+    are in the authenticated GET /v1/runtime."""
+    runtime = state.get("runtime")
+    entry = runtime.composition.get("post_quantum_tls") if runtime else None
+    if not entry:
+        return "unknown"
+    return {
+        "ml_kem": entry["status"] == "attached",
+        "self_test_group": entry["group"],
+        "required": entry["required"] == "true",
     }
 
 
@@ -2593,6 +3746,16 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
             403,
             AUTHORIZE_GRANT_REVOKED,
             f"the grant behind this decision was revoked ({revoked_grant})",
+        )
+    suspension_of = getattr(state.get("store"), "suspension_of", None)
+    suspended = suspension_of("agent", req.agent_id) if suspension_of else None
+    if suspended is not None:
+        # ADR 0068: an ALLOW sealed before the agent tripped a decoy mints
+        # nothing after it.
+        _authorize_refusal(
+            403,
+            AUTHORIZE_AGENT_SUSPENDED,
+            f"agent {req.agent_id} is suspended",
         )
 
     signer = _pv_load_signer()

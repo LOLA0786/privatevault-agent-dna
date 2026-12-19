@@ -389,3 +389,40 @@ def test_bound_allow_action_digest_matches_sha256(authorize_env):
     auth = r.json()["authorization"]
     assert auth["action_digest"] == sha256_digest(body["action"])
     assert auth["decision_receipt_digest"] == receipt
+
+
+@pytest.mark.parametrize(
+    "destination",
+    ["http://10.2.3.4/v1/refunds", "http://127.0.0.1:8443/pay"],
+)
+def test_a_private_bound_destination_still_mints(authorize_env, destination):
+    """The sealed destination is the system of record. A private or loopback
+    address there is not an SSRF block, and the allow still mints a permit."""
+    client, key = authorize_env["client"], authorize_env["key"]
+    dispatch = _dispatch_context()
+    dispatch["destination"] = destination
+    decided = client.post(
+        "/v1/decide",
+        headers={"X-API-Key": key},
+        json={
+            "agent_id": AGENT,
+            "capability": "crm.read_contact",
+            "timestamp": time.time(),
+            "arguments": dict(ARGS),
+            "execution_action": _ea_action(),
+            "dispatch_context": dispatch,
+        },
+    )
+    assert decided.status_code == 200, decided.text
+    record = decided.json()["record"]
+    assert record["decision"] == "allow"
+    receipt = "sha256:" + record["record_hash"]
+    body = _authorize_body(
+        decision_id=record["decision_id"],
+        record_hash=record["record_hash"],
+        decision_receipt_digest=receipt,
+    )
+    body["dispatch"]["destination"] = destination
+    minted = client.post("/v1/authorize", headers={"X-API-Key": key}, json=body)
+    assert minted.status_code == 200, minted.text
+    assert minted.json()["authorization"]["execution_authorization_id"]

@@ -82,8 +82,9 @@ def build_engine():
     )
     # deploy.production and storage.bulk_export are deliberately NOT granted.
 
+    scorer, _calibration = _train_scorer(BASELINE)
     return DecisionEngine(
-        scorer=_train_scorer(BASELINE),
+        scorer=scorer,
         invariants=BulkExportInvariant(),
         authorizer=grants,
         consensus=ConsensusChecker(QUORUM),
