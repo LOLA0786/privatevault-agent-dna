@@ -16,6 +16,8 @@ signatures, hashes and operator-pinned configuration, no model.
 | **Fake agreement.** Voters that share a model, provider or operator are one opinion counted several times. | `require_distinct` rule over what the operator declared about each voter. | `independence.py` | Yes, via `PV_CONSENSUS_FILE`. |
 | **Replay.** A cleared quorum or a delegation presentation is used again on another replica. | Single-use ledger shared by every replica: PostgreSQL, or one SQLite file; one transaction per use. | `nonce_ledger.py` | Yes. PostgreSQL automatically with `PV_DATABASE_URL`, else `PV_CONSENSUS_NONCE_DB`. |
 | **Deniability.** Each party's log is its own word. | Each party keeps the other's signed checkpoints and audits later exports against them. | `counterparty.py` | No. Library and receipts. |
+| **Messages nobody can read.** Agents pass each other vectors, notes to a later run, or posts to a board they set up themselves. | Every message is a `channel.write` decided on `/v1/decide`, held to its channel's pinned format, recorded as a signed event, with contact between writer and readers. | `channels.py` | Yes, via `PV_CHANNELS_FILE` (ADR 0063). |
+| **Messages that go around.** An agent calls another directly, hands off inside a framework, or leaves a note in a shared store. | A message carries its decision and the receiver accepts it only with that permit; A2A, framework hand-offs and stores go through decisions; agents are locked down to the gateways; coverage matches every delivery to its decision. | `message_permits.py`, `a2a/`, `handoffs.py`, `quickstart/stores.py`, `coverage.py` | Yes, where each piece is deployed (ADR 0065). |
 
 ## Delegation (`pv-delegation/1`)
 
@@ -103,6 +105,17 @@ The caller sends `evidence.delegation = {"chain": [...], "presentation": {...}}`
   out-of-scope or replayed delegation is not a question for a person. As a
   hold, an interactive client such as the Claude Code hook would show it as
   a prompt its user could answer "allow".
+- **A held action goes to the person the chain acts for** (ADR 0067). An
+  approval policy rule with `"root_must_approve": true` needs, for an
+  action under a chain, one approval from someone the policy's
+  `root_approvers` names for the chain's root (the person, or a stand-in
+  they asked for), besides everything the rule asks of other people. Role
+  holders alone are refused with `APPROVAL_ROOT_REQUIRED`, and the 202 says
+  who may approve (`approval_needed`). The root is read from the seal an
+  approved ALLOW carries into its record. The flag only adds: without a
+  chain the rule is as before, so make the chain mandatory where the
+  person's approval must be unavoidable. Tests:
+  `tests/multi_agent_security/test_root_approval.py`.
 - **An allowed decision made under a presented chain carries it to the
   mint**, whether the engine allowed it outright, a person approved a hold,
   or a quorum cleared it. A decision made with no chain carries no seal;
@@ -220,6 +233,113 @@ The approving voters must span at least that many distinct values. A voter
 with no declared value contributes nothing, and a rule the roster could
 never satisfy refuses startup. A quorum that reaches the threshold but not
 the rule is held with `independence_shortfall`, and its votes are not spent.
+
+## Agent messages (`PV_CHANNELS_FILE`, ADR 0063)
+
+A message to another agent, a note an agent leaves for a later run of
+itself, and a post to a shared store are all writes to a channel. The
+operator pins every channel:
+
+```json
+{
+  "contact_window_seconds": 604800,
+  "channels": {
+    "payments-desk": {"writers": ["planner"], "readers": ["payer"],
+                      "format": "text", "max_bytes": 16384},
+    "planner-notes": {"writers": ["planner"], "readers": ["planner"],
+                      "format": "text", "max_bytes": 65536,
+                      "keep": "bytes", "keep_days": 30},
+    "research":      {"writers": ["scout-1", "scout-2"],
+                      "readers": ["scout-1", "scout-2", "planner"],
+                      "format": "vectors", "max_bytes": 262144}
+  }
+}
+```
+
+An agent writes with capability `channel.write` and arguments
+`{"channel": <name>, "body": <any JSON value>}`. It needs a grant like any
+action, and a delegation chain can narrow `channel` with `constraints`.
+Before anything reads the arguments every string is normalized to NFC; the
+engine, the constraints and the sealed digest see that form, and the
+response says whether it changed anything. After the engine, the check can
+only escalate:
+
+- **BLOCK:** a channel not in the file (`channel_unknown`), a writer it does
+  not name, a body over `max_bytes`, a lone surrogate (any channel), and on a
+  text channel more than `max_numbers` JSON numbers (default 64).
+- **Held for a person:** on a text channel, a control, format, private-use or
+  unassigned character, or a joiner or variation selector outside a word,
+  emoji or ideograph (`channel_hidden_characters`); more than
+  `max_numeric_tokens` numbers written inside strings (default 256), or a
+  run of 256 base64 or hex characters (`channel_opaque_text`). A signed
+  approval for exactly that write lifts the hold, once (ADR 0020). Hindi,
+  Persian and emoji pass unchanged.
+- A `vectors` channel checks size, and that its strings are text.
+
+Every write, refused ones included, is a `pv-channel-event/0.1` in one hash
+chain, signed with the receipt signer: channel, format, writer, readers,
+verdict, findings, whether normalization changed the body, the arguments
+digest and, for a kept message, `kept_until`. `GET /v1/channels/events`
+(audit or full key) exports it without content; `verify_events` re-checks
+the chain. A write that may be delivered records contact between the writer
+and each reader before its decision is sealed.
+
+Agents joined by any chain of contact within `contact_window_seconds` are one
+party: in either direction, through any number of agents, measured from the
+gate's own rows and never from anything an agent reports. With lineage on,
+an approve by an agent in the maker's party is refused with
+`LINEAGE_MAKER_CHECKER_IN_CONTACT`, naming the chain that joins them; the
+initiate stays open for an approver outside the party or a person. A quorum
+can require `"require_distinct": {"party": 2}`: the approving voters must
+come from two parties, and a voter in the initiator's party counts for none.
+A roster that needs parties without `PV_CHANNELS_FILE` refuses startup.
+
+`"keep": "bytes"` keeps the canonical arguments for `keep_days` (1 to 3650,
+required). `GET` and `DELETE /v1/channels/messages/{record_hash}` read or
+erase one, with an API key of scope `messages` only: `full` and `audit` keys
+do not include it, and with API keys off nothing can read a kept message.
+Every read and erasure is itself an event. An invalid file refuses startup;
+a file that stops loading refuses every write until it loads.
+Tests: `tests/test_channels.py`.
+
+## The only path between agents (ADR 0065)
+
+A channel check only sees the messages sent through it. ADR 0065 makes it
+the only way through:
+
+- **The permit.** An allowed `channel.write` returns its signed decision
+  record: the message's permit. `MessageReceiver`
+  (`agent_dna/message_permits.py`; `sdk/typescript` for Node) accepts a
+  message only with a permit signed by a key it pins, for exactly this
+  channel and body (`arguments_digest`), decided in the last five minutes,
+  and never accepted before. Every request it is handed, accepted or
+  refused, is a `pv-message-receipt/0.1` in one hash chain signed with the
+  receiver's own key. `channel.read` (arguments `{"channel", "query"}`) lets
+  only a reader the channel names read, and is a `channel_read` event.
+- **A2A.** `python -m agent_dna.a2a gateway --config a2a.json` fronts each
+  peer at `/a2a/<peer>`. Messages are `channel.write` on the peer's channel,
+  forwarded with the permit in `params.metadata.privatevault`; task lookups
+  are `channel.read` of its answer channel with only the id passed on; every
+  answer and streamed event is the peer's own `channel.write` on its answer
+  channel; push notification settings are refused. `A2AReceiver` wraps the
+  peer's A2A server: no permit, no request.
+- **Hand-offs.** The Claude Code plugin checks `Task`, `Agent` and
+  `SendMessage`, and the subagent's answer. `agent_dna/handoffs.py` covers
+  OpenAI Agents SDK hand-offs, LangGraph nodes, CrewAI task outputs and
+  Google ADK agents.
+- **Stores.** `pv wrap --store <channel> --store-writes ... --store-reads
+  ...` decides a shared memory or vector store's writes and reads as channel
+  writes and reads; any other tool is refused.
+- **The network.** The Helm chart's `a2aGateway` and `agentLockdown` run the
+  gateway and confine agent pods to the API, the gateways and DNS.
+- **Coverage.** `pv channels coverage` verifies the channel chain and each
+  receiver's receipts and matches every delivery to its decision: "N
+  delivered, N decided, 0 went around", with the refusals at the door by
+  reason.
+
+Tests: `tests/test_message_permits.py`, `tests/test_a2a.py`,
+`tests/test_stores.py`, `tests/test_coverage.py`, `tests/test_handoffs.py`,
+`tests/test_sdk_vectors.py`, and `npm test` in `sdk/typescript`.
 
 ## Single use across replicas
 
@@ -392,8 +512,9 @@ PostgreSQL under attack, the Rust build, the sandbox itself, and the
   120 seconds plus 30 seconds of skew; its single use rests on the ledger.
 - **The signing key is the holder.** A model that can reach the key can
   present. Keep it in a broker the model cannot read.
-- **Independence is declared, not measured.** The rule runs over what the
-  operator wrote in the roster. Labels are normalized (case, whitespace,
+- **Independence is declared, except for parties.** `model`, `provider`
+  and `operator` are what the operator wrote in the roster; only `party`
+  is measured, and only from channel contact (ADR 0063). Labels are normalized (case, whitespace,
   compatibility forms) and non-ASCII labels are refused, so spelling
   variants and look-alikes cannot inflate the count. Nothing checks that a
   voter runs the model it is labelled with, or that two differently

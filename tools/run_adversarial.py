@@ -20,6 +20,7 @@ from attack_corpus import build_corpus  # noqa: E402
 
 from agent_dna.decision import DecisionEngine  # noqa: E402
 from agent_dna.grants import GrantRegistry  # noqa: E402
+from agent_dna.runtime import RuntimeMonitor  # noqa: E402
 from agent_dna.uaal_layer import UAALConstraintChecker  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "examples"))
@@ -77,7 +78,7 @@ def main():
     print(f"Running {len(corpus)} adversarial scenarios\n" + "=" * 70)
 
     for sc in corpus:
-        result = engine.decide(sc.action, evidence=sc.evidence)
+        result = RuntimeMonitor(engine).process(sc.action, evidence=sc.evidence)
 
         if sc.expected_decision is None:
             # scenario checks skip-behavior, not a verdict

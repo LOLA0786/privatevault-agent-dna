@@ -96,6 +96,19 @@ surface; the HTTP status code carries the verdict.
 | `202` | require_approval |
 | `403` | block |
 
+A network URL argument (http, https, ws, wss, ftp, gopher) whose target is
+a private, loopback, link-local, shared-address or cloud-metadata literal
+is `403`. The reason names the class. Names are not resolved. The sealed
+destination of the system of record is not checked. A policy file can list
+exceptions in `network.allow_targets` or set `network.block_internal_targets`
+to `false`.
+
+`PV_NO_APPROVER_FALLBACK` is `deny`, the only mode and the default. A
+`require_approval` stays `202`. With no approver bundle the reason says the
+hold is not an allow. A pinned approver leaves that reason unchanged, and a
+signed approval from them is what turns the hold into an allow. `allow` and
+`queue` are not modes.
+
 **Response body** (same shape for all three)
 
 ```json

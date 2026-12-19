@@ -57,8 +57,15 @@ deploy/partners/campfire-blackbox/runtime/
 # Local gate evidence (not a committed proof format)
 .artifacts/
 
-# Rust build output
+# Rust build output. Copies already in history are removed by
+# scripts/purge-history.sh; do not commit new ones.
 rust/target/
+*.rlib
+*.rmeta
+
+# Generated stand-in for the old ~61 MB transactions extract.
+# tools/generate_amlsim_sample.py writes it. It is not the AMLSim dataset.
+data/amlsim/transactions.csv
 
 # Local treasury demo runs (the committed examples stay tracked)
 demos/treasury/runs/*.jsonl

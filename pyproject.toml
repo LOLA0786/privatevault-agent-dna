@@ -25,15 +25,23 @@ dependencies = [
     "jsonschema>=4.21",
     "pynacl>=1.5",
     "PyYAML>=6.0",
+    # Imported while api.server and pv wrap build the runtime
+    # (agent_dna.connector.adapters). Not optional.
     "mcp>=2.2,<3",
+    # The HTTP client of the A2A gateway, the message SDK and the coverage
+    # report (ADR 0065).
+    "httpx2>=2.5.0",
     "prometheus-client>=0.20",
-    # agent TLS client certificates (tools/init_secure_profile.py, ADR 0028);
-    # already installed through mcp -> pyjwt[crypto]
-    "cryptography>=44",
+    # agent TLS client certificates (tools/init_secure_profile.py, ADR 0028).
+    # >=43 matches Debian stable's python3-cryptography (43.0.0). A tighter
+    # floor forces pip to replace that distro package, which has no RECORD
+    # and fails the install outside a virtualenv.
+    "cryptography>=43",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "mcp>=2.2,<3",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "ruff>=0.6.0",
@@ -55,7 +63,6 @@ postgres = [
 ]
 integrations = [
     "prometheus-client>=0.20",
-    "PyJWT>=2.10",
     "pandas>=2.2",
     "pyarrow>=16.0",
     "requests>=2.32",

@@ -1,0 +1,61 @@
+{
+  "spec": "pv-message-receipts/0.1",
+  "receiver": "ts-payments",
+  "public_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+  "receipts": [
+    {
+      "receipt": {
+        "spec": "pv-message-receipt/0.1",
+        "seq": 1,
+        "prev_receipt_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "receiver": "ts-payments",
+        "operation": "write",
+        "outcome": "ADMITTED",
+        "code": null,
+        "record_hash": "7688b30d0665ffade008910b81741de619fbe0ca62bedd8a8a8821c37063a3b5",
+        "writer": "planner",
+        "channel": "payments-desk",
+        "message_digest": "d35634fe35d4e9b658f1eea2aedadbaae83657db4bf883622b99554e07a091b8",
+        "received_at": "2026-12-10T08:35:29Z"
+      },
+      "receipt_hash": "b9ffb0e206c68303049ba590964cf35657a795316dae75b0d1af7a52f7a338a1",
+      "signature": "98755dde9e8b988fe31d850bdf0e4bf5835514e68884f863378912a6b60ed88133df8a431fc85da7cdaacc8770af70f4d16900a2c4810ee88004e537ce3d820d"
+    },
+    {
+      "receipt": {
+        "spec": "pv-message-receipt/0.1",
+        "seq": 2,
+        "prev_receipt_hash": "b9ffb0e206c68303049ba590964cf35657a795316dae75b0d1af7a52f7a338a1",
+        "receiver": "ts-payments",
+        "operation": "write",
+        "outcome": "REFUSED",
+        "code": "message_replayed",
+        "record_hash": "7688b30d0665ffade008910b81741de619fbe0ca62bedd8a8a8821c37063a3b5",
+        "writer": "planner",
+        "channel": "payments-desk",
+        "message_digest": "d35634fe35d4e9b658f1eea2aedadbaae83657db4bf883622b99554e07a091b8",
+        "received_at": "2026-12-10T08:35:29Z"
+      },
+      "receipt_hash": "8dedddbf19fafcf8c4d67b7a84981d756655d7ae00130144c6ee3fe48472f1e2",
+      "signature": "246d137e66e27cbf65ad6506d9a8acfad4afa041c6de5f532627a0a89d7720f2d95d0b2bffb75dbbaa6d8ac33582e293250d4428b85de4e27e3f7de99a425902"
+    },
+    {
+      "receipt": {
+        "spec": "pv-message-receipt/0.1",
+        "seq": 3,
+        "prev_receipt_hash": "8dedddbf19fafcf8c4d67b7a84981d756655d7ae00130144c6ee3fe48472f1e2",
+        "receiver": "ts-payments",
+        "operation": "write",
+        "outcome": "REFUSED",
+        "code": "message_no_permit",
+        "record_hash": null,
+        "writer": null,
+        "channel": "payments-desk",
+        "message_digest": "2bc7cd35caf14b24137b07872e43f419e8c1086f626abea5edf776d034203aa1",
+        "received_at": "2026-12-10T08:35:29Z"
+      },
+      "receipt_hash": "75e2541f92d0bd43054fcb83272c6a1e93ca1f0b21ff48b166e4fac159fd5d3f",
+      "signature": "1af6a4b006f0894dd1b62cfb7506f2a251358e89788d44c11244ae9b935f92f9de6a6e056d25e39a2627489550d291f3c4450cc4e2467b717ce314f2cfb33008"
+    }
+  ]
+}

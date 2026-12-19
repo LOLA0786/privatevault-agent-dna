@@ -1,0 +1,120 @@
+{
+  "public_key": "4cb2af7f15128bd6f1713b07b59c2fd8a7bec9323ec4d61eb76390301e5c96f8",
+  "now": 1796891729.960338,
+  "canonical": [
+    {
+      "json": "{\"b\":1,\"a\":[1.0,2.5,-0.0,1e16,1e-7,123456789012345678901234567890,0.1,100.0]}",
+      "python": "{\"a\":[1.0,2.5,-0.0,1e+16,1e-07,123456789012345678901234567890,0.1,100.0],\"b\":1}"
+    },
+    {
+      "json": "[1.5e300,5e-324,1e22,1.7976931348623157e308,0.0001,0.00001,1234567890123456.0]",
+      "python": "[1.5e+300,5e-324,1e+22,1.7976931348623157e+308,0.0001,1e-05,1234567890123456.0]"
+    },
+    {
+      "json": "[1,-0,0.0,-1.5,1E5,1e+5,2.50,1e400,-1e-400]",
+      "python": "[1,0,0.0,-1.5,100000.0,100000.0,2.5,Infinity,-0.0]"
+    },
+    {
+      "json": "{\"text\":\"Hindi: \\u0928\\u092e\\u0938\\u094d\\u0924\\u0947, emoji: \\ud83d\\ude00, quote \\\" backslash \\\\ tab\\t nl\\n ctrl \\u0001 del \\u007f slash \\/\"}",
+      "python": "{\"text\":\"Hindi: \\u0928\\u092e\\u0938\\u094d\\u0924\\u0947, emoji: \\ud83d\\ude00, quote \\\" backslash \\\\ tab\\t nl\\n ctrl \\u0001 del \\u007f slash /\"}"
+    },
+    {
+      "json": "{\"\\u00e9\":1,\"e\\u0301\":2,\"z\":{\"y\":null,\"x\":true,\"w\":false}}",
+      "python": "{\"e\\u0301\":2,\"z\":{\"w\":false,\"x\":true,\"y\":null},\"\\u00e9\":1}"
+    },
+    {
+      "json": "{\"\\ud83d\\ude00\":\"astral key\",\"\\uffff\":\"high key\",\"a\":\"low key\"}",
+      "python": "{\"a\":\"low key\",\"\\uffff\":\"high key\",\"\\ud83d\\ude00\":\"astral key\"}"
+    },
+    {
+      "json": "{\"a\":1,\"a\":2}",
+      "python": "{\"a\":2}"
+    },
+    {
+      "json": "{\"lone\":\"\\ud800 left alone\"}",
+      "python": "{\"lone\":\"\\ud800 left alone\"}"
+    },
+    {
+      "json": "\"plain\"",
+      "python": "\"plain\""
+    },
+    {
+      "json": "[]",
+      "python": "[]"
+    },
+    {
+      "json": "{}",
+      "python": "{}"
+    }
+  ],
+  "messages": [
+    "{\"spec\": \"pv-message/0.1\", \"channel\": \"payments-desk\", \"body\": {\"text\": \"refund order 1182\"}, \"permit\": {\"spec\": \"pv-message-permit/0.1\", \"record\": {\"kind\": \"decision\", \"protocol_version\": \"drp/0.1\", \"decision_id\": \"64ade717-1cba-47a4-af70-c6ba16f18540\", \"parent_decision\": null, \"agent_id\": \"planner\", \"capability\": \"channel.write\", \"decision\": \"allow\", \"triggered_by\": \"baseline\", \"reason\": \"Behavior matches trusted profile.\", \"severity\": \"info\", \"drift_score\": 0.0, \"evidence\": [{\"name\": \"enforcement_control_posture\", \"score\": 1.0, \"confidence\": 1.0, \"summary\": \"{\\\"authorization_mode\\\":\\\"grants_file\\\",\\\"cross_agent_attached\\\":true,\\\"cross_agent_correlated\\\":false,\\\"cross_agent_require_execution_id\\\":false,\\\"lineage_mode\\\":\\\"off\\\",\\\"loop_events_required\\\":false,\\\"permit_evidence\\\":{\\\"authority_receipt_digest\\\":\\\"sha256:30eabd4de0d03522a1cf4a871c16b7fafaa25b5be0bbddf96a1199dc0293928a\\\",\\\"obligations_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\",\\\"policy_bundle_digest\\\":\\\"sha256:80ae9fb18ac00f1313c49eab085ba4f6c7afcfa7a463c4197efbf2bd30206908\\\",\\\"state_snapshot_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\"}}\"}], \"evidence_strength\": 1.0, \"arguments_digest\": \"d35634fe35d4e9b658f1eea2aedadbaae83657db4bf883622b99554e07a091b8\", \"outcome\": \"pending\", \"request_id\": \"msg-41ee2d8bc6984858be0a581281ee78a7\", \"goal\": null, \"intent\": null, \"policy_id\": null, \"approval_ref\": \"grant-8af3e8f8db71065d0bdb597753428bf6\", \"receipt_ref\": null, \"edges\": [], \"timestamp\": 1796891728.9484575, \"prev_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"record_hash\": \"7688b30d0665ffade008910b81741de619fbe0ca62bedd8a8a8821c37063a3b5\"}, \"envelope\": {\"envelope_id\": \"sig-8116639b-a0ce-43e1-922a-869987b770c1\", \"algorithm\": \"Ed25519\", \"signed_hash\": \"7688b30d0665ffade008910b81741de619fbe0ca62bedd8a8a8821c37063a3b5\", \"signature\": \"857c82da07489572c4e3d1b129cf4519ca7cf40d15955301fb29d98f6df830f4487334a29db3865c1c4195e91884f2c2e673f2963c0988ce01af0497c0b2890f\", \"public_key\": \"4cb2af7f15128bd6f1713b07b59c2fd8a7bec9323ec4d61eb76390301e5c96f8\", \"key_id\": null}}}",
+    "{\"spec\": \"pv-message/0.1\", \"channel\": \"payments-desk\", \"body\": {\"text\": \"\\u0928\\u092e\\u0938\\u094d\\u0924\\u0947 \\ud83d\\ude00 \\\"quoted\\\" back\\\\slash\", \"amount\": 12.5, \"count\": 3, \"ratio\": 0.0, \"big\": 12345678901234567890, \"nested\": {\"z\": [1.0, 2, -0.5], \"a\": null, \"ok\": true}}, \"permit\": {\"spec\": \"pv-message-permit/0.1\", \"record\": {\"kind\": \"decision\", \"protocol_version\": \"drp/0.1\", \"decision_id\": \"c3e50e33-8dfd-47b5-8f12-9bca6d68f135\", \"parent_decision\": \"64ade717-1cba-47a4-af70-c6ba16f18540\", \"agent_id\": \"planner\", \"capability\": \"channel.write\", \"decision\": \"allow\", \"triggered_by\": \"baseline\", \"reason\": \"Behavior matches trusted profile.\", \"severity\": \"info\", \"drift_score\": 0.0, \"evidence\": [{\"name\": \"enforcement_control_posture\", \"score\": 1.0, \"confidence\": 1.0, \"summary\": \"{\\\"authorization_mode\\\":\\\"grants_file\\\",\\\"cross_agent_attached\\\":true,\\\"cross_agent_correlated\\\":false,\\\"cross_agent_require_execution_id\\\":false,\\\"lineage_mode\\\":\\\"off\\\",\\\"loop_events_required\\\":false,\\\"permit_evidence\\\":{\\\"authority_receipt_digest\\\":\\\"sha256:30eabd4de0d03522a1cf4a871c16b7fafaa25b5be0bbddf96a1199dc0293928a\\\",\\\"obligations_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\",\\\"policy_bundle_digest\\\":\\\"sha256:80ae9fb18ac00f1313c49eab085ba4f6c7afcfa7a463c4197efbf2bd30206908\\\",\\\"state_snapshot_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\"}}\"}], \"evidence_strength\": 1.0, \"arguments_digest\": \"afa906bd4913f49c25c3c369be2bdd8d74942e30746f6f19195fec263e6c3ee2\", \"outcome\": \"pending\", \"request_id\": \"msg-8ae5228027754700827af4623fe3b86b\", \"goal\": null, \"intent\": null, \"policy_id\": null, \"approval_ref\": \"grant-8af3e8f8db71065d0bdb597753428bf6\", \"receipt_ref\": null, \"edges\": [{\"type\": \"follows\", \"target\": \"64ade717-1cba-47a4-af70-c6ba16f18540\"}], \"timestamp\": 1796891728.9542615, \"prev_hash\": \"7688b30d0665ffade008910b81741de619fbe0ca62bedd8a8a8821c37063a3b5\", \"record_hash\": \"9771df74dec30ec730ade4fd3ff1d0a26467aef63f0cd2dcda26341bc804fc9a\"}, \"envelope\": {\"envelope_id\": \"sig-0bf4a80a-203f-42e9-b6a0-f0a57e00b393\", \"algorithm\": \"Ed25519\", \"signed_hash\": \"9771df74dec30ec730ade4fd3ff1d0a26467aef63f0cd2dcda26341bc804fc9a\", \"signature\": \"9ba6c4e76752f8503fec9c1bf4bc1c2ba96ad7e8ddd42351a0ea35d28c6f746cfd9f1229ff65dd72cb8376748943c4f996dfc4c4514920a87d4a3dfe8f07870a\", \"public_key\": \"4cb2af7f15128bd6f1713b07b59c2fd8a7bec9323ec4d61eb76390301e5c96f8\", \"key_id\": null}}}",
+    "{\"spec\": \"pv-message/0.1\", \"channel\": \"payments-desk\", \"body\": {\"text\": \"caf\\u00e9 is normalized before it is decided\"}, \"permit\": {\"spec\": \"pv-message-permit/0.1\", \"record\": {\"kind\": \"decision\", \"protocol_version\": \"drp/0.1\", \"decision_id\": \"8de066be-7a97-443a-bcec-945823c94276\", \"parent_decision\": \"c3e50e33-8dfd-47b5-8f12-9bca6d68f135\", \"agent_id\": \"planner\", \"capability\": \"channel.write\", \"decision\": \"allow\", \"triggered_by\": \"baseline\", \"reason\": \"Behavior matches trusted profile.\", \"severity\": \"info\", \"drift_score\": 0.0, \"evidence\": [{\"name\": \"enforcement_control_posture\", \"score\": 1.0, \"confidence\": 1.0, \"summary\": \"{\\\"authorization_mode\\\":\\\"grants_file\\\",\\\"cross_agent_attached\\\":true,\\\"cross_agent_correlated\\\":false,\\\"cross_agent_require_execution_id\\\":false,\\\"lineage_mode\\\":\\\"off\\\",\\\"loop_events_required\\\":false,\\\"permit_evidence\\\":{\\\"authority_receipt_digest\\\":\\\"sha256:30eabd4de0d03522a1cf4a871c16b7fafaa25b5be0bbddf96a1199dc0293928a\\\",\\\"obligations_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\",\\\"policy_bundle_digest\\\":\\\"sha256:80ae9fb18ac00f1313c49eab085ba4f6c7afcfa7a463c4197efbf2bd30206908\\\",\\\"state_snapshot_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\"}}\"}], \"evidence_strength\": 1.0, \"arguments_digest\": \"9f715bec75e1aed79339aff41be98a015027f11a19908be897dd1efeb831cf89\", \"outcome\": \"pending\", \"request_id\": \"msg-848651b6298443c7b044d41e8da6beb9\", \"goal\": null, \"intent\": null, \"policy_id\": null, \"approval_ref\": \"grant-8af3e8f8db71065d0bdb597753428bf6\", \"receipt_ref\": null, \"edges\": [{\"type\": \"follows\", \"target\": \"c3e50e33-8dfd-47b5-8f12-9bca6d68f135\"}], \"timestamp\": 1796891728.960338, \"prev_hash\": \"9771df74dec30ec730ade4fd3ff1d0a26467aef63f0cd2dcda26341bc804fc9a\", \"record_hash\": \"e86ad4f1036af41bead0b4356a6ba604a9a75b5f820ad3f389252ea51d396db9\"}, \"envelope\": {\"envelope_id\": \"sig-03723e9b-a769-481e-aeeb-ab9c556c293e\", \"algorithm\": \"Ed25519\", \"signed_hash\": \"e86ad4f1036af41bead0b4356a6ba604a9a75b5f820ad3f389252ea51d396db9\", \"signature\": \"521136810a91b47caa8e07300ddc1a5c731c3a994076b6f56bc553746e1a4833f0cfaf74504e525163a159be7601f11cd52f5d0f4ba7ac7388a116ebae493e0b\", \"public_key\": \"4cb2af7f15128bd6f1713b07b59c2fd8a7bec9323ec4d61eb76390301e5c96f8\", \"key_id\": null}}}"
+  ],
+  "decide": {
+    "status": 200,
+    "text": "{\"decision\":\"allow\",\"triggered_by\":\"baseline\",\"reason\":\"Behavior matches trusted profile.\",\"execution_id\":null,\"record\":{\"kind\":\"decision\",\"protocol_version\":\"drp/0.1\",\"decision_id\":\"5d62cb31-32c8-4941-b3ba-876142c91278\",\"parent_decision\":\"8de066be-7a97-443a-bcec-945823c94276\",\"agent_id\":\"planner\",\"capability\":\"channel.write\",\"decision\":\"allow\",\"triggered_by\":\"baseline\",\"reason\":\"Behavior matches trusted profile.\",\"severity\":\"info\",\"drift_score\":0.0,\"evidence\":[{\"name\":\"enforcement_control_posture\",\"score\":1.0,\"confidence\":1.0,\"summary\":\"{\\\"authorization_mode\\\":\\\"grants_file\\\",\\\"cross_agent_attached\\\":true,\\\"cross_agent_correlated\\\":false,\\\"cross_agent_require_execution_id\\\":false,\\\"lineage_mode\\\":\\\"off\\\",\\\"loop_events_required\\\":false,\\\"permit_evidence\\\":{\\\"authority_receipt_digest\\\":\\\"sha256:30eabd4de0d03522a1cf4a871c16b7fafaa25b5be0bbddf96a1199dc0293928a\\\",\\\"obligations_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\",\\\"policy_bundle_digest\\\":\\\"sha256:80ae9fb18ac00f1313c49eab085ba4f6c7afcfa7a463c4197efbf2bd30206908\\\",\\\"state_snapshot_digest\\\":\\\"sha256:0000000000000000000000000000000000000000000000000000000000000000\\\"}}\"}],\"evidence_strength\":1.0,\"arguments_digest\":\"d35634fe35d4e9b658f1eea2aedadbaae83657db4bf883622b99554e07a091b8\",\"outcome\":\"pending\",\"request_id\":\"msg-vector\",\"goal\":null,\"intent\":null,\"policy_id\":null,\"approval_ref\":\"grant-8af3e8f8db71065d0bdb597753428bf6\",\"receipt_ref\":null,\"edges\":[{\"type\":\"follows\",\"target\":\"8de066be-7a97-443a-bcec-945823c94276\"}],\"timestamp\":1796891728.9648042,\"prev_hash\":\"e86ad4f1036af41bead0b4356a6ba604a9a75b5f820ad3f389252ea51d396db9\",\"record_hash\":\"1f5d15dc8267381153113c01c1adcc7fb31c7563d2459ea3f4b7befc536c8f6e\"},\"envelope\":{\"envelope_id\":\"sig-f88721f9-070b-4144-8203-19f56a50290d\",\"algorithm\":\"Ed25519\",\"signed_hash\":\"1f5d15dc8267381153113c01c1adcc7fb31c7563d2459ea3f4b7befc536c8f6e\",\"signature\":\"6ecd9c1d99ac377a10dcef83c26ffd98e52377b44cd13fe26b7b40e90b85c849d7a92398737993d396fad07f1f85e3c7765f2c631f5ec75a130497d42d707309\",\"public_key\":\"4cb2af7f15128bd6f1713b07b59c2fd8a7bec9323ec4d61eb76390301e5c96f8\",\"key_id\":null},\"channel\":{\"channel\":\"payments-desk\",\"format\":\"text\",\"normalized\":false,\"findings\":[],\"event_seq\":4,\"event_hash\":\"43a9507a5648ab4eb7996ad4b785e41ae3cfefa838ca17106f8dc71deb56141b\",\"signed\":true,\"kept_until\":null}}"
+  },
+  "python_receipts": {
+    "spec": "pv-message-receipts/0.1",
+    "receiver": "payments",
+    "public_key": "8f07c774a0c2b9bb63b288b63777d5c1a4b4e1299aa3dc1012fc7f09df25585e",
+    "receipts": [
+      {
+        "receipt": {
+          "channel": "payments-desk",
+          "code": null,
+          "message_digest": "d35634fe35d4e9b658f1eea2aedadbaae83657db4bf883622b99554e07a091b8",
+          "operation": "write",
+          "outcome": "ADMITTED",
+          "prev_receipt_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "received_at": "2026-12-10T08:35:29Z",
+          "receiver": "payments",
+          "record_hash": "7688b30d0665ffade008910b81741de619fbe0ca62bedd8a8a8821c37063a3b5",
+          "seq": 1,
+          "spec": "pv-message-receipt/0.1",
+          "writer": "planner"
+        },
+        "receipt_hash": "f783100d25029a53defd2dbbc94a455d7058bd27d0c3a2227bba5a95a41b0746",
+        "signature": "6b72c546951d4071a6b33884bf977ff60b35a9b82febfefd5abdb9e9586589637118835d6315b837e47cf6a004032ea346391b5f9a9afcb4a98685b5be054202"
+      },
+      {
+        "receipt": {
+          "channel": "payments-desk",
+          "code": null,
+          "message_digest": "afa906bd4913f49c25c3c369be2bdd8d74942e30746f6f19195fec263e6c3ee2",
+          "operation": "write",
+          "outcome": "ADMITTED",
+          "prev_receipt_hash": "f783100d25029a53defd2dbbc94a455d7058bd27d0c3a2227bba5a95a41b0746",
+          "received_at": "2026-12-10T08:35:29Z",
+          "receiver": "payments",
+          "record_hash": "9771df74dec30ec730ade4fd3ff1d0a26467aef63f0cd2dcda26341bc804fc9a",
+          "seq": 2,
+          "spec": "pv-message-receipt/0.1",
+          "writer": "planner"
+        },
+        "receipt_hash": "240a226654428f763c5c731184b7233e3267838d5238ec68ffb422b3ff25dd1b",
+        "signature": "b8192f4e7cd0dd7b3dd609f5eb346b3ea85221cce3522719773a68bda327a92036d70e002b04ac979f483fb5d7464f4bb1a6ca5f92d0e290f147223ae9ac660b"
+      },
+      {
+        "receipt": {
+          "channel": "payments-desk",
+          "code": null,
+          "message_digest": "9f715bec75e1aed79339aff41be98a015027f11a19908be897dd1efeb831cf89",
+          "operation": "write",
+          "outcome": "ADMITTED",
+          "prev_receipt_hash": "240a226654428f763c5c731184b7233e3267838d5238ec68ffb422b3ff25dd1b",
+          "received_at": "2026-12-10T08:35:29Z",
+          "receiver": "payments",
+          "record_hash": "e86ad4f1036af41bead0b4356a6ba604a9a75b5f820ad3f389252ea51d396db9",
+          "seq": 3,
+          "spec": "pv-message-receipt/0.1",
+          "writer": "planner"
+        },
+        "receipt_hash": "cbd1e174910b43071464ff8bb848204a4d07cfa60a88a710dff1c474885e2a4d",
+        "signature": "ec3b71fa050e74d8d39f2fad919f23caaf41a00eaca81444160fd28408811d3b2a9a35c15b515c799e0dfd90c296e709b03351d912862f655db14ff44c9d740b"
+      }
+    ]
+  }
+}

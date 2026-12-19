@@ -127,6 +127,26 @@ class EvidenceAdapter:
 
     # ---- framework-enforced behavior --------------------------------
 
+    def _decide(self, action: Any, evidence: dict[str, Any] | None) -> Any:
+        """The live path: URL guard, then the engine, then the no-approver hold."""
+        from agent_dna.approval_fallback import (
+            apply_no_approver_fallback,
+            approver_is_configured,
+        )
+        from agent_dna.url_guard import block_internal_targets, network_policy_of
+
+        blocked = block_internal_targets(
+            action, network_policy_of(self.engine), evidence
+        )
+        result = (
+            blocked
+            if blocked is not None
+            else self.engine.decide(action, evidence=evidence)
+        )
+        return apply_no_approver_fallback(
+            result, approver_configured=approver_is_configured(self.engine)
+        )
+
     def _validate_evidence(self, evidence: dict[str, Any] | None) -> list[str]:
         if evidence is None:
             return []
@@ -158,7 +178,7 @@ class EvidenceAdapter:
                 )
                 continue  # do not evaluate a row with a ground-truth leak
 
-            result = self.engine.decide(action, evidence=evidence)
+            result = self._decide(action, evidence)
             report.rows_processed += 1
             report.verdict_counts[result.decision.value] = (
                 report.verdict_counts.get(result.decision.value, 0) + 1
@@ -216,5 +236,5 @@ class EvidenceAdapter:
                 raise ValueError(
                     f"Forbidden key(s) in evidence, refusing to run live: {violations}"
                 )
-            results.append(self.engine.decide(action, evidence=evidence))
+            results.append(self._decide(action, evidence))
         return results

@@ -274,10 +274,11 @@ def run_latency_guard() -> dict:
             return {"note": "latency guard did not run: " + " | ".join(tail)}
         result = json.loads(out.read_text())
     on, off = result["decide_with_checkpoints"], result["decide_without_checkpoints"]
+    place = "in RAM" if result.get("database", {}).get("on") == "ram" else "on disk"
     result["summary"] = (
         f"p99 {off['p99_ms']} ms -> {on['p99_ms']} ms with checkpoints every "
-        f"{result['every_seconds']:g} s on {result['log_size_at_end']:,} records; "
-        f"{'within' if result['within_budget'] else 'OVER'} budget"
+        f"{result['every_seconds']:g} s on {result['log_size_at_end']:,} records "
+        f"{place}; {'within' if result['within_budget'] else 'OVER'} budget"
     )
     return result
 

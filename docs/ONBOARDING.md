@@ -30,7 +30,7 @@ uv run pytest -q
 
 1. [../INVARIANTS.md](../INVARIANTS.md): what must never break, and the tests
    that hold each promise.
-2. [../ARCHITECTURE.md](../ARCHITECTURE.md): one decision end to end, the
+2. [architecture/DECISION-PATH.md](architecture/DECISION-PATH.md): one decision end to end, the
    precedence ladder, trust boundaries.
 3. [architecture/README.md](architecture/README.md), then
    [architecture/FLOWS.md](architecture/FLOWS.md): every part that runs and
@@ -75,14 +75,6 @@ the money path, a challenger run with no failing verdicts.
    [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md) for anything you cannot
    prove. If imports changed, regenerate the maps with
    `python tools/archmap.py` and `python tools/depmap.py`.
-
-## Working with AI assistants
-
-We build PrivateVault with AI assistants, openly: an assistant can draft, a
-person owns. The rules are in [../CONTRIBUTING.md](../CONTRIBUTING.md);
-coding agents follow [../AGENTS.md](../AGENTS.md). The human brief that
-commissioned the architecture map and the ADRs is kept in
-[process/architecture-map-brief.md](process/architecture-map-brief.md).
 
 ## Glossary
 

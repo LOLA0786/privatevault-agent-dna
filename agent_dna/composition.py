@@ -41,7 +41,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import checkpointer, pq_tls
-from .adapters import synthetic_normal_trace
 from .apikeys import ApiKeyRegistry
 from .circuit_breaker import BreakerConfig, CircuitBreaker, GuardedEngine
 from .connector.adapters.exact_byte_http import (
@@ -57,12 +56,10 @@ from .connector.adapters.sidecar_transport import TlsHttpsSidecarTransport
 from .consensus import ConsensusChecker, ConsensusConfig
 from .decision import DecisionEngine
 from .decision_recorder import DecisionRecorder
-from .dynamics import BehaviorDynamics
 from .economics import CostAnomalyChecker
 from .grant_revocation import GrantRevocationLedger
 from .grant_spend import GrantSpendLedger
 from .grants import GrantRegistry
-from .manifold import CapabilityManifold
 from .multi_agent_security.gate import DelegationGate
 from .multi_agent_security.nonce_ledger import PostgresNonceLedger, SqliteNonceLedger
 from .open_authorizer import OpenAuthorizer
@@ -82,7 +79,6 @@ if TYPE_CHECKING:
     from .pg_store import PostgresDecisionStore
 
     DecisionStoreBackend = SQLiteDecisionStore | PostgresDecisionStore
-from .trace import AgentAction, ExecutionTrace
 from .uaal_layer import UAALConstraintChecker
 
 
@@ -320,29 +316,18 @@ def _baseline_capabilities() -> list[str]:
     return parse_baseline_capabilities()
 
 
-def _train_scorer(extra_capabilities: list[str] | None = None) -> DriftScorer:
-    # Synthetic profile until a real trace replaces it -- the binding
-    # constraint, stated openly in the composition manifest.
-    training = [synthetic_normal_trace(seed=i, loops=6) for i in range(8)]
-    extras = extra_capabilities or []
-    if extras:
-        trace = ExecutionTrace(agent_id="grant-baseline")
-        ts = 1_700_000_000.0
-        for cap in extras:
-            for _ in range(6):
-                ts += 30.0
-                trace.add(
-                    AgentAction(
-                        agent_id="grant-baseline",
-                        capability=cap,
-                        timestamp=ts,
-                        arguments={},
-                    )
-                )
-        training.append(trace)
-    manifold = CapabilityManifold().fit(training)
-    dynamics = BehaviorDynamics().fit(training)
-    return DriftScorer(manifold, dynamics)
+def _train_scorer(
+    extra_capabilities: list[str] | None = None,
+) -> tuple[DriftScorer, dict[str, Any]]:
+    """Synthetic profile, unless PV_PROFILE_TRACES names a log to fit.
+
+    A path that yields no actions refuses to start. It does not fall
+    back to the synthetic profile. The returned record is what the
+    composition manifest and GET / say about calibration.
+    """
+    from .scan.calibrate import train_runtime_scorer
+
+    return train_runtime_scorer(extra_capabilities or [])
 
 
 def _stable_grant_id(
@@ -550,7 +535,9 @@ def _attach_approvals(
             "detail": (
                 f"set {APPROVER_TRUST_BUNDLE_ENV} (approver keys with usage "
                 "approval_signer); decide requests carrying an approval are "
-                "refused"
+                "refused. PV_NO_APPROVER_FALLBACK=deny (the only mode, and the "
+                "default) keeps a hold and does not turn it into an allow; a "
+                "pinned approver can sign it. allow is not a mode"
             ),
         }
     from .approval_bridge import ApprovalBridge
@@ -570,6 +557,14 @@ def _attach_approvals(
         if policy is not None
         else f"; one approver suffices (set {APPROVAL_POLICY_ENV} for quorums)"
     )
+    if policy is not None and policy.root_rules:
+        # ADR 0067
+        quorum += (
+            "; under a delegation chain, the person it acts for approves too "
+            f"(rules {list(policy.root_rules)})"
+        )
+        if not cfg.delegation_file:
+            quorum += ", but PV_DELEGATION_FILE is unset, so no decision has a chain"
     return {
         "status": "attached",
         "detail": (
@@ -853,36 +848,40 @@ def build_production_runtime(
         "profile; none configured",
     }
     baseline_caps = parse_baseline_capabilities()
-    if baseline_caps:
-        drift_detail = (
-            "CALIBRATION CAVEAT: scorer trained on synthetic traces "
-            "until a real execution trace is wired -- the openly stated "
-            "binding constraint; PV_BASELINE_CAPABILITIES override "
-            f"active: {','.join(baseline_caps)}"
-        )
-    else:
-        drift_detail = (
-            "CALIBRATION CAVEAT: scorer trained on synthetic "
-            "traces until a real execution trace is wired -- the "
-            "openly stated binding constraint"
-        )
+    scorer, calibration = _train_scorer(baseline_caps)
     comp["drift"] = {
         "status": "attached",
-        "detail": drift_detail,
+        "detail": calibration["drift_detail"],
     }
+    comp["calibration"] = {
+        "status": "attached",
+        "detail": calibration["summary"],
+        "summary": calibration["summary"],
+        "source": calibration["source"],
+        "actions": calibration["actions"],
+        "accuracy_claim": None,
+    }
+    if calibration["source"] == "synthetic":
+        baseline_detail = (
+            "PV_BASELINE_CAPABILITIES trained into the synthetic drift scorer"
+            if baseline_caps
+            else "PV_BASELINE_CAPABILITIES unset; synthetic baseline unchanged"
+        )
+    else:
+        baseline_detail = (
+            "PV_BASELINE_CAPABILITIES trained in beside the operator-supplied traces"
+            if baseline_caps
+            else "PV_BASELINE_CAPABILITIES unset; operator-supplied traces only"
+        )
     comp["baseline_capabilities"] = {
         "status": "attached" if baseline_caps else "not_configured",
         "capabilities": list(baseline_caps),
         "override": "true" if baseline_caps else "false",
-        "detail": (
-            "PV_BASELINE_CAPABILITIES trained into the synthetic drift scorer"
-            if baseline_caps
-            else "PV_BASELINE_CAPABILITIES unset; synthetic baseline unchanged"
-        ),
+        "detail": baseline_detail,
     }
 
     engine_core = DecisionEngine(
-        scorer=_train_scorer(baseline_caps),
+        scorer=scorer,
         uaal=uaal,
         consensus=consensus,
         delegation=delegation,
@@ -1082,6 +1081,30 @@ def build_production_runtime(
 
     execution_bundle, sidecar = _compose_egress_sidecar(cfg, store, secure, comp)
     comp["post_quantum_tls"] = post_quantum_tls
+    from .approval_fallback import no_approver_fallback_mode
+    from .url_guard import network_policy_of
+
+    network = network_policy_of(engine)
+    comp["no_approver_fallback"] = {
+        "status": no_approver_fallback_mode(),
+        "detail": (
+            "the only mode is deny, and it is the default. A require_approval "
+            "stays a hold: with no approver the reason says it is not an "
+            "allow, and a pinned approver leaves the reason unchanged so "
+            "they can sign it. allow and queue are not modes"
+        ),
+    }
+    comp["url_guard"] = {
+        "status": "on" if network.block_internal_targets else "off",
+        "detail": (
+            "network URL arguments only (http, https, ws, wss, ftp, gopher); "
+            f"block_internal_targets={str(network.block_internal_targets).lower()}; "
+            f"allow_targets={len(network.allow_hosts) + len(network.allow_networks)}; "
+            "literals and IP forms only, names are not resolved; the sealed "
+            "bound destination is not checked; the walk stops at 32 levels "
+            "without blocking for depth"
+        ),
+    }
     status, detail = checkpointer.describe(checkpoint_schedule, signer)
     comp["checkpoints"] = {"status": status, "detail": detail}
 

@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "scenarios.html"
+OUT = ROOT / "docs" / "generated" / "scenarios.html"
 
 # Each step: (label, what_happens, pattern matched against real node IDs)
 SCENARIOS = [

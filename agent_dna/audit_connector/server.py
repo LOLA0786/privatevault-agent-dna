@@ -18,7 +18,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import httpx
+import httpx2
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import (
     AuthSettings,
@@ -253,7 +253,7 @@ def build_oauth_server(
     *,
     path: str = "/mcp",
     key_check: KeyCheck | None = None,
-    http: httpx.Client | None = None,
+    http: httpx2.Client | None = None,
     extra_redirect_uris: Sequence[str] = (),
 ) -> tuple[MCPServer, AuditOAuthProvider]:
     """Hosted mode: each user signs in with their organisation's audit key

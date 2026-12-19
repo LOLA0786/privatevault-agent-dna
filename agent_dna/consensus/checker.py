@@ -69,8 +69,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..identity import fold_agent_id
 from ..multi_agent_security.independence import (
     ATTRIBUTES,
+    MEASURED_ATTRIBUTES,
     independence_shortfall,
     normalize_label,
 )
@@ -221,17 +223,22 @@ class ConsensusConfig:
             raise ConsensusConfigError("require_distinct must be an object")
         distinct: dict[str, int] = {}
         for name, needed in distinct_raw.items():
-            if name not in ATTRIBUTES:
+            if name not in (*ATTRIBUTES, *MEASURED_ATTRIBUTES):
                 raise ConsensusConfigError(
-                    f"require_distinct: {name!r} is not one of {list(ATTRIBUTES)}"
+                    f"require_distinct: {name!r} is not one of "
+                    f"{[*ATTRIBUTES, *MEASURED_ATTRIBUTES]}"
                 )
             if isinstance(needed, bool) or not isinstance(needed, int) or needed < 2:
                 raise ConsensusConfigError(
                     f"require_distinct.{name} must be an integer of at least 2"
                 )
-            available = {
-                v.attributes[name] for v in voters.values() if name in v.attributes
-            }
+            available = (
+                set(voters)  # measured: each voter can be a party of its own
+                if name in MEASURED_ATTRIBUTES
+                else {
+                    v.attributes[name] for v in voters.values() if name in v.attributes
+                }
+            )
             if len(available) < needed:
                 raise ConsensusConfigError(
                     f"require_distinct.{name} needs {needed} distinct values; the "
@@ -306,8 +313,41 @@ class ConsensusChecker:
             ledger if ledger is not None else MemoryNonceLedger()
         )
         self._ledger_shared = ledger is not None
+        # ADR 0063, part 2: folded agent ids -> party, measured from channel
+        # contact by the API. None: require_distinct.party cannot clear.
+        self._parties: Callable[[list[str]], Mapping[str, str]] | None = None
 
     # ------------------------------------------------------------------
+
+    @property
+    def needs_parties(self) -> bool:
+        return self.config is not None and "party" in self.config.require_distinct
+
+    def use_parties(self, parties: Callable[[list[str]], Mapping[str, str]]) -> None:
+        """Measure require_distinct.party with this (ADR 0063)."""
+        self._parties = parties
+
+    def _voter_attributes(
+        self, approvers: list[str], initiator: str | None
+    ) -> dict[str, dict[str, str]] | None:
+        """Declared attributes, plus each approver's measured party when the
+        rule needs one; None when it needs one and nothing can measure it."""
+        cfg = self.config
+        assert cfg is not None
+        attributes = {a: dict(cfg.voters[a].attributes) for a in approvers}
+        if not self.needs_parties:
+            return attributes
+        if self._parties is None:
+            return None
+        folded = {a: fold_agent_id(a) for a in approvers}
+        who = [*folded.values(), *([fold_agent_id(initiator)] if initiator else [])]
+        parties = self._parties(who)
+        initiators = parties.get(fold_agent_id(initiator)) if initiator else None
+        for voter in approvers:
+            party = parties.get(folded[voter])
+            if party is not None and party != initiators:
+                attributes[voter]["party"] = party
+        return attributes
 
     def use_ledger(self, ledger: NonceLedger) -> None:
         """Attach the shared single-use ledger once the runtime has one."""
@@ -331,6 +371,13 @@ class ConsensusChecker:
             ", ".join(f"{n}>={k}" for n, k in sorted(cfg.require_distinct.items()))
             or "none"
         )
+        if self.needs_parties:
+            distinct += (
+                " (party measured from channel contact, ADR 0063)"
+                if self._parties is not None
+                else " (party needs channel contact; none attached, so every "
+                "quorum is held)"
+            )
         return {
             "status": "attached",
             "detail": (
@@ -403,7 +450,7 @@ class ConsensusChecker:
             return self._flag("consensus_malformed: votes must be a list")
 
         try:
-            return self._count(cfg, votes, expected)
+            return self._count(cfg, votes, expected, agent_id)
         except LedgerUnavailable as exc:
             # A quorum that cannot be recorded as spent must not clear.
             return self._flag(
@@ -416,8 +463,35 @@ class ConsensusChecker:
         probe = getattr(self._ledger, "health", None)
         return probe() if callable(probe) else None
 
+    def _independence_problem(
+        self, approvers: list[str], initiator: str | None
+    ) -> str | None:
+        """Why the approving voters are not independent enough, or None."""
+        cfg = self.config
+        assert cfg is not None
+        attributes = self._voter_attributes(approvers, initiator)
+        if attributes is None:
+            return (
+                "independence_shortfall: require_distinct.party is measured from "
+                "channel contact (ADR 0063), and no channel ledger is attached; "
+                "quorum_shortfall"
+            )
+        shortfall = independence_shortfall(approvers, attributes, cfg.require_distinct)
+        if not shortfall:
+            return None
+        return (
+            "independence_shortfall: the approving weight reaches the threshold, "
+            "but the approving voters are not independent enough ("
+            + "; ".join(shortfall)
+            + "); quorum_shortfall"
+        )
+
     def _count(
-        self, cfg: ConsensusConfig, votes: list[Any], expected: str
+        self,
+        cfg: ConsensusConfig,
+        votes: list[Any],
+        expected: str,
+        initiator: str | None = None,
     ) -> ConsensusResult:
         now = self._clock()
         counted: dict[str, dict[str, Any]] = {}
@@ -449,17 +523,9 @@ class ConsensusChecker:
             )
             if approve >= cfg.threshold:
                 approvers = [a for a, v in counted.items() if v["vote"] == APPROVE]
-                shortfall = independence_shortfall(
-                    approvers,
-                    {a: cfg.voters[a].attributes for a in approvers},
-                    cfg.require_distinct,
-                )
-                if shortfall:
-                    return self._flag(
-                        "independence_shortfall: the approving weight reaches the "
-                        "threshold, but the approving voters are not independent "
-                        "enough (" + "; ".join(shortfall) + "); quorum_shortfall"
-                    )
+                problem = self._independence_problem(approvers, initiator)
+                if problem is not None:
+                    return self._flag(problem)
                 spent = [
                     (a, v["nonce"], float(v["expires_at"])) for a, v in counted.items()
                 ]

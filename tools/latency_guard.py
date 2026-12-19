@@ -17,8 +17,18 @@ Both sides run in one process, interleaved, so a slower or busier machine
 moves them together and only the difference is judged. For contrast it also
 times, once, the checkpoint the old way (export and hash the whole log).
 
+The log is kept in RAM (``/dev/shm``). Every SQLite commit syncs to disk,
+and on a shared CI runner how long a sync takes varies far more than
+anything a code change does: one runner's decisions reached a p99 of 32 ms
+with no checkpoints at all. In RAM a sync returns at once, so what is judged
+is what the checkpointer costs decisions: CPU, the GIL and SQLite's write
+lock. ``--on-disk`` measures with the log on disk instead. Without
+``/dev/shm``, or without room in it, the guard says so and uses disk. Either
+way the log is deleted when the run ends.
+
     python tools/latency_guard.py                       # 100,000 records
     python tools/latency_guard.py --records 20000 --out latency.json
+    python tools/latency_guard.py --on-disk             # the disk counts too
 """
 
 from __future__ import annotations
@@ -28,6 +38,7 @@ import importlib
 import json
 import os
 import platform
+import shutil
 import statistics
 import sys
 import tempfile
@@ -47,6 +58,47 @@ BUDGET = {
     "coverage_slack_s": 1.0,
 }
 AGENTS = 50
+RAM_DIR = Path("/dev/shm")
+# 100,000 records and their hybrid envelopes take about 290 MB; leave room.
+BYTES_PER_RECORD = 4096
+RAM_HEADROOM = 64 * 1024 * 1024
+
+
+def _is_tmpfs(path: Path) -> bool:
+    try:
+        mounts = Path("/proc/mounts").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    return any(
+        len(fields) >= 3 and fields[1] == str(path) and fields[2] == "tmpfs"
+        for fields in (line.split() for line in mounts)
+    )
+
+
+def ram_problem(records: int, ram_dir: Path | None = None) -> str | None:
+    """Why the log cannot be kept in RAM here, or None when it can."""
+    ram = RAM_DIR if ram_dir is None else ram_dir
+    if not ram.is_dir():
+        return f"{ram} does not exist here"
+    if not _is_tmpfs(ram):
+        return f"{ram} is not a RAM file system (tmpfs)"
+    if not os.access(ram, os.W_OK):
+        return f"{ram} is not writable"
+    need = records * BYTES_PER_RECORD + RAM_HEADROOM
+    free = shutil.disk_usage(ram).free
+    if free < need:
+        return f"{ram} has {free // 2**20} MB free and {need // 2**20} MB is needed"
+    return None
+
+
+def workdir_for(records: int, on_disk: bool) -> tuple[Path, str]:
+    """A fresh folder for the log, and where it is: "ram" or "disk"."""
+    if not on_disk:
+        problem = ram_problem(records)
+        if problem is None:
+            return Path(tempfile.mkdtemp(prefix="pv-latency-", dir=RAM_DIR)), "ram"
+        print(f"the log cannot be kept in RAM: {problem}; using disk", flush=True)
+    return Path(tempfile.mkdtemp(prefix="pv-latency-")), "disk"
 
 
 def _fill(path: Path, records: int, signer: Any) -> float:
@@ -136,10 +188,23 @@ def _stats(samples: list[float]) -> dict[str, float]:
     }
 
 
-def run(args: argparse.Namespace) -> dict[str, Any]:  # noqa: C901 - one linear benchmark
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    workdir, where = workdir_for(args.records, args.on_disk)
+    print(
+        f"the log is kept {'in RAM' if where == 'ram' else 'on disk'}: {workdir}",
+        flush=True,
+    )
+    try:
+        result = measure(args, workdir)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    result["database"] = {"on": where, "path": str(workdir / "pv.db")}
+    return result
+
+
+def measure(args: argparse.Namespace, workdir: Path) -> dict[str, Any]:  # noqa: C901 - one linear benchmark
     from agent_dna.signer import ReceiptSigner, generate_keypair
 
-    workdir = Path(tempfile.mkdtemp(prefix="pv-latency-"))
     keys = generate_keypair()
     pq_seed = os.urandom(32).hex()
     signer = ReceiptSigner(seed_hex=keys["signing_key"], pq_seed_hex=pq_seed)
@@ -308,12 +373,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--warmup", type=int, default=300)
     parser.add_argument("--every", type=float, default=1.0, help="seconds")
     parser.add_argument("--out", help="write the result as JSON here")
+    parser.add_argument(
+        "--on-disk",
+        action="store_true",
+        help="keep the log on disk instead of in RAM, so the disk counts too",
+    )
     args = parser.parse_args(argv)
     result = run(args)
     off, on = result["decide_without_checkpoints"], result["decide_with_checkpoints"]
     rounds = result["checkpoint_rounds"]
+    place = "in RAM" if result["database"]["on"] == "ram" else "on disk"
     print(
-        f"POST /v1/decide on a {result['log_size_at_end']:,}-record log, {on['n']} decisions per side:"
+        f"POST /v1/decide on a {result['log_size_at_end']:,}-record log {place}, "
+        f"{on['n']} decisions per side:"
     )
     print(
         f"  without checkpoints  p50 {off['p50_ms']:7.2f} ms   p99 {off['p99_ms']:7.2f} ms"

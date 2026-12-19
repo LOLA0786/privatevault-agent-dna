@@ -1,0 +1,105 @@
+{{- if .Values.a2aGateway.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "privatevault.a2aName" . }}
+  labels:
+    {{- include "privatevault.labels" . | nindent 4 }}
+    app.kubernetes.io/component: a2a-gateway
+spec:
+  replicas: {{ .Values.a2aGateway.replicaCount }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "privatevault.a2aSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "privatevault.a2aSelectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "privatevault.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: a2a-gateway
+          image: {{ include "privatevault.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - python
+            - -m
+            - agent_dna.a2a
+            - gateway
+            - --config
+            - {{ printf "/etc/privatevault/a2a/%s" .Values.a2aGateway.configKey | quote }}
+            - --host
+            - 0.0.0.0
+            - --port
+            - {{ .Values.a2aGateway.port | quote }}
+          ports:
+            - name: a2a
+              containerPort: {{ .Values.a2aGateway.port }}
+              protocol: TCP
+          env:
+            - name: PV_ALLOW_INSECURE_URL
+              value: {{ ternary "1" "0" .Values.a2aGateway.allowPlainHttpToPrivateVault | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.a2aGateway.secretName }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: a2a
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: a2a
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.a2aGateway.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: a2a-config
+              mountPath: /etc/privatevault/a2a
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: a2a-config
+          configMap:
+            name: {{ .Values.config.name }}
+            items:
+              - key: {{ .Values.a2aGateway.configKey }}
+                path: {{ .Values.a2aGateway.configKey }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "privatevault.a2aName" . }}
+  labels:
+    {{- include "privatevault.labels" . | nindent 4 }}
+    app.kubernetes.io/component: a2a-gateway
+spec:
+  type: ClusterIP
+  ports:
+    - name: a2a
+      port: {{ .Values.a2aGateway.port }}
+      targetPort: a2a
+      protocol: TCP
+  selector:
+    {{- include "privatevault.a2aSelectorLabels" . | nindent 4 }}
+{{- end }}

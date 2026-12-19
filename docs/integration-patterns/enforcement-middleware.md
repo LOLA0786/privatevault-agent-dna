@@ -42,8 +42,9 @@ def enforced_tool_call(agent_id, capability, arguments, evidence=None):
         raise ActionBlocked(decision.json()["reason"])
 
     if decision.status_code == 202:
-        # REQUIRE_APPROVAL -- route to your harness's human-in-the-loop
-        # step before proceeding. Do NOT execute yet.
+        # REQUIRE_APPROVAL. Deny is the only fallback and the default: this
+        # stays a hold and is not an allow. Do not execute it until a pinned
+        # approver has signed it. allow is not a mode.
         route_to_approval_queue(decision.json())
         return
 

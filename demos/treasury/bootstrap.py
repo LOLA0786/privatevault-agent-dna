@@ -136,8 +136,11 @@ def merged_policy_and_grants(run_dir: Path) -> tuple[Path, Path, list[str]]:
     return policy_file, grants_file, sorted(capabilities)
 
 
-def _env_lines(root: str, *, upstream: str, capabilities: list[str]) -> str:
+def _env_lines(
+    root: str, *, upstream: str, capabilities: list[str], decision_public_key: str
+) -> str:
     lines = {
+        "PV_TRUSTED_PUBLIC_KEYS": decision_public_key,
         "PV_DB_PATH": f"{root}/privatevault/pv.db",
         "PV_API_KEYS_FILE": f"{root}/keys.json",
         "PV_EXECUTION_SIGNER_KEY": f"{root}/exec.key",
@@ -221,6 +224,9 @@ def bootstrap(
         json.dumps(approver_secret(rogue), indent=2).encode(),
     )
 
+    decision_key = SigningKey.generate()
+    _write_private(run_dir / "decision.key", bytes(decision_key).hex().encode())
+
     receipt_key = SigningKey.generate()
     keygen.write_key(receipt_key, run_dir / "gate" / "receiver.key")
     (run_dir / "gate" / "receiver.pub").write_text(
@@ -232,6 +238,7 @@ def bootstrap(
             str(run_dir),
             upstream=f"http://127.0.0.1:{ports['bank']}",
             capabilities=capabilities,
+            decision_public_key=decision_key.verify_key.encode().hex(),
         )
     )
     summary = {

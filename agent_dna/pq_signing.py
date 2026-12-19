@@ -50,8 +50,10 @@ is verified by OpenSSL, the implementation verifiers run, before it is used.
 
 Fail closed:
   * ``PV_RECEIPT_PQ_SIGNING_KEY`` is a 64-hex ML-DSA seed (32 bytes, the
-    FIPS 204 seed xi). A KMS reference is refused: no ML-DSA custody is
-    wired yet.
+    FIPS 204 seed xi), a ``unix:`` / ``awskms:`` reference
+    (``agent_dna.pq_custody``, ADR 0053), or ``custody:<name>`` for an
+    envelope-wrapped seed (``agent_dna.envelope_custody``, ADR 0066).
+    This class itself holds only a local seed.
   * A build of cryptography or OpenSSL without ML-DSA refuses to make a
     signer instead of signing with the classical half alone.
   * Every signature is verified against its own public key before use.

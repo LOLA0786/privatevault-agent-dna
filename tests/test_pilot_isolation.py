@@ -49,14 +49,9 @@ _SKIP_RELATIVE = frozenset(
     }
 )
 
-# Honesty seam: one README claim-table row. Line numbers are the claim;
-# a second mention elsewhere in README.md is a new product dependency.
-_ALLOWLIST: frozenset[tuple[str, int, str]] = frozenset(
-    {
-        ("README.md", 171, "fineract"),
-        ("README.md", 172, "tests/pilot"),
-    }
-)
+# The product README does not name the lab experiment. A hit anywhere
+# in the scanned files is a product dependency.
+_ALLOWLIST: frozenset[tuple[str, int, str]] = frozenset()
 
 
 def _relative(path: Path) -> str:

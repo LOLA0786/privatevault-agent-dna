@@ -22,5 +22,11 @@
     "capability": "net.fetch",
     "granted_by": "you@your-company.example",
     "expires_at": null
+  },
+  {
+    "agent_id": "claude-code",
+    "capability": "channel.write",
+    "granted_by": "you@your-company.example",
+    "expires_at": null
   }
 ]
