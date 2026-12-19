@@ -17,11 +17,16 @@ def _org(org_id: str, key_id: str):
     sk = SigningKey.generate()
     pub_b64 = base64.b64encode(bytes(sk.verify_key)).decode("ascii")
     bundle = {
+        "spec": "pv-trust-bundle/0.1-experimental",
+        "canonicalization": "RFC8785",
         "organisation_id": org_id,
+        "bundle_version": 1,
+        "pinned_at": "2026-12-19T12:00:00Z",
         "keys": [
             {
                 "key_id": key_id,
-                "algorithm": "Ed25519",
+                "principal": f"principal:{org_id}",
+                "algorithm": "ed25519",
                 "public_key": pub_b64,
                 "usages": ["execution_authorization_signer"],
             }
