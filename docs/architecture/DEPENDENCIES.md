@@ -16,7 +16,7 @@ flowchart BT
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
   L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>55 modules"]
-  L6["L6 Composition and entry points<br/>38 modules"]
+  L6["L6 Composition and entry points<br/>39 modules"]
   L2 -->|32| L1
   L3 -->|12| L1
   L3 -->|12| L2
@@ -56,6 +56,7 @@ flowchart BT
 | `agent_dna.composition` | Production composition root (audit Commit set 3) | `agent_dna`, `agent_dna.adapters_policy.opa`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_fallback`, `agent_dna.approval_policy`, `agent_dna.authority_v01`, `agent_dna.checkpointer`, `agent_dna.circuit_breaker`, `agent_dna.connector`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.connector.adapters.execution_trust`, `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.connector.cross_agent`, `agent_dna.consensus`, `agent_dna.decision`, `agent_dna.decision_recorder`, `agent_dna.economics`, `agent_dna.grant_revocation`, `agent_dna.grant_spend`, `agent_dna.grants`, `agent_dna.key_custody`, `agent_dna.multi_agent_security.gate`, `agent_dna.multi_agent_security.nonce_ledger`, `agent_dna.open_authorizer`, `agent_dna.pg_compat`, `agent_dna.pg_shared_state`, `agent_dna.pg_store`, `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy_replay`, `agent_dna.pq_tls`, `agent_dna.runtime`, `agent_dna.scan.calibrate`, `agent_dna.scorer`, `agent_dna.signer_python`, `agent_dna.sqlite_store`, `agent_dna.uaal_layer`, `agent_dna.url_guard` | 4: `agent_dna.gateway.__main__`, `agent_dna.gateway.runtime`, `agent_dna.quickstart.wrap`, `api.server` |
 | `agent_dna.discovery` | Offline, low-compute discovery loop for PrivateVault controls | `agent_dna.policy.checker`, `agent_dna.policy.schema`, `agent_dna.policy_gate`, `agent_dna.policy_miner`, `agent_dna.security.loop_discovery`, `agent_dna.validation.metrics` | 2: `agent_dna`, `agent_dna.cli` |
 | `agent_dna.gateway.__main__` | Out-of-process MCP / HTTPS-egress gateway | `agent_dna.composition`, `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.http_sse_proxy`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.runtime`, `agent_dna.gateway.stdio_proxy` | none |
+| `agent_dna.identity_registry` | DB-backed identity registry for agents, roots, and voters | nothing in the core | none |
 | `agent_dna.key_lifecycle` | Key rotation as a governed action | `agent_dna.decision`, `agent_dna.signer`, `agent_dna.trace` | none |
 | `agent_dna.mcp_control` | MCP Control: approve MCP servers by their exact files, launch only those (ADR 0059) | nothing in the core | 1: `agent_dna.mcp_control.fingerprint_log` |
 | `agent_dna.mcp_control.allowlist` | A signed list of the MCP servers a project may run (ADR 0059) | `agent_dna.checkpoint`, `agent_dna.mcp_control.artifact`, `agent_dna.pq_signing` | 7: `agent_dna.mcp_control.cli`, `agent_dna.mcp_control.keys`, `agent_dna.mcp_control.launch`, `agent_dna.mcp_control.pin_cli`, `agent_dna.mcp_control.pins`, ... |

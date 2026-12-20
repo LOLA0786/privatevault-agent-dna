@@ -5663,6 +5663,10 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/identity.py"
   },
+  "agent_dna.identity_registry": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/identity_registry.py"
+  },
   "agent_dna.intent_adapter": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/intent_adapter.py"
