@@ -189,3 +189,6 @@ counts and digests per table, and proves a restore against it. Runbook:
 | `checkpoint_disputes` | Equivocation disputes opened when two signed heads conflict at the same tree size. |
 
 | `identity_registry` | DB-backed key registry with vendor/owner metadata and dual-key rotation status (`agent_dna/identity_registry.py`). |
+
+| `swarm_cohorts` | Cohort status, fan-out limits, and kill-switch state (`agent_dna/swarm_guard.py`). |
+| `swarm_peer_edges` | Observed authorized and unauthorized peer-to-peer instruction edges within a cohort. |

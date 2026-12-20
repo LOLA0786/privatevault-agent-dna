@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>18 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>55 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>56 modules"]
   L6["L6 Composition and entry points<br/>39 modules"]
   L2 -->|32| L1
   L3 -->|12| L1
@@ -142,6 +142,7 @@ flowchart BT
 | `agent_dna.receiver.tls` | mTLS for the receiver gate: who presented the permit (ADR 0022) | `agent_dna.presenter_identity` | 1: `agent_dna.receiver.asgi` |
 | `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger` |
 | `agent_dna.runtime` | Streaming Runtime Monitor | `agent_dna.advisory`, `agent_dna.approval_fallback`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.observability.metrics`, `agent_dna.shell_guard`, `agent_dna.trace`, `agent_dna.url_guard` | 4: `agent_dna`, `agent_dna.composition`, `agent_dna.connector.middleware`, `api.server` |
+| `agent_dna.swarm_guard` | Swarm cohort isolation, peer-message gating, and cohort kill-switch | nothing in the core | none |
 | `agent_dna.witness` | A witness: an independent party that countersigns a log's checkpoints | `agent_dna.checkpoint`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.publisher` |
 
 ## L4: Decision engine: the precedence ladder and what it consults
