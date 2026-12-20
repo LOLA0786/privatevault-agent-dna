@@ -187,3 +187,5 @@ counts and digests per table, and proves a restore against it. Runbook:
 
 | `peer_checkpoints` | Signed peer tree heads stored during mutual checkpoint exchange (`agent_dna/checkpoint_exchange.py`). |
 | `checkpoint_disputes` | Equivocation disputes opened when two signed heads conflict at the same tree size. |
+
+| `identity_registry` | DB-backed key registry with vendor/owner metadata and dual-key rotation status (`agent_dna/identity_registry.py`). |
