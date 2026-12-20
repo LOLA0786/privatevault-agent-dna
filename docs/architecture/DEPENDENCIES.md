@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>18 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>54 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>55 modules"]
   L6["L6 Composition and entry points<br/>38 modules"]
   L2 -->|32| L1
   L3 -->|12| L1
@@ -96,6 +96,7 @@ flowchart BT
 | `agent_dna.approval_fallback` | A hold is not an allow when no approver is configured | `agent_dna.decision` | 3: `agent_dna.adapters_framework.base`, `agent_dna.composition`, `agent_dna.runtime` |
 | `agent_dna.approval_policy` | Who must approve what: quorums and roles for human approvals (ADR 0031) | `agent_dna.identity` | 2: `agent_dna.approval_bridge`, `agent_dna.composition` |
 | `agent_dna.authority_deadline` | How long a sealed ALLOW may still be turned into a permit | `agent_dna.approval_bridge` | 1: `api.server` |
+| `agent_dna.checkpoint_exchange` | Two-way checkpoint exchange, equivocation detection, and disputes | nothing in the core | none |
 | `agent_dna.checkpointer` | Checkpoints on a schedule, made by the log service itself (ADR 0056) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.log_tree` | 2: `agent_dna.composition`, `api.server` |
 | `agent_dna.circuit_breaker` | Circuit breaker (TUE-05 / RBM-06) | `agent_dna.amount`, `agent_dna.decision`, `agent_dna.grant_spend`, `agent_dna.pg_compat` | 2: `agent_dna.composition`, `agent_dna.runtime` |
 | `agent_dna.connector` |  | `agent_dna.connector.middleware`, `agent_dna.connector.models` | 1: `agent_dna.composition` |

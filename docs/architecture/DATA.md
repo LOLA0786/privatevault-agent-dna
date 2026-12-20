@@ -184,3 +184,6 @@ counts and digests per table, and proves a restore against it. Runbook:
 
 | `budget_accounts` | Two-phase reserved/committed balances per delegation link (`agent_dna/multi_org_budget.py`). |
 | `budget_reservations` | Per-decision reservation state machine (`RESERVED`, `INDETERMINATE`, `COMMITTED`, `RELEASED`). |
+
+| `peer_checkpoints` | Signed peer tree heads stored during mutual checkpoint exchange (`agent_dna/checkpoint_exchange.py`). |
+| `checkpoint_disputes` | Equivocation disputes opened when two signed heads conflict at the same tree size. |

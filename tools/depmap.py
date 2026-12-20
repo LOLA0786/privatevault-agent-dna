@@ -175,6 +175,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.runtime",
             "agent_dna.decision_recorder",
             "agent_dna.witness",
+            "agent_dna.checkpoint_exchange",
             "agent_dna.publisher",
             "agent_dna.checkpointer",
             "agent_dna.approval_bridge",
