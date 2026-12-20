@@ -133,6 +133,38 @@ def _fail(reason: str, verified: frozenset[str] = frozenset()) -> IntersectionRe
     return IntersectionResult(False, reason, None, None, None, verified)
 
 
+def _verify_endorsement_signature(
+    doc: dict[str, Any], trust_store: MultiOrgTrustStore, org_id: str
+) -> str | None:
+    try:
+        key = trust_store.keys_for(org_id).get(doc["signer_key_id"])
+    except MultiOrgPolicyError as exc:
+        return str(exc)
+    if key is None or _SIGNER_USAGE not in key["usages"]:
+        return f"untrusted signer for {org_id}"
+    try:
+        valid = verify_document_signature(
+            doc, signature_field="signature", public_key=key["public_key"]
+        )
+    except (AuthorityFormatError, BadSignatureError, ValueError) as exc:
+        return f"invalid signature for {org_id}: {exc}"
+    return None if valid else f"invalid signature for {org_id}"
+
+
+def _check_endorsement_window(
+    doc: dict[str, Any], org_id: str, now: datetime
+) -> str | None:
+    try:
+        issued, expires = _parse_ts(doc["issued_at"]), _parse_ts(doc["expires_at"])
+    except (TypeError, ValueError):
+        return f"bad timestamps for {org_id}"
+    if expires <= issued or now >= expires:
+        return f"endorsement expired for {org_id}"
+    if doc["decision"] != "ALLOW":
+        return f"organisation {org_id} returned {doc['decision']}"
+    return None
+
+
 def _verify_endorsement(
     raw: Mapping[str, Any],
     *,
@@ -154,28 +186,12 @@ def _verify_endorsement(
         return f"unexpected organisation: {org_id}"
     if org_id in seen:
         return f"duplicate endorsement for {org_id}"
-    try:
-        key = trust_store.keys_for(org_id).get(doc["signer_key_id"])
-    except MultiOrgPolicyError as exc:
-        return str(exc)
-    if key is None or _SIGNER_USAGE not in key["usages"]:
-        return f"untrusted signer for {org_id}"
-    try:
-        valid = verify_document_signature(
-            doc, signature_field="signature", public_key=key["public_key"]
-        )
-    except (AuthorityFormatError, BadSignatureError, ValueError) as exc:
-        return f"invalid signature for {org_id}: {exc}"
-    if not valid:
-        return f"invalid signature for {org_id}"
-    try:
-        issued, expires = _parse_ts(doc["issued_at"]), _parse_ts(doc["expires_at"])
-    except (TypeError, ValueError):
-        return f"bad timestamps for {org_id}"
-    if expires <= issued or now >= expires:
-        return f"endorsement expired for {org_id}"
-    if doc["decision"] != "ALLOW":
-        return f"organisation {org_id} returned {doc['decision']}"
+    sig_err = _verify_endorsement_signature(doc, trust_store, org_id)
+    if sig_err is not None:
+        return sig_err
+    win_err = _check_endorsement_window(doc, org_id, now)
+    if win_err is not None:
+        return win_err
     return org_id, doc
 
 
