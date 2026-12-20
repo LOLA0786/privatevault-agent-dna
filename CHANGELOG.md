@@ -5,6 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Internal procurement pilot
+
+- Add an isolated secure deployment and restore drill, an optional
+  single-host OIDC approval desk with SCIM provisioning, a signed combined
+  export and a recovery quarantine. The default API and image entry points
+  are unchanged. See `tests/test_procurement_pilot.py` and
+  [pilot boundaries](deploy/procurement/README.md).
+
 ### Console, evidence and release checks
 
 - The console uses the server's chain result and shows the first page of

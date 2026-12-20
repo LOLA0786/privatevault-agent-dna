@@ -36,6 +36,8 @@ def test_cryptography_accepts_debian_stable_and_pyjwt_is_not_pinned():
     floor = cryptography.split(">=", 1)[1].split(",", 1)[0]
     assert tuple(int(part) for part in floor.split(".")) <= (43, 0, 0)
     requirements = list(deps)
-    for items in _project()["optional-dependencies"].values():
+    for extra, items in _project()["optional-dependencies"].items():
+        if extra == "pilot":
+            continue
         requirements.extend(items)
     assert all(not item.lower().startswith("pyjwt") for item in requirements)

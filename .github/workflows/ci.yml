@@ -38,7 +38,7 @@ jobs:
           enable-cache: true
 
       - name: Install locked development environment
-        run: uv sync --locked --extra dev
+        run: uv sync --locked --extra dev --extra pilot
 
       # tests/test_backup.py dumps and restores the PostgreSQL 16 service:
       # use the client tools of the same major version.
@@ -199,6 +199,8 @@ jobs:
           uv run --no-project --python 3.12 --with packaging==24.2 python deploy/image/check.py --dist /tmp/pv-dist
       - name: Build image
         run: docker build -t privatevault-agent-dna .
+      - name: Secure trial including offline export and restore
+        run: PV_TRIAL_IMAGE=privatevault-agent-dna bash deploy/procurement/trial.sh "$RUNNER_TEMP/pv-trial"
       - name: Compare the installed default profile with the lock
         run: |
           docker run --rm privatevault-agent-dna python -m pip list --format=json > /tmp/pv-installed.json
