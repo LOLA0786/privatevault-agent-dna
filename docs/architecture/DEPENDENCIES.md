@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>18 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>57 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>58 modules"]
   L6["L6 Composition and entry points<br/>39 modules"]
   L2 -->|32| L1
   L3 -->|12| L1
@@ -25,7 +25,7 @@ flowchart BT
   L4 -->|6| L3
   L5 -->|51| L1
   L5 -->|27| L2
-  L5 -->|13| L3
+  L5 -->|14| L3
   L5 -->|15| L4
   L6 -->|39| L1
   L6 -->|18| L2
@@ -136,6 +136,7 @@ flowchart BT
 | `agent_dna.handoffs` | Hand-offs inside agent frameworks are messages too (ADR 0065) | `agent_dna.messages` | none |
 | `agent_dna.messages` | Send and read agent messages through PrivateVault (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits` | 6: `agent_dna.a2a.gateway`, `agent_dna.coverage`, `agent_dna.gateway.server_decision`, `agent_dna.handoffs`, `agent_dna.quickstart.stores`, ... |
 | `agent_dna.multi_org_admission` | Unified fail-closed multi-org admission pipeline (Steps 1, 2, 3, and 6) | `agent_dna.multi_org_budget`, `agent_dna.multi_org_policy`, `agent_dna.multi_org_revocation`, `agent_dna.swarm_guard` | none |
+| `agent_dna.outcome_reconciler` | Reconcile execution outcomes into budget reservations and swarm controls | `agent_dna.multi_org_budget`, `agent_dna.swarm_guard` | none |
 | `agent_dna.publisher` | Publish checkpoints on a schedule to witnesses and to storage the log's | `agent_dna.checkpoint`, `agent_dna.pq_signing`, `agent_dna.witness` | none |
 | `agent_dna.receiver` | Receiver-side enforcement: the system of record refuses unpermitted actions | `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | none |
 | `agent_dna.receiver.asgi` | HTTP deployment shapes for ``ReceiverGate`` | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.tls` | 1: `agent_dna.receiver` |
@@ -143,7 +144,7 @@ flowchart BT
 | `agent_dna.receiver.tls` | mTLS for the receiver gate: who presented the permit (ADR 0022) | `agent_dna.presenter_identity` | 1: `agent_dna.receiver.asgi` |
 | `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger` |
 | `agent_dna.runtime` | Streaming Runtime Monitor | `agent_dna.advisory`, `agent_dna.approval_fallback`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.observability.metrics`, `agent_dna.shell_guard`, `agent_dna.trace`, `agent_dna.url_guard` | 4: `agent_dna`, `agent_dna.composition`, `agent_dna.connector.middleware`, `api.server` |
-| `agent_dna.swarm_guard` | Swarm cohort isolation, peer-message gating, and cohort kill-switch | nothing in the core | 1: `agent_dna.multi_org_admission` |
+| `agent_dna.swarm_guard` | Swarm cohort isolation, peer-message gating, and cohort kill-switch | nothing in the core | 2: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler` |
 | `agent_dna.witness` | A witness: an independent party that countersigns a log's checkpoints | `agent_dna.checkpoint`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.publisher` |
 
 ## L4: Decision engine: the precedence ladder and what it consults
@@ -247,7 +248,7 @@ flowchart BT
 | `agent_dna.ledger_reads` | Routine reads answered from the store, one page at a time (ADR 0029) | `agent_dna.decision_record` | 4: `agent_dna.pg_store`, `agent_dna.shell_pin`, `agent_dna.sqlite_store`, `api.server` |
 | `agent_dna.lineage` | Server-derived lineage for multi-agent flows (ADR 0021, lineage PR 2) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.identity`, `agent_dna.multi_agent.dual_control`, `agent_dna.pg_compat` | 1: `api.server` |
 | `agent_dna.message_permits` | A message carries its decision; the receiver checks it (ADR 0065) | `agent_dna.channels`, `agent_dna.decision_record`, `agent_dna.signer_python` | 3: `agent_dna.a2a.receiver`, `agent_dna.coverage`, `agent_dna.messages` |
-| `agent_dna.multi_org_budget` | Two-phase budget reserve, commit, and release ledger | nothing in the core | 1: `agent_dna.multi_org_admission` |
+| `agent_dna.multi_org_budget` | Two-phase budget reserve, commit, and release ledger | nothing in the core | 2: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler` |
 | `agent_dna.pg_compat` | Run a SQLite-written ledger on PostgreSQL with SQLite's write semantics | nothing in the core | 11: `agent_dna.channels`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.decide_limits`, `agent_dna.decide_reservation`, ... |
 | `agent_dna.pg_shared_state` | Per-agent baselines and cross-agent windows shared through PostgreSQL | `agent_dna.multi_agent` | 1: `agent_dna.composition` |
 | `agent_dna.pg_store` | PostgresDecisionStore -- the decision ledger on PostgreSQL | `agent_dna.amount`, `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.decision_graph`, `agent_dna.decision_record`, `agent_dna.execution_record`, `agent_dna.grant_revocation`, `agent_dna.grant_spend`, `agent_dna.ledger_reads`, `agent_dna.sqlite_store` | 3: `agent_dna.backup`, `agent_dna.cli`, `agent_dna.composition` |
