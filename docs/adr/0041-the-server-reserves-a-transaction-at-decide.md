@@ -3,7 +3,7 @@
 Status:     accepted
 Date:       2026-11-16
 Pinned by:  tests/test_decide_reservation.py::test_second_allow_for_one_transaction_is_blocked;
-            tests/test_decide_reservation.py::test_concurrent_decides_allow_at_most_one;
+            tests/test_decide_reservation.py::test_concurrent_decides_allow_exactly_one;
             tests/test_decide_reservation.py::test_lapsed_reservation_allows_a_new_decide;
             tests/test_pg_ledgers.py::test_reservation_has_one_holder_across_instances;
             tests/demos/test_live_checkout.py::test_second_decide_for_one_refund_is_blocked

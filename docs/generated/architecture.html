@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4314">
+<body data-pytest-collected="4355">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-15T11:25:33Z",
-  "generatorSeconds": 5.01,
+  "generatedAt": "2026-12-20T09:53:51Z",
+  "generatorSeconds": 5.75,
   "pytest": {
-    "collected": 4314,
+    "collected": 4355,
     "ok": true,
-    "lastLine": "4314 tests collected in 2.99s",
-    "collectSeconds": 2.99
+    "lastLine": "4355 tests collected in 3.48s",
+    "collectSeconds": 3.48
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2834,
-  "testFiles": 348,
-  "modules": 233,
+  "astTestNames": 2900,
+  "testFiles": 365,
+  "modules": 243,
   "zeroImportModules": 53,
   "spineCoverage": {
     "imported": 67,
@@ -238,7 +238,7 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1305,
+      "tests": 1309,
       "files": 88,
       "modules": [
         {
@@ -336,13 +336,18 @@ footer {
     },
     {
       "id": "policy",
-      "tests": 346,
-      "files": 23,
+      "tests": 396,
+      "files": 24,
       "modules": [
         {
           "name": "agent_dna.policy.checker",
           "path": "agent_dna/policy/checker.py",
-          "testFileImports": 11
+          "testFileImports": 12
+        },
+        {
+          "name": "agent_dna.policy.schema",
+          "path": "agent_dna/policy/schema.py",
+          "testFileImports": 6
         },
         {
           "name": "agent_dna.adapters_policy.opa",
@@ -352,11 +357,6 @@ footer {
         {
           "name": "agent_dna.policy.loader",
           "path": "agent_dna/policy/loader.py",
-          "testFileImports": 5
-        },
-        {
-          "name": "agent_dna.policy.schema",
-          "path": "agent_dna/policy/schema.py",
           "testFileImports": 5
         },
         {
@@ -430,7 +430,7 @@ footer {
     },
     {
       "id": "approval",
-      "tests": 223,
+      "tests": 224,
       "files": 12,
       "modules": [
         {
@@ -449,13 +449,13 @@ footer {
     },
     {
       "id": "grants",
-      "tests": 767,
-      "files": 35,
+      "tests": 824,
+      "files": 37,
       "modules": [
         {
           "name": "agent_dna.grants",
           "path": "agent_dna/grants.py",
-          "testFileImports": 24
+          "testFileImports": 26
         },
         {
           "name": "agent_dna.open_authorizer",
@@ -492,18 +492,18 @@ footer {
     },
     {
       "id": "anomaly",
-      "tests": 935,
-      "files": 57,
+      "tests": 994,
+      "files": 59,
       "modules": [
         {
           "name": "agent_dna.advisory",
           "path": "agent_dna/advisory.py",
-          "testFileImports": 52
+          "testFileImports": 54
         },
         {
           "name": "agent_dna.runtime",
           "path": "agent_dna/runtime.py",
-          "testFileImports": 5
+          "testFileImports": 7
         },
         {
           "name": "agent_dna.economics",
@@ -581,7 +581,7 @@ footer {
     },
     {
       "id": "permit mint",
-      "tests": 895,
+      "tests": 897,
       "files": 65,
       "modules": [
         {
@@ -775,18 +775,18 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3489,
-    "files": 231,
+    "tests": 3564,
+    "files": 243,
     "modules": [
       {
         "name": "agent_dna.decision",
         "path": "agent_dna/decision.py",
-        "testFileImports": 66
+        "testFileImports": 68
       },
       {
         "name": "agent_dna.trace",
         "path": "agent_dna/trace.py",
-        "testFileImports": 66
+        "testFileImports": 68
       },
       {
         "name": "api.server",
@@ -894,6 +894,11 @@ footer {
         "testFileImports": 6
       },
       {
+        "name": "agent_dna.revocation_list",
+        "path": "agent_dna/revocation_list.py",
+        "testFileImports": 6
+      },
+      {
         "name": "agent_dna.shell_guard",
         "path": "agent_dna/shell_guard.py",
         "testFileImports": 6
@@ -901,6 +906,11 @@ footer {
       {
         "name": "agent_dna.approval_bridge",
         "path": "agent_dna/approval_bridge.py",
+        "testFileImports": 5
+      },
+      {
+        "name": "agent_dna.messages",
+        "path": "agent_dna/messages.py",
         "testFileImports": 5
       },
       {
@@ -944,6 +954,11 @@ footer {
         "testFileImports": 4
       },
       {
+        "name": "agent_dna.multi_org_budget",
+        "path": "agent_dna/multi_org_budget.py",
+        "testFileImports": 4
+      },
+      {
         "name": "agent_dna.pg_compat",
         "path": "agent_dna/pg_compat.py",
         "testFileImports": 4
@@ -966,6 +981,11 @@ footer {
       {
         "name": "agent_dna.scan.ingest",
         "path": "agent_dna/scan/ingest.py",
+        "testFileImports": 4
+      },
+      {
+        "name": "agent_dna.swarm_guard",
+        "path": "agent_dna/swarm_guard.py",
         "testFileImports": 4
       },
       {
@@ -999,11 +1019,6 @@ footer {
         "testFileImports": 3
       },
       {
-        "name": "agent_dna.messages",
-        "path": "agent_dna/messages.py",
-        "testFileImports": 3
-      },
-      {
         "name": "agent_dna.multi_agent.events",
         "path": "agent_dna/multi_agent/events.py",
         "testFileImports": 3
@@ -1024,8 +1039,13 @@ footer {
         "testFileImports": 3
       },
       {
-        "name": "agent_dna.revocation_list",
-        "path": "agent_dna/revocation_list.py",
+        "name": "agent_dna.multi_org_policy",
+        "path": "agent_dna/multi_org_policy.py",
+        "testFileImports": 3
+      },
+      {
+        "name": "agent_dna.multi_org_revocation",
+        "path": "agent_dna/multi_org_revocation.py",
         "testFileImports": 3
       },
       {
@@ -1054,6 +1074,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.checkpoint_exchange",
+        "path": "agent_dna/checkpoint_exchange.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.control_posture",
         "path": "agent_dna/control_posture.py",
         "testFileImports": 2
@@ -1074,6 +1099,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.decoys.ledger",
+        "path": "agent_dna/decoys/ledger.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.decoys.mint",
         "path": "agent_dna/decoys/mint.py",
         "testFileImports": 2
@@ -1086,6 +1116,11 @@ footer {
       {
         "name": "agent_dna.export_manifest",
         "path": "agent_dna/export_manifest.py",
+        "testFileImports": 2
+      },
+      {
+        "name": "agent_dna.identity_registry",
+        "path": "agent_dna/identity_registry.py",
         "testFileImports": 2
       },
       {
@@ -1124,8 +1159,18 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.multi_org_admission",
+        "path": "agent_dna/multi_org_admission.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.observability.metrics",
         "path": "agent_dna/observability/metrics.py",
+        "testFileImports": 2
+      },
+      {
+        "name": "agent_dna.outcome_reconciler",
+        "path": "agent_dna/outcome_reconciler.py",
         "testFileImports": 2
       },
       {
@@ -1179,6 +1224,11 @@ footer {
         "testFileImports": 1
       },
       {
+        "name": "agent_dna.approval_fallback",
+        "path": "agent_dna/approval_fallback.py",
+        "testFileImports": 1
+      },
+      {
         "name": "agent_dna.audit_connector",
         "path": "agent_dna/audit_connector/__init__.py",
         "testFileImports": 1
@@ -1216,11 +1266,6 @@ footer {
       {
         "name": "agent_dna.coverage",
         "path": "agent_dna/coverage.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.decoys.ledger",
-        "path": "agent_dna/decoys/ledger.py",
         "testFileImports": 1
       },
       {
@@ -1341,6 +1386,11 @@ footer {
       {
         "name": "agent_dna.scan.replay",
         "path": "agent_dna/scan/replay.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.url_guard",
+        "path": "agent_dna/url_guard.py",
         "testFileImports": 1
       },
       {
@@ -1489,19 +1539,19 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 142,
+    "moduleCount": 152,
     "zeroImportCount": 29
   },
   "loadBearing": [
     {
       "name": "agent_dna.decision",
       "path": "agent_dna/decision.py",
-      "testFileImports": 66
+      "testFileImports": 68
     },
     {
       "name": "agent_dna.trace",
       "path": "agent_dna/trace.py",
-      "testFileImports": 66
+      "testFileImports": 68
     },
     {
       "name": "api.server",
@@ -1511,7 +1561,7 @@ footer {
     {
       "name": "agent_dna.advisory",
       "path": "agent_dna/advisory.py",
-      "testFileImports": 52
+      "testFileImports": 54
     },
     {
       "name": "agent_dna.authority_v01",
@@ -1544,14 +1594,14 @@ footer {
       "testFileImports": 27
     },
     {
-      "name": "agent_dna.signer",
-      "path": "agent_dna/signer.py",
+      "name": "agent_dna.grants",
+      "path": "agent_dna/grants.py",
       "testFileImports": 26
     },
     {
-      "name": "agent_dna.grants",
-      "path": "agent_dna/grants.py",
-      "testFileImports": 24
+      "name": "agent_dna.signer",
+      "path": "agent_dna/signer.py",
+      "testFileImports": 26
     },
     {
       "name": "agent_dna.decision_record",
@@ -1604,6 +1654,11 @@ footer {
       "testFileImports": 12
     },
     {
+      "name": "agent_dna.policy.checker",
+      "path": "agent_dna/policy/checker.py",
+      "testFileImports": 12
+    },
+    {
       "name": "agent_dna.pq_signing",
       "path": "agent_dna/pq_signing.py",
       "testFileImports": 12
@@ -1616,11 +1671,6 @@ footer {
     {
       "name": "agent_dna.checkpoint",
       "path": "agent_dna/checkpoint.py",
-      "testFileImports": 11
-    },
-    {
-      "name": "agent_dna.policy.checker",
-      "path": "agent_dna/policy/checker.py",
       "testFileImports": 11
     },
     {
@@ -1664,6 +1714,11 @@ footer {
       "testFileImports": 7
     },
     {
+      "name": "agent_dna.runtime",
+      "path": "agent_dna/runtime.py",
+      "testFileImports": 7
+    },
+    {
       "name": "agent_dna.action_v01",
       "path": "agent_dna/action_v01.py",
       "testFileImports": 6
@@ -1704,6 +1759,16 @@ footer {
       "testFileImports": 6
     },
     {
+      "name": "agent_dna.policy.schema",
+      "path": "agent_dna/policy/schema.py",
+      "testFileImports": 6
+    },
+    {
+      "name": "agent_dna.revocation_list",
+      "path": "agent_dna/revocation_list.py",
+      "testFileImports": 6
+    },
+    {
       "name": "agent_dna.shell_guard",
       "path": "agent_dna/shell_guard.py",
       "testFileImports": 6
@@ -1724,23 +1789,18 @@ footer {
       "testFileImports": 5
     },
     {
+      "name": "agent_dna.messages",
+      "path": "agent_dna/messages.py",
+      "testFileImports": 5
+    },
+    {
       "name": "agent_dna.policy.loader",
       "path": "agent_dna/policy/loader.py",
       "testFileImports": 5
     },
     {
-      "name": "agent_dna.policy.schema",
-      "path": "agent_dna/policy/schema.py",
-      "testFileImports": 5
-    },
-    {
       "name": "agent_dna.presenter_identity",
       "path": "agent_dna/presenter_identity.py",
-      "testFileImports": 5
-    },
-    {
-      "name": "agent_dna.runtime",
-      "path": "agent_dna/runtime.py",
       "testFileImports": 5
     },
     {
@@ -1799,6 +1859,11 @@ footer {
       "testFileImports": 4
     },
     {
+      "name": "agent_dna.multi_org_budget",
+      "path": "agent_dna/multi_org_budget.py",
+      "testFileImports": 4
+    },
+    {
       "name": "agent_dna.pg_compat",
       "path": "agent_dna/pg_compat.py",
       "testFileImports": 4
@@ -1826,6 +1891,11 @@ footer {
     {
       "name": "agent_dna.scan.ingest",
       "path": "agent_dna/scan/ingest.py",
+      "testFileImports": 4
+    },
+    {
+      "name": "agent_dna.swarm_guard",
+      "path": "agent_dna/swarm_guard.py",
       "testFileImports": 4
     },
     {
@@ -1879,11 +1949,6 @@ footer {
       "testFileImports": 3
     },
     {
-      "name": "agent_dna.messages",
-      "path": "agent_dna/messages.py",
-      "testFileImports": 3
-    },
-    {
       "name": "agent_dna.multi_agent.events",
       "path": "agent_dna/multi_agent/events.py",
       "testFileImports": 3
@@ -1909,8 +1974,13 @@ footer {
       "testFileImports": 3
     },
     {
-      "name": "agent_dna.revocation_list",
-      "path": "agent_dna/revocation_list.py",
+      "name": "agent_dna.multi_org_policy",
+      "path": "agent_dna/multi_org_policy.py",
+      "testFileImports": 3
+    },
+    {
+      "name": "agent_dna.multi_org_revocation",
+      "path": "agent_dna/multi_org_revocation.py",
       "testFileImports": 3
     },
     {
@@ -1939,6 +2009,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.checkpoint_exchange",
+      "path": "agent_dna/checkpoint_exchange.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.connector.adapters.sidecar_transport",
       "path": "agent_dna/connector/adapters/sidecar_transport.py",
       "testFileImports": 2
@@ -1961,6 +2036,11 @@ footer {
     {
       "name": "agent_dna.decision_graph",
       "path": "agent_dna/decision_graph.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.decoys.ledger",
+      "path": "agent_dna/decoys/ledger.py",
       "testFileImports": 2
     },
     {
@@ -2014,6 +2094,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.identity_registry",
+      "path": "agent_dna/identity_registry.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.key_custody",
       "path": "agent_dna/key_custody.py",
       "testFileImports": 2
@@ -2054,8 +2139,18 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.multi_org_admission",
+      "path": "agent_dna/multi_org_admission.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.observability.metrics",
       "path": "agent_dna/observability/metrics.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.outcome_reconciler",
+      "path": "agent_dna/outcome_reconciler.py",
       "testFileImports": 2
     },
     {
@@ -2139,6 +2234,11 @@ footer {
       "testFileImports": 1
     },
     {
+      "name": "agent_dna.approval_fallback",
+      "path": "agent_dna/approval_fallback.py",
+      "testFileImports": 1
+    },
+    {
       "name": "agent_dna.audit_connector",
       "path": "agent_dna/audit_connector/__init__.py",
       "testFileImports": 1
@@ -2191,11 +2291,6 @@ footer {
     {
       "name": "agent_dna.coverage",
       "path": "agent_dna/coverage.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.decoys.ledger",
-      "path": "agent_dna/decoys/ledger.py",
       "testFileImports": 1
     },
     {
@@ -2391,6 +2486,11 @@ footer {
     {
       "name": "agent_dna.signer_bridge",
       "path": "agent_dna/signer_bridge.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.url_guard",
+      "path": "agent_dna/url_guard.py",
       "testFileImports": 1
     }
   ],
@@ -2986,6 +3086,18 @@ footer {
           "astNames": 2
         },
         {
+          "path": "tests/test_dashboard_contract.py",
+          "doc": "Pass local FastAPI responses through the console under Node, in both scopes.",
+          "collected": 1,
+          "astNames": 1
+        },
+        {
+          "path": "tests/test_debian_pyjwt.py",
+          "doc": "cryptography accepts Debian stable, and we do not pin PyJWT ourselves.",
+          "collected": 1,
+          "astNames": 1
+        },
+        {
           "path": "tests/test_decide_load_harness.py",
           "doc": "The load harness builds a decide body and reads Locust's own CSV.",
           "collected": 2,
@@ -3012,8 +3124,8 @@ footer {
         {
           "path": "tests/test_docs_structure.py",
           "doc": "The structured docs (docs/README.md, docs/architecture/) stay true.",
-          "collected": 47,
-          "astNames": 20
+          "collected": 49,
+          "astNames": 22
         },
         {
           "path": "tests/test_execution_vectors_independent.py",
@@ -3064,6 +3176,12 @@ footer {
           "astNames": 3
         },
         {
+          "path": "tests/test_plain_install.py",
+          "doc": "A plain install, with no extras, can start pv up and pv wrap.",
+          "collected": 1,
+          "astNames": 1
+        },
+        {
           "path": "tests/test_policy_gate_workflow.py",
           "doc": "The policy-gate workflow fails closed when it cannot see what changed.",
           "collected": 5,
@@ -3084,8 +3202,8 @@ footer {
         {
           "path": "tests/test_prove_manifest.py",
           "doc": "tools/prove.py: seal functions and report shape. The full run is",
-          "collected": 14,
-          "astNames": 9
+          "collected": 20,
+          "astNames": 15
         },
         {
           "path": "tests/test_reconcile_effects.py",
@@ -3098,6 +3216,12 @@ footer {
           "doc": "The refund demo is an acceptance contract, not a script.",
           "collected": 3,
           "astNames": 3
+        },
+        {
+          "path": "tests/test_release_inventory.py",
+          "doc": "Release inventory checks for the default CPython image and the wheel.",
+          "collected": 6,
+          "astNames": 6
         },
         {
           "path": "tests/test_release_workflow.py",
@@ -3128,6 +3252,12 @@ footer {
           "doc": "Canonical spec test vectors: verifier verdicts must match the contract.",
           "collected": 4,
           "astNames": 1
+        },
+        {
+          "path": "tests/test_third_party_notices.py",
+          "doc": "THIRD_PARTY_NOTICES.md: the code by others in the repository, the package",
+          "collected": 7,
+          "astNames": 7
         },
         {
           "path": "tests/test_validation_vectors.py",
@@ -4172,8 +4302,8 @@ footer {
         {
           "path": "tests/test_authorize_binding.py",
           "doc": "Adversarial binding: /v1/authorize mints only against a sealed ALLOW.",
-          "collected": 8,
-          "astNames": 8
+          "collected": 10,
+          "astNames": 9
         }
       ]
     },
@@ -4294,6 +4424,26 @@ footer {
           "doc": "Routine reads are indexed queries, not a rebuild of the ledger (ADR 0029).",
           "collected": 27,
           "astNames": 12
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.advisory",
+        "agent_dna.approval_fallback",
+        "agent_dna.decision",
+        "agent_dna.grants",
+        "agent_dna.runtime",
+        "agent_dna.trace"
+      ],
+      "files": [
+        {
+          "path": "tests/test_no_approver_fallback.py",
+          "doc": "A hold is kept when no approver is pinned. It is never turned into an allow.",
+          "collected": 7,
+          "astNames": 7
         }
       ]
     },
@@ -4881,6 +5031,28 @@ footer {
       "imports": [
         "agent_dna.advisory",
         "agent_dna.decision",
+        "agent_dna.grants",
+        "agent_dna.policy.checker",
+        "agent_dna.policy.schema",
+        "agent_dna.runtime",
+        "agent_dna.trace",
+        "agent_dna.url_guard"
+      ],
+      "files": [
+        {
+          "path": "tests/test_url_guard.py",
+          "doc": "Network URL arguments that are internal addresses are denied.",
+          "collected": 50,
+          "astNames": 18
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.advisory",
+        "agent_dna.decision",
         "agent_dna.intent_adapter",
         "agent_dna.open_authorizer",
         "agent_dna.uaal_layer"
@@ -5109,8 +5281,8 @@ footer {
         {
           "path": "tests/test_decoys_api.py",
           "doc": "Decoys on the decide path, sightings and incidents (ADR 0068).",
-          "collected": 27,
-          "astNames": 23
+          "collected": 28,
+          "astNames": 24
         }
       ]
     },
@@ -5286,6 +5458,7 @@ footer {
         "agent_dna.apikeys",
         "agent_dna.cli",
         "agent_dna.decoys",
+        "agent_dna.messages",
         "agent_dna.signer_python",
         "api.server"
       ],
@@ -5293,8 +5466,8 @@ footer {
         {
           "path": "tests/test_wrap_server.py",
           "doc": "pv wrap --server: every call decided on the PrivateVault server (ADR 0069).",
-          "collected": 5,
-          "astNames": 5
+          "collected": 6,
+          "astNames": 6
         }
       ]
     },
@@ -6088,6 +6261,44 @@ footer {
           "doc": "ML-DSA-65 keys that sign without handing out their seed (ADR 0053).",
           "collected": 14,
           "astNames": 14
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.checkpoint_exchange"
+      ],
+      "files": [
+        {
+          "path": "tests/test_checkpoint_exchange.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.checkpoint_exchange",
+        "agent_dna.identity_registry",
+        "agent_dna.multi_org_admission",
+        "agent_dna.multi_org_budget",
+        "agent_dna.multi_org_policy",
+        "agent_dna.multi_org_revocation",
+        "agent_dna.outcome_reconciler",
+        "agent_dna.revocation_list",
+        "agent_dna.swarm_guard"
+      ],
+      "files": [
+        {
+          "path": "tests/test_cross_org_swarm_e2e.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
         }
       ]
     },
@@ -6913,14 +7124,30 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.decoys.ledger",
+        "agent_dna.messages"
+      ],
+      "files": [
+        {
+          "path": "tests/test_review_fixes.py",
+          "doc": "Small fixes from the review of the URL guard and the no-approver hold.",
+          "collected": 2,
+          "astNames": 2
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.decoys.simulator"
       ],
       "files": [
         {
           "path": "tests/test_decoy_simulator.py",
           "doc": "The payout simulator that decoy keys lead to (ADR 0068).",
-          "collected": 12,
-          "astNames": 12
+          "collected": 13,
+          "astNames": 13
         }
       ]
     },
@@ -7159,6 +7386,21 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.identity_registry"
+      ],
+      "files": [
+        {
+          "path": "tests/test_identity_registry.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.intent_adapter",
         "agent_dna.uaal_layer"
       ],
@@ -7330,6 +7572,89 @@ footer {
           "doc": "Replay PrivateVault's AAT -02 vectors (vectors/aat02/pv-delegation-2.json)",
           "collected": 5,
           "astNames": 5
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.multi_org_admission",
+        "agent_dna.multi_org_budget",
+        "agent_dna.multi_org_policy",
+        "agent_dna.multi_org_revocation",
+        "agent_dna.revocation_list",
+        "agent_dna.swarm_guard"
+      ],
+      "files": [
+        {
+          "path": "tests/test_multi_org_admission.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.multi_org_budget"
+      ],
+      "files": [
+        {
+          "path": "tests/test_multi_org_budget.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.multi_org_budget",
+        "agent_dna.outcome_reconciler",
+        "agent_dna.swarm_guard"
+      ],
+      "files": [
+        {
+          "path": "tests/test_outcome_reconciler.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.multi_org_policy"
+      ],
+      "files": [
+        {
+          "path": "tests/test_multi_org_policy.py",
+          "doc": "",
+          "collected": 2,
+          "astNames": 2
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.multi_org_revocation",
+        "agent_dna.revocation_list"
+      ],
+      "files": [
+        {
+          "path": "tests/test_multi_org_revocation.py",
+          "doc": "",
+          "collected": 2,
+          "astNames": 2
         }
       ]
     },
@@ -7607,6 +7932,21 @@ footer {
           "astNames": 9
         }
       ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.swarm_guard"
+      ],
+      "files": [
+        {
+          "path": "tests/test_swarm_guard.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
+        }
+      ]
     }
   ],
   "crossLayer": [
@@ -7638,6 +7978,16 @@ footer {
         "anomaly"
       ],
       "collected": 77
+    },
+    {
+      "path": "tests/test_url_guard.py",
+      "doc": "Network URL arguments that are internal addresses are denied.",
+      "stages": [
+        "policy",
+        "grants",
+        "anomaly"
+      ],
+      "collected": 50
     },
     {
       "path": "tests/test_execution_vectors.py",
@@ -7735,6 +8085,15 @@ footer {
       "collected": 31
     },
     {
+      "path": "tests/test_decoys_api.py",
+      "doc": "Decoys on the decide path, sightings and incidents (ADR 0068).",
+      "stages": [
+        "identity",
+        "approval"
+      ],
+      "collected": 28
+    },
+    {
       "path": "tests/test_scan_replay.py",
       "doc": "Replay must be read-only, reproducible, and honest about its reach.",
       "stages": [
@@ -7749,15 +8108,6 @@ footer {
       "stages": [
         "grants",
         "limits"
-      ],
-      "collected": 27
-    },
-    {
-      "path": "tests/test_decoys_api.py",
-      "doc": "Decoys on the decide path, sightings and incidents (ADR 0068).",
-      "stages": [
-        "identity",
-        "approval"
       ],
       "collected": 27
     },
@@ -8066,6 +8416,16 @@ footer {
       "collected": 10
     },
     {
+      "path": "tests/test_authorize_binding.py",
+      "doc": "Adversarial binding: /v1/authorize mints only against a sealed ALLOW.",
+      "stages": [
+        "identity",
+        "anomaly",
+        "permit mint"
+      ],
+      "collected": 10
+    },
+    {
       "path": "tests/test_authorize_mint_claim.py",
       "doc": "PV-02: one decision mints one stored execution authorization.",
       "stages": [
@@ -8152,16 +8512,6 @@ footer {
       "collected": 8
     },
     {
-      "path": "tests/test_authorize_binding.py",
-      "doc": "Adversarial binding: /v1/authorize mints only against a sealed ALLOW.",
-      "stages": [
-        "identity",
-        "anomaly",
-        "permit mint"
-      ],
-      "collected": 8
-    },
-    {
       "path": "tests/test_cost_anomaly.py",
       "doc": "CostAnomalyChecker: evidence-honest cost-ratio and ROI-floor checks.",
       "stages": [
@@ -8196,6 +8546,15 @@ footer {
       "doc": "Signed export manifest: proves custody integrity (was this exact",
       "stages": [
         "identity",
+        "anomaly"
+      ],
+      "collected": 7
+    },
+    {
+      "path": "tests/test_no_approver_fallback.py",
+      "doc": "A hold is kept when no approver is pinned. It is never turned into an allow.",
+      "stages": [
+        "grants",
         "anomaly"
       ],
       "collected": 7

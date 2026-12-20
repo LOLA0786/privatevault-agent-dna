@@ -110,33 +110,107 @@ def failure_details(out: str, limit: int = FAILURE_DETAIL_LIMIT) -> str:
     return section
 
 
+class _ProofCases:
+    """Keep complete node IDs, including spaces and punctuation in parameters."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.outcomes: dict[str, str] = {}
+        self.pending: set[str] = set()
+        self.duplicate_selection = False
+
+    def pytest_collection_finish(self, session):
+        self.pending = {item.nodeid for item in session.items}
+        self.duplicate_selection = len(self.pending) != len(session.items)
+
+    def pytest_collectreport(self, report):
+        if report.failed or report.skipped:
+            self.outcomes[report.nodeid] = report.outcome
+
+    def pytest_runtest_logreport(self, report):
+        # A teardown error supersedes the call result, never count a case twice.
+        if report.when == "call" or report.failed or report.skipped:
+            if self.outcomes.get(report.nodeid) != "failed":
+                self.outcomes[report.nodeid] = report.outcome
+            self.pending.discard(report.nodeid)
+
+    def pytest_sessionfinish(self):
+        if self.duplicate_selection:
+            print("Duplicate test IDs in collection", file=sys.stderr)
+            return
+        if self.pending:
+            # A truncated run must not appear complete.
+            print(f"Missing results for {len(self.pending)} cases", file=sys.stderr)
+            return
+        results = {"passed": [], "failed": [], "skipped": []}
+        for nodeid, outcome in self.outcomes.items():
+            results[outcome].append(nodeid)
+        self.path.write_text(json.dumps(results), encoding="utf-8")
+
+
+def pytest_addoption(parser):
+    parser.addoption("--pv-case-file", default=None, help="proof case report path")
+
+
+def pytest_configure(config):
+    path = config.getoption("--pv-case-file")
+    if path:
+        config.pluginmanager.register(_ProofCases(Path(path)))
+
+
 def run_pytest() -> dict:
-    """Full suite. -rA report lines give one PASSED/FAILED line per
-    nodeid, which we parse rather than trusting a summary count."""
+    """Capture case IDs through pytest hooks and keep stdout for diagnostics."""
     t0 = time.time()
-    proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-rA", "--color=no"],
-        cwd=ROOT,
-        text=True,
-        capture_output=True,
-    )
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cases.json"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-rA",
+                "--color=no",
+                "-p",
+                "tools.prove",
+                "--pv-case-file",
+                str(path),
+            ],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        try:
+            cases = json.loads(path.read_text(encoding="utf-8"))
+            passed, failed, skipped = (
+                cases[k] for k in ("passed", "failed", "skipped")
+            )
+            if not all(
+                isinstance(group, list)
+                and all(isinstance(x, str) and x.strip() for x in group)
+                for group in (passed, failed, skipped)
+            ):
+                raise ValueError("invalid case list")
+            ids = passed + failed + skipped
+            if len(ids) != len(set(ids)):
+                raise ValueError("case report repeats a test ID")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"pytest case report unavailable: {exc}", file=sys.stderr)
+            passed, failed, skipped = [], [], []
     out = proc.stdout
     if proc.returncode != 0:
         details = failure_details(out)
         if details:
             # To the log only: the sealed report's format does not change.
             print(details, file=sys.stderr, flush=True)
-    passed = re.findall(r"^PASSED\s+(\S+)", out, re.M)
-    failed = re.findall(r"^FAILED\s+(\S+)", out, re.M)
     # "FAILED <nodeid> - <first line of the error>", printed so a red CI run
     # names the test without downloading anything
     failed_lines = re.findall(r"^FAILED\s+.*$", out, re.M)
-    skipped = re.findall(r"^SKIPPED\s+\[(\d+)\]", out, re.M)
     tail = out.strip().splitlines()[-1] if out.strip() else ""
     return {
         "passed": len(passed),
         "failed": len(failed),
-        "skipped": sum(int(n) for n in skipped),
+        "skipped": len(skipped),
         "summary_line": tail,
         "duration_s": round(time.time() - t0, 2),
         "failed_tests": failed,  # empty on a green run

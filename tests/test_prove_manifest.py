@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -66,6 +67,7 @@ def test_mandatory_audit_controls_proof_exit(monkeypatch, tmp_path, audit_ok):
         "run_discovery_verifier",
     ):
         monkeypatch.setattr(prove, name, lambda: dict(good))
+    monkeypatch.setattr(prove, "run_latency_guard", lambda: {"summary": "stub"})
     monkeypatch.setattr(prove, "run_audit_verifier", lambda: {"ok": audit_ok})
     output = tmp_path / "proof.json"
     monkeypatch.setattr(sys, "argv", ["prove.py", "-o", str(output)])
@@ -74,17 +76,59 @@ def test_mandatory_audit_controls_proof_exit(monkeypatch, tmp_path, audit_ok):
     assert body["all_gates_passed"] is (audit_ok is True)
 
 
-def test_grouped_skips_count_each_case(monkeypatch):
-    out = "PASSED tests/a.py::test_a\nSKIPPED [4] tests/b.py: reason\nSKIPPED [2] tests/c.py: reason\n"
-    monkeypatch.setattr(
-        prove.subprocess,
-        "run",
-        lambda *a, **kw: subprocess.CompletedProcess([], 0, out, ""),
+def _write_cases(cmd, passed, failed, skipped):
+    path = Path(cmd[cmd.index("--pv-case-file") + 1])
+    path.write_text(
+        json.dumps({"passed": passed, "failed": failed, "skipped": skipped}),
+        encoding="utf-8",
     )
+
+
+def test_grouped_skips_count_each_case(monkeypatch):
+    def run(cmd, **kwargs):
+        _write_cases(cmd, ["tests/a.py::test_a"], [], [f"b[{i}]" for i in range(6)])
+        return subprocess.CompletedProcess(cmd, 0, "1 passed, 6 skipped", "")
+
+    monkeypatch.setattr(prove.subprocess, "run", run)
     result = prove.run_pytest()
     assert result["passed"] == 1
     assert result["skipped"] == 6
     assert result["ok"] is True
+
+
+def test_proof_keeps_complete_ids(tmp_path, monkeypatch):
+    ids = ["case one", "case two", "case - three"]
+    test_file = tmp_path / "test_labels.py"
+    test_file.write_text(
+        "import pytest\n"
+        f"@pytest.mark.parametrize('label', {ids!r})\n"
+        "def test_label(label):\n    assert label != 'case - three'\n",
+        encoding="utf-8",
+    )
+    real_run = subprocess.run
+
+    def only_labels(cmd, **kwargs):
+        return real_run([*cmd, str(test_file)], **kwargs)
+
+    monkeypatch.setattr(prove.subprocess, "run", only_labels)
+    result = prove.run_pytest()
+    assert not result["ok"]
+    assert [name.split("::")[-1] for name in result["passed_tests"]] == [
+        "test_label[case one]",
+        "test_label[case two]",
+    ]
+    assert [name.split("::")[-1] for name in result["failed_tests"]] == [
+        "test_label[case - three]"
+    ]
+
+
+def test_missing_case_report_never_passes(monkeypatch):
+    monkeypatch.setattr(
+        prove.subprocess,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess([], 0, "PASSED a::b\n", ""),
+    )
+    assert prove.run_pytest()["ok"] is False
 
 
 def test_failure_details_are_printed_for_the_log():
@@ -129,8 +173,9 @@ def test_red_run_prints_tracebacks_and_keeps_the_report_shape(monkeypatch, capsy
         "PASSED tests/t.py::test_y\n1 failed, 1 passed in 0.1s\n"
     )
 
-    def run(*args, **kwargs):
-        return subprocess.CompletedProcess(args, 1, stdout=fake, stderr="")
+    def run(cmd, **kwargs):
+        _write_cases(cmd, ["tests/t.py::test_y"], ["tests/t.py::test_x"], [])
+        return subprocess.CompletedProcess(cmd, 1, stdout=fake, stderr="")
 
     monkeypatch.setattr(prove.subprocess, "run", run)
     result = prove.run_pytest()
@@ -149,12 +194,71 @@ def test_red_run_prints_tracebacks_and_keeps_the_report_shape(monkeypatch, capsy
         "ok",
     }
 
-    monkeypatch.setattr(
-        prove.subprocess,
-        "run",
-        lambda *a, **k: subprocess.CompletedProcess(
-            a, 0, stdout="PASSED t::y\n1 passed\n", stderr=""
-        ),
-    )
-    prove.run_pytest()
+    def success(cmd, **kwargs):
+        _write_cases(cmd, ["t::y"], [], [])
+        return subprocess.CompletedProcess(cmd, 0, stdout="1 passed\n", stderr="")
+
+    monkeypatch.setattr(prove.subprocess, "run", success)
+    assert prove.run_pytest()["ok"]
     assert capsys.readouterr().err == ""
+
+
+def test_a_teardown_failure_replaces_the_pass(tmp_path):
+    path = tmp_path / "cases.json"
+    cases = prove._ProofCases(path)
+    cases.pytest_collection_finish(
+        SimpleNamespace(items=[SimpleNamespace(nodeid="case")])
+    )
+    for phase, status in (("call", "passed"), ("teardown", "failed")):
+        cases.pytest_runtest_logreport(
+            SimpleNamespace(
+                nodeid="case",
+                when=phase,
+                outcome=status,
+                failed=status == "failed",
+                skipped=False,
+            )
+        )
+    cases.pytest_sessionfinish()
+    assert json.loads(path.read_text()) == {
+        "passed": [],
+        "failed": ["case"],
+        "skipped": [],
+    }
+
+
+def test_unfinished_case_is_not_a_complete_run(tmp_path):
+    path = tmp_path / "cases.json"
+    cases = prove._ProofCases(path)
+    cases.pytest_collection_finish(
+        SimpleNamespace(items=[SimpleNamespace(nodeid="pending")])
+    )
+    cases.pytest_sessionfinish()
+    assert not path.exists()
+
+
+def test_duplicate_report_ids_reject_an_otherwise_green_run(monkeypatch):
+    def run(cmd, **kwargs):
+        _write_cases(cmd, ["a::case", "a::case"], [], [])
+        return subprocess.CompletedProcess(cmd, 0, "2 passed", "")
+
+    monkeypatch.setattr(prove.subprocess, "run", run)
+    assert not prove.run_pytest()["ok"]
+
+
+def test_repeated_selection_is_not_collapsed_into_one_case(tmp_path):
+    path = tmp_path / "cases.json"
+    cases = prove._ProofCases(path)
+    case = SimpleNamespace(nodeid="t::duplicate")
+    cases.pytest_collection_finish(SimpleNamespace(items=[case, case]))
+    cases.pytest_runtest_logreport(
+        SimpleNamespace(
+            nodeid=case.nodeid,
+            when="call",
+            outcome="passed",
+            failed=False,
+            skipped=False,
+        )
+    )
+    cases.pytest_sessionfinish()
+    assert not path.exists()

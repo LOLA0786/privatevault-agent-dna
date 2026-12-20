@@ -29,14 +29,14 @@ proof: `python tools/platform_demo.py`.
 
 ## Authentication
 
-All endpoints require an API key in the `X-API-Key` header.
+The platform table identifies public endpoints. For protected endpoints, supply an API key in the `X-API-Key` header. See the [route table](architecture/FLOWS.md) for the required scope.
 
 Two scopes:
 
 | Scope | Grants |
 |---|---|
 | `full` | Every endpoint, including enforcement |
-| `audit` | Read-only audit endpoints only (`/v1/verify`, `/v1/audit/export`, `/v1/audit/export/signed`, `/v1/audit/checkpoint`) |
+| `audit` | Read-only endpoints marked audit or full in the route table, including `/v1/ops/summary` |
 
 An `audit` key is explicitly rejected on enforcement endpoints. Full
 scope satisfies audit requirements; the reverse does not.
@@ -123,10 +123,16 @@ signed approval from them is what turns the hold into an allow. `allow` and
 `triggered_by` names the precedence level that fired — this is what a
 console should display as the cause. It is a rule name, not a score.
 
-**Notes for client authors.** A non-200 is a verdict, not an error.
-Do not retry a 403. Any internal fault in the decision path returns a
-deterministic block rather than a 500 — a client that treats 5xx as
-transient will never see a fail-open.
+**Client handling.** Read the verdict together with the decision body. A response
+without a valid decision record is an error. A hold, block or error cannot
+authorize execution. Keep a decision ID for correlation.
+
+### `POST /v1/authorize`
+
+The example above requests an audit-only decision. A bound decision also
+supplies `execution_action` and `dispatch_context`. The authorization endpoint
+issues a permit for a qualifying sealed allow. See the [full sequence](architecture/FLOWS.md)
+and the [bound decision tests](../tests/test_pv001_drp02_authorize.py).
 
 ---
 
@@ -233,6 +239,9 @@ baseline; auditors must be able to see when it is active.
 ## Audit surface
 
 `GET /v1/verify` runs chain verification across all agents.
+The boolean `chain_integrity_verified` reports chain integrity. Display a
+positive result only for an explicit `true`. Show `signatures` and
+`not_verified` separately when reporting the scope of verification.
 `GET /v1/audit/export` streams the full record set as JSONL in the DRP
 wire format. `GET /v1/envelope/{record_hash}` returns the Ed25519
 signature envelope for a sealed record. Export and verify require

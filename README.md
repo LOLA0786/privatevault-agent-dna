@@ -5,7 +5,7 @@
 
 **Fail-closed decision runtime and cryptographic execution gate for AI agent actions.**
 
-PrivateVault sits between autonomous models (Claude, LangGraph, AutoGPT) and real-world effects (APIs, databases, MCP servers, bank rails). It evaluates every action against a fixed, deterministic precedence ladder before it runs and issues single-use, exact-byte signed execution permits.
+PrivateVault sits between autonomous models (Claude, LangGraph, AutoGPT) and real-world effects (APIs, databases, MCP servers, bank rails). It evaluates actions routed through the runtime in a fixed order. A separate authorization step can issue a single-use, signed permit bound to the approved bytes.
 
 > **Models propose. They never authorize.**
 
@@ -24,7 +24,7 @@ In a simulated production run across an enterprise treasury workflow (`demos/tre
 
 The bank API and the vendor master are mocks; everything else is the shipped stack. How to run it, and what each row means: [demos/treasury/README.md](demos/treasury/README.md).
 
-Every action takes the same path:
+A bound execution request follows this path. The [full sequence](docs/architecture/FLOWS.md) also shows the approval step.
 
 ```text
                [ Claude / Agent ]
@@ -44,8 +44,9 @@ Every action takes the same path:
             ┌──────────┴────────────┐
             ▼                       ▼
         200 ALLOW             403 BLOCK / 202 APPROVAL
-  (Signed, exact-byte         (Released claims,
-   single-use permit)          hash-chained audit record)
+    Sealed record             (Released claims,
+    POST /v1/authorize         hash-chained audit record)
+    Signed permit
             │                       │
             ▼                       ▼
    [ Receiver Gate ]          [ Offline Independent Verifier ]
@@ -74,17 +75,17 @@ claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault
 
 ***
 
-## Enterprise Server Quickstart
+## Local server quickstart
 
-Run the central decision engine and tamper-evident audit server:
+Run this demonstration on loopback only. It disables authentication for local development. Use the [deployment guide](docs/architecture/DEPLOYMENT.md) for a shared environment.
 
 ```bash
 uv sync --locked --extra dev
-python -m pytest -q                    # 4314+ tests
+uv run python -m pytest -q             # 4355+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 
-Evaluate an action:
+In a second terminal, request an audit-only decision. This example returns a decision record. See the [bound execution sequence](docs/architecture/FLOWS.md) for permit issuance.
 ```bash
 curl -s -X POST http://localhost:8000/v1/decide \
   -H 'Content-Type: application/json' \
@@ -104,11 +105,11 @@ PrivateVault guarantees runtime invariants that do not depend on prompt hygiene 
 
 1. **Doubt means no:** Any engine fault, non-finite input, or unreadable system of record fails closed to `BLOCK`.
 2. **One fixed order decides:** Precedence order is pinned in `spec/contracts/precedence-order.json`. A block is final.
-3. **Single-use byte-level permits:** An `ALLOW` mints a signed permit covering the exact wire bytes. Changing a single digit or payee trips the receiver gate.
+3. **Single-use byte-level permits:** A bound `ALLOW` is a prerequisite for `POST /v1/authorize`, which issues a permit covering the exact wire bytes. Changing a single digit or payee trips the receiver gate.
 4. **Atomic concurrency limits:** Daily limits and volume caps are claimed atomically on the server (`BEGIN IMMEDIATE`), stopping parallel smurfing attacks.
 5. **A refused decide keeps nothing:** A block or hold gives back grant spend and transaction reservations claimed during evaluation.
-6. **Facts from systems of record:** Rules verify amounts and payees against the authoritative database, not agent-supplied parameters.
-7. **Independent verification:** Every decision is sealed into a hash-chained ledger signed with Ed25519 or post-quantum `ML-DSA-65` (`rust/pv_runtime`). Verify any export with standard Python:
+6. **Facts from systems of record:** When configured, fact sources let rules check amounts and payees against the authoritative database.
+7. **Independent verification:** The command below checks record integrity and chain continuity with standard Python. For signatures, supply the matching evidence and trusted keys with the optional dependencies. See [audit exports](docs/API-SURFACE.md#audit-surface) for scope and checkpoints.
    ```bash
    python tools/verify_records.py export.jsonl
    ```
@@ -118,7 +119,7 @@ PrivateVault guarantees runtime invariants that do not depend on prompt hygiene 
 ## Security Architecture & Audit
 
 - **Key Custody:** Supports raw seeds, AWS KMS (`awskms:`), GCP KMS (`gcpkms:`), and envelope-wrapped key custody.
-- **OWASP LLM03 Coverage:** Full deterministic mediation at the action boundary.
+- **Excessive agency (OWASP LLM06, 2025)** — review the [decision rules and tests](INVARIANTS.md) and the [limits of coverage](docs/WHAT-WE-DO-NOT-CLAIM.md).
 - **Post-Quantum Cryptography:** Hybrid Ed25519 + ML-DSA-65 signing implemented in native Rust via PyO3 (`rust/pv_runtime`).
 
 For architectural maps and specifications, see [docs/architecture/DECISION-PATH.md](docs/architecture/DECISION-PATH.md) and [INVARIANTS.md](INVARIANTS.md).
