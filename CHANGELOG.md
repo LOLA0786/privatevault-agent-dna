@@ -5,6 +5,37 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Third-party notices
+- **`THIRD_PARTY_NOTICES.md` lists the code by others that the repository,
+  the package and the image include.** The noble libraries bundled in
+  `crypto.js` (MIT), the Fineract init script the pilot copies (Apache-2.0,
+  with Fineract's notice), and psycopg, which the image installs by default
+  (LGPL-3.0: licence, version and where its source is). The wheel and the
+  sdist carry it with `LICENSE` (`project.license-files`; `project.license`
+  is now the SPDX string, which needs setuptools 77), and the image copies
+  both to `/app`.
+  `tests/test_third_party_notices.py::test_the_package_and_the_image_ship_the_notices`.
+- **A file copied from another project has a notice, and a notice outlives
+  no file.** A file that says `Copied from <owner>/<repo> <version>` needs a
+  section naming the file and the version, with the upstream notice or
+  licence; every repository path the notices name must exist. The pilot's
+  removal steps now include its section.
+  `tests/test_third_party_notices.py::test_copied_files_have_a_notice`,
+  `::test_negative_control_copied_file_without_notice`,
+  `::test_paths_the_notices_name_exist`.
+- **The bundle carries the noble licence itself.** `tools/browser_check/build.mjs`
+  replaces the one-line build script and writes the banner from the installed
+  packages: their versions on the first line, then their copyright lines and
+  MIT terms, in ASCII. The code after the banner is byte-identical, so every
+  copy of `crypto.js`, and every report check page, has the licence.
+  `tests/test_third_party_notices.py::test_noble_notice_is_the_bundled_licence`,
+  `tests/test_browser_check.py::test_the_bundled_cryptography_is_pinned`.
+- **A GNU-licensed package the image installs must be in the notices.** The
+  check walks what the image installs by default, with extras and
+  dependencies, as installed by the dev extra.
+  `tests/test_third_party_notices.py::test_gnu_licensed_image_packages_are_listed`,
+  `::test_negative_control_unlisted_gnu_package`.
+
 ### Review of the URL guard and the no-approver hold
 - **`mcp` is a core dependency again.** `pv up` and `pv wrap` import it
   while building the runtime, so a plain install (no extras) starts both.

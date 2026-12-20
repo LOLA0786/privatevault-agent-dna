@@ -67,6 +67,7 @@ rm -rf pilot/ tests/pilot/ docs/pilot/
 # then revert, in the same commit:
 #   docs/WHAT-WE-DO-NOT-CLAIM.md  -> remove the core-banking lab paragraph
 #   README.md                    -> drop the tests/pilot/test_fineract_enforcement.py row
+#   THIRD_PARTY_NOTICES.md       -> remove the Apache Fineract section
 # then: pytest  (must pass, unchanged count minus the pilot tests)
 ```
 
