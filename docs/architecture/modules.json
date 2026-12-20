@@ -2320,6 +2320,11 @@
    "top"
   ],
   [
+   "agent_dna.multi_org_revocation",
+   "agent_dna.revocation_list",
+   "top"
+  ],
+  [
    "agent_dna.observability.metrics",
    "agent_dna.observability.prometheus_bridge",
    "top"
@@ -4877,7 +4882,7 @@
   "agent_dna.receiver.transactions": 3,
   "agent_dna.reference_policies": 1,
   "agent_dna.request_bounds": 1,
-  "agent_dna.revocation_list": 2,
+  "agent_dna.revocation_list": 3,
   "agent_dna.runtime": 8,
   "agent_dna.scan": 1,
   "agent_dna.scan.calibrate": 1,
@@ -5054,6 +5059,7 @@
   "agent_dna.multi_agent_security.delegation": 1,
   "agent_dna.multi_agent_security.gate": 2,
   "agent_dna.multi_org_policy": 1,
+  "agent_dna.multi_org_revocation": 1,
   "agent_dna.observability.metrics": 1,
   "agent_dna.operation_registry": 2,
   "agent_dna.permit_evidence": 1,
@@ -5852,6 +5858,10 @@
   "agent_dna.multi_org_policy": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/multi_org_policy.py"
+  },
+  "agent_dna.multi_org_revocation": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/multi_org_revocation.py"
   },
   "agent_dna.observability.logger": {
    "group": "agent_dna/observability",

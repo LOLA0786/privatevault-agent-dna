@@ -76,6 +76,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.receiver.permit_header",
             "agent_dna.revocation_list",
             "agent_dna.multi_org_policy",
+            "agent_dna.multi_org_revocation",
             "agent_dna.export_manifest",
             "agent_dna.checkpoint",
             "agent_dna.log_tree",

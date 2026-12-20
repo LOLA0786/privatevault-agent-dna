@@ -179,3 +179,5 @@ Owned by the system of record, not by PrivateVault.
 PostgreSQL dump from one exported snapshot) with a signed manifest of row
 counts and digests per table, and proves a restore against it. Runbook:
 [../operations/BACKUP.md](../operations/BACKUP.md).
+
+| `delegation_revocations` | Shared delegation link and agent revocations across server replicas (`agent_dna/multi_org_revocation.py`). |
