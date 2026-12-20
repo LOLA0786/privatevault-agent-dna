@@ -13,7 +13,7 @@ experimental) see [MAP.md](MAP.md).
 flowchart BT
   L1["L1 Contracts and primitives<br/>27 modules"]
   L2["L2 Evidence: records, permits, signatures<br/>18 modules"]
-  L3["L3 Ledgers: SQLite and PostgreSQL<br/>18 modules"]
+  L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
   L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>54 modules"]
   L6["L6 Composition and entry points<br/>38 modules"]
@@ -243,6 +243,7 @@ flowchart BT
 | `agent_dna.ledger_reads` | Routine reads answered from the store, one page at a time (ADR 0029) | `agent_dna.decision_record` | 4: `agent_dna.pg_store`, `agent_dna.shell_pin`, `agent_dna.sqlite_store`, `api.server` |
 | `agent_dna.lineage` | Server-derived lineage for multi-agent flows (ADR 0021, lineage PR 2) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.identity`, `agent_dna.multi_agent.dual_control`, `agent_dna.pg_compat` | 1: `api.server` |
 | `agent_dna.message_permits` | A message carries its decision; the receiver checks it (ADR 0065) | `agent_dna.channels`, `agent_dna.decision_record`, `agent_dna.signer_python` | 3: `agent_dna.a2a.receiver`, `agent_dna.coverage`, `agent_dna.messages` |
+| `agent_dna.multi_org_budget` | Two-phase budget reserve, commit, and release ledger | nothing in the core | none |
 | `agent_dna.pg_compat` | Run a SQLite-written ledger on PostgreSQL with SQLite's write semantics | nothing in the core | 11: `agent_dna.channels`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.decide_limits`, `agent_dna.decide_reservation`, ... |
 | `agent_dna.pg_shared_state` | Per-agent baselines and cross-agent windows shared through PostgreSQL | `agent_dna.multi_agent` | 1: `agent_dna.composition` |
 | `agent_dna.pg_store` | PostgresDecisionStore -- the decision ledger on PostgreSQL | `agent_dna.amount`, `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.decision_graph`, `agent_dna.decision_record`, `agent_dna.execution_record`, `agent_dna.grant_revocation`, `agent_dna.grant_spend`, `agent_dna.ledger_reads`, `agent_dna.sqlite_store` | 3: `agent_dna.backup`, `agent_dna.cli`, `agent_dna.composition` |
