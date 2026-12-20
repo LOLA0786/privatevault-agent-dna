@@ -3,6 +3,7 @@
 Claims -> tests:
   - Every code reference in the architecture pages resolves to a real file
     and definition -> test_code_references_resolve
+  - Markdown test function references resolve -> test_markdown_names_existing_test_functions
   - Every relative link resolves -> test_relative_links_resolve
   - Every HTTP route the API serves is in FLOWS.md -> test_every_route_is_documented
   - Every table the code creates is in DATA.md -> test_every_table_is_documented
@@ -91,6 +92,44 @@ def test_code_references_resolve(page):
 @pytest.mark.parametrize("page", CLAIMS, ids=lambda p: str(p.relative_to(ROOT)))
 def test_claim_pages_cite_real_files_and_tests(page):
     assert [r for r in unresolved(_read(page)) if r not in MCP_METHODS] == []
+
+
+NAMED_TEST = re.compile(r"(?<![\w/.])(tests/[\w/.-]+\.py)::(test_\w+)")
+
+
+def missing_tests(
+    text: str, files: set[str], definitions: dict[str, set[str]]
+) -> list[str]:
+    missing = []
+    for path, name in NAMED_TEST.findall(text):
+        if path not in definitions and path in files:
+            definitions[path] = {
+                node.name
+                for node in ast.parse(_read(ROOT / path)).body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            }
+        if name not in definitions.get(path, set()):
+            missing.append(f"{path}::{name}")
+    return missing
+
+
+def test_markdown_names_existing_test_functions():
+    files = set(_git_files())
+    definitions = {}
+    broken = [
+        (page, ref)
+        for page in sorted(files)
+        if page.endswith(".md")
+        for ref in missing_tests(_read(ROOT / page), files, definitions)
+    ]
+    assert not broken, broken
+
+
+def test_stale_test_name_is_reported():
+    path = "tests/test_docs_structure.py"
+    good = f"{path}::test_markdown_names_existing_test_functions"
+    bad = f"{path}::test_removed_function"
+    assert missing_tests(f"{good} {bad}", {path}, {}) == [bad]
 
 
 def broken_links(page: Path, text: str) -> list[str]:

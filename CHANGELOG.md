@@ -5,6 +5,25 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Console, evidence and release checks
+
+- The console uses the server's chain result and shows the first page of
+  each scoped count. An interrupted request can no longer overwrite the
+  next refresh. Keys are entered at runtime. Editing an address clears the key. See
+  `dashboard/tests/overview.test.cjs` for the response handling tests and
+  `tests/test_dashboard_contract.py::test_api_to_console` for the API contract.
+- The proof runner records exact pytest IDs, rejects incomplete runs and
+  preserves teardown errors. See
+  `tests/test_prove_manifest.py::test_unfinished_case_is_not_a_complete_run`.
+- CI checks the full Python tree and each fixture verdict. The release
+  checks the default image lock, the contents of Python packages and
+  separate wheel and image inventories. See
+  `tests/test_release_inventory.py::test_hashed_image_install_and_separate_artifact_inventories`
+  and `tests/test_spec_vectors.py::test_vector_verdict`.
+- The quickstart separates audit decisions from execution permits. Updated
+  the OWASP mapping and evidence links. CI checks Markdown test references
+  with `tests/test_docs_structure.py::test_markdown_names_existing_test_functions`.
+
 ### Third-party notices
 - **`THIRD_PARTY_NOTICES.md` lists the code by others that the repository,
   the package and the image include.** The noble libraries bundled in
