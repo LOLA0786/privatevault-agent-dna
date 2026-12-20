@@ -5343,6 +5343,10 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/checkpoint.py"
   },
+  "agent_dna.checkpoint_exchange": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/checkpoint_exchange.py"
+  },
   "agent_dna.checkpointer": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/checkpointer.py"
