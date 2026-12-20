@@ -119,6 +119,7 @@ network lives under `network/`.
 | `SECURITY.md`, `.well-known/` | Vulnerability reporting |
 | `CHANGELOG.md` | What changed in each release |
 | `LICENSE` | Licence |
+| `THIRD_PARTY_NOTICES.md` | Code by others that the repository, the package or the image includes, with the notices its licences require |
 | `.github/` | CI (`ci.yml`, `rust.yml`, `codeql.yml`, `policy-gate.yml`), Dependabot, PR template |
 | `docs/` | Everything else: [../README.md](../README.md) |
 

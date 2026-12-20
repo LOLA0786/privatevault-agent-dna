@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=75.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,10 @@ version = "0.4.0"
 description = "Fail-closed decision security and evidence-driven control discovery for autonomous agents"
 readme = "README.md"
 requires-python = ">=3.12"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+# THIRD_PARTY_NOTICES.md travels with the package: the wheel ships
+# agent_dna/mcp_control/browser/crypto.js, which bundles MIT code.
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 keywords = ["agent-governance", "ai-safety", "audit", "decision-runtime"]
 classifiers = [
     "Development Status :: 4 - Beta",

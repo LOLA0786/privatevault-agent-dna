@@ -26,7 +26,8 @@ To move to new versions:
    own @noble/curves and @noble/hashes; use the same versions here, so the
    page carries one copy of each.
 2. Run `npm install`, then `npm run build`.
-3. Update the versions in the `build` script's banner.
+3. Update the versions in `THIRD_PARTY_NOTICES.md`. `build.mjs` writes the
+   bundle's banner, versions and licence, from the installed packages.
 4. Regenerate the published page:
 
        python -m agent_dna.mcp_control.verify_page --out docs/mcp-control/verify.html

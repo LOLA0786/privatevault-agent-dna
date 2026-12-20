@@ -33,6 +33,9 @@ COPY --chown=privatevault:privatevault api/ api/
 COPY --chown=privatevault:privatevault tools/ tools/
 COPY --chown=privatevault:privatevault spec/ spec/
 COPY --chown=privatevault:privatevault pyproject.toml README.md ./
+# The licence, and the notices for code by others in this image
+# (THIRD_PARTY_NOTICES.md: the noble bundle in agent_dna/, psycopg).
+COPY --chown=privatevault:privatevault LICENSE THIRD_PARTY_NOTICES.md ./
 
 # ADR 0055: a TLS handshake inside the image must negotiate ML-KEM.
 # --build-arg PV_PQ_TLS_CHECK=0 builds on a base you chose without it.
