@@ -181,3 +181,6 @@ counts and digests per table, and proves a restore against it. Runbook:
 [../operations/BACKUP.md](../operations/BACKUP.md).
 
 | `delegation_revocations` | Shared delegation link and agent revocations across server replicas (`agent_dna/multi_org_revocation.py`). |
+
+| `budget_accounts` | Two-phase reserved/committed balances per delegation link (`agent_dna/multi_org_budget.py`). |
+| `budget_reservations` | Per-decision reservation state machine (`RESERVED`, `INDETERMINATE`, `COMMITTED`, `RELEASED`). |

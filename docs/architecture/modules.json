@@ -5855,6 +5855,10 @@
    "group": "agent_dna/multi_agent_security",
    "path": "agent_dna/multi_agent_security/possession.py"
   },
+  "agent_dna.multi_org_budget": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/multi_org_budget.py"
+  },
   "agent_dna.multi_org_policy": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/multi_org_policy.py"
