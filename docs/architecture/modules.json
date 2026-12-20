@@ -2360,6 +2360,16 @@
    "top"
   ],
   [
+   "agent_dna.outcome_reconciler",
+   "agent_dna.multi_org_budget",
+   "top"
+  ],
+  [
+   "agent_dna.outcome_reconciler",
+   "agent_dna.swarm_guard",
+   "top"
+  ],
+  [
    "agent_dna.permit_evidence",
    "agent_dna.control_posture",
    "top"
@@ -4864,7 +4874,7 @@
   "agent_dna.multi_agent_security.independence": 2,
   "agent_dna.multi_agent_security.nonce_ledger": 4,
   "agent_dna.multi_agent_security.possession": 2,
-  "agent_dna.multi_org_budget": 1,
+  "agent_dna.multi_org_budget": 2,
   "agent_dna.multi_org_policy": 1,
   "agent_dna.multi_org_revocation": 1,
   "agent_dna.observability.logger": 2,
@@ -4922,7 +4932,7 @@
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,
-  "agent_dna.swarm_guard": 1,
+  "agent_dna.swarm_guard": 2,
   "agent_dna.timeline": 1,
   "agent_dna.trace": 32,
   "agent_dna.uaal_layer": 5,
@@ -5087,6 +5097,7 @@
   "agent_dna.multi_org_revocation": 1,
   "agent_dna.observability.metrics": 1,
   "agent_dna.operation_registry": 2,
+  "agent_dna.outcome_reconciler": 2,
   "agent_dna.permit_evidence": 1,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 10,
@@ -5923,6 +5934,10 @@
   "agent_dna.operation_registry": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/operation_registry.py"
+  },
+  "agent_dna.outcome_reconciler": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/outcome_reconciler.py"
   },
   "agent_dna.permit_evidence": {
    "group": "agent_dna (core modules)",
