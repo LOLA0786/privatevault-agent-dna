@@ -281,9 +281,14 @@ def provision(
     # ADR 0025: the secure profile mints only operations declared here. The
     # file starts empty, so nothing mints until the operator declares the
     # exact method, destination and route each capability may use.
-    registry = {"spec": OPERATIONS_SPEC, "operations": list(operations or [])}
-    parse_operation_registry(registry)  # refuse a bad declaration now
-    _write(out / "operations.json", json.dumps(registry, indent=2) + "\n", 0o644)
+    operations_registry = {
+        "spec": OPERATIONS_SPEC,
+        "operations": list(operations or []),
+    }
+    parse_operation_registry(operations_registry)  # refuse a bad declaration now
+    _write(
+        out / "operations.json", json.dumps(operations_registry, indent=2) + "\n", 0o644
+    )
 
     presenters = {
         "spec": PRESENTER_BUNDLE_SPEC,

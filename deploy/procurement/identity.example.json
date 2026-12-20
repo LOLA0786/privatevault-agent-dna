@@ -1,0 +1,13 @@
+{
+  "organisation": "trial.example",
+  "origin": "https://approvals.example.org",
+  "issuer": "https://example.okta.com",
+  "authorize": "https://example.okta.com/oauth2/v1/authorize",
+  "token": "https://example.okta.com/oauth2/v1/token",
+  "jwks": "https://example.okta.com/oauth2/v1/keys",
+  "client_id": "replace-with-registered-client-id",
+  "client_auth": "client_secret_basic",
+  "thresholds": {"crm.read/INR": 5000},
+  "groups": {},
+  "bindings": {}
+}

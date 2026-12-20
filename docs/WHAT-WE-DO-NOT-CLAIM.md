@@ -7,6 +7,15 @@ its cryptography. Where we can't back a claim with a test, a public
 artifact, or a third-party attestation, we say so directly here
 rather than leave it ambiguous.
 
+## Human identity pilot limits
+
+The [approval desk](../deploy/procurement/PACK-3-IDENTITY.md) is a separate
+single-worker source deployment. It relies on an operator-maintained person
+mapping and successful delivery of directory changes. It cannot prove that a
+person has no unlinked accounts, cancel previously issued permits or protect
+a request sent to a different runtime. No certified SSO, SCIM interoperability,
+automatic residency enforcement or published pilot SLA is claimed.
+
 ## Wire-binding scope
 
 `pv-json-parameters/0.1` binds an authorized action to a deterministic JSON
