@@ -182,7 +182,9 @@ def run(out):
     result = dict(
         decisions=["allow", "block"],
         records=refs,
-        receipt_key_sha256=hashlib.sha256(keys["PV_TRUSTED_PUBLIC_KEYS"].encode("utf-8")).hexdigest(),
+        receipt_key_sha256=hashlib.sha256(
+            keys["PV_TRUSTED_PUBLIC_KEYS"].encode("utf-8")
+        ).hexdigest(),
         backup_public_base64=pin,
         export_verified=True,
         restore=report,
