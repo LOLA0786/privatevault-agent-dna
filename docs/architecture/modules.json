@@ -6111,6 +6111,10 @@
    "group": "agent_dna/store",
    "path": "agent_dna/store/grants.py"
   },
+  "agent_dna.swarm_guard": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/swarm_guard.py"
+  },
   "agent_dna.timeline": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/timeline.py"
