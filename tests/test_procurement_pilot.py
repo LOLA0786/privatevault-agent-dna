@@ -23,7 +23,7 @@ from deploy.procurement.trial import material
 from tests.approval_world import ApproverWorld
 from tests.decide_binding import decide_json
 
-ORIGIN = "https://pilot.example"
+ORIGIN = "https://desk.example"
 ISSUER = "https://issuer.example"
 ORG = "trial.example"
 SUBS = {
@@ -236,7 +236,7 @@ class Pilot:
 
 
 @pytest.fixture
-def pilot(tmp_path, monkeypatch):
+def desk(tmp_path, monkeypatch):
     tmp_path.chmod(0o700)
     p = Pilot(tmp_path, monkeypatch)
     with TestClient(runtime.app, base_url=ORIGIN, follow_redirects=False) as client:
@@ -244,8 +244,8 @@ def pilot(tmp_path, monkeypatch):
         yield p
 
 
-def test_portal_to_decision_and_signed_audit(pilot):
-    p = pilot
+def test_portal_to_decision_and_signed_audit(desk):
+    p = desk
     assert p.c.get("/ready").status_code == 200
     plain = p.decide()
     assert plain.status_code == 202, plain.text
@@ -273,15 +273,15 @@ def test_portal_to_decision_and_signed_audit(pilot):
         )
 
 
-def test_one_person_cannot_fill_two_seats(pilot):
-    a, o = pilot.approve("a"), pilot.approve("other")
-    refused = pilot.decide(a, o)
+def test_one_person_cannot_fill_two_seats(desk):
+    a, o = desk.approve("a"), desk.approve("other")
+    refused = desk.decide(a, o)
     assert refused.status_code == 202 and "Human approval" in refused.text
-    assert pilot.decide(a, pilot.approve("b")).status_code == 200
+    assert desk.decide(a, desk.approve("b")).status_code == 200
 
 
-def test_deactivation_blocks_already_pending_and_revokes_session(pilot):
-    p = pilot
+def test_deactivation_blocks_already_pending_and_revokes_session(desk):
+    p = desk
     a, b = p.approve("a"), p.approve("b")
     path = "Users/" + p.uids["b"]
     p.provision(
@@ -295,8 +295,8 @@ def test_deactivation_blocks_already_pending_and_revokes_session(pilot):
     assert p.decide(a, b).status_code == 202
 
 
-def test_group_push_and_directory(pilot):
-    p = pilot
+def test_group_push_and_directory(desk):
+    p = desk
     assert p.c.get("/scim/v2/Users").status_code == 401
     assert p.provision("GET", 'Users?filter=userName eq "a"')["totalResults"] == 1
     p.login("a")
@@ -320,8 +320,8 @@ def test_group_push_and_directory(pilot):
     p.provision("GET", "Users/" + user["id"], status=404)
 
 
-def test_state_role_csrf_and_reauthentication(pilot):
-    p = pilot
+def test_state_role_csrf_and_reauthentication(desk):
+    p = desk
     a = p.issue("a")
     key = approval_artifact_digest(a["artifact"])
     p.login("a", auth_time=now() - 130)
@@ -345,12 +345,12 @@ def test_state_role_csrf_and_reauthentication(pilot):
         {"azp": "other"},
     ],
 )
-def test_bad_claims_are_refused(pilot, extra):
-    pilot.login("a", want=401, **extra)
+def test_bad_claims_are_refused(desk, extra):
+    desk.login("a", want=401, **extra)
 
 
-def test_decline_and_admin_revoke(pilot):
-    p = pilot
+def test_decline_and_admin_revoke(desk):
+    p = desk
     a = p.issue("a")
     p.login("a")
     key = approval_artifact_digest(a["artifact"])
@@ -365,8 +365,8 @@ def test_decline_and_admin_revoke(pilot):
     assert p.decide(p.approve("a"), b).status_code == 202
 
 
-def test_group_conflict_and_unmapped_identity(pilot):
-    p = pilot
+def test_group_conflict_and_unmapped_identity(desk):
+    p = desk
     p.login("unmapped", want=401)
     gid = next(k for k, v in p.groups.items() if v == "auditor")
     p.provision(
@@ -387,10 +387,10 @@ def test_group_conflict_and_unmapped_identity(pilot):
     )
 
 
-def test_session_timeout_and_change_after_review(pilot, monkeypatch):
+def test_session_timeout_and_change_after_review(desk, monkeypatch):
     from deploy.procurement import store
 
-    p = pilot
+    p = desk
     a, b = p.approve("a"), p.approve("b")
     p.action["arguments"]["amount"] = 5001
     p.action["execution_action"]["parameters"]["amount"] = 5001
@@ -399,8 +399,8 @@ def test_session_timeout_and_change_after_review(pilot, monkeypatch):
     assert p.c.get("/people/").status_code == 401
 
 
-def test_unmatched_callback_and_unsigned_request_rejected(pilot):
-    p = pilot
+def test_unmatched_callback_and_unsigned_request_rejected(desk):
+    p = desk
     p.login("maker")
     p.post("submit", 400, block="{}")
     params = p.cb | {"state": "unrelated"}
@@ -411,28 +411,28 @@ def test_unmatched_callback_and_unsigned_request_rejected(pilot):
     )
 
 
-def test_observer_records_staging_controls(pilot):
+def test_observer_records_staging_controls(desk):
     from deploy.procurement.observe import observe
 
-    assert observe(pilot.c, 1, "operator", None)
+    assert observe(desk.c, 1, "operator", None)
     # The synthetic capability in this fixture is held by policy.
-    assert not observe(pilot.c, 1, "operator", pilot.keys["PV_OPERATOR_KEY"])
+    assert not observe(desk.c, 1, "operator", desk.keys["PV_OPERATOR_KEY"])
 
 
-def test_identity_recovery_invalidates_all_live_authority(pilot, tmp_path):
+def test_identity_recovery_invalidates_all_live_authority(desk, tmp_path):
     import sqlite3
 
     from agent_dna.authority_v01 import encode_public_key
     from agent_dna.backup import backup_sqlite, restore
     from deploy.procurement.recover import quarantine
 
-    pilot.approve("a")
+    desk.approve("a")
     seed = SigningKey.generate()
     key = tmp_path / "backup.key"
     key.write_bytes(bytes(seed))
     key.chmod(0o600)
     snapshot = tmp_path / "snapshot"
-    backup_sqlite(pilot.db, snapshot, signing_key=str(key))
+    backup_sqlite(desk.db, snapshot, signing_key=str(key))
     target = tmp_path / "restored.db"
     result = restore(snapshot, sqlite_path=target, public_key=encode_public_key(seed))
     assert result["verified"] and result["origin_verified"]
@@ -444,11 +444,11 @@ def test_identity_recovery_invalidates_all_live_authority(pilot, tmp_path):
         for table in ("members", "sessions", "flows", "reviews"):
             assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
         assert db.execute("SELECT count(*) FROM events").fetchone()[0] > 0
-    assert pilot.c.get("/people/").status_code == 200
+    assert desk.c.get("/people/").status_code == 200
 
 
-def test_secure_gate_holds_on_identity_store_outage(pilot, tmp_path, monkeypatch):
-    p = pilot
+def test_secure_gate_holds_on_identity_store_outage(desk, tmp_path, monkeypatch):
+    p = desk
     a, b = p.approve("a"), p.approve("b")
     engine = runtime.server.state["engine"]
     core = getattr(engine, "engine", engine)
@@ -461,10 +461,10 @@ def test_secure_gate_holds_on_identity_store_outage(pilot, tmp_path, monkeypatch
     )
 
 
-def test_signed_identity_export_includes_approval_and_revocation(pilot):
+def test_signed_identity_export_includes_approval_and_revocation(desk):
     from zipfile import ZipFile
 
-    p = pilot
+    p = desk
     block = p.approve("a")
     p.provision(
         "PATCH",
