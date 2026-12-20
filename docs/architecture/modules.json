@@ -3595,6 +3595,41 @@
    "top"
   ],
   [
+   "examples.cross_org_http_demo",
+   "agent_dna.multi_org_admission",
+   "top"
+  ],
+  [
+   "examples.cross_org_http_demo",
+   "agent_dna.multi_org_budget",
+   "top"
+  ],
+  [
+   "examples.cross_org_http_demo",
+   "agent_dna.multi_org_policy",
+   "top"
+  ],
+  [
+   "examples.cross_org_http_demo",
+   "agent_dna.multi_org_revocation",
+   "top"
+  ],
+  [
+   "examples.cross_org_http_demo",
+   "agent_dna.outcome_reconciler",
+   "top"
+  ],
+  [
+   "examples.cross_org_http_demo",
+   "agent_dna.revocation_list",
+   "top"
+  ],
+  [
+   "examples.cross_org_http_demo",
+   "agent_dna.swarm_guard",
+   "top"
+  ],
+  [
    "examples.decision_demo",
    "agent_dna",
    "top"
@@ -4874,14 +4909,16 @@
   "agent_dna.multi_agent_security.independence": 2,
   "agent_dna.multi_agent_security.nonce_ledger": 4,
   "agent_dna.multi_agent_security.possession": 2,
-  "agent_dna.multi_org_budget": 2,
-  "agent_dna.multi_org_policy": 1,
-  "agent_dna.multi_org_revocation": 1,
+  "agent_dna.multi_org_admission": 1,
+  "agent_dna.multi_org_budget": 3,
+  "agent_dna.multi_org_policy": 2,
+  "agent_dna.multi_org_revocation": 2,
   "agent_dna.observability.logger": 2,
   "agent_dna.observability.metrics": 2,
   "agent_dna.observability.prometheus_bridge": 2,
   "agent_dna.open_authorizer": 3,
   "agent_dna.operation_registry": 2,
+  "agent_dna.outcome_reconciler": 1,
   "agent_dna.permit_evidence": 1,
   "agent_dna.pg_compat": 11,
   "agent_dna.pg_shared_state": 1,
@@ -4915,7 +4952,7 @@
   "agent_dna.receiver.transactions": 3,
   "agent_dna.reference_policies": 1,
   "agent_dna.request_bounds": 1,
-  "agent_dna.revocation_list": 3,
+  "agent_dna.revocation_list": 4,
   "agent_dna.runtime": 8,
   "agent_dna.scan": 1,
   "agent_dna.scan.calibrate": 1,
@@ -4932,7 +4969,7 @@
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 13,
   "agent_dna.store.grants": 1,
-  "agent_dna.swarm_guard": 2,
+  "agent_dna.swarm_guard": 3,
   "agent_dna.timeline": 1,
   "agent_dna.trace": 32,
   "agent_dna.uaal_layer": 5,
@@ -5159,6 +5196,7 @@
   "examples.change_management_demo": 1,
   "examples.composed_line_demo": 11,
   "examples.confidence_demo": 2,
+  "examples.cross_org_http_demo": 7,
   "examples.decision_demo": 2,
   "examples.decision_graph_demo": 3,
   "examples.decoy_lab.lab": 6,
@@ -6238,6 +6276,10 @@
   "examples.confidence_demo": {
    "group": "examples",
    "path": "examples/confidence_demo.py"
+  },
+  "examples.cross_org_http_demo": {
+   "group": "examples",
+   "path": "examples/cross_org_http_demo.py"
   },
   "examples.decision_demo": {
    "group": "examples",
