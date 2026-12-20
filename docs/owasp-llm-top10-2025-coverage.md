@@ -1,12 +1,17 @@
-| ID | Control | Test(s) | Status | Notes |
-|----|---------|---------|--------|-------|
-| LLM01 | Prompt injection |  | | |
-| LLM02 | Sensitive info disclosure (PII redaction) |  | | |
-| LLM03 | Excessive agency |  | | |
-| LLM04 | Supply chain |  | | |
-| LLM05 | Data/model poisoning |  | | |
-| LLM06 | Unbounded consumption (token/context economics) |  | | |
-| LLM07 | Misinformation |  | | |
-| LLM08 | Hidden context exposure |  | | |
-| LLM09 | Vector/embedding |  | | |
-| LLM10 | Improper output handling |  | | |
+# OWASP LLM risk index for 2025
+
+The IDs follow the [OWASP 2025 list](https://genai.owasp.org/llm-top-10/).
+Rows without an assessment carry no coverage claim.
+
+| ID | Topic | Evidence |
+|---|---|---|
+| LLM01 | Prompt injection | Unassessed |
+| LLM02 | Sensitive data disclosure | Unassessed |
+| LLM03 | Supply chain | Unassessed |
+| LLM04 | Poisoning of data or models | Unassessed |
+| LLM05 | Handling of generated output | Unassessed |
+| LLM06 | Excessive agency | [Decision precedence](../tests/test_decision_engine.py) and [failure handling](../tests/test_fail_closed.py) exercise specific controls for mediated actions. See [scope](WHAT-WE-DO-NOT-CLAIM.md). |
+| LLM07 | Disclosure of system prompts | Unassessed |
+| LLM08 | Vectors and embeddings | Unassessed |
+| LLM09 | Misinformation | Unassessed |
+| LLM10 | Resource consumption limits | Unassessed |

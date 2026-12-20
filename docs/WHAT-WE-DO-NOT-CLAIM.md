@@ -21,6 +21,18 @@ original bytes remain unchanged and they cannot authorize new execution.
 This does not make legacy permits or witnesses executable under the new
 serializer contract. See ADR 0017 and `tests/test_wire_action_binding.py`.
 
+## Console and package scope
+
+The console marks the chain verified only for a positive chain integrity
+result from the server. Completeness and signature checks need separate
+evidence. Blocked and divergent counts cover the first page for this caller.
+A plus sign means that the response contains a continuation cursor.
+
+The wheel inventory lists locked dependencies for a default installation.
+The image has a separate inventory including the default PostgreSQL and
+AWS extras. Custom package arguments require a separate build record.
+See the [release checklist](RELEASE-CHECKLIST.md).
+
 ## Certification
 
 **We have not applied for SOC 2 Type II or ISO/IEC 27001
@@ -38,7 +50,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4314+ automated tests, run in CI on every commit
+- 4355+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).

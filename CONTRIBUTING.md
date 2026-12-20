@@ -22,20 +22,17 @@ to a PostgreSQL 16 server to include the PostgreSQL tests, as CI does.
 
 Run the same gates as CI before opening a pull request.
 `tests/test_contributing_gates.py` fails if this list and
-`.github/workflows/ci.yml` disagree. A line starting with `!` must fail.
+`.github/workflows/ci.yml` disagree. The fixture tests check each expected exit status and diagnostic.
 
 ```bash
-uv run ruff format --check agent_dna api tests tools examples experimental benchmarks agents proof demos integrations end_to_end_coding_agents_demo.py opa_decision_demo.py
-uv run ruff check agent_dna api tests tools examples experimental benchmarks agents proof demos integrations end_to_end_coding_agents_demo.py opa_decision_demo.py
+uv run ruff format --check --exclude '*.md' .
+uv run ruff check .
 uv run mypy agent_dna api
 uv run mypy agents proof demos
 uv run mypy --strict --follow-imports=skip agent_dna/security
 uv run python end_to_end_coding_agents_demo.py
 uv run python tools/prove.py -o /tmp/proof-of-run.json
-uv run python tools/verify_records.py spec/test-vectors/clean.jsonl
-! uv run python tools/verify_records.py spec/test-vectors/tampered_field.jsonl
-! uv run python tools/verify_records.py spec/test-vectors/deleted_record.jsonl
-! uv run python tools/verify_records.py spec/test-vectors/divergent.jsonl
+uv run python -m pytest -q tests/test_spec_vectors.py
 uv run python tools/generate_test_vectors.py --out /tmp/ci_vecs
 uv run python tools/verify_records.py /tmp/ci_vecs/clean.jsonl
 ```

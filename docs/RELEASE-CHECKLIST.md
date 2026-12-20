@@ -8,6 +8,27 @@
 - [ ] Dashboard lockfile, lint, and production build pass.
 - [ ] Rust formatting, clippy, tests, parity vectors, audit, and deny checks pass.
 
+## Package and image checks
+
+- [ ] Use uv 0.13.15 and Python 3.12. After changing `uv.lock`, run
+      `uv run --locked --extra dev python deploy/image/check.py --refresh`
+      and review the exported versions and hashes. In CI, `--check-lock`
+      checks the committed export without modifying it.
+- [ ] Run `uv build -o dist` in a clean worktree. Run
+      `uv run --locked --extra dev python deploy/image/check.py --dist dist`
+      to compare the package modules, notices, quickstart JSON and browser
+      files with the wheel and source archive. Governance packs and their
+      sources are examples for use in a checkout. They stay out of the
+      Python distributions. The container copies the source tree separately.
+- [ ] The default image includes the PostgreSQL and AWS extras. Compare
+      its `python -m pip list --format=json` output with `--installed` on
+      Linux and Python 3.12. When overriding `PV_DB_PACKAGES` or
+      `PV_KMS_PACKAGES`, freeze and check that custom profile separately.
+- [ ] Compare the wheel inventory with the runtime export across platforms
+      using `--wheel-sbom`. Check the image inventory by digest with `--sbom`.
+      Verify the checksums, signatures and attestations for the candidate.
+      A workflow dry run pushes and signs an image in the registry.
+
 ## Security
 
 - [ ] New authority paths have malformed, unavailable, replay, and reuse tests.

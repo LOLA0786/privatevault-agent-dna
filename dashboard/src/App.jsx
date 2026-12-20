@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { chainState, controlStatus, loadOverview, pageCount } from './overview.js'
 import './App.css'
 
 const defaultEndpoint = import.meta.env.VITE_PV_API_URL ?? ''
 
 function StatusPill({ state }) {
-  return <span className={`status status--${state}`}>{state}</span>
+  return <span className={`status status--${state.replaceAll(' ', '-')}`}>{state}</span>
 }
 
 function Metric({ label, value, hint }) {
@@ -19,66 +20,75 @@ function Metric({ label, value, hint }) {
 
 function App() {
   const [endpoint, setEndpoint] = useState(defaultEndpoint)
-  const [apiKey, setApiKey] = useState(import.meta.env.VITE_PV_DEMO_API_KEY ?? '')
+  const [apiKey, setApiKey] = useState('')
   const [snapshot, setSnapshot] = useState(null)
   const [state, setState] = useState('checking')
   const [error, setError] = useState('')
+  const [connection, setConnection] = useState({ endpoint, apiKey })
 
-  const request = useCallback(
-    async (path, optional = false) => {
+  function editConnection() {
+    setConnection(null)
+    setSnapshot(null)
+    setState('edited')
+    setError('')
+  }
+
+  function refresh() {
+    setSnapshot(null)
+    setState('checking')
+    setError('')
+    setConnection({ endpoint, apiKey })
+  }
+
+  useEffect(() => {
+    if (!connection) return
+    const { endpoint, apiKey } = connection
+    const controller = new AbortController()
+    const { signal } = controller
+    const get = async (path, optional = false) => {
       const response = await fetch(`${endpoint.replace(/\/$/, '')}${path}`, {
         headers: apiKey ? { 'X-API-Key': apiKey } : {},
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
       })
+      if (path === '/ready' && response.status === 503) return { status: 'not_ready' }
       if (!response.ok) {
         if (optional && [401, 403].includes(response.status)) return null
         throw new Error(`${path} returned HTTP ${response.status}`)
       }
-      return response.json()
-    },
-    [apiKey, endpoint],
-  )
-
-  const refresh = useCallback(async () => {
-    setState('checking')
-    setError('')
-    try {
-      const [health, ready] = await Promise.all([
-        request('/health'),
-        request('/ready', true),
-      ])
-      const [runtime, blocked, divergent, verification, ops] = await Promise.all([
-        request('/v1/runtime', true),
-        request('/v1/blocked', true),
-        request('/v1/divergent', true),
-        request('/v1/verify', true),
-        request('/v1/ops/summary', true),
-      ])
-      setSnapshot({ health, ready, runtime, blocked, divergent, verification, ops })
-      setState(ready?.status === 'ready' ? 'ready' : 'healthy')
-    } catch (cause) {
-      setSnapshot(null)
-      setState('offline')
-      setError(cause instanceof Error ? cause.message : 'Connection failed')
+      const body = await response.json()
+      if (body === null) throw new Error(`${path} returned no data`)
+      return body
     }
-  }, [request])
 
-  useEffect(() => {
-    refresh()
-  }, [refresh])
+    async function load() {
+      try {
+        const result = await loadOverview(get)
+        if (signal.aborted) return
+        setSnapshot(result.snapshot)
+        setState(result.state)
+        setError(result.error)
+      } catch (cause) {
+        if (signal.aborted) return
+        setState('unavailable')
+        setError(cause instanceof Error ? cause.message : 'Connection failed')
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [connection])
 
   const composition = useMemo(
-    () => Object.entries(snapshot?.runtime?.composition ?? {}),
+    () => Object.entries(snapshot?.runtime?.composition ?? {}).map(([name, item]) => ({
+      name,
+      status: controlStatus(item),
+      detail: item.detail ?? item.note,
+    })),
     [snapshot],
   )
-  const attached = composition.filter(([, item]) => item.status === 'attached').length
-  const blocked = snapshot?.blocked?.length ?? snapshot?.blocked?.records?.length ?? '—'
-  const divergent =
-    snapshot?.divergent?.length ?? snapshot?.divergent?.records?.length ?? '—'
-  const chainState = snapshot?.verification
-    ? snapshot.verification.valid === false
-      ? 'attention'
-      : 'verified'
-    : 'locked'
+  const active = composition.filter(({ status }) => status === 'attached' || status === 'enabled').length
+  const blocked = pageCount(snapshot?.blocked, 'blocked')
+  const divergent = pageCount(snapshot?.divergent, 'divergent')
+  const integrity = chainState(snapshot?.verification)
 
   return (
     <main>
@@ -111,7 +121,11 @@ function App() {
             Runtime URL
             <input
               value={endpoint}
-              onChange={(event) => setEndpoint(event.target.value)}
+              onChange={(event) => {
+                setEndpoint(event.target.value)
+                setApiKey('')
+                editConnection()
+              }}
               placeholder="Same origin"
             />
           </label>
@@ -120,26 +134,30 @@ function App() {
             <input
               type="password"
               value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
+              onChange={(event) => {
+                setApiKey(event.target.value)
+                editConnection()
+              }}
               placeholder="Required for operator data"
               autoComplete="off"
             />
           </label>
-          {error && <p className="connection__error">{error}</p>}
+          {!connection && <p role="status">Select Refresh to use these settings.</p>}
+          {error && <p role="status" className="connection__error">{error}</p>}
         </div>
       </section>
 
       <section className="metrics" aria-label="Runtime summary">
         <Metric label="Runtime" value={state} hint={snapshot?.ready?.auth_enabled ? 'Auth on' : 'Readiness boundary'} />
-        <Metric label="Controls attached" value={composition.length ? `${attached}/${composition.length}` : '—'} hint="Live composition" />
+        <Metric label="Active controls" value={composition.length ? `${active}/${composition.length}` : '—'} hint="Attached or enabled" />
         <Metric
           label="Decisions"
           value={snapshot?.ops?.metrics?.total_decisions ?? '—'}
           hint="Ops summary"
         />
-        <Metric label="Blocked actions" value={blocked} hint="Credential scope" />
-        <Metric label="Divergence" value={divergent} hint="Blocked but executed" />
-        <Metric label="Audit chain" value={chainState} hint="Independent evidence" />
+        <Metric label="Blocked actions" value={blocked} hint="In scope, + means more" />
+        <Metric label="Divergence" value={divergent} hint="In scope, + means more" />
+        <Metric label="Audit chain" value={integrity} hint="Chain integrity only" />
       </section>
 
       <section className="panel-grid">
@@ -153,12 +171,12 @@ function App() {
           </div>
           {composition.length ? (
             <div className="control-list">
-              {composition.map(([name, item]) => (
+              {composition.map(({ name, status, detail }) => (
                 <div className="control" key={name}>
-                  <span className={`control__dot control__dot--${item.status}`} />
+                  <span className={`control__dot control__dot--${status}`} />
                   <b>{name.replaceAll('_', ' ')}</b>
-                  <span className="control__state">{item.status}</span>
-                  <p>{item.detail}</p>
+                  <span className={`control__state control__state--${status}`}>{status}</span>
+                  <p>{detail}</p>
                 </div>
               ))}
             </div>
