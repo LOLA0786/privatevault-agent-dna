@@ -17,7 +17,7 @@ docker run --rm -d -p 8000:8000 \
   -e PV_ALLOW_NO_AUTH=1 \
   -e PV_BASELINE_CAPABILITIES=fs.write \
   -e PV_DB_PATH=/tmp/pv.db \
-  --name pv-demo ghcr.io/lola0786/privatevault:latest
+  --name pv-demo ghcr.io/lola0786/privatevault-agent-dna:v0.4.0
 
 curl -s http://localhost:8000/ready
 ```
