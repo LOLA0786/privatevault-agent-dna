@@ -5,6 +5,16 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Receiver lab
+
+- `demos/receiver_lab` runs the unmodified receiver gate over mTLS on loopback.
+  Two agents hold valid permits to compensate one case, as a refund and as
+  wallet credit. Separate routes admit both. One shared route admits one and
+  refuses the rest, holds the case while a provider result is unknown, and
+  writes signed receipts that the standalone verifier checks and that fail
+  when edited. Run it with `python -m demos.receiver_lab --out NEW_DIR`.
+  `tests/test_receiver_lab.py::test_receiver_lab_admits_one_remedy_per_case`.
+
 ### Procurement pilot (source only)
 
 - Add an isolated secure deployment and restore drill, an optional
