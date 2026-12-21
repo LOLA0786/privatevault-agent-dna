@@ -1,4 +1,4 @@
-"""Unified fail-closed multi-org admission pipeline (Steps 1, 2, 3, and 6).
+"""Unified fail-closed multi-org admission pipeline.
 
 Evaluates a cross-organisation action in strict order:
 1. ``SwarmGuard``: cohort is active, sender is an authorized parent, and

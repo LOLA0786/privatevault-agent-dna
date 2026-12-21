@@ -9,7 +9,7 @@
 
 The permit is signed locally with the demo issuer key (``keygen.py issuer``)
 using ``agent_dna.execution_v01.sign_execution_authorization``. The real
-``/v1/decide`` and ``/v1/authorize`` path is the issuer quickstart (Phase 3).
+``/v1/decide`` and ``/v1/authorize`` path is the issuer example (Phase 3, not built yet).
 
 Exit status is 0 only if all three behave.
 """

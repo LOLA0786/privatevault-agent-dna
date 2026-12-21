@@ -1,4 +1,4 @@
-"""End-to-end HTTP demo for cross-organisation admission (Steps 1-8).
+"""End-to-end HTTP demo for cross-organisation admission.
 
 Starts a live local HTTP receiver wired to ``evaluate_admission`` and
 ``reconcile_outcome``, then runs four real HTTP requests across two

@@ -5,7 +5,7 @@
 
 ## Context
 
-Steps 1–8 added independent, fail-closed primitives for multi-organisation
+Earlier changes added independent, fail-closed primitives for multi-organisation
 policy intersection, revocation fan-out, two-phase budget accounting, mutual
 checkpoint exchange with equivocation detection, identity registration, swarm
 cohort containment, unified admission, and outcome reconciliation.
