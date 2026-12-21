@@ -1,11 +1,10 @@
 # 2 · Operating a self-hosted deployment
 
-**Internal release review · 20 December 2026**
-Use the [install card](PACK-2-INSTALL.md) first. The commands below target the standard API at `278748f`. The optional [human approval pilot](PACK-3-IDENTITY.md) has its own launcher and state. Never put a standard API replica in its traffic pool.
+Use the [install card](PACK-2-INSTALL.md) first. The commands were written against the standard API at commit `278748f`. The optional [human approval pilot](PACK-3-IDENTITY.md) has its own launcher and state. Never put a standard API replica in its traffic pool.
 
 ## Persistent single instance
 
-Run from the patched source root on an isolated machine. Use an account whose home directory and local disks are protected. Use Bash without tracing. Keep private material outside the checkout, container build context and support tickets.
+Run from the repository root on an isolated machine. Use an account whose home directory and local disks are protected. Use Bash without tracing. Keep private material outside the checkout, container build context and support tickets.
 
 ```bash
 umask 077
@@ -53,7 +52,7 @@ Declare method, transport, destination, resource constraints and parameter schem
 
 ## Helm after the trial
 
-Use Kubernetes 1.27 or later, Helm 3, a network policy capable CNI, a fresh namespace and a dedicated external PostgreSQL database. Select the approved kube context. Store its TLS-verified database URL as a single line without a trailing newline in `$PV_HOME/database-url` with mode 0600. Set `DIGEST` to a verified image digest from [release evidence](PACK-2-RELEASE.md). Verify compatibility with this chart and record the test. Never substitute the October image for the December candidate by assumption.
+Use Kubernetes 1.27 or later, Helm 3, a network policy capable CNI, a fresh namespace and a dedicated external PostgreSQL database. Select the approved kube context. Store its TLS-verified database URL as a single line without a trailing newline in `$PV_HOME/database-url` with mode 0600. Set `DIGEST` to a verified image digest from [release evidence](PACK-2-RELEASE.md). Verify compatibility with this chart and record the test. Never assume the v0.4.0 image matches later source.
 
 ```bash
 set -eu
@@ -122,7 +121,7 @@ Have the platform owner first drain one staging replica and, in a separate run, 
   --sqlite "$FRESH_DB" --public-key "$BACKUP_PUBLIC_B64"
 ```
 
-For PostgreSQL use `--database-url` in place of `--sqlite` and matching server-major tools. Protect the connection string from process listings. Backup signing is optional in the underlying CLI and required by this procedure. The pilot identity database is outside the runtime backup. See [identity recovery](PACK-3-IDENTITY.md). Support-window terms remain [proposed](PACK-4-SUPPORT.md).
+For PostgreSQL use `--database-url` in place of `--sqlite` and matching server-major tools. Protect the connection string from process listings. Backup signing is optional in the underlying CLI and required by this procedure. The pilot identity database is outside the runtime backup. See [identity recovery](PACK-3-IDENTITY.md). No support window is published. See [support](PACK-4-SUPPORT.md).
 
 ## Disconnected operation
 

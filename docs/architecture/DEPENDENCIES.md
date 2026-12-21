@@ -135,7 +135,7 @@ flowchart BT
 | `agent_dna.gateway.upstream` | Upstream transports — the only place credentials are applied | `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing` | 3: `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime` |
 | `agent_dna.handoffs` | Hand-offs inside agent frameworks are messages too (ADR 0065) | `agent_dna.messages` | none |
 | `agent_dna.messages` | Send and read agent messages through PrivateVault (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits` | 6: `agent_dna.a2a.gateway`, `agent_dna.coverage`, `agent_dna.gateway.server_decision`, `agent_dna.handoffs`, `agent_dna.quickstart.stores`, ... |
-| `agent_dna.multi_org_admission` | Unified fail-closed multi-org admission pipeline (Steps 1, 2, 3, and 6) | `agent_dna.multi_org_budget`, `agent_dna.multi_org_policy`, `agent_dna.multi_org_revocation`, `agent_dna.swarm_guard` | none |
+| `agent_dna.multi_org_admission` | Unified fail-closed multi-org admission pipeline | `agent_dna.multi_org_budget`, `agent_dna.multi_org_policy`, `agent_dna.multi_org_revocation`, `agent_dna.swarm_guard` | none |
 | `agent_dna.outcome_reconciler` | Reconcile execution outcomes into budget reservations and swarm controls | `agent_dna.multi_org_budget`, `agent_dna.swarm_guard` | none |
 | `agent_dna.publisher` | Publish checkpoints on a schedule to witnesses and to storage the log's | `agent_dna.checkpoint`, `agent_dna.pq_signing`, `agent_dna.witness` | none |
 | `agent_dna.receiver` | Receiver-side enforcement: the system of record refuses unpermitted actions | `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | none |

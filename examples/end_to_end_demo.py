@@ -1,5 +1,5 @@
 """
-END-TO-END: everything built in Steps 1-9, one pipeline.
+END-TO-END: the whole decision pipeline in one run.
 
   AgentAction stream (compromised agent)
         |

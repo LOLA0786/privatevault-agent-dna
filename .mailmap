@@ -1,0 +1,4 @@
+# One name per person in git log, shortlog and blame. Three commits from
+# September and October 2026 were made under git's placeholder identity.
+Chandan Galani <lolasolution27@gmail.com>
+Chandan Galani <lolasolution27@gmail.com> <your@email.com>

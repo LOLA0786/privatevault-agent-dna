@@ -5,13 +5,18 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-### Internal procurement pilot
+### Procurement pilot (source only)
 
 - Add an isolated secure deployment and restore drill, an optional
   single-host OIDC approval desk with SCIM provisioning, a signed combined
   export and a recovery quarantine. The default API and image entry points
   are unchanged. See `tests/test_procurement_pilot.py` and
   [pilot boundaries](deploy/procurement/README.md).
+- Okta can rename a pushed group. A SCIM replace that repeats the group's own
+  `id` is accepted. Any other `id` is refused. Sign-in and the freshness checks
+  accept an identity provider clock up to 30 seconds ahead or behind.
+  `tests/test_procurement_pilot.py::test_okta_group_rename_keeps_roles`,
+  `tests/test_procurement_pilot.py::test_sign_in_tolerates_small_clock_skew_only`.
 
 ### Console, evidence and release checks
 
@@ -199,7 +204,8 @@ and a named test that runs in CI.
   `tests/test_decoys_api.py::test_sightings_say_nothing_back`,
   `::test_incidents_join_by_any_link_and_outlast_a_day`,
   `::test_an_address_two_touches_share_joins_nothing`,
-  `::test_a_sighting_that_cannot_be_recorded_can_be_sent_again`,
+  `::test_a_sighting_is_stored_before_it_is_answered`,
+  `::test_a_stored_sighting_is_checked_after_a_restart`,
   `::test_a_sighting_keeps_when_its_reporter_saw_it`,
   `::test_decoy_events_are_signed_and_checked`.
 - **A suspended agent gets nothing.** `/v1/decide` and `/v1/authorize` refuse

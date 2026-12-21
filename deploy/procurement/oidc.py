@@ -10,7 +10,7 @@ import jwt
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 
-from .store import SESSION, check, digest, event, now
+from .store import SESSION, SKEW, check, digest, event, now
 
 FLOW = "__Host-pvlogin"
 COOKIE = "__Host-pvsession"
@@ -56,6 +56,7 @@ def claims(cfg, client_secret, code, flow):
         algorithms=["RS256"],
         audience=cfg["client_id"],
         issuer=cfg["issuer"],
+        leeway=SKEW,
         options={
             "require": ["sub", "iss", "aud", "exp", "iat", "nonce", "auth_time"],
             "strict_aud": True,
@@ -66,11 +67,13 @@ def claims(cfg, client_secret, code, flow):
         and result.get("azp", cfg["client_id"]) == cfg["client_id"]
     )
     auth = result["auth_time"]
-    check(type(auth) is int and 0 <= now() - auth < SESSION and auth <= result["iat"])
+    check(
+        type(auth) is int and -SKEW <= now() - auth < SESSION and auth <= result["iat"]
+    )
     if cfg.get("hosted_domain"):
         check(result.get("hd") == cfg["hosted_domain"])
     if flow["prior"]:
-        check(auth >= flow["expires"] - 300)
+        check(auth >= flow["expires"] - 300 - SKEW)
     return result
 
 

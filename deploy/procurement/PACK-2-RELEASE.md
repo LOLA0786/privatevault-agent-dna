@@ -1,6 +1,6 @@
 # 2 · Release evidence and publication gate
 
-**20 December 2026 · Internal record.** Separate the published tag from the code under review.
+Separate the published tag from unreleased code.
 
 ## Published v0.4.0 · 20 October 2026
 
@@ -14,7 +14,7 @@
 | [CycloneDX SBOM](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.4.0/sbom.cdx.json) · SHA-256 | `54a67e48f22bea8513b42dfada2a1b8d6734cfc0dbc4ac1cc9b1865f9185cafb` |
 | [SHA256SUMS](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.4.0/SHA256SUMS) · SHA-256 | `28d269d5fe9b4ad43dbc4fa2382798d0f3ab47d5d4d220cde4186fefed9d0330` |
 
-The asset hashes above are from release metadata. The image reference is the release job's verification input. Repeat independent checks before deployment. The tag lists a single SBOM. Do not attribute December's separate image inventory, later demos or this pilot to the October tag. No bit-for-bit rebuild guarantee.
+The asset hashes above are from release metadata. The image reference is the release job's verification input. Repeat independent checks before deployment. The tag lists a single SBOM. Do not attribute the later separate image inventory, demos or approval pilot to v0.4.0. No bit-for-bit rebuild guarantee.
 
 ```bash
 set -eu
@@ -32,9 +32,9 @@ gh attestation verify "$TAG"/*.whl --repo "$REPO"
 
 Compare all downloaded hashes above using `sha256sum "$TAG"/*` before accepting the files. Reject branch-signed dry runs as release artefacts. Keep verifier outputs with the installed digest.
 
-## 278748f · unreleased baseline
+## Unreleased changes since v0.4.0
 
-[Revision](https://github.com/LOLA0786/privatevault-agent-dna/tree/278748f6ec09932578a86f158774d635ec7c3cf3) includes a cross-organisation HTTP demonstration, console corrections and image dependency/inventory changes. [CI](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50628967632) records the base revision. The new procurement patch has separate local evidence. The chart's appVersion and package version still read `0.4.0`. Neither identifies a new image for this commit.
+Later revisions add a cross-organisation HTTP demonstration, console corrections, image dependency and inventory checks, and the approval pilot. [CI](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50628967632) recorded [278748f](https://github.com/LOLA0786/privatevault-agent-dna/tree/278748f6ec09932578a86f158774d635ec7c3cf3) among them. The chart's appVersion and the package version still read `0.4.0`. Neither identifies an image for unreleased source.
 
 The [Dockerfile](../../Dockerfile) uses a digest-pinned base and hashed requirements for the default build. [CI](../../.github/workflows/ci.yml) runs checks including dependency audit. The [tag workflow](../../.github/workflows/release.yml) declares a wheel dependency CycloneDX SBOM, an SPDX image SBOM for the pushed digest, Sigstore attestations and cosign verification. These describe a build process. A custom image needs fresh evidence. The human portal runs from a source checkout and is excluded from the standard wheel and image.
 
@@ -51,4 +51,4 @@ Copy this record to a page named for that tag. Fill every row using the actual r
 | Known limits, exceptions and patch window | Engineering and support sign which profiles and versions are actually covered. |
 | Buyer acceptance | Record timed clean install, restore, backwards compatibility, independent reviewer, outstanding exceptions and approval date. |
 
-**December candidate publication is blocked.** No new signed tag, release digest, published inventories or support window have been assigned to the local changes.
+**No release after v0.4.0 has been published.** No new signed tag, release digest, published inventories or support window exist for later changes.

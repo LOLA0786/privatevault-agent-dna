@@ -38,6 +38,8 @@ ROLES = {"maker", "checker", "admin", "auditor"}
 IDLE = 600
 SESSION = 1800
 FRESH = 120
+# The identity provider's clock may run slightly ahead of or behind ours.
+SKEW = 30
 
 
 def now():
@@ -186,7 +188,7 @@ class Directory:
             action["action"] + "/" + str(params.get("currency"))
         )
         if limit is None or type(amount) is not int or amount < 0 or amount >= limit:
-            check(0 <= now() - auth <= FRESH, 403, "Fresh authentication required")
+            check(-SKEW <= now() - auth <= FRESH, 403, "Fresh authentication required")
 
     def submit(self, db, session, block, bridge):
         check(session["role"] == "maker")

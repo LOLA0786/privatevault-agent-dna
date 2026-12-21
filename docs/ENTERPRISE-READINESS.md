@@ -5,11 +5,11 @@ changes. Every "Shipped" row names files that exist in this repository
 (`tests/test_compliance_paths.py` fails if one is removed). "Not started"
 means no code. Effort is engineering time for one experienced engineer.
 
-**20 December 2026 internal addendum.** The table describes the stock runtime.
-[Procurement packs 2–4](../deploy/procurement/README.md) add operating guides,
-a separate source-only identity pilot and proposed service terms. The pilot has
-local checks only. Require a live tenant test and a signed service schedule
-before making corresponding buyer commitments.
+**Addendum, 20 December 2026.** The table describes the stock runtime.
+[Procurement packs 2–4](../deploy/procurement/README.md) add operating guides
+and a separate source-only identity pilot. The pilot has local checks only.
+Require a live tenant test and a signed service schedule before making
+corresponding buyer commitments.
 
 | Area | Status | Where (verified) | Open |
 |---|---|---|---|

@@ -66,6 +66,10 @@ def patch(data, ops, kind):
         value = op.get("value")
         check(verb in ("add", "replace", "remove"), 400)
         if not path and isinstance(value, dict) and verb == "replace":
+            value = dict(value)
+            # Okta repeats the resource's own id when it renames a group.
+            if "id" in value:
+                check(value.pop("id") == data.get("id"), 400)
             check(set(cleaned(value)) == set(value), 400)
             data.update(value)
         elif kind == "Groups" and path.startswith("members"):

@@ -54,8 +54,8 @@ verified.
 | [SECURITY-MIGRATION-v0.5.md](SECURITY-MIGRATION-v0.5.md) | reference | Migration notes for DRP 0.2 mintable decisions |
 | [PRODUCTION-HARDENING.md](PRODUCTION-HARDENING.md) | reference | Hardening capabilities, each marked shipped, scoped or not started |
 | [ENTERPRISE-READINESS.md](ENTERPRISE-READINESS.md) | reference | Enterprise security-review checklist: status per area with verified file paths |
-| [owasp-llm-2026-coverage.md](owasp-llm-2026-coverage.md) | reference | OWASP LLM Top 10 (2026) coverage |
-| [owasp-llm-top10-2025-coverage.md](owasp-llm-top10-2025-coverage.md) | reference | OWASP LLM Top 10 (2025) coverage table |
+| [owasp-llm-2026-coverage.md](owasp-llm-2026-coverage.md) | reference | Control notes by LLM risk topic, without OWASP IDs |
+| [owasp-llm-top10-2025-coverage.md](owasp-llm-top10-2025-coverage.md) | reference | OWASP Top 10 for LLM Applications 2025, by official ID |
 | [AGENTIC-TRUST-CONTROLS-MAPPING.md](AGENTIC-TRUST-CONTROLS-MAPPING.md) | reference | Agentic trust controls mapped to the code |
 | [MULTI-AGENT-SECURITY.md](MULTI-AGENT-SECURITY.md) | current | Multi-Agent Security Layer: delegation that only shrinks, voter independence, single-use quorums across replicas, mutual checkpoints, and what each does not cover |
 | [DECOYS.md](DECOYS.md) | current | Decoys on the agent's path (ADR 0068): planting values the bank owns so they cannot be filtered out, each event and its response, which paths enforce it, how quickly (measured), what the agent is told, quiet rules, sightings, the payout simulator, incidents and the report draft for review, a leaked decoy key, and the limits |
@@ -73,6 +73,7 @@ verified.
 | [integration-patterns/enforcement-middleware.md](integration-patterns/enforcement-middleware.md) | reference | The enforcement middleware pattern |
 | [ENGINEERING-STANDARD.md](ENGINEERING-STANDARD.md) | reference | Standard every connector must meet |
 | [POLICY-GATE.md](POLICY-GATE.md) | reference | Putting a control change through code review |
+| [POLICY-REPLAY.md](POLICY-REPLAY.md) | reference | What policy replay retains, where, and how to turn it on |
 | [DISCOVERY-LOOP.md](DISCOVERY-LOOP.md) | reference | Discovery loop |
 | [LOOP-DISCOVERY.md](LOOP-DISCOVERY.md) | reference | Agent security loop discovery at the authority boundary |
 | [VALIDATION-MATH.md](VALIDATION-MATH.md) | reference | pv-validation/1 mathematics |

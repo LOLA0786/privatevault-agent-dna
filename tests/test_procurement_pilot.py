@@ -320,6 +320,18 @@ def test_group_push_and_directory(desk):
     p.provision("GET", "Users/" + user["id"], status=404)
 
 
+def test_okta_group_rename_keeps_roles(desk):
+    p = desk
+    gid = next(k for k, v in p.groups.items() if v == "checker")
+    p.login("a")
+    rename = {"op": "replace", "value": {"id": gid, "displayName": "Checkers"}}
+    renamed = p.provision("PATCH", "Groups/" + gid, {"Operations": [rename]})
+    assert renamed["displayName"] == "Checkers"
+    assert p.c.get("/people/").status_code == 200
+    rename["value"]["id"] = "another-group"
+    p.provision("PATCH", "Groups/" + gid, {"Operations": [rename]}, 400)
+
+
 def test_state_role_csrf_and_reauthentication(desk):
     p = desk
     a = p.issue("a")
@@ -347,6 +359,14 @@ def test_state_role_csrf_and_reauthentication(desk):
 )
 def test_bad_claims_are_refused(desk, extra):
     desk.login("a", want=401, **extra)
+
+
+def test_sign_in_tolerates_small_clock_skew_only(desk):
+    p = desk
+    a = p.issue("a")
+    p.login("a", auth_time=now() + 5, iat=now() + 5)
+    p.post("accept", key=approval_artifact_digest(a["artifact"]))
+    p.login("a", want=401, auth_time=now() + 300, iat=now() + 300)
 
 
 def test_decline_and_admin_revoke(desk):

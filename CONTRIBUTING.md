@@ -25,7 +25,7 @@ Run the same gates as CI before opening a pull request.
 `.github/workflows/ci.yml` disagree. The fixture tests check each expected exit status and diagnostic.
 
 ```bash
-uv run ruff format --check --exclude '*.md' .
+uv run ruff format --check --extend-exclude '*.md' .
 uv run ruff check .
 uv run mypy agent_dna api
 uv run mypy agents proof demos

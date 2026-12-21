@@ -71,40 +71,24 @@ a BLOCK as final.
 
 ## Pattern 2 — MCP
 
-If your harness already speaks MCP, the same pattern is a tool call
-instead of an HTTP request:
+The six-tool Python MCP server this pattern first used (`pv_decide`,
+`pv_report_outcome`, `pv_verify`, `pv_lineage`, `pv_blocked`,
+`pv_divergent`) was retired to `experimental/legacy_mcp/` in July 2026. It
+took the agent ID from the caller and skipped grants, UAAL, the breaker and
+signing.
 
-```python
-# pseudocode -- exact client API depends on your MCP client library
-result = await mcp_client.call_tool(
-    "pv_decide",
-    {
-        "agent_id": agent_id,
-        "capability": capability,
-        "arguments": arguments,
-        "evidence": evidence,
-    },
-)
+Two MCP routes exist today:
 
-if result["decision"] == "block":
-    raise ActionBlocked(result["reason"])
-elif result["decision"] == "require_approval":
-    route_to_approval_queue(result)
-else:
-    # allow -- proceed with your harness's own execution
-    outcome = your_harness_executes_the_tool_call(capability, arguments)
-    await mcp_client.call_tool(
-        "pv_report_outcome",
-        {
-            "decision_id": result["decision_id"],
-            "status": "ok",
-        },
-    )
-```
+- [privatevault-gate](../../privatevault-gate/README.md) is an MCP server
+  for coding agents. `pv_exec`, `pv_write_file` and `pv_http_request` run
+  only after an allow from `/v1/decide`. `pv_decide` is advisory: nothing
+  makes the caller honour its verdict.
+- `agent_dna/connector/adapters/mcp.py` wraps an existing MCP server so
+  every `tools/call` goes through the decision line before the tool runs
+  (`tests/connector/test_mcp_adapter.py`).
 
-Six tools cover the full loop: `pv_decide`, `pv_report_outcome`,
-`pv_verify`, `pv_lineage`, `pv_blocked`, `pv_divergent`. See
-`agent_dna/mcp_server.py`.
+The rule from Pattern 1 still holds: execution must sit structurally behind
+the decision.
 
 ## What this pattern gives you regardless of harness
 

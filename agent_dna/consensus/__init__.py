@@ -4,7 +4,7 @@ Origin: pv_runtime_v2/src/pv_runtime_v2/consensus/weighted_quorum.py
 and leader_state.py. That source had zero tests prior to vendoring;
 this module and its test suite were written fresh against the
 vendored code, following the same pattern used for UAAL's EAV engine
-in Step 13.
+(agent_dna/eav).
 
 Note on naming: the source repo also has a "ConsensusEngine" class,
 which is a single-value threshold bucketer (trust_score -> 1.0/0.8/0.0),
