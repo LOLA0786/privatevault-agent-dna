@@ -1,6 +1,5 @@
 # 3 · Identity and human approval pilot
 
-**Internal build · 20 December 2026 · Okta first, subject to approval.**
 This source-only option adds a small approval dashboard at `/people/` to one secure SQLite runtime. It is excluded from the standard wheel, Docker image, Helm chart, React console and standalone MCP wrapper. Do not claim general SSO, SCIM conformance, SAML, organisation-wide RBAC or a certified IdP integration. No live tenant has passed acceptance.
 
 ## What the pilot enforces

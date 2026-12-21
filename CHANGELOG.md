@@ -5,7 +5,7 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-### Internal procurement pilot
+### Procurement pilot (source only)
 
 - Add an isolated secure deployment and restore drill, an optional
   single-host OIDC approval desk with SCIM provisioning, a signed combined

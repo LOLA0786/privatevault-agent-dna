@@ -1,11 +1,10 @@
 # 2 · First install and recovery drill
 
-**Internal candidate · 20 December 2026 · base 278748f plus this patch**
 One organisation per deployment. Start in a clean, disposable environment. Record UTC start time **before** installing prerequisites. This test never dispatches an external action.
 
 ### 1 · Run the isolated Docker trial
 
-Use a Linux Docker engine with access to the build inputs, a clean checkout with this patch applied, Bash and a new destination on encrypted storage. Run from the repository root.
+Use a Linux Docker engine with access to the build inputs, a clean checkout of this repository, Bash and a new destination on encrypted storage. Run from the repository root.
 
 ```bash
 date -u
