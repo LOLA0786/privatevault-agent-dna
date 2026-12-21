@@ -4,8 +4,8 @@ API key auth for the pilot deployment. Deliberately minimal:
 * Keys are NEVER stored — only SHA-256 hashes, loaded from a JSON file
   (PV_API_KEYS_FILE): {"<sha256-hex>": <name-or-entry>, ...}
 * generate_key() prints the key ONCE and returns the hash to store.
-* No JWT, no tenants — single-enterprise pilot scope.
-  (Multi-tenancy machinery is parked on enterprise-suite-wip.)
+* No JWT, no tenants — single-enterprise pilot scope. Multi-tenancy is
+  not built.
 * If PV_API_KEYS_FILE is unset, auth is DISABLED and the server says
   so loudly at startup — never silently open in a configured pilot.
 
