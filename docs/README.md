@@ -73,6 +73,7 @@ verified.
 | [integration-patterns/enforcement-middleware.md](integration-patterns/enforcement-middleware.md) | reference | The enforcement middleware pattern |
 | [ENGINEERING-STANDARD.md](ENGINEERING-STANDARD.md) | reference | Standard every connector must meet |
 | [POLICY-GATE.md](POLICY-GATE.md) | reference | Putting a control change through code review |
+| [POLICY-REPLAY.md](POLICY-REPLAY.md) | reference | What policy replay retains, where, and how to turn it on |
 | [DISCOVERY-LOOP.md](DISCOVERY-LOOP.md) | reference | Discovery loop |
 | [LOOP-DISCOVERY.md](LOOP-DISCOVERY.md) | reference | Agent security loop discovery at the authority boundary |
 | [VALIDATION-MATH.md](VALIDATION-MATH.md) | reference | pv-validation/1 mathematics |

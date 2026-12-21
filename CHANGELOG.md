@@ -204,7 +204,8 @@ and a named test that runs in CI.
   `tests/test_decoys_api.py::test_sightings_say_nothing_back`,
   `::test_incidents_join_by_any_link_and_outlast_a_day`,
   `::test_an_address_two_touches_share_joins_nothing`,
-  `::test_a_sighting_that_cannot_be_recorded_can_be_sent_again`,
+  `::test_a_sighting_is_stored_before_it_is_answered`,
+  `::test_a_stored_sighting_is_checked_after_a_restart`,
   `::test_a_sighting_keeps_when_its_reporter_saw_it`,
   `::test_decoy_events_are_signed_and_checked`.
 - **A suspended agent gets nothing.** `/v1/decide` and `/v1/authorize` refuse
