@@ -58,7 +58,7 @@ jobs:
           node-version: "22"
 
       - name: Format gate
-        run: uv run ruff format --check --exclude '*.md' .
+        run: uv run ruff format --check --extend-exclude '*.md' .
 
       - name: Lint gate
         run: uv run ruff check .
