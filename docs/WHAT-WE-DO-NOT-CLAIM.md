@@ -66,9 +66,11 @@ What exists today, verifiable directly:
 - Fail-closed enforcement: any internal fault — a buggy scorer,
   invariant checker, authorizer, or evidence source — becomes a
   deterministic BLOCK, never a silent pass or an unhandled crash.
-- MCP support, two distinct layers: (1) 6 advisory tools over the
-  composed decision line (pv_decide, pv_report_outcome, pv_verify,
-  pv_lineage, pv_blocked, pv_divergent); (2) transport-level
+- MCP support, two distinct layers: (1) the `privatevault-gate` MCP
+  server, whose `pv_exec`, `pv_write_file` and `pv_http_request` run
+  only after an allow and whose `pv_decide` is advisory (the earlier
+  six-tool Python server was retired to `experimental/legacy_mcp/` in
+  July 2026); (2) transport-level
   enforcement — any MCPServer wrapped by our connector routes
   EVERY tools/call through the full precedence line before the tool
   executes, with per-session agent identity over streamable HTTP

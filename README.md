@@ -120,7 +120,7 @@ PrivateVault guarantees runtime invariants that do not depend on prompt hygiene 
 
 - **Key Custody:** Supports raw seeds, AWS KMS (`awskms:`), GCP KMS (`gcpkms:`), and envelope-wrapped key custody.
 - **Excessive agency (OWASP LLM06, 2025)** — review the [decision rules and tests](INVARIANTS.md) and the [limits of coverage](docs/WHAT-WE-DO-NOT-CLAIM.md).
-- **Post-Quantum Cryptography:** Hybrid Ed25519 + ML-DSA-65 signing implemented in native Rust via PyO3 (`rust/pv_runtime`).
+- **Post-Quantum Cryptography:** Hybrid Ed25519 + ML-DSA-65 signing implemented in native Rust via PyO3 (`rust/`, module `pv_runtime`).
 
 For architectural maps and specifications, see [docs/architecture/DECISION-PATH.md](docs/architecture/DECISION-PATH.md) and [INVARIANTS.md](INVARIANTS.md).
 
