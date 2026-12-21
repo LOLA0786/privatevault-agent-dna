@@ -12,6 +12,11 @@ and a named test that runs in CI.
   export and a recovery quarantine. The default API and image entry points
   are unchanged. See `tests/test_procurement_pilot.py` and
   [pilot boundaries](deploy/procurement/README.md).
+- Okta can rename a pushed group. A SCIM replace that repeats the group's own
+  `id` is accepted. Any other `id` is refused. Sign-in and the freshness checks
+  accept an identity provider clock up to 30 seconds ahead or behind.
+  `tests/test_procurement_pilot.py::test_okta_group_rename_keeps_roles`,
+  `tests/test_procurement_pilot.py::test_sign_in_tolerates_small_clock_skew_only`.
 
 ### Console, evidence and release checks
 
