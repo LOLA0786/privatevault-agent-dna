@@ -288,6 +288,8 @@ def run_demo() -> None:
         print("4. REVOKED AGENT:", code, res)
     finally:
         server.shutdown()
+        server.server_close()
+        thread.join()
 
 
 if __name__ == "__main__":
