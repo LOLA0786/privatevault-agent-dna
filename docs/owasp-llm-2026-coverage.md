@@ -1,4 +1,4 @@
-# PrivateVault control notes from 2026
+# PrivateVault control notes by LLM risk topic
 
 These notes describe selected PrivateVault features. The [OWASP 2025 index](owasp-llm-top10-2025-coverage.md)
 lists the published identifiers. A control applies only to the operations

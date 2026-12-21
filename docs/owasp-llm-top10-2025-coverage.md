@@ -3,15 +3,15 @@
 The IDs follow the [OWASP 2025 list](https://genai.owasp.org/llm-top-10/).
 Rows without an assessment carry no coverage claim.
 
-| ID | Topic | Evidence |
+| ID | Risk | Evidence |
 |---|---|---|
-| LLM01 | Prompt injection | Unassessed |
-| LLM02 | Sensitive data disclosure | Unassessed |
-| LLM03 | Supply chain | Unassessed |
-| LLM04 | Poisoning of data or models | Unassessed |
-| LLM05 | Handling of generated output | Unassessed |
-| LLM06 | Excessive agency | [Decision precedence](../tests/test_decision_engine.py) and [failure handling](../tests/test_fail_closed.py) exercise specific controls for mediated actions. See [scope](WHAT-WE-DO-NOT-CLAIM.md). |
-| LLM07 | Disclosure of system prompts | Unassessed |
-| LLM08 | Vectors and embeddings | Unassessed |
+| LLM01 | Prompt Injection | Unassessed |
+| LLM02 | Sensitive Information Disclosure | Unassessed |
+| LLM03 | Supply Chain | Unassessed |
+| LLM04 | Data and Model Poisoning | Unassessed |
+| LLM05 | Improper Output Handling | Unassessed |
+| LLM06 | Excessive Agency | [Decision precedence](../tests/test_decision_engine.py) and [failure handling](../tests/test_fail_closed.py) exercise specific controls for mediated actions. See [scope](WHAT-WE-DO-NOT-CLAIM.md). |
+| LLM07 | System Prompt Leakage | Unassessed |
+| LLM08 | Vector and Embedding Weaknesses | Unassessed |
 | LLM09 | Misinformation | Unassessed |
-| LLM10 | Resource consumption limits | Unassessed |
+| LLM10 | Unbounded Consumption | Unassessed |
