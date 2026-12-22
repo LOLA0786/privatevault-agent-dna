@@ -5,6 +5,22 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+## 0.5.0
+
+### Release gates
+
+- A release tag needs a passing master CI run on the tagged commit itself and
+  its own notes in `docs/releases/`. The release starts as a draft. A second
+  job downloads its files and image, checks the checksums and provenance, runs
+  both with `tools/release_smoke.py`, and only then makes it public. The image
+  digest is a release file. `tests/test_release_workflow.py::test_ci_must_have_passed_on_the_tagged_commit`,
+  `::test_the_release_is_public_only_after_the_downloaded_files_ran`,
+  `tests/test_release_smoke.py::test_the_installed_wheel_passes`.
+- **Fixed: the Helm chart's default image did not exist.** The chart asked for
+  the tag `0.4.0`, and the release workflow publishes `v0.4.0`. It now asks for
+  the published form. `tests/test_version_consistency.py::test_the_chart_asks_for_the_tag_a_release_publishes`.
+- Release metadata advanced to v0.5.0.
+
 ### Replicas can start together on a new PostgreSQL database
 
 - The quorum ledger created its table without the schema lock that the other
@@ -1723,6 +1739,8 @@ Full write-up: `docs/findings/ADVERSARIAL-REVIEW-2026-11-10.md`.
   answer, tells the user and Claude how to start it; a refusal for no
   answer names the same command.
 - `tests/test_quickstart.py` (including the real command as a process).
+
+## 0.4.0 (20 October 2026) and earlier
 
 ### Dependabot updates that cannot half-apply
 - CodeQL's init, autobuild and analyze steps move in one PR (a mixed v3/v4

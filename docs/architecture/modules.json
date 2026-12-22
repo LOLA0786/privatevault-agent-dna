@@ -6785,6 +6785,10 @@
    "group": "tools",
    "path": "tools/reconcile_effects.py"
   },
+  "tools.release_smoke": {
+   "group": "tools",
+   "path": "tools/release_smoke.py"
+  },
   "tools.run_adversarial": {
    "group": "tools",
    "path": "tools/run_adversarial.py"

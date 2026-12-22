@@ -27,8 +27,12 @@ needs_ssh_keygen = pytest.mark.skipif(
 )
 
 
+def _jobs() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+
 def _job() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["build"]
+    return _jobs()["build"]
 
 
 def _signature_script(text: str | None = None) -> str:
@@ -36,9 +40,19 @@ def _signature_script(text: str | None = None) -> str:
     return next(step for step in job["steps"] if step.get("name") == STEP)["run"]
 
 
+# A developer's own signing program or default branch must not reach these
+# repositories.
+CLEAN_GIT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+        ["git", *args],
+        cwd=cwd,
+        env=os.environ | CLEAN_GIT,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
 
 
@@ -114,6 +128,7 @@ def _release(world: dict, tag: str, script: str) -> subprocess.CompletedProcess[
     _git(runner, "checkout", "-q", tag)
     env = {
         **os.environ,
+        **CLEAN_GIT,
         "TAG": tag,
         "RUNNER_TEMP": str(world["tmp"]),
         "GITHUB_STEP_SUMMARY": str(world["tmp"] / "summary"),
@@ -171,7 +186,10 @@ def test_the_checkout_has_the_history_to_check_the_tag_is_on_master():
 
 def test_no_step_interpolates_a_value_into_its_script():
     assert not [
-        step.get("name") for step in _job()["steps"] if "${{" in step.get("run", "")
+        step.get("name")
+        for job in _jobs().values()
+        for step in job["steps"]
+        if "${{" in step.get("run", "")
     ]
 
 
@@ -184,3 +202,94 @@ def test_signatures_are_verified_against_the_exact_ref_not_a_pattern():
         "--certificate-identity 'https://github.com/LOLA0786/privatevault-agent-dna/.github/workflows/release.yml@refs/tags/<tag>'"
         in text
     )
+
+
+# ---- CI must have passed on the tagged commit --------------------------------
+
+CI_STEP = "CI passed on the tagged commit"
+CI = ".github/workflows/ci.yml"
+CODEQL = ".github/workflows/codeql.yml"
+
+
+def _ci_gate(tmp_path: Path, runs: list[tuple[str, str, str]]):
+    """The workflow's own step, with ``gh`` answering ``runs``."""
+    script = next(s for s in _job()["steps"] if s.get("name") == CI_STEP)["run"]
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    for name, value in (("user.name", "t"), ("user.email", "t@example.test")):
+        _git(repo, "config", name, value)
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "x")
+    _git(repo, "tag", "-a", "-m", "x", "v1.0.0")
+    commit = _git(repo, "rev-parse", "HEAD").strip()
+    listing = tmp_path / "runs.tsv"
+    listing.write_text("".join("\t".join(run) + "\n" for run in runs))
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    # Answer only for the commit the annotated tag points at.
+    gh.write_text(
+        "#!/bin/sh\n"
+        f'case "$*" in *head_sha={commit}*branch=master*event=push*)'
+        f" cat {listing};; esac\n"
+    )
+    gh.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{gh.parent}:{os.environ['PATH']}",
+        "TAG": "v1.0.0",
+        "REPOSITORY": "o/r",
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    return subprocess.run(
+        ["bash", "-e", "-c", script], cwd=repo, env=env, capture_output=True, text=True
+    )
+
+
+OK = ("completed", "success")
+
+
+@pytest.mark.parametrize(
+    "runs, accepted",
+    [
+        ([(CI, *OK), (CODEQL, *OK)], True),
+        ([], False),
+        ([(CODEQL, *OK)], False),
+        ([(CI, "completed", "failure")], False),
+        ([(CI, "completed", "cancelled")], False),
+        ([(CI, "in_progress", "none")], False),
+        ([(CI, *OK), (CODEQL, "completed", "failure")], False),
+        ([(CI, *OK), (CODEQL, "queued", "none")], False),
+    ],
+)
+def test_ci_must_have_passed_on_the_tagged_commit(tmp_path, runs, accepted):
+    result = _ci_gate(tmp_path, runs)
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+
+
+def test_the_release_is_public_only_after_the_downloaded_files_ran():
+    build, published = _jobs()["build"], _jobs()["published"]
+    names = [step.get("name") for step in build["steps"]]
+    assert names.index(CI_STEP) < names.index("Build wheel and sdist")
+    draft = next(s for s in build["steps"] if s.get("name", "").startswith("Draft"))
+    assert "gh release create" in draft["run"] and "--draft" in draft["run"]
+    assert "--draft=false" not in "".join(s.get("run", "") for s in build["steps"])
+
+    assert published["needs"] == "build"
+    runs = [step.get("run", "") for step in published["steps"]]
+    order = [
+        next(i for i, run in enumerate(runs) if text in run)
+        for text in (
+            "sha256sum --check --strict",
+            "--python",
+            "--image",
+            "--draft=false",
+        )
+    ]
+    assert order == sorted(order) and order[-1] == len(runs) - 1
+    assert "uv build" not in "".join(runs) and "docker build" not in "".join(runs)
+
+
+def test_the_image_digest_and_both_inventories_are_release_files():
+    text = "\n".join(step.get("run", "") for step in _job()["steps"])
+    assert text.index("dist/image-digest.txt") < text.index("sha256sum *")
+    assert "dist/sbom.cdx.json" in text and "dist/sbom-image.spdx.json" in text
