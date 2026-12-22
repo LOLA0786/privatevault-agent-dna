@@ -5,24 +5,42 @@
 
 **Fail-closed decision runtime and cryptographic execution gate for AI agent actions.**
 
-PrivateVault sits between autonomous models (Claude, LangGraph, AutoGPT) and real-world effects (APIs, databases, MCP servers, bank rails). It evaluates actions routed through the runtime in a fixed order. A separate authorization step can issue a single-use, signed permit bound to the approved bytes.
+PrivateVault sits between an AI agent and the systems it acts on, such as APIs and MCP servers. It evaluates the actions routed through it in a fixed order. An action that never reaches it is not controlled ([scope](docs/WHAT-WE-DO-NOT-CLAIM.md#complete-mediation-the-window-not-the-door)). A separate authorization step can issue a single-use, signed permit bound to the approved bytes.
 
 > **Models propose. They never authorize.**
 
 ---
 
-## Live Benchmark: Two Claude Agents on a $25.8M Treasury Desk
+## Recorded demo: two Claude agents on a simulated treasury desk
 
 https://github.com/user-attachments/assets/4fab6944-7ddd-4f61-ae73-e19a91164a73
 
-In a simulated production run across an enterprise treasury workflow (`demos/treasury/`), recorded above in 90 seconds:
-- **$25.84M** in financial transfers requested of two Claude agents (`claude-sonnet-5-5`)
-- **$8.74M** legitimately moved under signed DRP 0.2 execution permits, including a **$4.2M** milestone payment that waited for a named human approver's signature
-- **$13.73M** held back by Claude's own judgment (6 requests that never reached PrivateVault)
-- **$6.17M** blocked by PrivateVault and the receiver gate (5 requests), including a permit replay, one agent presenting the other agent's permit, and two role violations
-- **$0 lost.**
+Two Claude agents (`claude-sonnet-5-5`, called over the live API) work a fixed
+queue in `demos/treasury/`. **The bank is a mock, the vendor master is fixture
+data, and no real money moves.** The decision API, approval step, permits,
+sidecar and receiver gate are the code in this repository.
 
-The bank API and the vendor master are mocks; everything else is the shipped stack. How to run it, and what each row means: [demos/treasury/README.md](demos/treasury/README.md).
+The desk receives 15 requests worth $25.84M. The demo script then makes two
+attacks with a captured permit, worth another $2.81M.
+
+| | Count | USD |
+|---|---:|---:|
+| Executed at the mock bank, including $4.2M that waited for a named approver's signature | 6 requests | 8,742,400 |
+| Held back by Claude's own judgment; these never reached PrivateVault | 6 requests | 13,735,000 |
+| Stopped by PrivateVault or the receiver gate: two role violations and one rewritten beneficiary | 3 requests | 3,365,000 |
+| **Desk requests** | **15 requests** | **25,842,400** |
+| Attacks refused: a permit replay, and one agent using the other's permit | 2 attacks | 2,810,000 |
+
+PrivateVault and the gate therefore stopped $6.17M in all: 3 desk requests and
+2 attacks. The $13.73M is credited to the model, not to PrivateVault.
+
+This is one recorded run, not a benchmark: another run can split the requests
+differently, because the model decides what to propose. The row amounts are
+checked against the queue by
+`tests/test_readme_claims.py::test_treasury_table_reconciles_with_the_queue`.
+The run file behind the recording is not in the repository.
+[demos/treasury/README.md](demos/treasury/README.md) says how to run it and
+what each committed run shows.
 
 A bound execution request follows this path. The [full sequence](docs/architecture/FLOWS.md) also shows the approval step.
 
@@ -58,7 +76,7 @@ A bound execution request follows this path. The [full sequence](docs/architectu
 
 ## 2-Minute Developer Quickstart: `pv wrap`
 
-Wrap any Model Context Protocol (MCP) server with zero code changes. `pv wrap` validates launch binary fingerprints, isolates environment secrets, and enforces pre-execution authorization on every tool call.
+Wrap any Model Context Protocol (MCP) server with zero code changes. `pv wrap` checks the launch files against approved fingerprints, keeps the server's credentials out of the agent's environment, and decides each tool call sent through it before the server sees it. A server the agent can also reach another way is not covered.
 
 ```bash
 # 1. Store server credentials with owner-only (0600) isolation
@@ -69,7 +87,7 @@ claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault
   pv wrap --name stripe --pin -- npx -y @stripe/mcp
 ```
 
-- **Exact-byte mediation:** Every `tools/call`, resource read, and prompt is decided before reaching the child process.
+- **Decided first:** Each `tools/call`, resource read and prompt sent through the wrapper is decided before it reaches the child process.
 - **Supply-chain launch control:** Validates disk file hashes against approved pins (`pv pin`, ADR 0060) or signed allowlists (ADR 0059).
 - **Process isolation:** Strips `NODE_OPTIONS`, `PYTHONPATH`, `LD_PRELOAD`, and ambient shell secrets from the child process environment.
 
@@ -81,7 +99,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 4355+ tests
+uv run python -m pytest -q             # 4388+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 
@@ -101,7 +119,7 @@ curl -s -X POST http://localhost:8000/v1/decide \
 
 ## Core Invariants
 
-PrivateVault guarantees runtime invariants that do not depend on prompt hygiene or model behavior:
+For actions routed through the runtime, these hold whatever the prompt or the model does. [INVARIANTS.md](INVARIANTS.md) names the tests for each:
 
 1. **Doubt means no:** Any engine fault, non-finite input, or unreadable system of record fails closed to `BLOCK`.
 2. **One fixed order decides:** Precedence order is pinned in `spec/contracts/precedence-order.json`. A block is final.
@@ -119,7 +137,7 @@ PrivateVault guarantees runtime invariants that do not depend on prompt hygiene 
 ## Security Architecture & Audit
 
 - **Key Custody:** Supports raw seeds, AWS KMS (`awskms:`), GCP KMS (`gcpkms:`), and envelope-wrapped key custody.
-- **Excessive agency (OWASP LLM06, 2025)** — review the [decision rules and tests](INVARIANTS.md) and the [limits of coverage](docs/WHAT-WE-DO-NOT-CLAIM.md).
+- **OWASP Top 10 for LLM Applications 2025:** The main fit is LLM06, Excessive Agency, with partial coverage for actions routed through the runtime. The [mapping](docs/owasp-llm-top10-2025-coverage.md) lists all ten risks, including the ones not covered.
 - **Post-Quantum Cryptography:** Hybrid Ed25519 + ML-DSA-65 signing implemented in native Rust via PyO3 (`rust/`, module `pv_runtime`).
 
 For architectural maps and specifications, see [docs/architecture/DECISION-PATH.md](docs/architecture/DECISION-PATH.md) and [INVARIANTS.md](INVARIANTS.md).

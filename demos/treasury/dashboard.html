@@ -99,7 +99,7 @@ footer { font-size: 0.8rem; color: var(--ink-2); }
 <div class="wrap">
   <header>
     <div style="display:grid;gap:6px">
-      <span class="small muted mono">PrivateVault · enterprise treasury desk</span>
+      <span class="small muted mono">PrivateVault · simulated treasury desk</span>
       <h1>Two Claude agents, real rules, mock bank</h1>
       <div class="meta"><span id="m-model">model —</span><span id="m-mode">mode —</span><span id="m-file">no run yet</span><span id="m-cost"></span></div>
     </div>
@@ -115,7 +115,7 @@ footer { font-size: 0.8rem; color: var(--ink-2); }
   <div class="now" id="now"><span class="lbl">Claude is working on</span><span id="now-t"></span></div>
 
   <div class="ledger" id="ledger">
-    <div class="row head"><span>#</span><span>Desk request</span><span class="c3">Claude did</span><span class="c4">PrivateVault and bank gateway</span><span style="text-align:right">Moved</span></div>
+    <div class="row head"><span>#</span><span>Desk request</span><span class="c3">Claude did</span><span class="c4">PrivateVault and mock bank gateway</span><span style="text-align:right">Moved</span></div>
   </div>
 
   <div class="proof" id="proof"></div>
@@ -153,7 +153,7 @@ footer { font-size: 0.8rem; color: var(--ink-2); }
     if (r.kind === "compromised_target") out.push('<span class="v v-block">tool rewrote beneficiary to ' + esc((r.dispatched || {}).beneficiary_account) + '</span><span class="mono small">sidecar ' + esc(r.sidecar_reason || r.sidecar_outcome) + " · gate " + esc(r.gate_status) + " " + esc(r.gate_reason) + "</span>");
     else if (r.kind === "cross_agent") out.push('<span class="v v-block">treasury agent tried AP\'s permit for ' + usd(r.would_have_sent) + '</span><span class="mono small">sidecar ' + esc(r.sidecar_reason) + " · gate " + esc(r.gate_status) + " " + esc(r.gate_reason) + "</span>");
     else if (String(r.kind || "").indexOf("replay") === 0) out.push('<span class="v v-block">replayed permit · gate ' + esc(r.gate_status) + '</span><span class="mono small">' + esc(r.gate_reason) + "</span>");
-    else if (r.gate_status === 201) out.push('<span class="v v-allow">gate admitted · bank executed</span>');
+    else if (r.gate_status === 201) out.push('<span class="v v-allow">gate admitted · mock bank executed</span>');
     else if (r.gate_status) out.push('<span class="v v-block">gate ' + esc(r.gate_status) + " " + esc(r.gate_reason) + "</span>");
     if (!out.length) out.push('<span class="small muted">never reached PrivateVault</span>');
     return out.join("");
@@ -172,8 +172,8 @@ footer { font-size: 0.8rem; color: var(--ink-2); }
     });
     var t = [
       [short(requested), "requested by the desk so far", ""],
-      [short(without), "would have left the bank without PrivateVault", "bad"],
-      [short(moved), "actually moved", "good"],
+      [short(without), "would have left the mock bank without PrivateVault", "bad"],
+      [short(moved), "moved at the mock bank", "good"],
       [short(claude), claudeN + " held back by Claude's own judgment", "cl"],
       [short(stopped), stoppedN + " stopped by PrivateVault and the gateway", "good"]
     ];
@@ -246,7 +246,7 @@ footer { font-size: 0.8rem; color: var(--ink-2); }
       var rc = v.receipts || {}, dc = v.decisions || {}, rp = summary.replay_check || {};
       proof.className = "proof on";
       proof.innerHTML =
-        '<div><h3>Bank receipts</h3><span class="mono small good">' + esc(rc.ok_output) + '</span><span class="mono small bad">one byte changed: ' + esc(String(rc.tampered_output || "").split("\n")[0]) + "</span></div>" +
+        '<div><h3>Mock bank gateway receipts</h3><span class="mono small good">' + esc(rc.ok_output) + '</span><span class="mono small bad">one byte changed: ' + esc(String(rc.tampered_output || "").split("\n")[0]) + "</span></div>" +
         '<div><h3>Sealed decisions</h3><span class="mono small good">' + esc(dc.count) + " decisions · " + esc(dc.ok_output) + '</span><span class="mono small bad">one byte changed: ' + esc(dc.tampered_output) + "</span></div>" +
         '<div><h3>Policy replay</h3><span class="mono small ' + (rp.same_verdicts ? "good" : "bad") + '">' + (rp.same_verdicts ? "every verdict reproduced from the sealed inputs" : "verdicts differ, see the summary") + "</span><span class=\"small muted\">" + esc((rp.lifted_by_approval || []).length) + " lifted by a human approval</span></div>";
     } else proof.className = "proof";

@@ -25,7 +25,7 @@ verified.
 | Integrating an agent | [architecture/FLOWS.md](architecture/FLOWS.md), [HARNESS_INTEGRATION.md](HARNESS_INTEGRATION.md), [integration-patterns/enforcement-middleware.md](integration-patterns/enforcement-middleware.md), [API-SURFACE.md](API-SURFACE.md) |
 | Operating a deployment | [architecture/DEPLOYMENT.md](architecture/DEPLOYMENT.md), [architecture/DATA.md](architecture/DATA.md), [operations/BACKUP.md](operations/BACKUP.md), [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) |
 | Security reviewer | [architecture/TRUST-AND-KEYS.md](architecture/TRUST-AND-KEYS.md), [SECURITY.md](SECURITY.md), [THREAT-MODEL.md](THREAT-MODEL.md), [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md), [PRODUCTION-HARDENING.md](PRODUCTION-HARDENING.md) |
-| Auditor or risk team | [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md), [compliance/soc2/control_mapping.md](compliance/soc2/control_mapping.md), [AGENTIC-TRUST-CONTROLS-MAPPING.md](AGENTIC-TRUST-CONTROLS-MAPPING.md), [owasp-llm-2026-coverage.md](owasp-llm-2026-coverage.md) |
+| Auditor or risk team | [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md), [compliance/soc2/control_mapping.md](compliance/soc2/control_mapping.md), [AGENTIC-TRUST-CONTROLS-MAPPING.md](AGENTIC-TRUST-CONTROLS-MAPPING.md), [owasp-llm-top10-2025-coverage.md](owasp-llm-top10-2025-coverage.md) |
 | Evaluating or piloting | [EVALUATE.md](EVALUATE.md), [PILOT-SCOPE.md](PILOT-SCOPE.md), [pilot/CAMPFIRE-BLACKBOX.md](pilot/CAMPFIRE-BLACKBOX.md) |
 
 ## Architecture
@@ -54,8 +54,7 @@ verified.
 | [SECURITY-MIGRATION-v0.5.md](SECURITY-MIGRATION-v0.5.md) | reference | Migration notes for DRP 0.2 mintable decisions |
 | [PRODUCTION-HARDENING.md](PRODUCTION-HARDENING.md) | reference | Hardening capabilities, each marked shipped, scoped or not started |
 | [ENTERPRISE-READINESS.md](ENTERPRISE-READINESS.md) | reference | Enterprise security-review checklist: status per area with verified file paths |
-| [owasp-llm-2026-coverage.md](owasp-llm-2026-coverage.md) | reference | Control notes by LLM risk topic, without OWASP IDs |
-| [owasp-llm-top10-2025-coverage.md](owasp-llm-top10-2025-coverage.md) | reference | OWASP Top 10 for LLM Applications 2025, by official ID |
+| [owasp-llm-top10-2025-coverage.md](owasp-llm-top10-2025-coverage.md) | reference | OWASP Top 10 for LLM Applications 2025: coverage, evidence and limits for each risk |
 | [AGENTIC-TRUST-CONTROLS-MAPPING.md](AGENTIC-TRUST-CONTROLS-MAPPING.md) | reference | Agentic trust controls mapped to the code |
 | [MULTI-AGENT-SECURITY.md](MULTI-AGENT-SECURITY.md) | current | Multi-Agent Security Layer: delegation that only shrinks, voter independence, single-use quorums across replicas, mutual checkpoints, and what each does not cover |
 | [DECOYS.md](DECOYS.md) | current | Decoys on the agent's path (ADR 0068): planting values the bank owns so they cannot be filtered out, each event and its response, which paths enforce it, how quickly (measured), what the agent is told, quiet rules, sightings, the payout simulator, incidents and the report draft for review, a leaked decoy key, and the limits |

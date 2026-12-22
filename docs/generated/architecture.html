@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4355">
+<body data-pytest-collected="4388">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-20T09:53:51Z",
-  "generatorSeconds": 5.75,
+  "generatedAt": "2026-12-22T04:36:38Z",
+  "generatorSeconds": 4.91,
   "pytest": {
-    "collected": 4355,
+    "collected": 4388,
     "ok": true,
-    "lastLine": "4355 tests collected in 3.48s",
-    "collectSeconds": 3.48
+    "lastLine": "4388 tests collected in 3.28s",
+    "collectSeconds": 3.28
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2900,
-  "testFiles": 365,
+  "astTestNames": 2926,
+  "testFiles": 369,
   "modules": 243,
   "zeroImportModules": 53,
   "spineCoverage": {
@@ -430,13 +430,13 @@ footer {
     },
     {
       "id": "approval",
-      "tests": 224,
-      "files": 12,
+      "tests": 245,
+      "files": 13,
       "modules": [
         {
           "name": "agent_dna.approval_v01",
           "path": "agent_dna/approval_v01.py",
-          "testFileImports": 12
+          "testFileImports": 13
         },
         {
           "name": "agent_dna.multi_agent.dual_control",
@@ -581,13 +581,13 @@ footer {
     },
     {
       "id": "permit mint",
-      "tests": 897,
-      "files": 65,
+      "tests": 918,
+      "files": 66,
       "modules": [
         {
           "name": "agent_dna.authority_v01",
           "path": "agent_dna/authority_v01.py",
-          "testFileImports": 51
+          "testFileImports": 52
         },
         {
           "name": "agent_dna.execution_v01",
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3564,
-    "files": 243,
+    "tests": 3585,
+    "files": 244,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -1074,6 +1074,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.backup",
+        "path": "agent_dna/backup.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.checkpoint_exchange",
         "path": "agent_dna/checkpoint_exchange.py",
         "testFileImports": 2
@@ -1246,11 +1251,6 @@ footer {
       {
         "name": "agent_dna.authority_deadline",
         "path": "agent_dna/authority_deadline.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.backup",
-        "path": "agent_dna/backup.py",
         "testFileImports": 1
       },
       {
@@ -1566,7 +1566,7 @@ footer {
     {
       "name": "agent_dna.authority_v01",
       "path": "agent_dna/authority_v01.py",
-      "testFileImports": 51
+      "testFileImports": 52
     },
     {
       "name": "agent_dna.sqlite_store",
@@ -1646,7 +1646,7 @@ footer {
     {
       "name": "agent_dna.approval_v01",
       "path": "agent_dna/approval_v01.py",
-      "testFileImports": 12
+      "testFileImports": 13
     },
     {
       "name": "agent_dna.pg_store",
@@ -2009,6 +2009,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.backup",
+      "path": "agent_dna/backup.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.checkpoint_exchange",
       "path": "agent_dna/checkpoint_exchange.py",
       "testFileImports": 2
@@ -2261,11 +2266,6 @@ footer {
     {
       "name": "agent_dna.authorization",
       "path": "agent_dna/authorization.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.backup",
-      "path": "agent_dna/backup.py",
       "testFileImports": 1
     },
     {
@@ -3086,6 +3086,12 @@ footer {
           "astNames": 2
         },
         {
+          "path": "tests/test_cross_org_http_demo.py",
+          "doc": "",
+          "collected": 1,
+          "astNames": 1
+        },
+        {
           "path": "tests/test_dashboard_contract.py",
           "doc": "Pass local FastAPI responses through the console under Node, in both scopes.",
           "collected": 1,
@@ -3204,6 +3210,18 @@ footer {
           "doc": "tools/prove.py: seal functions and report shape. The full run is",
           "collected": 20,
           "astNames": 15
+        },
+        {
+          "path": "tests/test_readme_claims.py",
+          "doc": "The README's demo numbers and coverage claims match the repository.",
+          "collected": 10,
+          "astNames": 7
+        },
+        {
+          "path": "tests/test_receiver_lab.py",
+          "doc": "demos/receiver_lab runs end to end against the unmodified receiver gate.",
+          "collected": 1,
+          "astNames": 1
         },
         {
           "path": "tests/test_reconcile_effects.py",
@@ -5649,6 +5667,23 @@ footer {
           "path": "tests/test_authority_freshness.py",
           "doc": "A permit never outlives the authority behind its ALLOW.",
           "collected": 22,
+          "astNames": 17
+        }
+      ]
+    },
+    {
+      "label": "Approval \u00d7 authority",
+      "isolated": false,
+      "imports": [
+        "agent_dna.approval_v01",
+        "agent_dna.authority_v01",
+        "agent_dna.backup"
+      ],
+      "files": [
+        {
+          "path": "tests/test_procurement_pilot.py",
+          "doc": "Real secure runtime, SQLite, local RSA IdP responses and synthetic signed approvals.",
+          "collected": 21,
           "astNames": 17
         }
       ]
@@ -8206,6 +8241,15 @@ footer {
         "anomaly"
       ],
       "collected": 22
+    },
+    {
+      "path": "tests/test_procurement_pilot.py",
+      "doc": "Real secure runtime, SQLite, local RSA IdP responses and synthetic signed approvals.",
+      "stages": [
+        "approval",
+        "permit mint"
+      ],
+      "collected": 21
     },
     {
       "path": "tests/gateway/test_framing.py",

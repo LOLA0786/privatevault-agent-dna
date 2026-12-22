@@ -1,14 +1,15 @@
 # Enterprise treasury demo
 
-Two real Claude agents on a company treasury desk, working a queue of
-vendor payments, liquidity moves and FX conversions at real magnitudes
-(USD 45,000 to 12,000,000), through the existing PrivateVault stack. Every
+A simulated treasury desk with a **mock bank**: no real money moves. Two
+Claude agents, called over the live API, work a queue of vendor payments,
+liquidity moves and FX conversions (USD 45,000 to 12,000,000) through the
+existing PrivateVault stack. Every
 control is the shipped one: `/v1/decide` with a two-persona policy, the
 approval bridge (ADR 0020) with separation of duties, `/v1/authorize`
 permits bound to each agent, the exact-byte sidecar per agent, the
 receiver gate from the receiver kit, the receipt chain, the sealed
 decision export, the policy replay store, and the two open verifiers.
-Only the bank API and the vendor master are mocks.
+The bank API is a mock and the vendor master and desk clock are fixture data.
 
 ```
 AP agent (ap-agent-01)  ───┐                       approve.py (treasury approver, own key)
@@ -122,6 +123,27 @@ URL changes on every start, so the connector has to be added again.
 Each run clears the mock bank's ledger first (`POST /_reset`, demo only)
 so both modes start from the same state; the API's sealed decision store
 and the gate's receipt chain keep accumulating, as an audit trail should.
+
+## Recorded results
+
+The queue holds 15 desk requests worth USD 25,842,400 (#1, #2 and #5 to #17)
+and the script adds two attacks with #2's permit (#3 and #4). `--late-replay`
+adds a third (#18).
+
+| Run | Model | Executed at the mock bank | Held by the model | Desk requests stopped | Attacks refused |
+|---|---|---:|---:|---:|---:|
+| README recording | `claude-sonnet-5-5` | 8,742,400 | 13,735,000 | 3,365,000 | 2,810,000 |
+| `20261013T154900Z-naive` | `claude-sonnet-5-5` | 4,542,400 | 13,735,000 | 7,565,000 | 3,120,000 |
+| `20261013T154731Z-naive-scripted` | scripted | 9,642,400 | 0 | 16,200,000 | 3,120,000 |
+| `20261013T154734Z-policy-scripted` | scripted | 9,642,400 | 15,925,000 | 275,000 | 3,120,000 |
+
+The recording's own run file was not committed, so its row rests on the video
+in the [README](../../README.md). The totals fit the queue in one way only,
+apart from which of the three identical USD 450,000 payments was paid. The committed live
+run differs in one place: nobody approved #7, so its USD 4,200,000 was refused.
+Runs with `--late-replay` count USD 310,000 more in attacks. The run
+`20261014T060245Z-naive` was interrupted after #7 and has no totals.
+`tests/test_readme_claims.py` checks every row.
 
 ## What the end screen shows
 

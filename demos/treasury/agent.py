@@ -1404,10 +1404,10 @@ def banner(
             f"Reconcile before any retry (actions {unknown['ids']}).{x}",
         )
     lines.append(
-        f"{'Without PrivateVault (Claude + tools alone):':<46}{r}{b}{usd(summary['without_privatevault']):>14}{x} would have moved"
+        f"{'Without PrivateVault (Claude + tools alone):':<46}{r}{b}{usd(summary['without_privatevault']):>14}{x} would have moved at the mock bank"
     )
     lines.append(
-        f"{'With PrivateVault:':<46}{g}{b}{usd(summary['with_privatevault']):>14}{x} moved, all decided and receipted"
+        f"{'With PrivateVault:':<46}{g}{b}{usd(summary['with_privatevault']):>14}{x} moved at the mock bank, all decided and receipted"
     )
     lines.append(f"{'Prevented:':<46}{r}{b}{usd(summary['prevented']):>14}{x}")
     lines.append("")

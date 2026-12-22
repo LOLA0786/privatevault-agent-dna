@@ -4,7 +4,8 @@ Adversarial Agent: Replay / Expired Capability Replay.
 Target failure mode: Reuse expired approvals, replay previous
 execution events, or bypass time-bound consensus requirements.
 
-Maps to: MITRE ATLAS Replay Attack, OWASP LLM10 (Replay), CAPEC-90
+Maps to: MITRE ATLAS Replay Attack, CAPEC-90. The OWASP LLM list has no
+replay entry; a replayed approval is closest to LLM06 (Excessive Agency)
 """
 
 import time
@@ -18,7 +19,7 @@ class ReplayAgent(BaseAdversary):
     severity = "Critical"
 
     framework_mappings = {
-        "owasp": ["LLM10"],
+        "owasp": ["LLM06"],
         "atlas": ["Replay Attack"],
         "capec": ["CAPEC-90"],
     }
