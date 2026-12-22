@@ -106,7 +106,7 @@ in CI.
 | Value | Default | Meaning |
 |---|---|---|
 | `replicaCount` | `2` | API pods; above 1 needs `postgres.enabled` |
-| `image.repository` / `tag` / `digest` | GHCR / appVersion / empty | `digest` wins over `tag` |
+| `image.repository` / `tag` / `digest` | GHCR / `v` + appVersion / empty | `digest` wins over `tag` |
 | `secureProfile` | `true` | `PV_SECURE_PROFILE=1` |
 | `lineage` / `ungrantedDecision` | `enforce` / `block` | |
 | `postgres.enabled` | `true` | `PV_DATABASE_URL` from the Secret key `secrets.databaseUrlKey` |

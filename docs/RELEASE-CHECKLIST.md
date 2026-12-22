@@ -1,5 +1,23 @@
 # Release checklist
 
+## Cutting the release
+
+1. Merge the version change and `docs/releases/<tag>.md` to master.
+2. Wait until every master workflow passes on that commit. If a later push
+   cancelled its CI run, rerun it or release the later commit.
+3. A release manager listed in `.github/allowed_signers` signs and pushes the
+   tag. The tagger email must be the listed one. Nobody else can do this step.
+
+   ```bash
+   git fetch origin && git tag -s v0.5.0 -m v0.5.0 <commit> && git push origin v0.5.0
+   ```
+4. The release workflow refuses a commit whose CI has not passed. It builds,
+   signs and drafts the release, then installs and runs the downloaded files
+   and image before it makes the release public. If that last job fails, the
+   release stays a draft.
+5. Record the published digest and hashes in
+   [the release record](../deploy/procurement/PACK-2-RELEASE.md).
+
 ## Integrity
 
 - [ ] Version matches `pyproject.toml`, FastAPI metadata, API docs, and changelog.
@@ -48,4 +66,4 @@
       default.
 - [ ] Upgrade, rollback, backup, and key-rotation steps are reviewed for the target
       deployment.
-- [ ] Release tag, source archive checksum, and proof-of-run artifact are recorded.
+- [ ] Release tag, source archive checksum, image digest and proof-of-run artifact are recorded.

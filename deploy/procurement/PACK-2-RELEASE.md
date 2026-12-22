@@ -34,7 +34,7 @@ Compare all downloaded hashes above using `sha256sum "$TAG"/*` before accepting 
 
 ## Unreleased changes since v0.4.0
 
-Later revisions add a cross-organisation HTTP demonstration, console corrections, image dependency and inventory checks, and the approval pilot. [CI](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50628967632) recorded [278748f](https://github.com/LOLA0786/privatevault-agent-dna/tree/278748f6ec09932578a86f158774d635ec7c3cf3) among them. The chart's appVersion and the package version still read `0.4.0`. Neither identifies an image for unreleased source.
+Later revisions add a cross-organisation HTTP demonstration, console corrections, image dependency and inventory checks, and the approval pilot. [CI](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50628967632) recorded [278748f](https://github.com/LOLA0786/privatevault-agent-dna/tree/278748f6ec09932578a86f158774d635ec7c3cf3) among them. The chart's appVersion and the package version read `0.5.0`. They do not identify a published image until the v0.5.0 release exists. The [draft notes](../../docs/releases/v0.5.0.md) list its limits.
 
 The [Dockerfile](../../Dockerfile) uses a digest-pinned base and hashed requirements for the default build. [CI](../../.github/workflows/ci.yml) runs checks including dependency audit. The [tag workflow](../../.github/workflows/release.yml) declares a wheel dependency CycloneDX SBOM, an SPDX image SBOM for the pushed digest, Sigstore attestations and cosign verification. These describe a build process. A custom image needs fresh evidence. The human portal runs from a source checkout and is excluded from the standard wheel and image.
 

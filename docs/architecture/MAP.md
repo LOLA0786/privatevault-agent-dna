@@ -33,7 +33,7 @@ flowchart LR
   n24["examples<br/>36 modules"]
   n25["experimental<br/>62 modules"]
   n26["rust/pv_runtime (PyO3)"]
-  n27["tools<br/>49 modules"]
+  n27["tools<br/>50 modules"]
   n0 -.->|1| n3
   n0 -->|5| n5
   n0 -->|1| n6
@@ -110,7 +110,7 @@ flowchart LR
 |---|---:|---:|
 | `agent_dna (core modules)` | 108 |
 | `experimental` | 62 |
-| `tools` | 49 |
+| `tools` | 50 |
 | `examples` | 36 |
 | `agent_dna/gateway` | 16 |
 | `agent_dna/multi_agent` | 16 |

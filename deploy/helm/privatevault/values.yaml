@@ -9,7 +9,7 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/lola0786/privatevault-agent-dna
-  # Defaults to the chart's appVersion.
+  # Defaults to the release tag of the chart's appVersion, such as v0.5.0.
   tag: ""
   # Pin an exact image: sha256:<64 hex>. Takes precedence over tag.
   digest: ""

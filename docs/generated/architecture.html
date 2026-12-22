@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4389">
+<body data-pytest-collected="4404">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-22T04:36:52Z",
-  "generatorSeconds": 5.14,
+  "generatedAt": "2026-12-22T04:37:07Z",
+  "generatorSeconds": 4.77,
   "pytest": {
-    "collected": 4389,
+    "collected": 4404,
     "ok": true,
-    "lastLine": "4389 tests collected in 3.44s",
-    "collectSeconds": 3.44
+    "lastLine": "4404 tests collected in 3.14s",
+    "collectSeconds": 3.14
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2927,
-  "testFiles": 370,
+  "astTestNames": 2935,
+  "testFiles": 371,
   "modules": 243,
   "zeroImportModules": 53,
   "spineCoverage": {
@@ -775,7 +775,7 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3586,
+    "tests": 3587,
     "files": 245,
     "modules": [
       {
@@ -3242,10 +3242,16 @@ footer {
           "astNames": 6
         },
         {
+          "path": "tests/test_release_smoke.py",
+          "doc": "tools/release_smoke.py passes on an installed wheel and notices a bad one.",
+          "collected": 4,
+          "astNames": 4
+        },
+        {
           "path": "tests/test_release_workflow.py",
           "doc": "A signed release must come from master, signed by a key master lists.",
-          "collected": 8,
-          "astNames": 8
+          "collected": 18,
+          "astNames": 11
         },
         {
           "path": "tests/test_repo_hygiene.py",
@@ -3412,9 +3418,9 @@ footer {
         },
         {
           "path": "tests/test_version_consistency.py",
-          "doc": "Published package, API and API-document versions must stay aligned.",
-          "collected": 1,
-          "astNames": 1
+          "doc": "Published package, API, document and chart versions must stay aligned.",
+          "collected": 2,
+          "astNames": 2
         }
       ]
     },
