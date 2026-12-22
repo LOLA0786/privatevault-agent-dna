@@ -1,6 +1,6 @@
 # 2 · Operating a self-hosted deployment
 
-Use the [install card](PACK-2-INSTALL.md) first. The commands were written against the standard API at commit `278748f`. The optional [human approval pilot](PACK-3-IDENTITY.md) has its own launcher and state. Never put a standard API replica in its traffic pool.
+Use the [install card](PACK-2-INSTALL.md) first. `tests/test_procurement_packs.py` checks the settings, limits, routes and defaults named in these packs against the code. The optional [human approval pilot](PACK-3-IDENTITY.md) has its own launcher and state. Never put a standard API replica in its traffic pool.
 
 ## Persistent single instance
 
@@ -52,7 +52,7 @@ Declare method, transport, destination, resource constraints and parameter schem
 
 ## Helm after the trial
 
-Use Kubernetes 1.27 or later, Helm 3, a network policy capable CNI, a fresh namespace and a dedicated external PostgreSQL database. Select the approved kube context. Store its TLS-verified database URL as a single line without a trailing newline in `$PV_HOME/database-url` with mode 0600. Set `DIGEST` to a verified image digest from [release evidence](PACK-2-RELEASE.md). Verify compatibility with this chart and record the test. Never assume the v0.4.0 image matches later source.
+Use Kubernetes 1.27 or later, Helm 3, a network policy capable CNI, a fresh namespace and a dedicated external PostgreSQL database. Select the approved kube context. Store its TLS-verified database URL as a single line without a trailing newline in `$PV_HOME/database-url` with mode 0600. Set `DIGEST` to a verified image digest from [release evidence](PACK-2-RELEASE.md). Verify compatibility with this chart and record the test. Never assume that an older image matches later source.
 
 ```bash
 set -eu
@@ -95,8 +95,9 @@ Use a supervised secret manager in production. Validate actual Secret and Config
 | Default API | Two replicas on one PostgreSQL service. Pool size 10 per pod. Budget for ≥20 connections plus migration, monitoring, surge and administration. PDB minimum one, topology spread, non-root, read-only root, dropped capabilities, NetworkPolicy. Inspect placement and enforcement in the target cluster. |
 | Sizing | Per-pod request 250m CPU and 256Mi memory, memory limit 512Mi. Starting values only. CI's PostgreSQL values request 50m and 128Mi. No validated load at chart defaults. Measure storage growth with the buyer's actual payload sizes, backup schedule and retention. |
 | Single process | [CI measurement](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50628967632/job/156223190237) on `278748f`. SQLite log in RAM with 103,300 records. 2,000 decisions per variant. With a checkpoint every second, `POST /v1/decide` p50 1.61 ms and p99 2.62 ms. Covers only this endpoint and workload. |
+| Two processes | [One 2-vCPU machine](../../docs/benchmarks/MULTI-INSTANCE.md) ran the load generator, two API processes and PostgreSQL together: 200 requests a second at concurrency 8. It measures that machine, not how the system scales. |
 | HA | [Base CI](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50628967632) covers kind with PostgreSQL. Shared-state correctness differs from multi-host capacity or disaster recovery. No managed cluster, customer ingress, live in-cluster KMS or failover sign-off. |
-| Keys | [Signing backends](../../agent_dna/key_custody.py) include AWS KMS and GCP KMS. Default image includes AWS. Custom Google SDK builds require their own inventory. No Azure Key Vault, Vault Transit or generic PKCS#11 support. Test workload identity and denied permission behaviour in staging. |
+| Keys | [Signing backends](../../agent_dna/key_custody.py) include AWS KMS and GCP KMS. Default image includes AWS. Custom Google SDK builds require their own inventory. No Azure Key Vault or PKCS#11 support. Vault Transit can wrap a stored seed ([envelope custody](../../agent_dna/envelope_custody.py)) but does not sign, so the runtime still holds the key in memory. Test workload identity and denied permission behaviour in staging. |
 | SIEM | Pull the signed archive with an audit-scoped key, verify it, then run `python tools/siem_export.py records.jsonl --format ecs` or `--format cef`. Schedule and deduplicate in buyer tooling. No push connector. The pilot identity stream is a separate file. |
 
 **Staging observation.** Run `.venv/bin/python -m deploy.procurement.observe https://STAGING_HOST --count 300 > host-a.jsonl` from each of two hosts. Use unique output paths. Normal TLS verification is on. Verify hostname, complete certificate chain and renewal path, permitted ingress sources, backend TLS boundary and absence of public access to internal routes. Base mode reads readiness. For a dedicated synthetic deployment preconfigure a narrow `crm.read` grant and baseline, then add `--write-synthetic /private/path/to/test-key --agent operator`. This mode appends decisions. Never run against buyer data. The tool sends at most two sequential requests per second per host and performs no infrastructure changes.

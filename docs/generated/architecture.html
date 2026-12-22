@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4490">
+<body data-pytest-collected="4511">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-22T04:48:57Z",
-  "generatorSeconds": 4.62,
+  "generatedAt": "2026-12-22T04:49:11Z",
+  "generatorSeconds": 4.73,
   "pytest": {
-    "collected": 4490,
+    "collected": 4511,
     "ok": true,
-    "lastLine": "4490 tests collected in 3.03s",
-    "collectSeconds": 3.03
+    "lastLine": "4511 tests collected in 3.11s",
+    "collectSeconds": 3.11
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2976,
-  "testFiles": 378,
+  "astTestNames": 2990,
+  "testFiles": 379,
   "modules": 243,
   "zeroImportModules": 53,
   "spineCoverage": {
@@ -238,13 +238,13 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1324,
-      "files": 91,
+      "tests": 1345,
+      "files": 92,
       "modules": [
         {
           "name": "agent_dna.apikeys",
           "path": "agent_dna/apikeys.py",
-          "testFileImports": 42
+          "testFileImports": 43
         },
         {
           "name": "agent_dna.signer_python",
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3658,
-    "files": 248,
+    "tests": 3679,
+    "files": 249,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -1019,6 +1019,11 @@ footer {
         "testFileImports": 3
       },
       {
+        "name": "agent_dna.key_custody",
+        "path": "agent_dna/key_custody.py",
+        "testFileImports": 3
+      },
+      {
         "name": "agent_dna.mcp_control.allowlist",
         "path": "agent_dna/mcp_control/allowlist.py",
         "testFileImports": 3
@@ -1131,11 +1136,6 @@ footer {
       {
         "name": "agent_dna.identity_registry",
         "path": "agent_dna/identity_registry.py",
-        "testFileImports": 2
-      },
-      {
-        "name": "agent_dna.key_custody",
-        "path": "agent_dna/key_custody.py",
         "testFileImports": 2
       },
       {
@@ -1576,7 +1576,7 @@ footer {
     {
       "name": "agent_dna.apikeys",
       "path": "agent_dna/apikeys.py",
-      "testFileImports": 42
+      "testFileImports": 43
     },
     {
       "name": "agent_dna.decision_recorder",
@@ -1949,6 +1949,11 @@ footer {
       "testFileImports": 3
     },
     {
+      "name": "agent_dna.key_custody",
+      "path": "agent_dna/key_custody.py",
+      "testFileImports": 3
+    },
+    {
       "name": "agent_dna.mcp_control.allowlist",
       "path": "agent_dna/mcp_control/allowlist.py",
       "testFileImports": 3
@@ -2106,11 +2111,6 @@ footer {
     {
       "name": "agent_dna.identity_registry",
       "path": "agent_dna/identity_registry.py",
-      "testFileImports": 2
-    },
-    {
-      "name": "agent_dna.key_custody",
-      "path": "agent_dna/key_custody.py",
       "testFileImports": 2
     },
     {
@@ -5598,6 +5598,22 @@ footer {
           "doc": "The stdio gateway works with the official MCP Python SDK, end to end.",
           "collected": 6,
           "astNames": 6
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.apikeys",
+        "agent_dna.key_custody"
+      ],
+      "files": [
+        {
+          "path": "tests/test_procurement_packs.py",
+          "doc": "The procurement packs say what the code does.",
+          "collected": 21,
+          "astNames": 14
         }
       ]
     },
