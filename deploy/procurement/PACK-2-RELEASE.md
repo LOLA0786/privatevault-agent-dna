@@ -32,11 +32,21 @@ gh attestation verify "$TAG"/*.whl --repo "$REPO"
 
 Compare all downloaded hashes above using `sha256sum "$TAG"/*` before accepting the files. Reject branch-signed dry runs as release artefacts. Keep verifier outputs with the installed digest.
 
-## Unreleased changes since v0.4.0
+## v0.5.0 · prepared, not published
 
-Later revisions add a cross-organisation HTTP demonstration, console corrections, image dependency and inventory checks, and the approval pilot. [CI](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50628967632) recorded [278748f](https://github.com/LOLA0786/privatevault-agent-dna/tree/278748f6ec09932578a86f158774d635ec7c3cf3) among them. The chart's appVersion and the package version read `0.5.0`. They do not identify a published image until the v0.5.0 release exists. The [draft notes](../../docs/releases/v0.5.0.md) list its limits.
+The source reads version `0.5.0`. That does not identify a published image. The [release notes](../../docs/releases/v0.5.0.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.5.0 artefact is approved for a buyer.
 
-The [Dockerfile](../../Dockerfile) uses a digest-pinned base and hashed requirements for the default build. [CI](../../.github/workflows/ci.yml) runs checks including dependency audit. The [tag workflow](../../.github/workflows/release.yml) declares a wheel dependency CycloneDX SBOM, an SPDX image SBOM for the pushed digest, Sigstore attestations and cosign verification. These describe a build process. A custom image needs fresh evidence. The human portal runs from a source checkout and is excluded from the standard wheel and image.
+| Evidence | Recorded value |
+|---|---|
+| Source commit and its passing master CI run | Pending |
+| Image digest, from `image-digest.txt` | Pending |
+| Wheel, source distribution and `SHA256SUMS` hashes | Pending |
+| Wheel inventory `sbom.cdx.json` and image inventory `sbom-image.spdx.json` | Pending |
+| Release job, including the `published` job that installed and ran the downloaded files | Pending |
+
+The [tag workflow](../../.github/workflows/release.yml) refuses a commit without a passing master CI run and keeps the release a draft until the downloaded wheel and image have run. The [Dockerfile](../../Dockerfile) uses a digest-pinned base and hashed requirements for the default build. A custom image needs fresh evidence. The approval desk runs from a source checkout and is not in the wheel or the image.
+
+Changes merged after the v0.5.0 commit are listed under Unreleased in the [changelog](../../CHANGELOG.md). They belong to no release.
 
 ## For each future tag
 

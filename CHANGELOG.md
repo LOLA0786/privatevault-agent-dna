@@ -5,6 +5,16 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Procurement packs checked against the code
+
+- `tests/test_procurement_packs.py` ties the packs' settings, limits, routes,
+  scopes, chart defaults and files to the code, and runs the local trial to
+  compare its output with the install page.
+- Corrected: the packs named one scale measurement where three exist, said
+  that Vault Transit has no role in key custody, and described the approval
+  desk as SQLite only. The pilot scope said that the runtime stores only
+  digests of arguments. A minted permit stores the parameters.
+
 ### Demo: one permit, one environment
 
 - `demos/environment_gate` puts mock staging and production command runners

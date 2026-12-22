@@ -106,7 +106,7 @@ export PV_PEOPLE_DATABASE_URL="$(cat "$PV_HOME/people-database-url")"
 | The identity database is unreachable | Held actions stay held. The desk and SCIM answer 503, so the directory can retry. |
 | A replica stops | Sessions and reviews continue on the others. |
 
-One lock serialises all identity work, so throughput does not grow with replicas. Keep the hosts' clocks within 30 seconds of each other. Not tested: database failover, connection poolers such as PgBouncer, replicas on separate hosts, and this launcher on Kubernetes. The Helm chart does not deploy it.
+One lock serialises all identity work, so throughput does not grow with replicas. Each replica opens up to 8 connections to the identity database, besides the runtime pool. Keep the hosts' clocks within 30 seconds of each other. Not tested: database failover, connection poolers such as PgBouncer, replicas on separate hosts, and this launcher on Kubernetes. The Helm chart does not deploy it.
 
 ## Identity, freshness and lifecycle
 

@@ -21,7 +21,10 @@ agreed false-positive ceiling.
 - **Execution traces** from that workflow (historical or live
   shadow-mode) for behavioral profiling. Format: action stream of
   (agent_id, capability, timestamp, arguments). Raw arguments never
-  leave the customer environment — the runtime stores digests only.
+  leave the customer environment. Decision records store a digest of
+  them. A minted permit stores the action's parameters in the ledger.
+  `PV_REPLAY_FIELDS` keeps the fields it names, and the optional approval
+  desk keeps the action it shows to a checker.
 - **Evidence sources for L0**: whichever enterprise state the pilot
   invariants check (e.g. invoice records, canonical target
   registries, approval-token issuance). Supplied per-request by the
