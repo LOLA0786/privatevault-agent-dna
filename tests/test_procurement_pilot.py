@@ -1,4 +1,8 @@
-"""Real secure runtime, SQLite, local RSA IdP responses and synthetic signed approvals."""
+"""Real secure runtime, local RSA IdP responses and synthetic signed approvals.
+
+Every test of the approval desk runs twice: on SQLite, and on PostgreSQL for
+both the runtime and the identity store when ``TEST_DATABASE_URL`` is set.
+"""
 
 import base64
 import hashlib
@@ -6,6 +10,7 @@ import io
 import json
 import re
 import secrets
+import threading
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
@@ -22,6 +27,7 @@ from deploy.procurement.store import Directory, now
 from deploy.procurement.trial import material
 from tests.approval_world import ApproverWorld
 from tests.decide_binding import decide_json
+from tests.pg_support import requires_pg
 
 ORIGIN = "https://desk.example"
 ISSUER = "https://issuer.example"
@@ -38,20 +44,25 @@ CAP = "crm.read"
 
 
 class Pilot:
-    def __init__(self, path, patch):
+    def __init__(self, path, patch, runtime_url=None, people_url=None):
         self.patch = patch
+        self.people_url = people_url
         self.idp = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.export = SigningKey.generate()
         self.token = secrets.token_urlsafe(32)
         self.keys = material(path / "runtime")
         patch.setenv("PV_ALLOW_NO_AUTH", "0")
-        patch.delenv("PV_DATABASE_URL", raising=False)
+        for name in ("PV_DATABASE_URL", "PV_PEOPLE_DATABASE_URL", "PV_PEOPLE_DB"):
+            patch.delenv(name, raising=False)
         for k, v in self.keys.items():
             patch.setenv(k, v)
+        if people_url:
+            patch.setenv("PV_DATABASE_URL", runtime_url)
+            patch.setenv("PV_PEOPLE_DATABASE_URL", people_url)
         self.checkers = {"a": ApproverWorld(ORG, "a", "key-a")}
         for sub in ("b", "other"):
             self.checkers[sub] = self.checkers["a"].add_approver(sub, "key-" + sub)
-        directory = Directory(path / "identity.db", self.config())
+        directory = Directory(path / "identity.db", self.config(), dsn=people_url)
         self.uids = {}
         self.groups = {}
         with directory.tx() as db:
@@ -70,6 +81,7 @@ class Pilot:
                     db, "Groups", None, "POST", dict(displayName=role, members=members)
                 )
                 self.groups[json.loads(result.body)["id"]] = role
+        directory.close()
         cfg = self.config()
         cfg["bindings"] = {
             sub: dict(uid=uid, person="a" if sub == "other" else sub, principal=sub)
@@ -94,7 +106,8 @@ class Pilot:
 
     def setup(self, path, cfg, policy):
         self.db = path / "identity.db"
-        self.patch.setenv("PV_PEOPLE_DB", str(self.db))
+        if not self.people_url:
+            self.patch.setenv("PV_PEOPLE_DB", str(self.db))
         files = {
             "PV_PEOPLE_CONFIG": cfg,
             "PV_OPERATIONS_FILE": {
@@ -235,10 +248,15 @@ class Pilot:
         )
 
 
-@pytest.fixture
-def desk(tmp_path, monkeypatch):
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=requires_pg)])
+def desk(request, tmp_path, monkeypatch):
     tmp_path.chmod(0o700)
-    p = Pilot(tmp_path, monkeypatch)
+    urls = (
+        [request.getfixturevalue(name) for name in ("dsn", "second_dsn")]
+        if request.param == "postgres"
+        else []
+    )
+    p = Pilot(tmp_path, monkeypatch, *urls)
     with TestClient(runtime.app, base_url=ORIGIN, follow_redirects=False) as client:
         p.c = client
         yield p
@@ -330,6 +348,56 @@ def test_okta_group_rename_keeps_roles(desk):
     assert p.c.get("/people/").status_code == 200
     rename["value"]["id"] = "another-group"
     p.provision("PATCH", "Groups/" + gid, {"Operations": [rename]}, 400)
+
+
+def test_okta_shaped_lifecycle(desk):
+    """The order and shape of requests Okta documents for a SCIM app: look the
+    user up, create, read back, update, deactivate, reactivate. Written from
+    the documentation, not captured from a tenant."""
+    p = desk
+    query = 'Users?filter=userName eq "new@corp.example"&startIndex=1&count=100'
+    assert p.provision("GET", query)["totalResults"] == 0
+    user = {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "userName": "new@corp.example",
+        "name": {"givenName": "New", "familyName": "User"},
+        "emails": [{"primary": True, "value": "new@corp.example", "type": "work"}],
+        "displayName": "New User",
+        "locale": "en-US",
+        "externalId": "00u1",
+        "groups": [],
+        "password": "not-to-be-kept",
+        "active": True,
+    }
+    created = p.provision("POST", "Users", user, 201)
+    path = "Users/" + created["id"]
+    assert created["active"] is True and created["externalId"] == "00u1"
+    assert "not-to-be-kept" not in json.dumps(p.provision("GET", path))
+    p.provision("POST", "Users", user, 409)
+    assert p.provision("GET", query.replace("new@", "NEW@"))["totalResults"] == 1
+    p.provision("PUT", path, user | {"displayName": "Renamed"})
+
+    def active(value):
+        operation = {"op": "replace", "value": {"active": value}}
+        return p.provision("PATCH", path, {"Operations": [operation]})["active"]
+
+    assert active(False) is False
+    assert active(True) is True
+    assert p.provision("GET", path)["displayName"] == "Renamed"
+    p.provision("DELETE", path, status=204)
+    p.provision("GET", path, status=404)
+
+
+def test_the_okta_plan_claims_no_live_result_without_evidence():
+    """A live result needs an evidence link; the page's status must agree."""
+    from pathlib import Path
+
+    plan = Path(runtime.__file__).with_name("OKTA-TEST-PLAN.md").read_text()
+    cases = re.findall(r"^\| ([A-Z]\d) \|.*\| ([^|]+) \|$", plan, re.MULTILINE)
+    assert len(cases) == 13
+    run = [(case, result) for case, result in cases if result != "Not run"]
+    assert all("](" in result for _, result in run), run
+    assert ("**Live status: not run.**" in plan) is (not run)
 
 
 def test_state_role_csrf_and_reauthentication(desk):
@@ -439,12 +507,10 @@ def test_observer_records_staging_controls(desk):
     assert not observe(desk.c, 1, "operator", desk.keys["PV_OPERATOR_KEY"])
 
 
-def test_identity_recovery_invalidates_all_live_authority(desk, tmp_path):
-    import sqlite3
-
+def test_identity_recovery_invalidates_all_live_authority(desk, tmp_path, request):
     from agent_dna.authority_v01 import encode_public_key
-    from agent_dna.backup import backup_sqlite, restore
-    from deploy.procurement.recover import quarantine
+    from agent_dna.backup import backup_postgres, backup_sqlite, restore
+    from deploy.procurement.recover import quarantine, quarantine_database
 
     desk.approve("a")
     seed = SigningKey.generate()
@@ -452,33 +518,164 @@ def test_identity_recovery_invalidates_all_live_authority(desk, tmp_path):
     key.write_bytes(bytes(seed))
     key.chmod(0o600)
     snapshot = tmp_path / "snapshot"
-    backup_sqlite(desk.db, snapshot, signing_key=str(key))
-    target = tmp_path / "restored.db"
-    result = restore(snapshot, sqlite_path=target, public_key=encode_public_key(seed))
+    pin = encode_public_key(seed)
+    if desk.people_url:
+        target = request.getfixturevalue("third_dsn")
+        backup_postgres(desk.people_url, snapshot, signing_key=str(key))
+        result = restore(snapshot, database_url=target, public_key=pin)
+        quarantine_database(target)
+        restored = Directory(None, live_config(desk), dsn=target)
+    else:
+        target = tmp_path / "restored.db"
+        backup_sqlite(desk.db, snapshot, signing_key=str(key))
+        result = restore(snapshot, sqlite_path=target, public_key=pin)
+        quarantine(target)
+        restored = Directory(target, live_config(desk))
     assert result["verified"] and result["origin_verified"]
-    quarantine(target)
-    with sqlite3.connect(target) as db:
+    with restored.tx() as db:
         assert not db.execute(
             "SELECT 1 FROM directory WHERE kind='Users' AND active=1"
         ).fetchone()
         for table in ("members", "sessions", "flows", "reviews"):
             assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
         assert db.execute("SELECT count(*) FROM events").fetchone()[0] > 0
+    restored.close()
     assert desk.c.get("/people/").status_code == 200
+
+
+def live_config(desk):
+    return json.loads((desk.db.parent / "PV_PEOPLE_CONFIG.json").read_text())
 
 
 def test_secure_gate_holds_on_identity_store_outage(desk, tmp_path, monkeypatch):
     p = desk
     a, b = p.approve("a"), p.approve("b")
     engine = runtime.server.state["engine"]
-    core = getattr(engine, "engine", engine)
-    monkeypatch.setattr(
-        core.approvals.store, "path", tmp_path / "missing" / "people.db"
-    )
+    store = getattr(engine, "engine", engine).approvals.store
+    if p.people_url:
+        store.server.pool.close()
+    else:
+        monkeypatch.setattr(store, "path", tmp_path / "missing" / "people.db")
     result = p.decide(a, b)
     assert (
         result.status_code == 202 and "Unable to confirm human approval" in result.text
     )
+    # A directory change is refused with a retryable status, never dropped.
+    p.provision("GET", "Users", status=503)
+    assert p.c.get("/people/").status_code == 503
+
+
+def test_a_refused_change_leaves_no_gap_in_the_events(desk):
+    p = desk
+    name = {"userName": "A"}  # differs from "a" only in case
+    p.provision("POST", "Users", name, 409)
+    p.provision("PUT", "Users/" + p.uids["b"], name, 409)
+    p.provision("POST", "Users", {"userName": "bad\0name"}, 400)
+    p.provision("POST", "Users", {"userName": "new"}, 201)
+    p.login("audit")
+    bundle = p.post("export", 200).content
+    pins = bytes(p.export.verify_key).hex(), p.keys["PV_TRUSTED_PUBLIC_KEYS"]
+    assert verify(io.BytesIO(bundle), *pins) > 5
+
+
+def test_a_directory_change_waits_for_an_approval_in_progress(desk, monkeypatch):
+    """The role check and the approval it releases are one step: a second
+    replica's deactivation cannot land between them."""
+    p = desk
+    a, b = p.approve("a"), p.approve("b")
+    engine = runtime.server.state["engine"]
+    bridge = getattr(engine, "engine", engine).approvals.bridge
+    consider = bridge.consider
+    replica = Directory(p.db, live_config(p), dsn=p.people_url)
+    finished = threading.Event()
+
+    def deactivate():
+        data = {"Operations": [{"op": "replace", "path": "active", "value": False}]}
+        with replica.tx() as db:
+            scim.mutate(db, "Users", p.uids["b"], "PATCH", data)
+        finished.set()
+
+    change = threading.Thread(target=deactivate)
+
+    def slow(approval, **kwargs):
+        change.start()
+        assert not finished.wait(0.7), "the directory changed under the check"
+        return consider(approval, **kwargs)
+
+    monkeypatch.setattr(bridge, "consider", slow)
+    try:
+        assert p.decide(a, b).status_code == 200
+        change.join(timeout=10)
+        assert finished.is_set()
+        with replica.tx() as db:
+            rows = db.execute("SELECT data FROM events ORDER BY seq").fetchall()
+    finally:
+        replica.close()
+    last = [json.loads(row[0])["event"] for row in rows][-3:]
+    assert last == ["bridge_result", "revoked", "updated"]
+
+
+def test_a_replica_with_an_old_configuration_stops_deciding(desk):
+    p = desk
+    a, b = p.approve("a"), p.approve("b")
+    cfg = live_config(p)
+    del cfg["bindings"]["b"]
+    newer = Directory(p.db, cfg, dsn=p.people_url)  # a second replica starts
+    try:
+        assert p.decide(a, b).status_code == 202
+        assert p.c.get("/people/").status_code == 503
+        p.provision("GET", "Users", status=503)
+        with newer.tx() as db:
+            assert not db.execute("SELECT 1 FROM reviews").fetchone()
+    finally:
+        newer.close()
+
+
+@pytest.mark.parametrize(
+    "settings, message",
+    [
+        ({"PV_DATABASE_URL": "postgresql://h/a"}, "together, or neither"),
+        ({"PV_PEOPLE_DATABASE_URL": "postgresql://h/a"}, "together, or neither"),
+        (
+            {
+                "PV_DATABASE_URL": "postgresql://h/a",
+                "PV_PEOPLE_DATABASE_URL": "postgresql://h/b",
+                "PV_PEOPLE_DB": "/x",
+            },
+            "not both",
+        ),
+        (
+            {
+                "PV_DATABASE_URL": "postgresql://u@h/a",
+                "PV_PEOPLE_DATABASE_URL": "postgresql://v@h:5432/a?sslmode=disable",
+            },
+            "separate identity database",
+        ),
+    ],
+)
+def test_mixed_or_shared_databases_are_refused(monkeypatch, settings, message):
+    for name in ("PV_DATABASE_URL", "PV_PEOPLE_DATABASE_URL", "PV_PEOPLE_DB"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=message):
+        runtime.open_store({})
+
+
+@requires_pg
+def test_an_aliased_runtime_database_is_refused(tmp_path, monkeypatch, dsn):
+    tmp_path.chmod(0o700)
+    # localhost and 127.0.0.1 are one server under two names.
+    alias = dsn.replace("localhost", "127.0.0.1")
+    if alias == dsn:
+        alias = dsn.replace("127.0.0.1", "localhost")
+    assert alias != dsn
+    Pilot(tmp_path, monkeypatch, dsn, alias)
+    with (
+        pytest.raises(ValueError, match="separate identity database"),
+        TestClient(runtime.app, base_url=ORIGIN),
+    ):
+        pass
 
 
 def test_signed_identity_export_includes_approval_and_revocation(desk):

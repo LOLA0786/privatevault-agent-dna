@@ -10,7 +10,12 @@ rather than leave it ambiguous.
 ## Human identity pilot limits
 
 The [approval desk](../deploy/procurement/PACK-3-IDENTITY.md) is a separate
-single-worker source deployment. It relies on an operator-maintained person
+deployment that runs from source: one worker on SQLite, or several replicas on
+PostgreSQL. Two replicas are tested as local processes on one PostgreSQL server
+(`tests/multi_instance/test_identity_replicas.py`). **We do not claim** that it
+has run on Kubernetes, across hosts, through a database failover or against a
+live Okta tenant; the [Okta test plan](../deploy/procurement/OKTA-TEST-PLAN.md)
+has no live results yet. It relies on an operator-maintained person
 mapping and successful delivery of directory changes. It cannot prove that a
 person has no unlinked accounts, cancel previously issued permits or protect
 a request sent to a different runtime. No certified SSO, SCIM interoperability,
@@ -59,7 +64,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4404+ automated tests, run in CI on every commit
+- 4444+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).

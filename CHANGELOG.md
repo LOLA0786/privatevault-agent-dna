@@ -5,6 +5,25 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The approval desk runs on PostgreSQL with several replicas (source only)
+
+- Identities, sessions and reviews can live in a PostgreSQL database of their
+  own (`PV_PEOPLE_DATABASE_URL`), next to a runtime on PostgreSQL. One lock
+  makes the role check, the approval it releases and any directory change one
+  step across replicas. SQLite on one host is unchanged.
+  `tests/multi_instance/test_identity_replicas.py::test_racing_replicas_release_one_action`,
+  `::test_deactivation_race_never_releases_after_the_revocation`,
+  `tests/test_procurement_pilot.py::test_a_directory_change_waits_for_an_approval_in_progress`.
+- A replica whose identity configuration is no longer the current one refuses
+  to decide. `tests/test_procurement_pilot.py::test_a_replica_with_an_old_configuration_stops_deciding`.
+- An identity store outage answers SCIM with 503, which a directory retries,
+  instead of a server error.
+  `tests/test_procurement_pilot.py::test_secure_gate_holds_on_identity_store_outage`.
+- An Okta test plan covers sign-in, provisioning and deactivation, with the
+  local test for each case. No live tenant has been tested.
+  `tests/test_procurement_pilot.py::test_okta_shaped_lifecycle`,
+  `::test_the_okta_plan_claims_no_live_result_without_evidence`.
+
 ## 0.5.0
 
 ### Release gates

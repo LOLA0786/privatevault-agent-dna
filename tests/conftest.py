@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -70,8 +71,8 @@ def _with_db(url: str, dbname: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, f"/{dbname}", parts.query, ""))
 
 
-@pytest.fixture
-def dsn():
+@contextmanager
+def _database():
     import psycopg
 
     name = f"pvtest_{uuid.uuid4().hex[:12]}"
@@ -82,3 +83,21 @@ def dsn():
     finally:
         with psycopg.connect(_PG_ADMIN_URL, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture
+def dsn():
+    with _database() as url:
+        yield url
+
+
+@pytest.fixture
+def second_dsn():
+    with _database() as url:
+        yield url
+
+
+@pytest.fixture
+def third_dsn():
+    with _database() as url:
+        yield url
