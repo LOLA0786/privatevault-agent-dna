@@ -5,6 +5,13 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Replicas can start together on a new PostgreSQL database
+
+- The quorum ledger created its table without the schema lock that the other
+  ledgers take. Two replicas starting at the same moment on a new database
+  could collide, and one failed to start.
+  `tests/multi_agent_security/test_nonce_ledger_startup.py::test_replicas_starting_together_all_create_the_ledger`.
+
 ### README claims
 
 - The treasury demo is described as a recorded, simulated run with a mock

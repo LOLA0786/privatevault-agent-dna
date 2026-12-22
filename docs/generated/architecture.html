@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4388">
+<body data-pytest-collected="4389">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-22T04:36:38Z",
-  "generatorSeconds": 4.91,
+  "generatedAt": "2026-12-22T04:36:52Z",
+  "generatorSeconds": 5.14,
   "pytest": {
-    "collected": 4388,
+    "collected": 4389,
     "ok": true,
-    "lastLine": "4388 tests collected in 3.28s",
-    "collectSeconds": 3.28
+    "lastLine": "4389 tests collected in 3.44s",
+    "collectSeconds": 3.44
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2926,
-  "testFiles": 369,
+  "astTestNames": 2927,
+  "testFiles": 370,
   "modules": 243,
   "zeroImportModules": 53,
   "spineCoverage": {
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3585,
-    "files": 244,
+    "tests": 3586,
+    "files": 245,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -1039,6 +1039,11 @@ footer {
         "testFileImports": 3
       },
       {
+        "name": "agent_dna.multi_agent_security.nonce_ledger",
+        "path": "agent_dna/multi_agent_security/nonce_ledger.py",
+        "testFileImports": 3
+      },
+      {
         "name": "agent_dna.multi_org_policy",
         "path": "agent_dna/multi_org_policy.py",
         "testFileImports": 3
@@ -1156,11 +1161,6 @@ footer {
       {
         "name": "agent_dna.mcp_control.report",
         "path": "agent_dna/mcp_control/report.py",
-        "testFileImports": 2
-      },
-      {
-        "name": "agent_dna.multi_agent_security.nonce_ledger",
-        "path": "agent_dna/multi_agent_security/nonce_ledger.py",
         "testFileImports": 2
       },
       {
@@ -1974,6 +1974,11 @@ footer {
       "testFileImports": 3
     },
     {
+      "name": "agent_dna.multi_agent_security.nonce_ledger",
+      "path": "agent_dna/multi_agent_security/nonce_ledger.py",
+      "testFileImports": 3
+    },
+    {
       "name": "agent_dna.multi_org_policy",
       "path": "agent_dna/multi_org_policy.py",
       "testFileImports": 3
@@ -2136,11 +2141,6 @@ footer {
     {
       "name": "agent_dna.mcp_control.report",
       "path": "agent_dna/mcp_control/report.py",
-      "testFileImports": 2
-    },
-    {
-      "name": "agent_dna.multi_agent_security.nonce_ledger",
-      "path": "agent_dna/multi_agent_security/nonce_ledger.py",
       "testFileImports": 2
     },
     {
@@ -7607,6 +7607,21 @@ footer {
           "doc": "Replay PrivateVault's AAT -02 vectors (vectors/aat02/pv-delegation-2.json)",
           "collected": 5,
           "astNames": 5
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.multi_agent_security.nonce_ledger"
+      ],
+      "files": [
+        {
+          "path": "tests/multi_agent_security/test_nonce_ledger_startup.py",
+          "doc": "Replicas that start together on a new database all start.",
+          "collected": 1,
+          "astNames": 1
         }
       ]
     },
