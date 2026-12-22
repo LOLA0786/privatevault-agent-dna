@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4465">
+<body data-pytest-collected="4485">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-22T04:44:48Z",
-  "generatorSeconds": 4.39,
+  "generatedAt": "2026-12-22T04:48:43Z",
+  "generatorSeconds": 4.75,
   "pytest": {
-    "collected": 4465,
+    "collected": 4485,
     "ok": true,
-    "lastLine": "4465 tests collected in 2.95s",
-    "collectSeconds": 2.95
+    "lastLine": "4485 tests collected in 3.08s",
+    "collectSeconds": 3.08
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2962,
-  "testFiles": 376,
+  "astTestNames": 2972,
+  "testFiles": 377,
   "modules": 243,
   "zeroImportModules": 53,
   "spineCoverage": {
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3638,
-    "files": 247,
+    "tests": 3658,
+    "files": 248,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -864,13 +864,13 @@ footer {
         "testFileImports": 8
       },
       {
-        "name": "agent_dna.consensus",
-        "path": "agent_dna/consensus/__init__.py",
-        "testFileImports": 7
-      },
-      {
         "name": "agent_dna.quickstart",
         "path": "agent_dna/quickstart/__init__.py",
+        "testFileImports": 8
+      },
+      {
+        "name": "agent_dna.consensus",
+        "path": "agent_dna/consensus/__init__.py",
         "testFileImports": 7
       },
       {
@@ -1194,6 +1194,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.quickstart.approvals",
+        "path": "agent_dna/quickstart/approvals.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.quickstart.sandbox",
         "path": "agent_dna/quickstart/sandbox.py",
         "testFileImports": 2
@@ -1351,11 +1356,6 @@ footer {
       {
         "name": "agent_dna.pq_custody",
         "path": "agent_dna/pq_custody.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.quickstart.approvals",
-        "path": "agent_dna/quickstart/approvals.py",
         "testFileImports": 1
       },
       {
@@ -1699,6 +1699,11 @@ footer {
       "testFileImports": 8
     },
     {
+      "name": "agent_dna.quickstart",
+      "path": "agent_dna/quickstart/__init__.py",
+      "testFileImports": 8
+    },
+    {
       "name": "agent_dna.consensus",
       "path": "agent_dna/consensus/__init__.py",
       "testFileImports": 7
@@ -1706,11 +1711,6 @@ footer {
     {
       "name": "agent_dna.gateway.errors",
       "path": "agent_dna/gateway/errors.py",
-      "testFileImports": 7
-    },
-    {
-      "name": "agent_dna.quickstart",
-      "path": "agent_dna/quickstart/__init__.py",
       "testFileImports": 7
     },
     {
@@ -2174,6 +2174,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.quickstart.approvals",
+      "path": "agent_dna/quickstart/approvals.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.quickstart.sandbox",
       "path": "agent_dna/quickstart/sandbox.py",
       "testFileImports": 2
@@ -2436,11 +2441,6 @@ footer {
     {
       "name": "agent_dna.pq_custody",
       "path": "agent_dna/pq_custody.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.quickstart.approvals",
-      "path": "agent_dna/quickstart/approvals.py",
       "testFileImports": 1
     },
     {
@@ -7869,6 +7869,22 @@ footer {
           "doc": "tools/init_secure_profile.py: the secure profile starts from one command.",
           "collected": 6,
           "astNames": 6
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.quickstart",
+        "agent_dna.quickstart.approvals"
+      ],
+      "files": [
+        {
+          "path": "tests/test_mcp_refund_example.py",
+          "doc": "examples/mcp_refund: an approval covers one exact call, once, for 5 minutes.",
+          "collected": 20,
+          "astNames": 10
         }
       ]
     },

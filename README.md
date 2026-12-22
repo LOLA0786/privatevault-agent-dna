@@ -91,6 +91,8 @@ claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault
 - **Supply-chain launch control:** Validates disk file hashes against approved pins (`pv pin`, ADR 0060) or signed allowlists (ADR 0059).
 - **Process isolation:** Strips `NODE_OPTIONS`, `PYTHONPATH`, `LD_PRELOAD`, and ambient shell secrets from the child process environment.
 
+Writing the MCP server yourself? [examples/mcp_refund](examples/mcp_refund/README.md) pays only a refund that a person approved, with exactly those arguments, once. Its payment provider is a mock.
+
 ***
 
 ## Local server quickstart
@@ -99,7 +101,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 4465+ tests
+uv run python -m pytest -q             # 4485+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 
