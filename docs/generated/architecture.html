@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4404">
+<body data-pytest-collected="4444">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-22T04:37:07Z",
-  "generatorSeconds": 4.77,
+  "generatedAt": "2026-12-22T04:44:35Z",
+  "generatorSeconds": 4.35,
   "pytest": {
-    "collected": 4404,
+    "collected": 4444,
     "ok": true,
-    "lastLine": "4404 tests collected in 3.14s",
-    "collectSeconds": 3.14
+    "lastLine": "4444 tests collected in 2.94s",
+    "collectSeconds": 2.94
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 2935,
-  "testFiles": 371,
+  "astTestNames": 2948,
+  "testFiles": 373,
   "modules": 243,
   "zeroImportModules": 53,
   "spineCoverage": {
@@ -430,7 +430,7 @@ footer {
     },
     {
       "id": "approval",
-      "tests": 245,
+      "tests": 279,
       "files": 13,
       "modules": [
         {
@@ -581,7 +581,7 @@ footer {
     },
     {
       "id": "permit mint",
-      "tests": 918,
+      "tests": 952,
       "files": 66,
       "modules": [
         {
@@ -775,7 +775,7 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3587,
+    "tests": 3622,
     "files": 245,
     "modules": [
       {
@@ -2942,6 +2942,18 @@ footer {
           "astNames": 0
         },
         {
+          "path": "tests/multi_instance/identity_replica.py",
+          "doc": "One approval desk replica for tests: the real launcher, a local IdP.",
+          "collected": 0,
+          "astNames": 0
+        },
+        {
+          "path": "tests/multi_instance/test_identity_replicas.py",
+          "doc": "Two approval desk processes, one PostgreSQL for each store.",
+          "collected": 5,
+          "astNames": 5
+        },
+        {
           "path": "tests/multi_instance/test_two_processes.py",
           "doc": "Two real API processes, one PostgreSQL: the guarantees hold across them.",
           "collected": 6,
@@ -3419,8 +3431,8 @@ footer {
         {
           "path": "tests/test_version_consistency.py",
           "doc": "Published package, API, document and chart versions must stay aligned.",
-          "collected": 2,
-          "astNames": 2
+          "collected": 3,
+          "astNames": 3
         }
       ]
     },
@@ -5688,9 +5700,9 @@ footer {
       "files": [
         {
           "path": "tests/test_procurement_pilot.py",
-          "doc": "Real secure runtime, SQLite, local RSA IdP responses and synthetic signed approvals.",
-          "collected": 21,
-          "astNames": 17
+          "doc": "Real secure runtime, local RSA IdP responses and synthetic signed approvals.",
+          "collected": 55,
+          "astNames": 24
         }
       ]
     },
@@ -8036,6 +8048,15 @@ footer {
       "collected": 77
     },
     {
+      "path": "tests/test_procurement_pilot.py",
+      "doc": "Real secure runtime, local RSA IdP responses and synthetic signed approvals.",
+      "stages": [
+        "approval",
+        "permit mint"
+      ],
+      "collected": 55
+    },
+    {
       "path": "tests/test_url_guard.py",
       "doc": "Network URL arguments that are internal addresses are denied.",
       "stages": [
@@ -8262,15 +8283,6 @@ footer {
         "anomaly"
       ],
       "collected": 22
-    },
-    {
-      "path": "tests/test_procurement_pilot.py",
-      "doc": "Real secure runtime, SQLite, local RSA IdP responses and synthetic signed approvals.",
-      "stages": [
-        "approval",
-        "permit mint"
-      ],
-      "collected": 21
     },
     {
       "path": "tests/gateway/test_framing.py",

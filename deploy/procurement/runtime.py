@@ -1,4 +1,9 @@
-"""Dedicated single-worker ASGI launcher, run from a source checkout."""
+"""Dedicated ASGI launcher, run from a source checkout.
+
+One worker with SQLite, or several replicas when both the runtime and the
+identity store are on PostgreSQL (``PV_DATABASE_URL`` and
+``PV_PEOPLE_DATABASE_URL``, two separate databases).
+"""
 
 import json
 import os
@@ -57,17 +62,50 @@ async def lifespan(app):
     if (
         os.getenv("PV_SECURE_PROFILE") != "1"
         or os.getenv("PV_ALLOW_NO_AUTH", "0") != "0"
-        or os.getenv("PV_DATABASE_URL")
     ):
-        raise ValueError(
-            "Pilot requires the authenticated secure single-node SQLite profile"
-        )
+        raise ValueError("Pilot requires the authenticated secure profile")
     cfg = json.loads(Path(os.environ["PV_PEOPLE_CONFIG"]).read_text())
+    store = open_store(cfg)
+    try:
+        async with serving(app, cfg, store):
+            yield
+    finally:
+        store.close()
+
+
+def open_store(cfg):
+    """Both stores on SQLite, or both on PostgreSQL. Never a mix: replicas
+    that share approvals but not identities would each check their own."""
+    people, runtime = (
+        os.getenv(name) for name in ("PV_PEOPLE_DATABASE_URL", "PV_DATABASE_URL")
+    )
+    if bool(people) != bool(runtime):
+        raise ValueError(
+            "Set PV_DATABASE_URL and PV_PEOPLE_DATABASE_URL together, or neither"
+        )
+    if people:
+        from .pg import same_database
+
+        if os.getenv("PV_PEOPLE_DB"):
+            raise ValueError("Set PV_PEOPLE_DB or PV_PEOPLE_DATABASE_URL, not both")
+        if same_database(people, runtime):
+            raise ValueError("Use a separate identity database")
+        return Directory(None, cfg, dsn=people)
     path = Path(os.environ["PV_PEOPLE_DB"])
     if path.resolve() == Path(os.environ["PV_DB_PATH"]).resolve():
         raise ValueError("Use a separate identity database")
-    store = Directory(path, cfg)
+    return Directory(path, cfg)
+
+
+@asynccontextmanager
+async def serving(app, cfg, store):
     async with server.app.router.lifespan_context(server.app):
+        # Two connection strings can name one database through an alias.
+        if store.server is not None:
+            from .pg import holds_runtime
+
+            if holds_runtime(store.server):
+                raise ValueError("Use a separate identity database")
         app.state.portal = install(
             cfg,
             store,

@@ -38,7 +38,8 @@ ROLES = {"maker", "checker", "admin", "auditor"}
 IDLE = 600
 SESSION = 1800
 FRESH = 120
-# The identity provider's clock may run slightly ahead of or behind ours.
+# The identity provider's clock, or another replica's, may run slightly ahead
+# of or behind ours.
 SKEW = 30
 
 
@@ -60,10 +61,11 @@ def check(ok, status=403, reason="Permission denied"):
 
 
 def event(db, op, **details):
-    db.execute(
-        "INSERT INTO events(data) VALUES (?)",
-        (encode(dict(at=now(), event=op, **details)),),
-    )
+    data = encode(dict(at=now(), event=op, **details))
+    if isinstance(db, sqlite3.Connection):
+        db.execute("INSERT INTO events(data) VALUES (?)", (data,))
+    else:
+        db.add_event(data)
 
 
 def revoke(db, uid, why):
@@ -88,9 +90,14 @@ def https(url):
 
 
 class Directory:
-    def __init__(self, path, config):
-        self.path = Path(path)
+    """The pilot's identity state: a private SQLite file, or a PostgreSQL
+    database shared by every replica when ``dsn`` is given."""
+
+    def __init__(self, path, config, dsn=None):
+        self.path = Path(path) if dsn is None else None
+        self.server = None
         self.config = config
+        self.fingerprint = digest(encode(config))
         for field in ("origin", "issuer", "authorize", "token", "jwks"):
             https(config[field])
         if urlsplit(config["origin"]).path or len(config["client_id"]) < 1:
@@ -101,7 +108,13 @@ class Directory:
             raise ValueError("Use nonnegative integer thresholds")
         self.users: dict[str, dict] = {}
         self._bindings(config)
-        self._open(config)
+        if dsn is None:
+            self._open_file()
+        else:
+            from .pg import Server
+
+            self.server = Server(dsn)
+        self._adopt(config)
 
     def _bindings(self, config):
         principals = set()
@@ -119,31 +132,38 @@ class Directory:
             principals.add(principal.casefold())
             self.users[uid] = dict(binding, sub=sub, iss=config["issuer"])
 
-    def _open(self, config):
+    def _open_file(self):
         if not self.path.is_absolute() or self.path.parent.stat().st_mode & 0o077:
             raise ValueError("Use a private 0700 state directory and absolute path")
         if not self.path.exists():
             self.path.touch(mode=0o600, exist_ok=False)
         if self.path.is_symlink() or self.path.stat().st_mode & 0o077:
             raise ValueError("Use a private local database")
-        with self.tx() as db:
+        with self._raw() as db:
             db.executescript(DDL)
-            db.execute("BEGIN IMMEDIATE")
-            fingerprint = digest(encode(config))
+
+    def _adopt(self, config):
+        """Make this configuration the current one. A changed configuration
+        clears every sign-in and review made under the old one."""
+        with self._raw() as db:
             row = db.execute("SELECT digest FROM config").fetchone()
-            if not row or row[0] != fingerprint:
+            if not row or row[0] != self.fingerprint:
                 for name in ("reviews", "flows", "sessions", "config"):
                     db.execute(f"DELETE FROM {name}")
-                db.execute("INSERT INTO config VALUES (?)", (fingerprint,))
+                db.execute("INSERT INTO config VALUES (?)", (self.fingerprint,))
                 event(
                     db,
                     "configuration",
-                    fingerprint=fingerprint,
+                    fingerprint=self.fingerprint,
                     groups=config["groups"],
                 )
 
     @contextmanager
-    def tx(self):
+    def _raw(self):
+        if self.server is not None:
+            with self.server.tx() as db:
+                yield db
+            return
         db = sqlite3.connect(self.path, timeout=4)
         db.row_factory = sqlite3.Row
         try:
@@ -153,6 +173,23 @@ class Directory:
             db.commit()
         finally:
             db.close()
+
+    @contextmanager
+    def tx(self):
+        with self._raw() as db:
+            # Another replica may have started with newer groups or bindings.
+            # This one must not go on deciding with the old ones.
+            row = db.execute("SELECT digest FROM config").fetchone()
+            check(
+                row and row[0] == self.fingerprint,
+                503,
+                "Identity configuration changed. Restart this replica",
+            )
+            yield db
+
+    def close(self):
+        if self.server is not None:
+            self.server.close()
 
     def role(self, db, uid):
         groups = db.execute(
@@ -168,7 +205,9 @@ class Directory:
         sid = digest(cookie or "")
         s = db.execute("SELECT * FROM sessions WHERE handle=?", (sid,)).fetchone()
         check(
-            s and 0 <= now() - s["last"] < IDLE and 0 <= now() - s["created"] < SESSION,
+            s
+            and -SKEW <= now() - s["last"] < IDLE
+            and -SKEW <= now() - s["created"] < SESSION,
             401,
             "Sign in again",
         )
@@ -218,7 +257,7 @@ class Directory:
         end = int(datetime.fromisoformat(expiry).timestamp())
         db.execute("DELETE FROM reviews WHERE expires<=?", (now(),))
         cur = db.execute(
-            "INSERT OR IGNORE INTO reviews VALUES(?,?,?,?,?,NULL,NULL)",
+            "INSERT INTO reviews VALUES(?,?,?,?,?,NULL,NULL) ON CONFLICT DO NOTHING",
             (
                 verdict.artifact_digest,
                 maker["uid"],

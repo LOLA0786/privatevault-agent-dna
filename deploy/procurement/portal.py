@@ -2,6 +2,8 @@
 
 import html
 import json
+import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -49,7 +51,9 @@ def render(store, s, rows):
             details = html.escape(json.dumps(action, indent=2, sort_keys=True))
             maker = html.escape(store.users[r["maker"]]["principal"])
             capability = html.escape(action["action"])
-            expiry = html.escape(r["deadline"])
+            expiry = (
+                f"{datetime.fromtimestamp(r['expires'], UTC):%Y-%m-%d %H:%M:%S UTC}"
+            )
             content += f"""<article><div><strong>{capability}</strong><time>Expires {expiry}</time></div>
               Requested by {maker}<pre>{details}</pre><small>SIGNED APPROVAL DIGEST</small>
               <code>{html.escape(r["digest"])}</code>"""
@@ -81,6 +85,10 @@ def create(store, bridge, secret, scim_token, signer, audit_key):
     oidc.attach(app, store, secret)
     scim.attach(app, store, scim_token)
 
+    @app.exception_handler(sqlite3.OperationalError)
+    async def unavailable(request, error):
+        return Response("Identity store unavailable", status_code=503)
+
     @app.middleware("http")
     async def headers(request, call_next):
         response = await call_next(request)
@@ -102,7 +110,7 @@ def create(store, bridge, secret, scim_token, signer, audit_key):
             s = store.session(db, request.cookies.get(oidc.COOKIE))
             rows = (
                 db.execute(
-                    "SELECT *, strftime('%Y-%m-%d %H:%M:%S UTC',expires,'unixepoch') AS deadline FROM reviews WHERE checker=? AND approved IS NULL AND expires>? ORDER BY expires LIMIT 50",
+                    "SELECT * FROM reviews WHERE checker=? AND approved IS NULL AND expires>? ORDER BY expires LIMIT 50",
                     (s["uid"], now()),
                 ).fetchall()
                 if s["role"] == "checker"

@@ -1,6 +1,6 @@
 # 3 · Identity and human approval pilot
 
-This source-only option adds a small approval dashboard at `/people/` to one secure SQLite runtime. It is excluded from the standard wheel, Docker image, Helm chart, React console and standalone MCP wrapper. Do not claim general SSO, SCIM conformance, SAML, organisation-wide RBAC or a certified IdP integration. No live tenant has passed acceptance.
+This source-only option adds a small approval dashboard at `/people/` to a secure runtime. It runs as one worker on SQLite, or as several replicas on PostgreSQL. It is excluded from the standard wheel, Docker image, Helm chart, React console and standalone MCP wrapper. Do not claim general SSO, SCIM conformance, SAML, organisation-wide RBAC or a certified IdP integration. No live tenant has passed acceptance. The replicas have run as local processes only, not on Kubernetes.
 
 ## What the pilot enforces
 
@@ -22,7 +22,7 @@ uv sync --locked --extra dev --extra pilot
 .venv/bin/python -m pytest -q tests/test_procurement_pilot.py
 ```
 
-This uses generated RSA tokens with a local stand-in for the IdP's HTTPS responses, the secure API lifespan, real signed approval blocks, an SQLite ledger, HTTP test clients and signed exports. The two-checker fixture deliberately maps two subjects to one person as a negative control. See [fixture](../../tests/test_procurement_pilot.py). No IdP credentials, outbound calls, customer actions or payments are required.
+This uses generated RSA tokens with a local stand-in for the IdP's HTTPS responses, the secure API lifespan, real signed approval blocks, HTTP test clients and signed exports. It uses SQLite. Set `TEST_DATABASE_URL` to a disposable PostgreSQL 16 server to repeat every desk test there, and add `tests/multi_instance/test_identity_replicas.py` for two replicas. The two-checker fixture deliberately maps two subjects to one person as a negative control. See [fixture](../../tests/test_procurement_pilot.py). No IdP credentials, outbound calls, customer actions or payments are required.
 
 ## Connect a test tenant
 
@@ -86,6 +86,28 @@ unset PV_OPERATOR_KEY PV_AUDITOR_KEY
 6. Restart the pilot to load the reviewed file. A configuration fingerprint change clears flows, sessions and pending reviews. New IdP users need an explicit binding before first use. Group names, roles sent by the browser and email claims confer no authority. An unmapped or inactive subject and a subject with conflicting mapped roles cannot sign in. Business roles such as treasury and controller are assigned separately in the standard approval policy.
 7. For a controlled test, the approver's existing signing process produces one block per checker, with `request`, `artifact` and `approver_authority_receipt`. The maker pastes **one block at a time**. The page checks the block before displaying its action. Each checker independently confirms. The client submits the same blocks to the normal bound `POST /v1/decide` as `approval.approvals`. This separate human confirmation never mints, modifies or replaces an approver signature. Keep the signing channel and signer keys independent. Declines leave the hold in place. Use a newly issued block if a fresh review is needed.
 
+## Several replicas on PostgreSQL
+
+Create two databases, one for the runtime and one for identities, each with its own role. Set both URLs with `sslmode=verify-full`, and leave `PV_PEOPLE_DB` unset. The launcher refuses one URL without the other, and refuses to put both stores in one database. Give every replica the same configuration, policy and secret files. Then start this launcher on each host behind the proxy in step 4. Sticky sessions are not needed.
+
+```bash
+unset PV_PEOPLE_DB
+export PV_DATABASE_URL="$(cat "$PV_HOME/runtime-database-url")"
+export PV_PEOPLE_DATABASE_URL="$(cat "$PV_HOME/people-database-url")"
+.venv/bin/python -m uvicorn deploy.procurement.runtime:app \
+  --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+```
+
+| Situation | What happens |
+|---|---|
+| Two replicas use the same approvals at once | One action is released. |
+| A deactivation reaches one replica | It holds on every replica as soon as the SCIM request is answered. An approval check in progress finishes first. |
+| Replicas have different identity configurations | The last one started wins. The others answer 503 and release nothing until they restart with the same file. A change clears sessions and pending reviews. |
+| The identity database is unreachable | Held actions stay held. The desk and SCIM answer 503, so the directory can retry. |
+| A replica stops | Sessions and reviews continue on the others. |
+
+One lock serialises all identity work, so throughput does not grow with replicas. Keep the hosts' clocks within 30 seconds of each other. Not tested: database failover, connection poolers such as PgBouncer, replicas on separate hosts, and this launcher on Kubernetes. The Helm chart does not deploy it.
+
 ## Identity, freshness and lifecycle
 
 - **Login.** Pinned issuer and audience, nonce, browser-bound one-use state, 5-minute login transaction, PKCE S256 and RS256. The client uses `client_secret_basic` or `client_secret_post` as configured. HTTPS only. Wrong issuer, audience, nonce, authorised party, missing authentication time or unknown key fail closed. Token and authentication times may differ from the local clock by up to 30 seconds. No local passwords.
@@ -93,7 +115,7 @@ unset PV_OPERATOR_KEY PV_AUDITOR_KEY
 - **Step-up.** Each `thresholds` key is `action/currency`. The example uses `crm.read/INR` with an illustrative value of 5000 in the operation's integer units. Define units in the operation schema. At or above the threshold, or when the amount, currency or rule is unknown, require authentication in the past 120 seconds at confirmation **and** at use. Relaunch login with `max_age=0` and `prompt=login`. The IdP must enforce MFA. A recent timestamp alone cannot prove MFA.
 - **Session.** Secure, HttpOnly, SameSite=Lax host cookies, hashed opaque session handles, origin and CSRF checks, 10-minute idle and 30-minute absolute limits. Logout removes the local session. Admin revocation also clears reviews. Suspend the user in the directory to prevent a new login.
 - **Provisioning.** The SCIM subset supports GET lists and single resources, POST, PUT, selected PATCH operations and DELETE for Users and Groups. Equality filters on userName/displayName, max 100 results per page, member add/remove/replace, group renames and boolean active updates. A rename may repeat the group's own `id`, as Okta sends it. Any other `id` is refused. Text values such as `"false"` for `active` are refused. No schema discovery, bulk service, nested groups or general filter language. New users default inactive when `active` is omitted. Unsupported requests can fail. Monitor delivery and reconcile IDs.
-- **Revocation.** Deactivation and membership changes invalidate reviews and local sessions. After the local SCIM transaction commits, the next bridge check sees current roles. A remote disable awaiting delivery is invisible. An already committed decision, minted permit or external effect needs its own withdrawal or reconciliation process. Serialize provisioning against the human check and bridge claim on one SQLite host. No cross-database atomicity or multi-replica guarantee.
+- **Revocation.** Deactivation and membership changes invalidate reviews and local sessions. After the local SCIM transaction commits, the next bridge check sees current roles. A remote disable awaiting delivery is invisible. An already committed decision, minted permit or external effect needs its own withdrawal or reconciliation process. Provisioning, the human check and the bridge claim run one at a time, across replicas on PostgreSQL. The identity and runtime databases do not commit together: if the identity commit fails after the runtime claimed the approval, the action stays held and a new approval is needed.
 
 ## Export and recovery
 
@@ -112,9 +134,17 @@ Stop writers. Back up the runtime and `PV_PEOPLE_DB` **separately** with the sig
 .venv/bin/python -m deploy.procurement.recover --quarantine-restored-copy "$FRESH_PEOPLE_DB"
 ```
 
+For PostgreSQL, back up with `--database-url`, restore into a new empty database, and name the variable that holds its URL:
+
+```bash
+.venv/bin/python -m deploy.procurement.recover --quarantine-restored-database FRESH_PEOPLE_DATABASE_URL
+```
+
 This disables users, removes memberships, login flows, sessions and reviews, and preserves identity events. Reconcile the full current directory, reapply subsequent revocations, validate both databases together and reissue pending approvals. Restore the runtime mint cutoff from the **runtime** restore report. A restored identity ledger has no runtime decision chains.
 
 ## Buyer IT acceptance · open
+
+Run the [Okta test plan](OKTA-TEST-PLAN.md) for the first three rows and the deactivation row.
 
 | Trial | Pass condition and attached evidence |
 |---|---|

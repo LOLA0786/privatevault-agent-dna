@@ -118,6 +118,7 @@ def mutate(db, kind, key, method, incoming):
     )
     name = data[ATTR[kind]]
     check(isinstance(name, str) and 0 < len(name) <= 256 and name.strip() == name, 400)
+    check("\0" not in name, 400)
     data.update(id=key, schemas=[CORE + kind[:-1]], meta={"resourceType": kind[:-1]})
     if kind == "Users":
         data.setdefault("active", previous["active"] if previous else False)
@@ -128,7 +129,7 @@ def mutate(db, kind, key, method, incoming):
     db.execute(
         """INSERT INTO directory VALUES(?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET name=excluded.name,active=excluded.active,data=excluded.data""",
-        (key, kind, name, data.get("active", True), encode(data)),
+        (key, kind, name, int(data.get("active", True)), encode(data)),
     )
     if kind == "Groups":
         check(isinstance(members, list), 400)
@@ -163,7 +164,7 @@ def listing(db, kind, query):
         match = re.fullmatch(r'(\w+) eq "([^"]+)"', query["filter"], re.I)
         if not match or match[1].lower() != ATTR[kind].lower():
             raise HTTPException(400, "Unsupported filter")
-        where += " AND name=?"
+        where += " AND lower(name)=lower(?)"
         args.append(match[2])
     total = db.execute(
         "SELECT count(*) FROM directory WHERE " + where, args
@@ -214,6 +215,9 @@ def attach(app, store, token):
             status = error.status_code
         except sqlite3.IntegrityError:
             status = 409
+        except sqlite3.OperationalError:
+            # The directory service should send this change again.
+            status = 503
         except (
             ValueError,
             KeyError,
