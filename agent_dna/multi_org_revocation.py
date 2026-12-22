@@ -10,7 +10,6 @@ replicas.
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any
@@ -82,7 +81,6 @@ class MultiOrgRevocationCache:
     """Per-organisation ``RevocationListCache`` fan-out for multi-org receivers."""
 
     def __init__(self, bundles: Sequence[Mapping[str, Any]]) -> None:
-        self._lock = threading.Lock()
         self._caches: dict[str, RevocationListCache] = {}
         for bundle in bundles:
             org_id = bundle.get("organisation_id")
@@ -96,6 +94,14 @@ class MultiOrgRevocationCache:
     def organisation_ids(self) -> frozenset[str]:
         return frozenset(self._caches)
 
+    def cache_for(self, organisation_id: str) -> RevocationListCache:
+        """One organisation's cache, to keep fresh from its own API, e.g. with
+        ``network.receiver_kit.revocations.RevocationRefresher``."""
+        cache = self._caches.get(organisation_id)
+        if cache is None:
+            raise RevocationListError(f"untrusted organisation: {organisation_id}")
+        return cache
+
     def update(
         self,
         organisation_id: str,
@@ -103,11 +109,7 @@ class MultiOrgRevocationCache:
         *,
         now: datetime | None = None,
     ) -> None:
-        with self._lock:
-            cache = self._caches.get(organisation_id)
-        if cache is None:
-            raise RevocationListError(f"untrusted organisation: {organisation_id}")
-        cache.update(document, now=now)
+        self.cache_for(organisation_id).update(document, now=now)
 
     def refusal(
         self,

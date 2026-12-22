@@ -34,6 +34,8 @@ SCOPE (added for third-party audit access):
   the security team's key. A "full" key includes neither: an agent that
   could ask whether a value is planted could test what it stole before
   using it.
+* scope="peers:exchange" (ADR 0072) is valid ONLY for exchanging signed
+  checkpoints: the key another organisation holds. It reads no record.
 """
 
 from __future__ import annotations
@@ -49,7 +51,15 @@ from agent_dna.identity import identity_collisions
 KEYS_ENV = "PV_API_KEYS_FILE"
 DECOYS_REPORT_SCOPE = "decoys:report"
 DECOYS_READ_SCOPE = "decoys:read"
-VALID_SCOPES = {"full", "audit", "messages", DECOYS_REPORT_SCOPE, DECOYS_READ_SCOPE}
+PEERS_SCOPE = "peers:exchange"
+VALID_SCOPES = {
+    "full",
+    "audit",
+    "messages",
+    DECOYS_REPORT_SCOPE,
+    DECOYS_READ_SCOPE,
+    PEERS_SCOPE,
+}
 # PR 295 had one "decoys" scope; it answered whether a reported value was
 # planted, so it is refused rather than mapped to either half.
 _RETIRED_SCOPES = {
@@ -68,7 +78,9 @@ def generate_key(name: str, scope: str = "full") -> dict[str, str]:
     credential to hand a third-party auditor.
     scope="messages": kept channel messages only (ADR 0063).
     scope="decoys:report" / "decoys:read": report decoy sightings / read
-    decoy incidents, and nothing else (ADR 0068)."""
+    decoy incidents, and nothing else (ADR 0068).
+    scope="peers:exchange": exchange checkpoints with this organisation, and
+    nothing else (ADR 0072)."""
     if scope in _RETIRED_SCOPES:
         raise ValueError(_RETIRED_SCOPES[scope])
     if scope not in VALID_SCOPES:

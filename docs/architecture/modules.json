@@ -425,6 +425,16 @@
    "lazy"
   ],
   [
+   "agent_dna.checkpoint_exchange",
+   "agent_dna.merkle",
+   "top"
+  ],
+  [
+   "agent_dna.checkpoint_exchange",
+   "agent_dna.witness",
+   "top"
+  ],
+  [
    "agent_dna.checkpointer",
    "agent_dna",
    "top"
@@ -3271,6 +3281,11 @@
   ],
   [
    "api.server",
+   "agent_dna.checkpoint_exchange",
+   "lazy"
+  ],
+  [
+   "api.server",
    "agent_dna.checkpointer",
    "lazy"
   ],
@@ -3467,6 +3482,11 @@
   [
    "api.server",
    "agent_dna.wire_serialization_v01",
+   "lazy"
+  ],
+  [
+   "api.server",
+   "agent_dna.witness",
    "lazy"
   ],
   [
@@ -4789,6 +4809,7 @@
   "agent_dna.change_management": 1,
   "agent_dna.channels": 7,
   "agent_dna.checkpoint": 16,
+  "agent_dna.checkpoint_exchange": 1,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.closure_v01": 3,
@@ -4882,7 +4903,7 @@
   "agent_dna.mcp_control.pins": 2,
   "agent_dna.mcp_control.report": 1,
   "agent_dna.mcp_control.verify_page": 2,
-  "agent_dna.merkle": 5,
+  "agent_dna.merkle": 6,
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 6,
   "agent_dna.multi_agent": 4,
@@ -4979,7 +5000,7 @@
   "agent_dna.validation.metrics": 4,
   "agent_dna.validation.report": 1,
   "agent_dna.wire_serialization_v01": 8,
-  "agent_dna.witness": 2,
+  "agent_dna.witness": 4,
   "api.server": 7,
   "experimental.adapters.git_bundle": 1,
   "experimental.authority_reachability_v01": 2,
@@ -5029,6 +5050,7 @@
   "agent_dna.change_management": 1,
   "agent_dna.channels": 2,
   "agent_dna.checkpoint": 6,
+  "agent_dna.checkpoint_exchange": 2,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
   "agent_dna.cli": 18,
@@ -5187,7 +5209,7 @@
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
   "agent_dna.witness": 4,
-  "api.server": 51,
+  "api.server": 53,
   "examples.amlsim.run_amlsim_sample": 6,
   "examples.authority_blast_radius_demo": 1,
   "examples.authority_derivation_demo": 1,

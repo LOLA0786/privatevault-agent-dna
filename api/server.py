@@ -36,7 +36,7 @@ from datetime import UTC
 from datetime import datetime as _datetime
 from datetime import timedelta as _timedelta
 from pathlib import Path
-from typing import Annotated, Any, NoReturn, cast
+from typing import Annotated, Any, Literal, NoReturn, cast
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Response
 from fastapi.responses import FileResponse, JSONResponse
@@ -45,7 +45,12 @@ from starlette.background import BackgroundTask
 
 from agent_dna.advisory import Severity
 from agent_dna.amount import InvalidAmountError, coerce_amount
-from agent_dna.apikeys import DECOYS_READ_SCOPE, DECOYS_REPORT_SCOPE, ApiKeyRegistry
+from agent_dna.apikeys import (
+    DECOYS_READ_SCOPE,
+    DECOYS_REPORT_SCOPE,
+    PEERS_SCOPE,
+    ApiKeyRegistry,
+)
 from agent_dna.approval_bridge import (
     APPROVABLE_TRIGGERS,
     APPROVAL_NOT_CONFIGURED,
@@ -378,6 +383,30 @@ def require_decoys_read_key(
 
 DecoysReportPrincipal = Annotated[Principal, Depends(require_decoys_report_key)]
 DecoysReadPrincipal = Annotated[Principal, Depends(require_decoys_read_key)]
+
+
+def require_peers_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0072: another organisation's key, for checkpoints and nothing else.
+    A full key does not include it, so its holder is always named."""
+    reg = state.get("apikeys")
+    if not isinstance(reg, ApiKeyRegistry) or not reg.enabled:
+        raise HTTPException(
+            status_code=403,
+            detail=f"checkpoint exchange needs a {PEERS_SCOPE} key, and API keys "
+            "are off",
+        )
+    name = reg.verify_exact_scope(x_api_key, PEERS_SCOPE)
+    if name is None:
+        raise HTTPException(
+            status_code=401,
+            detail=f"invalid API key, or key scope is not {PEERS_SCOPE}",
+        )
+    return Principal(agent_id=name, scope=PEERS_SCOPE)
+
+
+PeersPrincipal = Annotated[Principal, Depends(require_peers_key)]
 
 
 def _assert_auth_configured(auth_enabled: bool) -> None:
@@ -885,6 +914,7 @@ async def lifespan(app: FastAPI):
     )
     _start_channels(runtime)
     _start_decoys(runtime)
+    _start_checkpoint_exchange(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
     # start rather than silently reserving nothing.
@@ -3028,6 +3058,170 @@ def audit_consistency_proof(first: int, second: int):
         return consistency_proof_for(store_record_hashes(store), first, second)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# ---------- checkpoint exchange (ADR 0072) ------------------------------------------
+
+CHECKPOINT_PEERS_ENV = "PV_CHECKPOINT_PEERS_FILE"
+
+
+def _start_checkpoint_exchange(runtime: Any) -> None:
+    """ADR 0072: attach the peers' pinned log keys, or refuse to start."""
+    from agent_dna.checkpoint import DEFAULT_ORIGIN, ORIGIN_ENV
+    from agent_dna.checkpoint_exchange import CheckpointExchangeStore
+    from agent_dna.witness import load_policies
+
+    state["checkpoint_exchange"] = None
+    path = os.getenv(CHECKPOINT_PEERS_ENV, "").strip()
+    if not path:
+        runtime.composition["checkpoint_exchange"] = {
+            "status": "not_configured",
+            "detail": f"set {CHECKPOINT_PEERS_ENV} to exchange checkpoints",
+        }
+        return
+    try:
+        peers = load_policies(path)
+    except (OSError, ValueError, AttributeError) as exc:
+        raise RuntimeError(f"{CHECKPOINT_PEERS_ENV}: {exc}") from exc
+    own = os.getenv(ORIGIN_ENV, DEFAULT_ORIGIN)
+    if own == DEFAULT_ORIGIN or own in peers or not peers:
+        raise RuntimeError(
+            f"{CHECKPOINT_PEERS_ENV} needs at least one peer, and {ORIGIN_ENV} "
+            "set to this organisation's own log name, which no peer uses"
+        )
+    location = _durable_location(runtime, "checkpoint_exchange")
+    if location is None or runtime.signer is None:
+        raise RuntimeError(
+            f"{CHECKPOINT_PEERS_ENV} is set but checkpoints are not signed "
+            "(PV_RECEIPT_SIGNING_KEY) or the store is not durable"
+        )
+    state["checkpoint_exchange"] = CheckpointExchangeStore(location, peers)
+    runtime.composition["checkpoint_exchange"] = {
+        "status": "attached",
+        "origin": own,
+        "peers": sorted(peers),
+    }
+
+
+def _checkpoint_exchange() -> Any:
+    exchange = state.get("checkpoint_exchange")
+    if exchange is None:
+        raise HTTPException(
+            status_code=404, detail="checkpoint exchange is not configured"
+        )
+    return exchange
+
+
+class PeerCheckpointRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    checkpoint: dict[str, Any]
+    consistency_proof: list[str] = Field(default_factory=list, max_length=128)
+
+
+class DisputeUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["ACKNOWLEDGED", "RESOLVED"]
+    note: str = Field(min_length=1, max_length=2000)
+
+
+@app.get("/v1/peers/checkpoint")
+def own_peer_checkpoint(principal: PeersPrincipal, since: int = 0):
+    """ADR 0072: this log's checkpoint, and the proof that it extends the
+    tree of ``since`` records the peer holds. The answer is the body the
+    peer's own ``POST /v1/peers/checkpoints`` takes."""
+    from agent_dna import log_tree
+    from agent_dna.checkpoint import (
+        checkpoint_for_store,
+        consistency_proof_for,
+        store_record_hashes,
+    )
+
+    _checkpoint_exchange()
+    store = state["store"]
+    checkpoint = checkpoint_for_store(store, signer=state["signer"], version=2)
+    size = checkpoint["record_count"]
+    if not 0 <= since <= size:
+        raise HTTPException(
+            status_code=400, detail=f"since must be between 0 and {size}"
+        )
+    proof: list[str] = []
+    if 0 < since < size:
+        found = (
+            log_tree.consistency(store, since, size)
+            if hasattr(store, "log_batch")
+            else consistency_proof_for(store_record_hashes(store), since, size)
+        )
+        proof = found["proof"]
+    return {"checkpoint": checkpoint, "consistency_proof": proof}
+
+
+@app.post("/v1/peers/checkpoints")
+def receive_peer_checkpoint(req: PeerCheckpointRequest, principal: PeersPrincipal):
+    """ADR 0072: keep a peer log's signed checkpoint. 409 when it is refused
+    (nothing is kept) or when it proves a split view (a dispute is opened)."""
+    from agent_dna.checkpoint_exchange import CheckpointRefused
+
+    exchange = _checkpoint_exchange()
+    try:
+        outcome = exchange.receive(
+            req.checkpoint,
+            req.consistency_proof,
+            submitted_by=principal.agent_id or "peer",
+            received_at=_datetime.now(UTC).isoformat(),
+        )
+    except CheckpointRefused as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"reason": str(exc), "held_tree_size": exc.held_size},
+        ) from exc
+    if outcome.equivocation:
+        _log.error(
+            "peer log %s showed two histories at size %s: dispute %s",
+            req.checkpoint.get("origin"),
+            outcome.tree_size,
+            outcome.dispute_id,
+        )
+        raise HTTPException(
+            status_code=409,
+            detail={"reason": outcome.reason, "dispute_id": outcome.dispute_id},
+        )
+    return {"status": outcome.reason, "tree_size": outcome.tree_size}
+
+
+@app.get("/v1/peers/checkpoints", dependencies=[Depends(require_audit_or_full_key)])
+def peer_checkpoint_heads():
+    """ADR 0072: the newest tree held for each peer log."""
+    return {"peers": _checkpoint_exchange().heads()}
+
+
+@app.get("/v1/peers/disputes", dependencies=[Depends(require_audit_or_full_key)])
+def peer_disputes(state: Literal["OPEN", "ACKNOWLEDGED", "RESOLVED"] | None = None):
+    """ADR 0072: split views, each with both signed checkpoints."""
+    return {"disputes": _checkpoint_exchange().list_disputes(state)}
+
+
+@app.post("/v1/peers/disputes/{dispute_id}")
+def update_peer_dispute(
+    dispute_id: str,
+    req: DisputeUpdateRequest,
+    principal: Annotated[Principal, Depends(require_api_key)],
+):
+    """ADR 0072: an operator acknowledges or resolves a dispute, with a note."""
+    try:
+        _checkpoint_exchange().update_dispute_state(
+            dispute_id=dispute_id,
+            state=req.state,
+            updated_by=principal.agent_id or "operator",
+            updated_at=_datetime.now(UTC).isoformat(),
+            note=req.note,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="unknown dispute") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"dispute_id": dispute_id, "state": req.state}
 
 
 # ---------- misc -------------------------------------------------------------------

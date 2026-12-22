@@ -273,6 +273,16 @@ the log (ADR 0056).
 Signatures are over the `record_hash`, never over a re-serialized
 body. Rationale in `drp-spec/docs/SIGNING.md`.
 
+## Checkpoint exchange between organisations
+
+Off until `PV_CHECKPOINT_PEERS_FILE` pins the log keys of at least one other
+organisation. `GET /v1/peers/checkpoint?since=N` returns this log's signed
+checkpoint with a consistency proof from size N. The other side sends that
+answer unchanged to its own `POST /v1/peers/checkpoints`. Both need a key with
+the scope `peers:exchange`, which opens nothing else. A refused checkpoint is a
+409 with `held_tree_size`, the size to ask from. A split view is a 409 with a
+`dispute_id`. See [ADR 0072](adr/0072-checkpoint-exchange-is-pairwise.md).
+
 ## Operational
 
 `GET /` returns service metadata including a `calibration` field.

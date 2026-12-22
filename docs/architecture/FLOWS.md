@@ -66,6 +66,11 @@ a route is added without a row here.
 | `POST /v1/decoys/sightings` | `api/server.py::decoy_sighting` | `decoys:report` only | A value seen in use outside the decide path (the payout simulator, the bank's mail, SMS or payment systems). `202 {}` once the sighting is stored (`DecoyLedger.accept_sighting`), `503` when nothing could be, `422` for an `observed_at` outside the last 30 days and the next 5 minutes; checked after the answer and kept until checked (`_drain_sightings`, also at start-up and when incidents are read): a decoy joins or opens an incident as a signed event, with planted values in its detail redacted, and with `observed_at` (when the reporter saw it, by its clock) if given. A `sighting_id` is recorded once a week per reporter; 600 a minute per reporter (ADR 0068) |
 | `GET /v1/decoys/incidents` | `api/server.py::decoy_incidents` | `decoys:read` only | Decoy incidents, newest first, and the event chain's head to keep elsewhere (ADR 0068) |
 | `GET /v1/decoys/incidents/{incident_id}` | `api/server.py::decoy_incident` | `decoys:read` only | One incident's signed events and a report draft for review (not filed, not a finding) (none while it has no events) (ADR 0068) |
+| `GET /v1/peers/checkpoint` | `api/server.py::own_peer_checkpoint` | `peers:exchange` only | This log's signed checkpoint and the consistency proof from the size a peer holds (ADR 0072) |
+| `POST /v1/peers/checkpoints` | `api/server.py::receive_peer_checkpoint` | `peers:exchange` only | Keep a peer log's checkpoint; 409 when it is refused or proves a split view (ADR 0072) |
+| `GET /v1/peers/checkpoints` | `api/server.py::peer_checkpoint_heads` | audit or full | The newest tree held for each peer log (ADR 0072) |
+| `GET /v1/peers/disputes` | `api/server.py::peer_disputes` | audit or full | Split views, each with both signed checkpoints (ADR 0072) |
+| `POST /v1/peers/disputes/{dispute_id}` | `api/server.py::update_peer_dispute` | full | Acknowledge or resolve a dispute, with a note (ADR 0072) |
 | `GET /v1/envelope/{record_hash}` | `api/server.py::envelope` | full | Signed envelope of one record |
 | `GET /v1/verify` | `api/server.py::verify` | audit or full | Re-verify every chain in the store |
 | `GET /v1/audit/export` | `api/server.py::audit_export` | audit or full | All records as JSONL |
@@ -85,7 +90,8 @@ a route is added without a row here.
 agent. An audit-scoped key reads only the audit routes; it cannot decide,
 mint or report outcomes (`api/server.py::require_api_key`). "messages only"
 is a key whose scope is exactly `messages`: a full key does not include it,
-and it opens nothing else (`api/server.py::require_messages_key`).
+and it opens nothing else (`api/server.py::require_messages_key`). The same
+holds for `peers:exchange` (`api/server.py::require_peers_key`).
 
 ## Decide
 
