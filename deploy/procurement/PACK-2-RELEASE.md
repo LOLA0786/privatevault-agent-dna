@@ -32,17 +32,21 @@ gh attestation verify "$TAG"/*.whl --repo "$REPO"
 
 Compare all downloaded hashes above using `sha256sum "$TAG"/*` before accepting the files. Reject branch-signed dry runs as release artefacts. Keep verifier outputs with the installed digest.
 
-## v0.5.0 · prepared, not published
-
-The source reads version `0.5.0`. That does not identify a published image. The [release notes](../../docs/releases/v0.5.0.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.5.0 artefact is approved for a buyer.
+## Published v0.5.0 · 22 December 2026
 
 | Evidence | Recorded value |
 |---|---|
-| Source commit and its passing master CI run | Pending |
-| Image digest, from `image-digest.txt` | Pending |
-| Wheel, source distribution and `SHA256SUMS` hashes | Pending |
-| Wheel inventory `sbom.cdx.json` and image inventory `sbom-image.spdx.json` | Pending |
-| Release job, including the `published` job that installed and ran the downloaded files | Pending |
+| Source, with a passing master CI run | [4c27cedebe3f292f0b50595c300c7fd97ebfde12](https://github.com/LOLA0786/privatevault-agent-dna/commit/4c27cedebe3f292f0b50595c300c7fd97ebfde12) |
+| Changes and limits | [GitHub release](https://github.com/LOLA0786/privatevault-agent-dna/releases/tag/v0.5.0) · [release notes](../../docs/releases/v0.5.0.md) |
+| [Release job](https://github.com/LOLA0786/privatevault-agent-dna/actions/runs/50989942646), including `published`, which installed and ran the downloaded files | Completed, success |
+| Image, from [image-digest.txt](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.5.0/image-digest.txt) | `ghcr.io/lola0786/privatevault-agent-dna@sha256:59834928615e487b0877f2e3eb1b5917454a7fce9edcd8df829bfe7d16b0ec8a` |
+| [Wheel](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.5.0/privatevault_agent_dna-0.5.0-py3-none-any.whl) · SHA-256 | `de81b6650d3af981ad5bfdb884d089300e310de43a963be0131ca2938899f724` |
+| [Source distribution](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.5.0/privatevault_agent_dna-0.5.0.tar.gz) · SHA-256 | `25ba4f547304adcb6f31df30349ea457312743c37e04cf35e8e769e2869b1a93` |
+| [Wheel inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.5.0/sbom.cdx.json) · SHA-256 | `3f3ab1f04c54e12ea90fd9b4a8b6f08b0dbc64a8c9cc05db750c9c9996785562` |
+| [Image inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.5.0/sbom-image.spdx.json) · SHA-256 | `a98ab6b9bf06b4c3ea6a9336540ecc17517b1065d40cb46990b48bed22a9e453` |
+| [SHA256SUMS](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.5.0/SHA256SUMS) · SHA-256 | `a76ca1207fc0489a401eb4e58187c634d522efc8597f5816038d801e4c9136bc` |
+
+The files were also downloaded again after publication. Their hashes matched, and the wheel passed `tools/release_smoke.py`. Buyer acceptance and an independent review are not recorded yet. Verify the image and the attestations with the commands above, using `TAG=v0.5.0` and this image reference.
 
 The [tag workflow](../../.github/workflows/release.yml) refuses a commit without a passing master CI run and keeps the release a draft until the downloaded wheel and image have run. The [Dockerfile](../../Dockerfile) uses a digest-pinned base and hashed requirements for the default build. A custom image needs fresh evidence. The approval desk runs from a source checkout and is not in the wheel or the image.
 
@@ -61,4 +65,4 @@ Copy this record to a page named for that tag. Fill every row using the actual r
 | Known limits, exceptions and patch window | Engineering and support sign which profiles and versions are actually covered. |
 | Buyer acceptance | Record timed clean install, restore, backwards compatibility, independent reviewer, outstanding exceptions and approval date. |
 
-**No release after v0.4.0 has been published.** No new signed tag, release digest, published inventories or support window exist for later changes.
+**No release after v0.5.0 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.

@@ -6,8 +6,8 @@ Answer for the exact release and profile in scope. Never present a proposal as a
 |---|---|---|---|
 | 01 | Who operates it? | Buyer self-hosts one organisation per deployment. No shared tenant isolation claim. | Deployment inventory and [readiness](../../docs/ENTERPRISE-READINESS.md) |
 | 02 | What is the install time? | Automated local drill exists. A first-time unaided installation in under one hour is unverified. | Independent engineer's timer sheet |
-| 03 | Is deployment available by digest? | Yes for v0.4.0. v0.5.0 is prepared but not published. The approval desk has no image. | Release record and exact buyer image |
-| 04 | Are signatures and SBOMs available? | v0.4.0 has a release workflow, signature and provenance evidence and a listed CycloneDX SBOM. From v0.5.0 the workflow also publishes an image inventory and the image digest as release files. | Release engineer verifies installed artifact |
+| 03 | Is deployment available by digest? | Yes for v0.4.0 and v0.5.0. The approval desk has no image. | Release record and exact buyer image |
+| 04 | Are signatures and SBOMs available? | v0.4.0 has a release workflow, signature and provenance evidence and a listed CycloneDX SBOM. v0.5.0 also has an image inventory and the image digest among its release files. | Release engineer verifies installed artifact |
 | 05 | Is the build reproducible? | Dependency locks and pinned build inputs exist. No bit-for-bit claim. | [Image checker](../image/check.py) |
 | 06 | What scale is proven? | Small measurements only: one process with its log in RAM, one worker on SQLite, and two processes with PostgreSQL on one 2-vCPU machine. None shows capacity. Kubernetes resource values are starting points. | [Two processes](../../docs/benchmarks/MULTI-INSTANCE.md) and [one worker](../../docs/benchmarks.md). Capacity test under buyer load outstanding |
 | 07 | Are HA, RPO and RTO guaranteed? | No. PostgreSQL supports shared state. Neither managed failover nor contractual recovery targets have been validated. | Platform owner and recovery drill |

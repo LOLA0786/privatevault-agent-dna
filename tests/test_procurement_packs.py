@@ -11,6 +11,7 @@ import ast
 import json
 import re
 import shlex
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -208,13 +209,22 @@ def test_the_observer_and_exports_have_the_stated_limits():
 
 
 def test_no_unpublished_release_is_presented_as_evidence():
-    """Fill in the table and these fail: then update the two answers too."""
-    section = RELEASE[RELEASE.index("## v0.5.0") : RELEASE.index("## For each")]
-    pending = section.count("| Pending |")
-    assert pending in (0, 5), "fill every row of the release record at once"
-    published = pending == 0
-    assert ("prepared, not published" in section) is not published
-    assert ("not published" in _row(QUESTIONS, "03")) is not published
+    """The current version is either recorded in full or marked unpublished,
+    and the questionnaire agrees."""
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    (section,) = [s for s in RELEASE.split("\n## ") if f"v{version} ·" in s[:40]]
+    table = [line for line in section.splitlines() if line.startswith("| ")][1:]
+    answer = _row(QUESTIONS, "03")
+    if section.startswith("Published"):
+        assert "Pending" not in section and f"v{version}" in answer
+        assert "not published" not in answer
+        hashes = re.findall(r"`(?:\S+@sha256:)?([0-9a-f]{64})`", "\n".join(table))
+        assert len(hashes) == len(set(hashes)) == 6  # the image and five files
+        assert f"No release after v{version} has been published" in RELEASE
+    else:
+        assert "prepared, not published" in section
+        assert all(row.endswith("| Pending |") for row in table)
+        assert f"v{version} is prepared but not published" in answer
 
 
 # ---- pack 3: identity ----------------------------------------------------------
