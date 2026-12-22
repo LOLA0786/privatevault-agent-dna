@@ -90,6 +90,14 @@ def evaluate_admission(
     if not policy.allowed:
         return AdmissionDecision(False, "policy_intersection", policy.reason, digest)
 
+    if (
+        type(amount) not in (int, float)
+        or type(action.get("amount")) not in (int, float)
+        or action.get("amount") != amount
+    ):
+        return AdmissionDecision(
+            False, "policy_intersection", "amount mismatch", digest
+        )
     if policy.effective_max_amount is not None and amount > policy.effective_max_amount:
         return AdmissionDecision(
             False,
@@ -100,11 +108,29 @@ def evaluate_admission(
             effective_expires_at=policy.effective_expires_at,
         )
 
+    if policy.effective_allowed_actions is not None and (
+        not isinstance(action.get("operation"), str)
+        or action.get("operation") not in policy.effective_allowed_actions
+    ):
+        return AdmissionDecision(
+            False, "policy_intersection", "operation outside intersection", digest
+        )
+    permit = authorization.get("execution_authorization_id")
+    if not isinstance(permit, str) or not permit:
+        return AdmissionDecision(False, "policy_intersection", "missing permit", digest)
+    # The legacy caller supplies the identity separately. Burn every verified
+    # endorsement as well, so changing both caller identifiers cannot replay it.
+    tokens = ("permit:" + permit,) + tuple(
+        "allow:"
+        + canonical_action_digest({k: v for k, v in e.items() if k != "signature"})
+        for e in endorsements
+    )
     res = budget_ledger.reserve(
         decision_id=decision_id,
         link_hash=link_hash,
         budget=budget,
         amount=amount,
+        once=tokens,
     )
     if not res.ok:
         return AdmissionDecision(

@@ -190,6 +190,10 @@ The others belong to library code that no API route uses yet.
 | `peer_checkpoints` | Verified peer checkpoints, the whole signed document (`agent_dna/checkpoint_exchange.py`). |
 | `checkpoint_disputes` | Split views: two signed checkpoints of one size, the state, and who moved it and why. |
 | `delegation_revocations` | Shared delegation link and agent revocations across server replicas (`agent_dna/multi_org_revocation.py`). |
+| `budget_consumed` | Single-use permit IDs and hashes of endorsement bodies for the local ADR 0071 adapter. |
+| `enterprise_state` | One policy fingerprint, sequence and transaction snapshot per demo database. The signed tail commits to balances, link and permit bindings, receipts and current revocations. |
+| `enterprise_events` | Signed requests, decisions, input identities and snapshot hashes by sequence for offline review. Includes sensitive action details. |
+| `enterprise_quota` | Authenticated request counters per scope and UTC minute across replicas. |
 | `budget_accounts` | Two-phase reserved/committed balances per delegation link (`agent_dna/multi_org_budget.py`). |
 | `budget_reservations` | Per-decision reservation state machine (`RESERVED`, `INDETERMINATE`, `COMMITTED`, `RELEASED`). |
 | `identity_registry` | Key registry with vendor/owner metadata and dual-key rotation status (`agent_dna/identity_registry.py`). |
