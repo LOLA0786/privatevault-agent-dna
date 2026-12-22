@@ -92,7 +92,7 @@ network lives under `network/`.
 |---|---|---|
 | `demos/` | demo | Agent checkout, live refund agent, enterprise treasury desk (real agents, real processes over HTTP), receiver lab (one remedy per case behind the receiver gate) |
 | `agents/` | demo | Config-driven agent template where every action goes through decide, approval and authorize |
-| `examples/` | demo | Single-file demos of individual features |
+| `examples/` | demo | Demos of individual features, most of them one file; `examples/mcp_refund` is a small MCP server |
 | `proof/` | demo | Before/after demonstrations that the binding stops an agent with valid credentials |
 | `pilot/` | runs | Lab experiment: an independent system of record as counterparty for the exact-byte adapter. Deletable; nothing in the product depends on it (`tests/test_pilot_isolation.py`) |
 | `benchmarks/` | runs | Live-agent session log, and the Locust harness for `POST /v1/decide` (`benchmarks/run_decision_load.py`) |

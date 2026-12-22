@@ -374,12 +374,17 @@ def sign_approval(home: Path, pending: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def approved_path(home: Path, action_digest: str) -> Path:
+    """Where the approval for exactly this action is filed."""
+    name = action_digest.split(":", 1)[-1]
+    return _approvals(home, "approved") / f"{name}.json"
+
+
 def approve(home: Path, ident: str) -> Path:
     """Sign an approval for a pending call and file it for the retry."""
     pending = read_pending(home, ident)
     triple = sign_approval(home, pending)
-    digest_hex = pending["action_digest"].split(":", 1)[-1]
-    path = _approvals(home, "approved") / f"{digest_hex}.json"
+    path = approved_path(home, pending["action_digest"])
     _write_private(path, json.dumps(triple))
     (_approvals(home, "pending") / f"{ident}.json").unlink(missing_ok=True)
     return path
@@ -418,7 +423,7 @@ class ApprovingMiddleware:
             return verdict
         action = execution_action_for(request, agent_id)
         digest = execution_action_digest(action)
-        filed = _approvals(self.home, "approved") / f"{digest.split(':', 1)[-1]}.json"
+        filed = approved_path(self.home, digest)
         presented = False
         if filed.is_file():
             try:

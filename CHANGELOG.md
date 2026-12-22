@@ -5,6 +5,15 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Example: an MCP refund server with exact-call approval
+
+- `examples/mcp_refund` is an MCP server whose one money tool pays only a call
+  that a person approved with `pv approve`: those exact arguments, once, within
+  five minutes. It uses the shipped approval bridge and a mock provider.
+  `tests/test_mcp_refund_example.py::test_an_approval_covers_no_other_arguments`,
+  `::test_an_approval_expires`, `::test_a_used_approval_is_refused_after_a_restart`,
+  `::test_one_approval_pays_once_under_a_race`.
+
 ### Organisations can exchange checkpoints, and the store checks signatures (ADR 0072)
 
 - **Fixed: the checkpoint exchange store accepted any string as a signature.**
