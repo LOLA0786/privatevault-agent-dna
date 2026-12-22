@@ -5,6 +5,19 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Three stories to play and record in a browser
+
+- `python -m demos.showcase` plays a payment, a database and a model-weights
+  story. A person approves the right request, a hostile plugin swaps it, and
+  the harness's own checks all say yes. The copy of the mock system with no
+  gate obeys. The copy behind the receiver gate refuses, then refuses 1,000
+  further attempts of nine kinds, and admits the approved request once when it
+  arrives 50 times at the same moment.
+  `tests/test_showcase.py::test_each_story_ends_as_the_page_tells_it`,
+  `tests/test_showcase.py::test_each_kind_of_attempt_is_refused_for_its_own_reason`.
+- The checks that are beaten do work.
+  `tests/test_showcase.py::test_every_check_in_the_harness_refuses_what_it_should`.
+
 ### Cross-company permit demo
 
 - Added a separate authenticated receiver, signed revocation and settlement
