@@ -25,7 +25,7 @@ still open.
 | 2 | A new decision for the same invoice mints a new permit: no business-level duplicate prevention | **Done** (ADR 0030): the receiver claims a declared transaction key once; uncertain answers and crashes hold it until reconciled (`tools/receiver_transactions.py`). Open: outcomes are not in the signed receipt chain; one receiver host |
 | 3 | No failover, backup/restore, KMS-in-cluster or load evidence on the intended deployment | Open: needs the deployment |
 | 4 | Lineage reads were unbounded | **Done** (#194): paged like the lists |
-| 5 | Release process never exercised | **Done**: v0.4.0 released and verified; tags must be signed by a listed release manager (#196) |
+| 5 | Release process never exercised | **Done**: v0.4.0 and v0.5.0 released and verified; tags must be signed by a listed release manager (#196) |
 
 ## Receiver gate: presenter identity (shipped, ADR 0022)
 

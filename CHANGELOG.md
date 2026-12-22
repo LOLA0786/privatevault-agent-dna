@@ -5,6 +5,15 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### v0.5.0 is recorded, and one demo test no longer fails at random
+
+- The procurement release record holds the published digest and hashes of
+  v0.5.0. `tests/test_procurement_packs.py::test_no_unpublished_release_is_presented_as_evidence`.
+- The environment gate demo gave staging and production two trust bundles. When
+  the clock moved to the next second between them, a command was refused for
+  another reason than expected and the test failed.
+  `tests/test_environment_gate.py::test_every_refusal_reason_is_documented_and_exercised`.
+
 ### Examples run, tables are whole, the roadmap is current
 
 - **Fixed: `examples/enterprise_payment_closure_demo.py` crashed**, and
