@@ -107,8 +107,8 @@ flowchart LR
 
 ## Directories
 
-| Directory | Modules | Lines |
-|---|---:|---:|
+| Directory | Modules |
+|---|---:|
 | `agent_dna (core modules)` | 108 |
 | `experimental` | 62 |
 | `tools` | 50 |

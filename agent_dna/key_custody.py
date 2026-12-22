@@ -211,7 +211,7 @@ class GcpKmsSigner:
             except ImportError as exc:
                 raise SignerError(
                     "gcpkms: keys need google-cloud-kms: "
-                    "pip install 'privatevault-agent-dna[kms-gcp]'"
+                    "pip install 'google-cloud-kms>=3'"
                 ) from exc
             client = kms.KeyManagementServiceClient()
         self._client = client

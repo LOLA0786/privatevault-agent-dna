@@ -308,3 +308,38 @@ def test_no_build_output_is_tracked():
 def test_negative_control_build_output_is_caught():
     files = ["rust/target/debug/x", "agent_dna/__pycache__/a.pyc", "rust/src/lib.rs"]
     assert build_output(files) == files[:2]
+
+
+def misshapen_rows(text: str) -> list[str]:
+    """Table rows without the cells their header has. A pipe inside code
+    counts as text only when it is escaped, as GitHub reads it."""
+    wrong, width, fenced, lines = [], 0, False, text.splitlines()
+    for number, line in enumerate(lines):
+        fenced ^= line.lstrip().startswith("```")
+        cells = len(re.findall(r"(?<!\\)\|", line)) - 1
+        if fenced or not re.match(r"^\|.*\|\s*$", line) or line.startswith("||"):
+            width = 0
+        elif width == 0:
+            following = lines[number + 1] if number + 1 < len(lines) else ""
+            width = cells if re.match(r"^\|[\s:|-]+\|$", following) else -1
+            if width == -1:
+                wrong.append(line)
+        elif width > 0 and cells != width:
+            wrong.append(line)
+    return wrong
+
+
+def test_tables_have_whole_rows():
+    broken = {
+        page: [row[:80] for row in rows]
+        for page in _git_files()
+        if page.endswith(".md") and (rows := misshapen_rows(_read(ROOT / page)))
+    }
+    assert broken == {}
+
+
+def test_negative_control_misshapen_rows():
+    good = "| a | b |\n|---|---|\n| 1 | x \\| y |\n"
+    assert misshapen_rows(good) == []
+    assert misshapen_rows(good + "| only |\n") == ["| only |"]
+    assert misshapen_rows("text\n\n| no | header |\n") == ["| no | header |"]

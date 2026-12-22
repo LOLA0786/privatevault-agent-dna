@@ -1,6 +1,6 @@
 # What We Do NOT Claim
 
-PrivateVault AI (Pentaprime Solutions, Inc.) · Decision Security Runtime · July 2026
+PrivateVault AI (Pentaprime Solutions, Inc.) · Decision Security Runtime · updated December 2026
 
 This page exists because a vendor's claims should be as verifiable as
 its cryptography. Where we can't back a claim with a test, a public
@@ -64,7 +64,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4511+ automated tests, run in CI on every commit
+- 4544+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
