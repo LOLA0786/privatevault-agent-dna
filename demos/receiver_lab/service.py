@@ -88,6 +88,40 @@ def post(lab, intent, permit, *, as_client=None, override=None, path=None):
 
 
 @contextmanager
+def serving(app, sock, cert, ca):
+    """``app`` behind mTLS on an already bound loopback socket."""
+    srv = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            http=ClientCertH11Protocol,
+            host="127.0.0.1",
+            port=sock.getsockname()[1],
+            lifespan="off",
+            proxy_headers=False,
+            log_level="error",
+            ssl_certfile=str(cert.cert),
+            ssl_keyfile=str(cert.key),
+            ssl_ca_certs=str(ca),
+            ssl_cert_reqs=ssl.CERT_REQUIRED,
+        )
+    )
+    worker = threading.Thread(target=srv.run, kwargs={"sockets": [sock]}, daemon=True)
+    worker.start()
+    try:
+        deadline = time.monotonic() + 8
+        while not srv.started and worker.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if not srv.started:
+            raise RuntimeError("loopback startup failed")
+        yield
+    finally:
+        srv.should_exit = True
+        worker.join(timeout=10)
+        if worker.is_alive():
+            raise RuntimeError("server did not stop")
+
+
+@contextmanager
 def server(root, control):
     root.mkdir()
     pki = Pki(root / "pki")
@@ -117,44 +151,17 @@ def server(root, control):
         )
         fake = FakeServices()
         app = ReceiverGateMiddleware(fake, gate)
-        srv = uvicorn.Server(
-            uvicorn.Config(
-                app,
-                http=ClientCertH11Protocol,
-                host="127.0.0.1",
-                port=port,
-                lifespan="off",
-                proxy_headers=False,
-                log_level="error",
-                ssl_certfile=str(cert.cert),
-                ssl_keyfile=str(cert.key),
-                ssl_ca_certs=str(pki.ca_cert),
-                ssl_cert_reqs=ssl.CERT_REQUIRED,
-            )
-        )
-        worker = threading.Thread(
-            target=srv.run, kwargs={"sockets": [sock]}, daemon=True
-        )
-        worker.start()
-        try:
-            deadline = time.monotonic() + 8
-            while not srv.started and worker.is_alive() and time.monotonic() < deadline:
-                time.sleep(0.01)
-            if not srv.started:
-                raise RuntimeError("loopback startup failed")
-            yield SimpleNamespace(
-                issuer=issuer,
-                port=port,
-                clients=clients,
-                ca=pki.ca_cert,
-                gate=gate,
-                cache=cache,
-                fake=fake,
-                ledger=ledger,
-            )
-        finally:
-            srv.should_exit = True
-            worker.join(timeout=10)
-            if worker.is_alive():
-                raise RuntimeError("server did not stop")
-            ledger.close()
+        with serving(app, sock, cert, pki.ca_cert):
+            try:
+                yield SimpleNamespace(
+                    issuer=issuer,
+                    port=port,
+                    clients=clients,
+                    ca=pki.ca_cert,
+                    gate=gate,
+                    cache=cache,
+                    fake=fake,
+                    ledger=ledger,
+                )
+            finally:
+                ledger.close()

@@ -90,7 +90,7 @@ network lives under `network/`.
 
 | Path | Status | What it is |
 |---|---|---|
-| `demos/` | demo | Agent checkout, live refund agent, enterprise treasury desk (real agents, real processes over HTTP), receiver lab (one remedy per case behind the receiver gate) |
+| `demos/` | demo | Agent checkout, live refund agent, enterprise treasury desk (real agents, real processes over HTTP), receiver lab (one remedy per case behind the receiver gate), environment gate (a permit for one environment opens only that one) |
 | `agents/` | demo | Config-driven agent template where every action goes through decide, approval and authorize |
 | `examples/` | demo | Demos of individual features, most of them one file; `examples/mcp_refund` is a small MCP server |
 | `proof/` | demo | Before/after demonstrations that the binding stops an agent with valid credentials |

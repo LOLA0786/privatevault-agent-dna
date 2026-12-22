@@ -48,8 +48,8 @@ class Suspensions:
 class Issuer:
     """Only the test driver calls this fixture. Nothing here approves a real action."""
 
-    def __init__(self, origin, server, leaves):
-        self.key = SigningKey.generate()
+    def __init__(self, origin, server, leaves, key=None):
+        self.key = key or SigningKey.generate()
         self.origin = origin
         self.server = server
         self.leaves = leaves
@@ -79,9 +79,9 @@ class Issuer:
             validity=timedelta(minutes=5),
         )
 
-    def mint(self, intent, *, expired=False, audience=AUDIENCE):
+    def mint(self, intent, *, expired=False, early=False, audience=AUDIENCE):
         now = datetime.now(UTC)
-        start = now - timedelta(seconds=90 if expired else 2)
+        start = now + timedelta(seconds=90 if early else -90 if expired else -2)
         end = start + timedelta(seconds=60)
         presenter = presenter_identity_digest(
             certificate_der_from_file(self.leaves[intent.subject].cert)

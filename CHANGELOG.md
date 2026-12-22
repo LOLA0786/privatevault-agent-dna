@@ -5,6 +5,17 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Demo: one permit, one environment
+
+- `demos/environment_gate` puts mock staging and production command runners
+  behind the unmodified receiver gate. A command forwarded without a permit for
+  exactly that environment, operation, body, time and presenter is refused at
+  the receiver. The demo also shows its limit: it has no network isolation, so
+  a command sent around the gate goes through.
+  `tests/test_environment_gate.py::test_a_permit_opens_only_its_own_environment`,
+  `::test_every_refusal_reason_is_documented_and_exercised`,
+  `::test_the_runner_is_open_to_anyone_who_can_reach_it`.
+
 ### Example: an MCP refund server with exact-call approval
 
 - `examples/mcp_refund` is an MCP server whose one money tool pays only a call
