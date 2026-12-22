@@ -241,6 +241,13 @@ class PostgresNonceLedger:
         self._pool = pool
         try:
             with pool.connection() as conn:
+                # PostgreSQL's "if not exists" does not cover two sessions
+                # creating the table at once: of two replicas starting on a
+                # new database, one failed to start.
+                conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    ("pv:schema:nonce-ledger",),
+                )
                 conn.execute(_PG_SCHEMA)
         except Exception as exc:
             raise LedgerUnavailable(f"quorum ledger (PostgreSQL): {exc}") from exc
