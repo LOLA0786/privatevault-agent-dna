@@ -29,6 +29,8 @@ def test_the_demo_passes_and_states_its_limit(capsys):
 
 
 def test_every_refusal_reason_is_documented_and_exercised(made):
+    # Two bundles a second apart made this fail now and then.
+    assert made["staging"].issuer.bundle is made["production"].issuer.bundle
     results = demo.attacks(made["staging"], made["production"])
     assert [got for _, got, _ in results] == [want for *_, want in results]
     seen = {got[1] for _, got, _ in results if got[1]}

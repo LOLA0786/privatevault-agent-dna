@@ -158,6 +158,7 @@ def environments(root: Path) -> Iterator[dict[str, Environment]]:
     leaves = {name: pki.leaf(name) for name in CLIENTS}
     key = SigningKey.generate()
     made: dict[str, Environment] = {}
+    bundle: dict[str, Any] | None = None
     with ExitStack() as stack:
         for name in ALLOWED:
             cert = pki.leaf(name, server=True)
@@ -165,6 +166,9 @@ def environments(root: Path) -> Iterator[dict[str, Environment]]:
             sock.bind(("127.0.0.1", 0))
             origin = f"https://127.0.0.1:{sock.getsockname()[1]}"
             issuer = Issuer(origin, cert, leaves, key=key)
+            # One issuer publishes one bundle. Its pinned_at is a time, so two
+            # built a second apart would be two different bundles.
+            issuer.bundle = bundle = bundle or issuer.bundle
             revoked = RevocationListCache(issuer.bundle)
             revoked.update(issuer.revocations())
             ledger = ReceiverLedger(root / f"{name}.db")
