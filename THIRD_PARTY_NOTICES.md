@@ -84,3 +84,12 @@ or `dev` extra.
 - psycopg-binary also contains libpq and the libraries it needs (OpenSSL,
   Kerberos, LDAP, SASL and others), each under its own licence. The wheel
   lists them in `psycopg_binary-<version>.dist-info/sboms/`.
+
+## Archivo
+
+`demos/showcase/archivo.woff2` is the Archivo typeface, Latin subset, from the
+npm package @fontsource-variable/archivo 5.3.1, under the SIL Open Font
+License 1.1. Copyright 2020 The Archivo Project Authors
+(https://github.com/Omnibus-Type/Archivo). The full licence is next to it in
+`demos/showcase/archivo-OFL.txt`. Only the repository includes it, not the
+Python package or the container image.

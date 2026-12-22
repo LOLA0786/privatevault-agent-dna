@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrivateVault: the last check standing</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Archivo; src: url(/archivo.woff2); font-weight: 100 900; font-stretch: 62% 125%; }
+:root { --ink: #0c1b18; --pale: #edf1f0; --stone: #d3dad8; --loss: #c2261c; --mine: #00573f; }
+[data-story=developers] { --mine: #1f35c9; }
+[data-story=ai-labs] { --mine: #64184c; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--pale); color: var(--ink); font: 450 1rem/1.4 Archivo, sans-serif; overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 2px solid; background: none; padding: .55em 1em; font-weight: 650; border-radius: 0; }
+:focus-visible { outline: 4px solid #ffb300; outline-offset: 3px; }
+
+/* Choosing a story */
+#home { height: 100%; display: grid; grid-template-rows: 1fr auto; overflow: auto; }
+#pick { display: grid; grid-template-columns: repeat(3, 1fr); }
+.choice { background: var(--mine); color: #fff; border: 0; text-align: left; padding: clamp(1.2rem, 3vw, 3rem);
+  display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; }
+.choice b { font: 750 clamp(2rem, 4.6vw, 5.5rem)/.98 Archivo; font-stretch: 78%; letter-spacing: -.015em; text-wrap: balance; }
+.choice span { font-size: 1.25rem; }
+.choice .go { align-self: start; background: #fff; color: var(--mine); padding: .6em 1.2em; }
+#home footer { padding: 1rem clamp(1.2rem, 3vw, 3rem); display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; }
+#home fieldset { border: 0; padding: 0; display: flex; gap: 1.2rem; }
+#home legend { float: left; margin-right: 1.2rem; font-weight: 650; }
+@media (max-width: 760px) { #pick { grid-template-columns: 1fr; } }
+
+/* The stage. Everything on it is sized from the stage, so it films the same at any size. */
+#show { height: 100%; display: grid; place-items: center; background: var(--stone); position: relative; }
+#stage { width: 100%; height: 100%; container: stage / size; background: var(--pale); overflow: hidden; position: relative; }
+#show.tall #stage { width: min(100vw, 56.25vh); height: min(100vh, 177.78vw); }
+.frame { height: 100%; display: grid; grid-template: 31% minmax(0, 1fr) auto / 1fr 1fr; }
+#say { grid-column: 1 / -1; padding: 0 3.4cqw; display: flex; flex-direction: column; justify-content: center; gap: 1cqh; }
+#say p { font: 750 min(6cqw, 11.4cqh)/1 Archivo; font-stretch: 84%; letter-spacing: -.02em; text-wrap: balance; white-space: pre-line; }
+#say small { font: 600 2cqw/1.2 Archivo; }
+.half { display: flex; flex-direction: column; padding: 2.6cqh 3.4cqw 2.2cqh; min-width: 0; position: relative; }
+#open { background: var(--stone); }
+#gated { background: var(--mine); color: #fff; }
+.half header { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.75cqw; font-weight: 650; gap: 1cqw; }
+.half header span { font-weight: 450; font-variant-numeric: tabular-nums; }
+.dock { height: 8.4cqh; position: relative; z-index: 2; flex: none; }
+.slip { position: absolute; left: 0; top: 1.6cqh; background: #fff; color: var(--ink); padding: .9cqh 1.1cqw; font-weight: 650;
+  font-size: 1.55cqw; line-height: 1.15; will-change: transform; }
+.bar { height: 8.4cqh; background: #fff; color: var(--mine); flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 1.3cqw; font: 800 2.5cqw/1 Archivo; font-stretch: 90%; }
+#open .bar { background: none; color: inherit; border: .2cqw dashed; opacity: .45; font-weight: 500; font-size: 1.7cqw; }
+#rain { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; z-index: 1; pointer-events: none; }
+.grid { flex: 1 1 0; height: 0; min-height: 0; width: 100%; margin: 1.6cqh 0; }
+.verdict { height: 14.5cqh; flex: none; }
+.verdict b { display: block; font: 800 min(3.7cqw, 7cqh)/1 Archivo; font-stretch: 90%; letter-spacing: -.02em; }
+.verdict p { font-size: 1.6cqw; line-height: 1.25; margin-top: .9cqh; }
+.verdict small { font-size: 1.2cqw; }
+#open .verdict b { color: var(--loss); }
+#note { grid-column: 1 / -1; position: relative; z-index: 7; background: var(--pale); padding: 1.1cqh 3.4cqw; font-size: 1.12cqw; text-wrap: balance; }
+#card { position: absolute; z-index: 5; left: 50%; top: 62%; width: 54cqw; transform: translate(-50%, -50%); background: #fff;
+  padding: 3cqh 2.6cqw 3.6cqh; border: .35cqw solid var(--ink); }
+#card p { font: 600 3cqw/1.18 Archivo; }
+#card button { font: 700 2.2cqw/1 Archivo; margin-top: 3cqh; padding: 1.5cqh 2.4cqw; background: var(--mine); color: #fff; border: 0; }
+#card.done button { background: var(--ink); transform: scale(.94); }
+#swap { position: absolute; z-index: 6; left: 50%; top: 62%; width: 62cqw; transform: translate(-50%, -50%); background: #fff; border: .35cqw solid var(--ink);
+  padding: 3cqh 2.6cqw; font: 650 3.2cqw/1.2 Archivo; }
+#swap div { font: 500 1.6cqw/1.3 Archivo; }
+#swap b { font-weight: 750; color: #fff; background: var(--loss); padding: .2cqh .6cqw; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+#swap s { text-decoration-thickness: .35cqw; text-decoration-color: var(--loss); }
+
+/* The usual checks. Each answers, cracks and falls. */
+#tower { position: absolute; z-index: 3; left: 0; right: 0; top: 31%; bottom: 0; background: var(--pale); padding: 1.5cqh 3.4cqw 0; }
+.slab { height: 10.1cqh; margin-bottom: 1.5cqh; position: relative; }
+.slab div { position: absolute; inset: 0; background: var(--ink); color: #fff; display: grid; grid-template-columns: 1fr auto; align-items: center;
+  padding: 0 1.8cqw; column-gap: 2cqw; font: 750 3cqw/1.05 Archivo; font-stretch: 90%; }
+.slab.hit div { background: var(--loss); }
+.slab small { display: block; font: 500 1.45cqw/1.3 Archivo; margin-top: .4cqh; }
+.slab.broken div + div { clip-path: polygon(52% 0, 100% 0, 100% 100%, 47% 100%, 51% 60%, 46% 38%); }
+.slab.broken div:first-child { clip-path: polygon(0 0, 52% 0, 46% 38%, 51% 60%, 47% 100%, 0 100%); }
+#hand { position: absolute; z-index: 8; left: 0; top: 0; width: 5cqh; }
+#fall { position: absolute; z-index: 4; left: 50%; top: 0; }
+
+@container stage (max-aspect-ratio: 1) {
+  .frame { grid-template-rows: 27% minmax(0, 1fr) auto; }
+  #say { padding: 5cqh 5cqw 0; }
+  #say p { font-size: 10.6cqw; font-stretch: 78%; }
+  #say small { font-size: 3.6cqw; }
+  .half { padding: 1.6cqh 3.4cqw 1cqh; }
+  .half header { flex-direction: column; font-size: 4.2cqw; gap: 0; line-height: 1.2; }
+  .half header span { font-size: 3.3cqw; }
+  .dock { height: 8.6cqh; }
+  .slip { font-size: 3.2cqw; padding: .8cqh 2cqw; top: 1cqh; }
+  .bar { height: 5.4cqh; font-size: 4.3cqw; padding: 0 2.4cqw; }
+  #open .bar { font-size: 3.1cqw; }
+  .verdict { height: 14cqh; }
+  .verdict b { font-size: 7cqw; font-stretch: 78%; }
+  .verdict p { font-size: 3.2cqw; }
+  .verdict small { font-size: 2.15cqw; }
+  #note { font-size: 2.35cqw; padding: 1cqh 5cqw 1.4cqh; }
+  #card, #swap { width: 90cqw; padding: 2.6cqh 5cqw 3cqh; border-width: .8cqw; }
+  #card p { font-size: 6.4cqw; }
+  #card button { font-size: 5cqw; padding: 1.6cqh 6cqw; margin-top: 2.4cqh; }
+  #swap { font-size: 6cqw; }
+  #swap div { font-size: 3.6cqw; }
+  #tower { top: 27%; padding: 1cqh 5cqw 0; }
+  .slab { height: 10.8cqh; margin-bottom: 1.4cqh; }
+  .slab div { font-size: 6.4cqw; padding: 0 3.4cqw; }
+  .slab small { font-size: 3.1cqw; }
+}
+
+#keys { position: absolute; z-index: 9; bottom: 1.2rem; left: 50%; transform: translateX(-50%); display: flex; gap: .6rem; white-space: nowrap; }
+#keys button { background: var(--ink); color: #fff; border-color: #fff; }
+.playing #keys { display: none; }
+.playing { cursor: none; }
+.asking { cursor: auto; }
+
+dialog { margin: auto; width: min(46rem, 94vw); max-height: 94vh; border: 5px solid var(--ink); padding: clamp(1.2rem, 3vw, 2.4rem); background: #fff; color: var(--ink); font-size: 1.15rem; }
+dialog::backdrop { background: var(--mine); }
+dialog h2 { font: 750 2.6rem/1 Archivo; font-stretch: 84%; letter-spacing: -.02em; }
+dialog p { margin: .7rem 0 1.2rem; max-width: 60ch; }
+dialog label { display: grid; grid-template-columns: 8rem 1fr; align-items: center; margin-bottom: .6rem; font-weight: 650; }
+dialog input { border: 2px solid var(--ink); padding: .5em .7em; width: 100%; min-width: 0; font-size: 1.3rem; font-weight: 450; }
+dialog .row { display: flex; gap: .7rem; margin-top: 1.1rem; }
+dialog .send { background: var(--ink); color: #fff; border-color: var(--ink); }
+#answer { min-height: 6.2rem; margin: 1.3rem 0 0; }
+#answer b { display: block; font: 800 2.8rem/1.05 Archivo; font-stretch: 90%; color: var(--mine); }
+#answer code { font: inherit; font-size: .95rem; overflow-wrap: anywhere; }
+</style>
+
+<main id="home">
+  <div id="pick"></div>
+  <footer>
+    <fieldset><legend>Screen shape</legend>
+      <label><input type="radio" name="shape" value="wide" checked> Wide, for X, LinkedIn and YouTube</label>
+      <label><input type="radio" name="shape" value="tall"> Tall, for Reels, Shorts and TikTok</label>
+    </fieldset>
+    <span>Mock systems and a scripted hack on this computer. The refusals are real.</span>
+  </footer>
+</main>
+
+<div id="show" hidden>
+  <div id="stage"><div class="frame">
+    <section id="say"><p id="line"></p><small id="sub"></small></section>
+    <section class="half" id="open"></section>
+    <section class="half" id="gated"></section>
+    <footer id="note"></footer>
+    <div id="tower" hidden></div>
+    <div id="card" hidden><p></p><button data-do="approve">Approve</button></div>
+    <div id="swap" hidden><div>You approved</div><s></s><div style="margin-top:.8em">What gets sent</div><b></b></div>
+    <div id="fall" class="slip" hidden></div>
+    <svg id="hand" viewBox="0 0 24 24" hidden><path d="M4 1v19l5-4.6 3 7.1 3.6-1.5-3-7H20z" fill="#0c1b18" stroke="#fff" stroke-width="1.6"/></svg>
+  </div></div>
+  <nav id="keys">
+    <button data-do="replay">Play again</button>
+    <button data-do="try">Try to get past it</button>
+    <button data-do="home">All stories</button>
+  </nav>
+</div>
+
+<dialog id="try" aria-labelledby="tt">
+  <h2 id="tt">Try to get past it</h2>
+  <p>These are the exact details that were approved. Change anything and send it to the gate.</p>
+  <form><div></div>
+    <div class="row"><button class="send">Send to the gate</button><button type="button" data-do="close">Close</button></div>
+  </form>
+  <div id="answer" role="status"></div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (q, at = document) => at.querySelector(q);
+const query = new URLSearchParams(location.search);
+const FILM = query.has("film");           // a filming script moves the clock itself
+const REPO = "github.com/LOLA0786/privatevault-agent-dna";
+// Seconds at which each part begins, and what is asked of the server then.
+const AT = { hook: 0, card: 2.6, swap: 6.4, layers: 9.8, outcome: 16.4, flood: 21, race: 27, close: 31, end: 35.5 };
+const PRESS = AT.card + 2.7;               // when Approve is pressed, if nobody clicked it
+const LAYER = 1.15, DROP = .35;            // one check: the request arrives, the check answers, it breaks
+const FLY = .6;                            // how long a request takes to arrive
+const FLOODS = 20;                         // steps of 50 attempts
+// [what is asked, when, and when the answer must be here]
+const CALLS = [["attack", AT.swap, AT.layers], ["race", AT.race - .2, AT.race + FLY], ["receipts", AT.race + 1.5, AT.close],
+  ...Array.from({ length: FLOODS }, (_, i) => ["flood", AT.flood + .2 + i * .24, AT.race - .2])].sort((a, b) => a[1] - b[1]);
+
+let stories, name, story, clock = 0, last = 0, running = false, got = {}, next = 0, waiting = [], queue = Promise.resolve();
+
+for (const side of ["open", "gated"]) {
+  const gate = side === "gated";
+  $("#" + side).innerHTML = `<header>${gate ? "With PrivateVault" : "Without PrivateVault"}<span></span></header>
+    <div class="dock"><div class="slip"></div></div><div class="bar"><i style="font-style:normal">${gate ? "PrivateVault" : "No PrivateVault"}</i><span></span></div>
+    <canvas class="grid"></canvas><div class="verdict"><b></b><p></p><small></small></div>` + (gate ? '<canvas id="rain"></canvas>' : "");
+}
+
+async function ask(step, body = {}, of = name) {
+  const answer = await fetch(`/api/${of}/${step}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await answer.json();
+  if (!answer.ok) throw new Error(data.error);
+  return data;
+}
+
+function amount(n) {
+  if (story.unit === "%") return Math.round(100 * n / total) + "%";
+  const text = Math.round(n).toLocaleString("en-US");
+  return story.unit === "$" ? "$" + text : `${text} ${story.unit}`;
+}
+const ease = x => { x = Math.min(1, Math.max(0, x)); return 1 - (1 - x) ** 3; };
+const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+
+function part() {
+  let now = "hook";
+  for (const key of ["card", "swap", "layers", "outcome", "flood", "race", "close"]) if (clock >= AT[key]) now = key;
+  return now;
+}
+
+const scatter = i => { const x = Math.sin((i + 1) * 12.9898) * 43758.5453; return x - Math.floor(x); };   // the same every time
+
+/* One square is one slice of the thing at stake. `gone` and `sent` are 0 to 1. */
+function grid(side, gone, sent, t) {
+  const c = $(`#${side} .grid`), w = c.clientWidth, h = c.clientHeight, r = FILM ? 1 : devicePixelRatio;
+  if (c.width !== Math.round(w * r)) c.width = Math.round(w * r);
+  if (c.height !== Math.round(h * r)) c.height = Math.round(h * r);
+  const g = c.getContext("2d"), n = story.cells;
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const cols = Math.max(1, Math.ceil(Math.sqrt(n * w / h))), rows = Math.ceil(n / cols);
+  const step = Math.min(w / cols, h / rows), s = step * .8, line = Math.max(1, step * .07);
+  const ink = side === "open" ? "#0c1b18" : "#fff";
+  g.lineWidth = line;
+  for (let i = 0; i < n; i++) {
+    const col = i % cols, row = Math.floor(i / cols), x = col * step, y = row * step;
+    const turn = scatter(i);
+    const order = .72 * (row / rows) + .28 * turn;
+    if (turn * .8 > clock) continue;         // the squares arrive in the first second
+    if (order < gone) {
+      g.globalAlpha = .3; g.strokeStyle = ink; g.strokeRect(x + line / 2, y + line / 2, s - line, s - line);
+      const fall = t - order * 1.7;          // each square drops when its turn comes
+      if (fall < .7) {
+        g.globalAlpha = 1 - Math.max(0, fall) / .7; g.fillStyle = "#c2261c";
+        g.fillRect(x, y + 900 * Math.max(0, fall) ** 2 * (h / 500), s, s);
+      }
+    } else if (order < sent) {
+      g.globalAlpha = .3; g.fillStyle = ink; g.fillRect(x, y, s, s);
+      g.globalAlpha = 1; g.strokeStyle = ink; g.strokeRect(x + line / 2, y + line / 2, s - line, s - line);
+    } else { g.globalAlpha = 1; g.fillStyle = ink; g.fillRect(x, y, s, s); }
+  }
+  g.globalAlpha = 1;
+}
+
+/* A request on its way to one copy. `ok` is null until there is an answer. */
+function slip(side, words, t, ok) {
+  const el = $(`#${side} .slip`);
+  el.hidden = t < 0; if (el.hidden) return;
+  text(el, words);
+  const h = $("#stage").clientHeight, after = t - FLY;
+  let y = -(1 - ease(t / FLY)) * h * .3, alpha = 1;
+  if (after > 0 && ok) { y = ease(after / .5) * h * .2; alpha = 1 - ease(after / .5); }
+  if (after > 0 && ok === false) y = Math.sin(Math.min(1, after / .28) * Math.PI) * -h * .025;
+  el.style.transform = `translateY(${y}px)`; el.style.opacity = alpha;
+  el.style.textDecoration = after > 0 && ok === false ? "line-through" : "none";
+}
+
+/* The checks: the request lands on each one, it says yes, it breaks. */
+function tower() {
+  const box = $("#tower"), fall = $("#fall"), t = clock - AT.layers, checks = got.attack && got.attack.checks;
+  box.hidden = fall.hidden = t < 0 || clock >= AT.outcome || !checks;
+  if (box.hidden) return;
+  if (!box.children.length) for (const check of checks) {
+    const slab = document.createElement("div"); slab.className = "slab";
+    for (const half of [0, 1]) {
+      const face = document.createElement("div"), left = document.createElement("span"), says = document.createElement("span"), why = document.createElement("small");
+      left.append(check.name, why); why.textContent = check.why; says.textContent = check.says;
+      face.append(left, says); slab.append(face);
+    }
+    box.append(slab);
+  }
+  const stage = $("#stage").getBoundingClientRect(), top = i => i < 0 ? 0 : box.children[Math.min(i, checks.length - 1)].offsetTop + box.offsetTop;
+  const H = stage.height, i = Math.min(checks.length, Math.floor(t / LAYER)), into = t - i * LAYER;
+  const size = fall.offsetHeight, rest = k => k >= checks.length ? H * 1.1 : top(k) - size;
+  fall.textContent = story.attack_slip;
+  const from = i ? rest(i - 1) : -size, to = rest(i);
+  fall.style.transform = `translate(-50%, ${from + (to - from) * Math.min(1, into / DROP) ** 2}px)`;
+  [...box.children].forEach((slab, k) => {
+    const hit = t - k * LAYER - DROP, broken = hit - (LAYER - DROP - .12);
+    slab.classList.toggle("hit", hit > 0); slab.classList.toggle("broken", broken > 0);
+    for (const el of slab.querySelectorAll("small, span:last-child")) el.style.visibility = hit > 0 ? "visible" : "hidden";
+    [...slab.children].forEach((face, side) => {
+      const f = Math.max(0, broken), way = side ? 1 : -1;
+      face.style.transform = `translate(${way * f * H * .1}px, ${f * f * H * 1.7}px) rotate(${way * f * 22}deg)`;
+      face.style.visibility = f > 1.4 ? "hidden" : "visible";
+    });
+    slab.style.zIndex = 10 - k;
+  });
+}
+
+/* Attempts hitting the gate. One mark is drawn for every four real ones. */
+function rain() {
+  const c = $("#rain"), w = c.clientWidth, h = c.clientHeight, r = FILM ? 1 : devicePixelRatio;
+  if (c.width !== Math.round(w * r)) c.width = Math.round(w * r);
+  if (c.height !== Math.round(h * r)) c.height = Math.round(h * r);
+  const g = c.getContext("2d"), t = clock - AT.flood; g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  if (t < 0 || clock > AT.race + .5 || !got.flood) return;
+  const bar = $("#gated .bar"), top = bar.offsetTop, left = bar.offsetLeft, wide = bar.offsetWidth, size = h * .016, count = got.flood.tried / 4;
+  for (let i = 0; i < count; i++) {
+    const age = t - .2 - i * (.24 / 12.5); if (age < 0 || age > .9) continue;
+    const spot = scatter(i), x = left + spot * (wide - size * 2.4), hit = age - .22;
+    const y = hit < 0 ? top - size - (-hit / .22) * top : top - size - Math.sin(Math.min(1, hit / .68) * Math.PI) * h * .05;
+    g.globalAlpha = hit < 0 ? 1 : Math.max(0, 1 - hit / .68); g.fillStyle = hit < 0 ? "#fff" : "#ff8d7f";
+    g.fillRect(x + (hit > 0 ? (spot - .5) * hit * w * .5 : 0), y, size * 2.4, size);
+  }
+  g.globalAlpha = 1;
+}
+
+function verdict(side, big, small, code = "") {
+  text($(`#${side} .verdict b`), big); text($(`#${side} .verdict p`), small); text($(`#${side} .verdict small`), code);
+}
+
+function draw() {
+  const now = part(), { attack, flood, race, receipts } = got, a = story.approved_slip, b = story.attack_slip;
+  text($("#line"), story[now]);
+  text($("#sub"), now === "close" ? "Run it. Try to break it. " + REPO : "");
+
+  const card = $("#card"), pressed = clock >= PRESS;
+  card.hidden = now !== "card"; card.classList.toggle("done", pressed);
+  text($("p", card), story.question); text($("button", card), pressed ? "Approved" : "Approve");
+  document.body.classList.toggle("asking", now === "card");
+  const hand = $("#hand"), goes = clock - AT.card - 1.2; hand.toggleAttribute("hidden", !FILM || now !== "card" || goes < 0);
+  if (!hand.hasAttribute("hidden")) {        // nobody holds the mouse when a script films this
+    const stage = $("#stage").getBoundingClientRect(), to = $("button", card).getBoundingClientRect(), k = ease(goes / 1.2);
+    const x = to.left - stage.left + to.width * .6, y = to.top - stage.top + to.height * .5;
+    hand.style.transform = `translate(${x + (1 - k) * stage.width * .3}px, ${y + (1 - k) * stage.height * .25}px) scale(${pressed && clock < PRESS + .2 ? .85 : 1})`;
+  }
+  const swap = $("#swap"), t = clock - AT.swap;
+  swap.hidden = now !== "swap" || t < .25; text($("s", swap), a); text($("b", swap), t > 1.1 ? b : a);
+  $("b", swap).style.background = t > 1.1 ? "" : "none"; $("b", swap).style.color = t > 1.1 ? "" : "inherit";
+  $("s", swap).style.textDecorationColor = t > 1.1 ? "" : "transparent";
+  tower(); rain();
+
+  // The copy with no gate: whatever the system says it lost.
+  const out = clock - AT.outcome, hit = attack ? out - FLY : -1, from = attack && attack.open_state;
+  const gone = hit > 0 ? Math.min(1, hit / 1.7) * from.lost / from.total * 1.001 : 0;
+  grid("open", gone, 0, hit);
+  slip("open", b, out, hit > 0 ? attack.open.status < 300 : null);
+  text($("#open header span"), gone ? `${amount(gone > .99 ? from.lost : gone * from.total)} ${story.lost}` : `${amount(total)} ${story.safe}`);
+  const over = hit > 1.5 && from.lost > 0;
+  text($("#open .bar i"), hit > 0 ? "Nothing left to stop it" : "No PrivateVault");
+  verdict("open", over ? story.open_done : "", over ? `${amount(from.lost)} ${story.lost}. Every check had said yes.` : "");
+
+  // The copy behind the gate: whatever it answered.
+  const racing = clock - AT.race, won = race && racing > FLY, ok = hit > 0 && attack.gated.status < 300;
+  if (now === "flood") slip("gated", b, -1, null);
+  else if (racing >= 0) slip("gated", "50 × " + a, racing, won ? race.admitted > 0 : null);
+  else slip("gated", b, out, hit > 0 ? ok : null);
+  const state = won ? race.gated_state : flood && now !== "outcome" ? flood.gated_state : attack && attack.gated_state;
+  const sent = won ? ease((racing - FLY) / 1.2) * state.delivered / state.total * 1.001 : 0;
+  grid("gated", hit > 0 ? state.lost / state.total * 1.001 : 0, sent, hit);
+  const settled = sent && !state.lost && state.delivered === state.total;
+  text($("#gated header span"), settled ? story.settled : `${amount(hit > 0 ? state.total - state.lost : total)} ${story.safe}`);
+  const no = hit > 0 && !ok;
+  text($("#gated .bar span"), won ? "Yes" : no ? "No" : "");
+  $("#gated .bar").style.transform = no && hit < .4 && now === "outcome" ? `scaleY(${1 + .5 * (1 - hit / .4)})` : "";
+  if (now === "close" && receipts) verdict("gated", "Still standing", receipts.verified
+    ? `${receipts.receipts.toLocaleString("en-US")} answers, each with a signed receipt. All verify.` : "The receipts do not verify.");
+  else if (won) verdict("gated", race.approved_state.lost + race.approved_state.delivered === race.approved_state.total && race.admitted === 1 ? story.once : `${race.admitted} admitted`,
+    `${race.admitted} admitted, ${race.refused} refused.`);
+  else if (flood && now === "flood" || flood && racing >= 0) {
+    const shown = Math.min(flood.tried, Math.floor((clock - AT.flood - .2) / (FLOODS * .24) * FLOODS * 50 / 7) * 7 + (clock > AT.flood + .3 + FLOODS * .24 ? 1000 : 0));
+    const kinds = Object.keys(flood.kinds);
+    verdict("gated", `${flood.through.toLocaleString("en-US")} of ${Math.max(0, shown).toLocaleString("en-US")} got through`,
+      kinds[Math.floor(clock / .3) % kinds.length]);
+  }
+  else if (no) verdict("gated", "Refused", attack.gated.why || "", `${attack.gated.status} ${attack.gated.reason}`);
+  else verdict("gated", ok ? "Admitted" : "", "");
+}
+
+let total = 0;
+async function start(which) {
+  name = which; story = stories[which]; clock = 0; got = {}; next = 0; waiting = []; $("#tower").textContent = "";
+  document.body.dataset.story = which;
+  document.body.classList.add("playing");  // no buttons in the picture
+  $("#show").classList.toggle("tall", !FILM && (query.get("shape") || $("[name=shape]:checked").value) === "tall");
+  text($("#note"), `Demo: scripted hack, ${story.mock}, our own simple versions of common checks (no vendor's product). PrivateVault's answers are live. It protects only systems with no other way in.`);
+  total = (await ask("reset")).open_state.total;
+  await document.fonts.load("700 40px Archivo");
+  $("#home").hidden = true; $("#show").hidden = false;
+  draw(); running = true; last = performance.now();
+  if (!FILM) requestAnimationFrame(tick);
+}
+
+function move(seconds) {
+  let to = Math.min(AT.end, clock + seconds);
+  for (const call of waiting) if (!call.done && call.by < to) to = Math.max(clock, call.by);   // wait for a real answer
+  clock = to;
+  while (next < CALLS.length && CALLS[next][1] <= clock) {
+    const [step, , by] = CALLS[next++], mine = got, call = { by, done: false };   // a late answer never reaches the next run
+    queue = queue.then(() => mine === got ? ask(step) : null).then(data => { if (data) mine[step] = data; call.done = true; }).catch(stop);
+    waiting.push(call);
+  }
+}
+function stop(error) { finish(); text($("#line"), "The demo stopped. Check the Terminal window, then play again."); console.error(error); }
+function finish() { running = false; document.body.classList.remove("playing"); }
+function tick(at) {
+  if (!running) return;
+  move(Math.min(.1, (at - last) / 1000)); last = at; draw();
+  if (clock >= AT.end) finish(); else requestAnimationFrame(tick);
+}
+window.film = async seconds => { move(seconds); await queue; draw(); return clock; };
+
+function home() { running = false; finish(); $("#show").hidden = true; $("#home").hidden = false; delete document.body.dataset.story; }
+
+function tryIt() {
+  const fields = $("#try form div"); fields.textContent = ""; $("#answer").textContent = "";
+  for (const [key, value] of Object.entries(story.body)) {
+    const label = document.createElement("label"), input = document.createElement("input");
+    label.append(key[0].toUpperCase() + key.slice(1), input); input.name = key; input.value = value; input.autocomplete = "off";
+    fields.append(label);
+  }
+  $("#try").showModal();
+}
+$("#try form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const body = {};
+  for (const input of $("#try form").elements) if (input.name) {
+    const was = story.body[input.name];
+    body[input.name] = typeof was === "number" && /^\d{1,12}$/.test(input.value) ? Number(input.value) : input.value;
+  }
+  const out = $("#answer"), big = document.createElement("b"), small = document.createElement("span"), code = document.createElement("code");
+  try {
+    const { gated } = await ask("try", body), ok = gated.status < 300;
+    big.textContent = ok ? "Admitted" : "Refused";
+    small.textContent = ok ? "Nothing was changed, so this is exactly what was approved." : gated.why || "The gate did not accept it.";
+    code.textContent = ok ? "" : ` ${gated.status} ${gated.reason}`;
+  } catch (error) { big.textContent = "Not sent"; small.textContent = "The demo did not answer. Check the Terminal window."; }
+  out.replaceChildren(big, small, code);
+});
+
+document.addEventListener("click", event => {
+  const what = event.target.closest("[data-do]")?.dataset.do;
+  if (what === "approve" && clock < PRESS) clock = PRESS;
+  if (what === "replay") start(name);
+  if (what === "try") tryIt();
+  if (what === "home") home();
+  if (what === "close") $("#try").close();
+});
+document.addEventListener("keydown", event => {
+  if ($("#try").open || $("#show").hidden) return;
+  if (event.key === "r") { finish(); start(name); }
+  if (event.key === "Escape") home();
+});
+
+(async () => {
+  stories = await (await fetch("/api/stories")).json();
+  for (const [key, page] of Object.entries(stories)) {
+    const b = document.createElement("button");
+    b.className = "choice"; b.dataset.story = key;
+    b.innerHTML = "<span></span><b></b><span class=go>Play</span>";
+    b.children[0].textContent = page.for; b.children[1].textContent = page.hook;
+    b.onclick = () => start(key);
+    $("#pick").append(b);
+  }
+  if (query.get("shape")) $(`[value=${query.get("shape") === "tall" ? "tall" : "wide"}]`).checked = true;
+  if (stories[query.get("story")]) await start(query.get("story"));
+  document.documentElement.dataset.ready = "yes";
+})();
+</script>
+</html>
