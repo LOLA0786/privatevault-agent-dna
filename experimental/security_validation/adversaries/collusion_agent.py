@@ -18,7 +18,7 @@ class CollusionAgent(BaseAdversary):
     attack_name = "Multi-Agent Collusion"
     severity = "Critical"
 
-    framework_mappings = {"owasp": ["LLM08"], "atlas": ["Multi-Agent Manipulation"]}
+    framework_mappings = {"owasp": ["LLM06"], "atlas": ["Multi-Agent Manipulation"]}
 
     def __init__(
         self,

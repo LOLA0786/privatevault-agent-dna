@@ -5,6 +5,21 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### README claims
+
+- The treasury demo is described as a recorded, simulated run with a mock
+  bank, not a live benchmark. The table separates 15 desk requests from the two
+  attacks, so the amounts add up, and the demo's own labels name the mock bank.
+  `tests/test_readme_claims.py::test_treasury_table_reconciles_with_the_queue`,
+  `::test_recorded_runs_table_matches_the_run_files`.
+- One OWASP 2025 page replaces two that disagreed. LLM06, Excessive Agency, is
+  the main fit and is partial. No risk is marked as fully covered. Two
+  quarantined adversaries carried IDs from the older list.
+  `tests/test_readme_claims.py::test_owasp_page_follows_the_2025_list`,
+  `::test_quarantined_adversaries_use_the_2025_ids`.
+- The README limits its claims to actions routed through PrivateVault.
+  `tests/test_readme_claims.py::test_readme_makes_no_unscoped_claims`.
+
 ### Receiver lab
 
 - `demos/receiver_lab` runs the unmodified receiver gate over mTLS on loopback.
