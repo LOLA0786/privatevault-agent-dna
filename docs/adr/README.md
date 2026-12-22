@@ -78,6 +78,7 @@ explicit statement that no such test exists.
 | [0068](0068-decoys-on-the-agents-path.md) | Decoys on the agent's path: values the bank owns, drawn like its real records, planted unique to each place and kept as keyed hashes in a sealed registry; on `/v1/decide`, before the engine, a planted value in any field of a use (or a read by an agent with no reason to read that store) refuses the action before it runs and suspends the agent in the same request, with the reply any suspended agent gets; uses elsewhere are recorded from sightings, not blocked; a report draft for review, not a finding | proposed | `tests/test_decoys_api.py::test_a_decoy_suspends_the_agent_with_an_ordinary_reply` |
 | [0070](0070-multi-org-policy-intersection.md) | Multi-organisation policy intersection and trust store | proposed | `tests/test_multi_org_policy.py::test_intersection_allows_and_narrows_bounds` |
 | [0071](0071-cross-org-swarm-architecture.md) | Cross-organisation admission and swarm containment architecture | accepted | `tests/test_cross_org_swarm_e2e.py::test_full_cross_org_and_swarm_lifecycle` |
+| [0072](0072-checkpoint-exchange-is-pairwise.md) | Checkpoint exchange is between two organisations with pinned log keys; a split view is kept as two signed checkpoints anyone can check; automatic peer gossip is a non-goal | accepted | `tests/test_cross_org_exchange.py::test_a_log_restarted_with_another_history_is_caught` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

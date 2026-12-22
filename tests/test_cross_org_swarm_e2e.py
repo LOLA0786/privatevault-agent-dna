@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import base64
+import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from nacl.signing import SigningKey
 
+from agent_dna.checkpoint import build_checkpoint
 from agent_dna.checkpoint_exchange import CheckpointExchangeStore
 from agent_dna.identity_registry import IdentityRegistry
 from agent_dna.multi_org_admission import evaluate_admission
@@ -21,7 +23,9 @@ from agent_dna.multi_org_revocation import (
 )
 from agent_dna.outcome_reconciler import reconcile_outcome
 from agent_dna.revocation_list import build_revocation_list
+from agent_dna.signer_python import ReceiptSigner, generate_keypair
 from agent_dna.swarm_guard import SwarmGuard
+from agent_dna.witness import LogPolicy
 
 
 class _EmptyStore:
@@ -56,7 +60,13 @@ def test_full_cross_org_and_swarm_lifecycle():
     conn = sqlite3.connect(":memory:")
 
     registry = IdentityRegistry(conn)
-    checkpoints = CheckpointExchangeStore(conn)
+    receipts = generate_keypair()
+    log_pins = {
+        "org-buyer": LogPolicy(
+            "org-buyer", frozenset({receipts["public_key"]}), frozenset()
+        )
+    }
+    checkpoints = CheckpointExchangeStore(conn, log_pins)
     delegation_rev = DelegationRevocationStore(conn)
     budget = TwoPhaseBudgetLedger(conn)
     swarm = SwarmGuard(conn)
@@ -82,12 +92,14 @@ def test_full_cross_org_and_swarm_lifecycle():
         )
     assert len(registry.active_keys("org-buyer")) == 1
 
-    cp = checkpoints.record_checkpoint(
-        origin_org="org-buyer",
-        tree_size=10,
-        root_hash="sha256:root1",
-        signer_org="org-buyer",
-        signature="ed25519:s1",
+    cp = checkpoints.receive(
+        build_checkpoint(
+            [json.dumps({"record_hash": f"{i:064x}", "agent_id": "a"}) for i in (1, 2)],
+            signer=ReceiptSigner(seed_hex=receipts["signing_key"]),
+            version=2,
+            origin="org-buyer",
+        ),
+        submitted_by="org-buyer",
         received_at=now.isoformat(),
     )
     assert cp.accepted is True

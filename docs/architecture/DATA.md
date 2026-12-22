@@ -180,15 +180,18 @@ PostgreSQL dump from one exported snapshot) with a signed manifest of row
 counts and digests per table, and proves a restore against it. Runbook:
 [../operations/BACKUP.md](../operations/BACKUP.md).
 
-| `delegation_revocations` | Shared delegation link and agent revocations across server replicas (`agent_dna/multi_org_revocation.py`). |
+## Cross-organisation state (ADR 0071, 0072)
 
+The server writes the first two tables when `PV_CHECKPOINT_PEERS_FILE` is set.
+The others belong to library code that no API route uses yet.
+
+| Table | Contents |
+|---|---|
+| `peer_checkpoints` | Verified peer checkpoints, the whole signed document (`agent_dna/checkpoint_exchange.py`). |
+| `checkpoint_disputes` | Split views: two signed checkpoints of one size, the state, and who moved it and why. |
+| `delegation_revocations` | Shared delegation link and agent revocations across server replicas (`agent_dna/multi_org_revocation.py`). |
 | `budget_accounts` | Two-phase reserved/committed balances per delegation link (`agent_dna/multi_org_budget.py`). |
 | `budget_reservations` | Per-decision reservation state machine (`RESERVED`, `INDETERMINATE`, `COMMITTED`, `RELEASED`). |
-
-| `peer_checkpoints` | Signed peer tree heads stored during mutual checkpoint exchange (`agent_dna/checkpoint_exchange.py`). |
-| `checkpoint_disputes` | Equivocation disputes opened when two signed heads conflict at the same tree size. |
-
-| `identity_registry` | DB-backed key registry with vendor/owner metadata and dual-key rotation status (`agent_dna/identity_registry.py`). |
-
+| `identity_registry` | Key registry with vendor/owner metadata and dual-key rotation status (`agent_dna/identity_registry.py`). |
 | `swarm_cohorts` | Cohort status, fan-out limits, and kill-switch state (`agent_dna/swarm_guard.py`). |
 | `swarm_peer_edges` | Observed authorized and unauthorized peer-to-peer instruction edges within a cohort. |

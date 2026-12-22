@@ -39,6 +39,7 @@ import sqlite3
 import sys
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -76,6 +77,34 @@ def load_policies(path: str | Path) -> dict[str, LogPolicy]:
             origin, keys, parse_trusted_pq_key_ids(entry.get("pq_key_ids", []))
         )
     return policies
+
+
+def checked_head(
+    checkpoint: Any, policies: Mapping[str, LogPolicy]
+) -> tuple[str, int, bytes]:
+    """The log, tree size and root a checkpoint commits to, once its hash and
+    the log's pinned keys check out. Raises ``WitnessRefusedError``."""
+    if not isinstance(checkpoint, dict) or checkpoint.get("spec") != CHECKPOINT_V2:
+        raise WitnessRefusedError(f"only {CHECKPOINT_V2} checkpoints can be witnessed")
+    origin = checkpoint.get("origin")
+    if not isinstance(origin, str) or origin not in policies:
+        raise WitnessRefusedError(f"this witness does not watch log {origin!r}")
+    policy = policies[origin]
+    if checkpoint_hash(checkpoint) != checkpoint.get("checkpoint_hash"):
+        raise WitnessRefusedError("checkpoint_hash mismatch (contents were altered)")
+    problem = signature_problem(checkpoint, policy.ed25519_keys, policy.pq_key_ids)
+    if problem is not None:
+        raise WitnessRefusedError(f"checkpoint {problem}")
+    size, root = checkpoint.get("record_count"), checkpoint.get("root_hash")
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        raise WitnessRefusedError("record_count is not a count")
+    try:
+        root_bytes = bytes.fromhex(str(root))
+    except ValueError as exc:
+        raise WitnessRefusedError(f"malformed root or proof: {exc}") from exc
+    if len(root_bytes) != 32:
+        raise WitnessRefusedError("root and proof entries must be 32-byte hashes")
+    return origin, size, root_bytes
 
 
 def cosignature_hash(cosignature: dict[str, Any]) -> str:
@@ -134,34 +163,16 @@ class Witness:
             "logs": sorted(self.policies),
         }
 
-    def add_checkpoint(  # noqa: C901 - one refusal after another
+    def add_checkpoint(
         self, checkpoint: Any, consistency_proof: Any = ()
     ) -> dict[str, Any]:
         """Countersign ``checkpoint`` if it extends the head held, else raise."""
-        if not isinstance(checkpoint, dict) or checkpoint.get("spec") != CHECKPOINT_V2:
-            raise WitnessRefusedError(
-                f"only {CHECKPOINT_V2} checkpoints can be witnessed"
-            )
-        origin = checkpoint.get("origin")
-        if not isinstance(origin, str) or origin not in self.policies:
-            raise WitnessRefusedError(f"this witness does not watch log {origin!r}")
-        policy = self.policies[origin]
-        if checkpoint_hash(checkpoint) != checkpoint.get("checkpoint_hash"):
-            raise WitnessRefusedError(
-                "checkpoint_hash mismatch (contents were altered)"
-            )
-        problem = signature_problem(checkpoint, policy.ed25519_keys, policy.pq_key_ids)
-        if problem is not None:
-            raise WitnessRefusedError(f"checkpoint {problem}")
-        size, root = checkpoint.get("record_count"), checkpoint.get("root_hash")
-        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-            raise WitnessRefusedError("record_count is not a count")
+        origin, size, root_bytes = checked_head(checkpoint, self.policies)
         try:
-            root_bytes = bytes.fromhex(str(root))
             proof = [bytes.fromhex(str(p)) for p in consistency_proof]
         except ValueError as exc:
             raise WitnessRefusedError(f"malformed root or proof: {exc}") from exc
-        if len(root_bytes) != 32 or any(len(p) != 32 for p in proof):
+        if any(len(p) != 32 for p in proof):
             raise WitnessRefusedError("root and proof entries must be 32-byte hashes")
 
         with self._lock:

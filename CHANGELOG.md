@@ -5,6 +5,26 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Organisations can exchange checkpoints, and the store checks signatures (ADR 0072)
+
+- **Fixed: the checkpoint exchange store accepted any string as a signature.**
+  A caller could frame a peer with an invented checkpoint. A checkpoint is now
+  kept only if a pinned key signed it and a consistency proof links it to the
+  one held. No server route used the store before.
+  `tests/test_checkpoint_exchange.py::test_a_forged_checkpoint_cannot_open_a_dispute`.
+- A dispute keeps both signed checkpoints, so a third party can check it with
+  the log's public key. Disputes only move forward, with a note.
+  `tests/test_checkpoint_exchange.py::test_a_split_view_opens_one_dispute_with_portable_evidence`.
+- Routes under `/v1/peers`, off until `PV_CHECKPOINT_PEERS_FILE` is set, with
+  an API key scope of their own, `peers:exchange`. Peer gossip is a non-goal.
+  `tests/test_cross_org_exchange.py::test_a_log_restarted_with_another_history_is_caught`,
+  `::test_a_peer_key_opens_nothing_else`.
+- Revocation distribution is tested between two API processes: a suspension at
+  one organisation reaches another's receiver at its next refresh, and an
+  unreachable organisation stops admission.
+  `tests/test_revocation_distribution.py::test_a_suspension_reaches_the_receiver`,
+  `::test_an_unreachable_organisation_stops_admission`.
+
 ### The approval desk runs on PostgreSQL with several replicas (source only)
 
 - Identities, sessions and reviews can live in a PostgreSQL database of their

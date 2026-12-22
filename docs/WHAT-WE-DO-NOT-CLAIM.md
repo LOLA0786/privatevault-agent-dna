@@ -64,7 +64,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4444+ automated tests, run in CI on every commit
+- 4465+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -902,6 +902,22 @@ Residual gaps we explicitly do **not** claim closed:
 - **Legacy** `experimental/legacy_mcp/` remains quarantined.
 - **Framing residuals:** dribble-liveness until read timeout; no
   Unicode normalization before digest.
+
+## Between organisations
+
+Two organisations can exchange signed checkpoints over HTTP (ADR 0072), and a
+receiver can keep a verified revocation list from each organisation it needs
+(`tests/test_cross_org_exchange.py`, `tests/test_revocation_distribution.py`,
+both with two API processes on one machine). **We do not claim**:
+
+- automatic detection of a split view. It is found only when both signed
+  checkpoints reach one party. Peer gossip is a non-goal;
+- that a dispute stops payments. An operator has to act on it;
+- instant revocation. A receiver learns of a suspension at its next refresh,
+  and refuses everything when an organisation's list expires;
+- a deployed cross-organisation payment service. Admission across
+  organisations (ADR 0071) is library code with a local demo. No API route
+  uses it, and no two real organisations have run it.
 
 ## Complete mediation (the window, not the door)
 
