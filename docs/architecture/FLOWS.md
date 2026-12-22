@@ -460,3 +460,12 @@ sequenceDiagram
 | Restore and prove | `agent_dna/backup.py::restore` |
 
 Runbook: [../operations/BACKUP.md](../operations/BACKUP.md).
+
+## Separate cross-company demo listener
+
+The opt-in app in `api/enterprise.py` serves `POST /v1/demo/enterprise/admit`,
+`POST /v1/demo/enterprise/revocations`, `POST /v1/demo/enterprise/outcome`,
+`GET /v1/demo/enterprise/audit` and `GET /v1/demo/enterprise/checkpoint`.
+Each has its own API credential. The [demo guide](../ENTERPRISE-PERMIT-DEMO.md)
+describes the single shared ledger, the handoff to the existing peer exchange,
+and the limits of the evidence.

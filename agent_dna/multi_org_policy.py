@@ -53,7 +53,9 @@ def _rfc3339(moment: datetime) -> str:
 
 def _parse_ts(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    if parsed.tzinfo is None:
+        raise ValueError("timezone required")
+    return parsed
 
 
 def canonical_action_digest(action: Mapping[str, Any]) -> str:
@@ -158,7 +160,7 @@ def _check_endorsement_window(
         issued, expires = _parse_ts(doc["issued_at"]), _parse_ts(doc["expires_at"])
     except (TypeError, ValueError):
         return f"bad timestamps for {org_id}"
-    if expires <= issued or now >= expires:
+    if now < issued or now >= expires:
         return f"endorsement expired for {org_id}"
     if doc["decision"] != "ALLOW":
         return f"organisation {org_id} returned {doc['decision']}"
@@ -182,6 +184,10 @@ def _verify_endorsement(
     if doc["action_digest"] != action_digest:
         return "action_digest mismatch"
     org_id = doc["organisation_id"]
+    if not all(
+        isinstance(doc[name], str) and doc[name] for name in _FIELDS - {"constraints"}
+    ):
+        return "endorsement field type mismatch"
     if org_id not in required:
         return f"unexpected organisation: {org_id}"
     if org_id in seen:
@@ -207,11 +213,20 @@ def _intersect_constraints(
         constraints = doc["constraints"]
         if not isinstance(constraints, Mapping):
             return _fail("constraints must be a mapping", verified)
+        if set(constraints) - {"max_amount", "allowed_actions"}:
+            return _fail("unsupported constraint", verified)
         if "max_amount" in constraints:
-            val = float(constraints["max_amount"])
+            val = constraints["max_amount"]
+            if type(val) is not int or val < 0:
+                return _fail("invalid max_amount", verified)
             min_amount = val if min_amount is None else min(min_amount, val)
         if "allowed_actions" in constraints:
-            actions = frozenset(str(x) for x in constraints["allowed_actions"])
+            names = constraints["allowed_actions"]
+            if not isinstance(names, list) or not all(
+                isinstance(name, str) and name for name in names
+            ):
+                return _fail("invalid allowed_actions", verified)
+            actions = frozenset(names)
             allowed_actions = (
                 actions if allowed_actions is None else (allowed_actions & actions)
             )
@@ -245,6 +260,8 @@ def evaluate_policy_intersection(
     """Verify every required organisation's endorsement and intersect bounds."""
     now = now or datetime.now(UTC)
     required = frozenset(required_orgs)
+    if len(required) != len(required_orgs):
+        return _fail("duplicate required organisation")
     if not required:
         return _fail("no required organisations configured")
 
@@ -261,6 +278,14 @@ def evaluate_policy_intersection(
         if isinstance(outcome, str):
             return _fail(outcome, frozenset(seen))
         org_id, doc = outcome
+        key = trust_store.keys_for(org_id)[doc["signer_key_id"]]
+        for other, old in seen.items():
+            pinned = trust_store.keys_for(other)[old["signer_key_id"]]
+            if (
+                key["principal"] == pinned["principal"]
+                or key["public_key"] == pinned["public_key"]
+            ):
+                return _fail("duplicate signer", frozenset(seen))
         seen[org_id] = doc
 
     missing = required - frozenset(seen)

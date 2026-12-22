@@ -68,6 +68,7 @@ verified.
 
 | Document | Status | What it covers |
 |---|---|---|
+| [ENTERPRISE-PERMIT-DEMO.md](ENTERPRISE-PERMIT-DEMO.md) | current demo | Cross-company delegation, signed receipts, replica races and offline audit |
 | [API-SURFACE.md](API-SURFACE.md) | reference, incomplete | HTTP API detail; predates `/v1/authorize`, `/v1/revocations` and `/v1/flows`. The complete route list is in [architecture/FLOWS.md](architecture/FLOWS.md) |
 | [HARNESS_INTEGRATION.md](HARNESS_INTEGRATION.md) | reference | Wiring an agent harness to PrivateVault |
 | [integration-patterns/enforcement-middleware.md](integration-patterns/enforcement-middleware.md) | reference | The enforcement middleware pattern |

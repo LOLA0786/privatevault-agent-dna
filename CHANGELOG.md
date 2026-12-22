@@ -5,6 +5,15 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Cross-company permit demo
+
+- Added a separate authenticated receiver, signed revocation and settlement
+  messages, joint reservations, per-link delegation limits and offline replay.
+  `tests/test_enterprise_receiver.py` exercises SQLite, shared PostgreSQL,
+  rejection paths and signed fork evidence. Customer sandbox validation is open.
+- Tightened legacy endorsement and accounting checks, including atomic
+  reservation and receipt transitions. See `tests/test_enterprise_legacy.py`.
+
 ### v0.5.0 is recorded, and one demo test no longer fails at random
 
 - The procurement release record holds the published digest and hashes of

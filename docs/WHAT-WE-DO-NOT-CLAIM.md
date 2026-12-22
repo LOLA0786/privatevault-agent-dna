@@ -64,7 +64,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4544+ automated tests, run in CI on every commit
+- 4609+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -915,9 +915,13 @@ both with two API processes on one machine). **We do not claim**:
 - that a dispute stops payments. An operator has to act on it;
 - instant revocation. A receiver learns of a suspension at its next refresh,
   and refuses everything when an organisation's list expires;
-- a deployed cross-organisation payment service. Admission across
-  organisations (ADR 0071) is library code with a local demo. No API route
-  uses it, and no two real organisations have run it.
+- a deployed cross-organisation payment service. The opt-in HTTP demo
+  (`api/enterprise.py`, `tests/test_enterprise_receiver.py`) uses a single shared
+  transactional authority, synthetic companies and a simulated executor. There is
+  no customer sandbox proof, atomic bank settlement, autonomous peer gossip,
+  independent verification of human identity ownership or rollback-proof storage.
+  The older ADR 0071 library accepts caller-supplied context and is for local
+  composition only. See [the demo boundaries](ENTERPRISE-PERMIT-DEMO.md).
 
 ## Complete mediation (the window, not the door)
 

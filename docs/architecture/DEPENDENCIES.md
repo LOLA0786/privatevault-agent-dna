@@ -12,26 +12,26 @@ experimental) see [MAP.md](MAP.md).
 ```mermaid
 flowchart BT
   L1["L1 Contracts and primitives<br/>27 modules"]
-  L2["L2 Evidence: records, permits, signatures<br/>18 modules"]
+  L2["L2 Evidence: records, permits, signatures<br/>19 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>58 modules"]
-  L6["L6 Composition and entry points<br/>39 modules"]
-  L2 -->|32| L1
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>62 modules"]
+  L6["L6 Composition and entry points<br/>40 modules"]
+  L2 -->|33| L1
   L3 -->|12| L1
   L3 -->|12| L2
   L4 -->|54| L1
   L4 -->|2| L2
   L4 -->|6| L3
-  L5 -->|52| L1
-  L5 -->|27| L2
-  L5 -->|14| L3
+  L5 -->|56| L1
+  L5 -->|32| L2
+  L5 -->|15| L3
   L5 -->|15| L4
-  L6 -->|39| L1
+  L6 -->|40| L1
   L6 -->|18| L2
   L6 -->|24| L3
   L6 -->|59| L4
-  L6 -->|45| L5
+  L6 -->|48| L5
   L2 -.->|1 upward| L4
   L2 -.->|2 upward| L6
   L3 -.->|5 upward| L4
@@ -82,6 +82,7 @@ flowchart BT
 | `agent_dna.scan.ingest` | Normalize heterogeneous agent logs into AgentAction | `agent_dna.trace` | 3: `agent_dna.scan`, `agent_dna.scan.calibrate`, `agent_dna.scan.replay` |
 | `agent_dna.scan.inventory` | What the agents in a log can actually do | `agent_dna.trace` | none |
 | `agent_dna.scan.replay` | Replay a customer's own log through the engine, enforcing nothing | `agent_dna.decision`, `agent_dna.dynamics`, `agent_dna.manifold`, `agent_dna.open_authorizer`, `agent_dna.scan.ingest`, `agent_dna.scorer`, `agent_dna.trace` | 1: `agent_dna.scan` |
+| `api.enterprise` | Dedicated demo listener. Never inherits the server's optional no-auth mode | `agent_dna.authority_v01`, `agent_dna.enterprise.audit`, `agent_dna.enterprise.decide`, `agent_dna.enterprise.receiver` | none |
 | `api.server` | PrivateVault Agent DNA — Decision Security API | `agent_dna`, `agent_dna.action_v01`, `agent_dna.advisory`, `agent_dna.amount`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.authority_deadline`, `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.channels`, `agent_dna.checkpoint`, `agent_dna.checkpoint_exchange`, `agent_dna.checkpointer`, `agent_dna.composition`, `agent_dna.connector.cross_agent`, `agent_dna.control_posture`, `agent_dna.decide_limits`, `agent_dna.decide_reservation`, `agent_dna.decision`, `agent_dna.decision_graph`, `agent_dna.decoys`, `agent_dna.decoys.ledger`, `agent_dna.decoys.registry`, `agent_dna.decoys.report`, `agent_dna.decoys.values`, `agent_dna.dispatch_context_v01`, `agent_dna.execution_v01`, `agent_dna.export_manifest`, `agent_dna.fact_sources`, `agent_dna.grants`, `agent_dna.key_custody`, `agent_dna.ledger_reads`, `agent_dna.lineage`, `agent_dna.log_tree`, `agent_dna.multi_agent_security.budget_ledger`, `agent_dna.multi_agent_security.delegation`, `agent_dna.multi_agent_security.gate`, `agent_dna.observability.logger`, `agent_dna.observability.metrics`, `agent_dna.observability.prometheus_bridge`, `agent_dna.operation_registry`, `agent_dna.permit_evidence`, `agent_dna.pg_compat`, `agent_dna.presenter_identity`, `agent_dna.rate_limit`, `agent_dna.request_bounds`, `agent_dna.revocation_list`, `agent_dna.runtime`, `agent_dna.security.loop_discovery`, `agent_dna.signer`, `agent_dna.trace`, `agent_dna.wire_serialization_v01`, `agent_dna.witness` | none |
 
 ## L5: Enforcement runtime: monitor, breaker, recorder, gates, sidecar
@@ -119,6 +120,10 @@ flowchart BT
 | `agent_dna.decoys.report` | An incident report draft, built only from an incident's signed events | nothing in the core | 1: `api.server` |
 | `agent_dna.decoys.simulator` | A payout API that only decoy keys reach, and that never moves money | nothing in the core | 1: `agent_dna.decoys.cli` |
 | `agent_dna.decoys.values` | What a decoy value is, and how a value in an action is matched to one | `agent_dna.envelope_custody`, `agent_dna.key_custody` | 5: `agent_dna.decoys`, `agent_dna.decoys.cli`, `agent_dna.decoys.mint`, `agent_dna.decoys.registry`, `api.server` |
+| `agent_dna.enterprise` | Opt-in cross-company permit receiver. Demo until a customer sandbox is verified | nothing in the core | none |
+| `agent_dna.enterprise.audit` | Offline event replay and signed tree verification using out-of-band policy pins | `agent_dna.authority_v01`, `agent_dna.enterprise.decide`, `agent_dna.enterprise.protocol`, `agent_dna.merkle`, `agent_dna.witness` | 2: `agent_dna.enterprise.receiver`, `api.enterprise` |
+| `agent_dna.enterprise.decide` | Deterministic decisions shared by the locked receiver and offline replay | `agent_dna.enterprise.protocol` | 3: `agent_dna.enterprise.audit`, `agent_dna.enterprise.receiver`, `api.enterprise` |
+| `agent_dna.enterprise.receiver` | One receiver ledger for the entire agreement. No decision survives a failed commit | `agent_dna.authority_v01`, `agent_dna.checkpoint`, `agent_dna.enterprise.audit`, `agent_dna.enterprise.decide`, `agent_dna.enterprise.protocol`, `agent_dna.key_custody`, `agent_dna.pg_compat`, `agent_dna.signer_python` | 1: `api.enterprise` |
 | `agent_dna.gateway` | Inline MCP gateway — mediated egress with detectable bypass | `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.runtime` | 1: `agent_dna.quickstart.wrap` |
 | `agent_dna.gateway.credentials` | Upstream credential isolation | `agent_dna.gateway.errors` | 6: `agent_dna.gateway.__main__`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime`, `agent_dna.gateway.upstream`, ... |
 | `agent_dna.gateway.framing` | MCP JSON-RPC framing and exact-byte serialization | `agent_dna.authority_v01`, `agent_dna.execution_v01`, `agent_dna.gateway.errors`, `agent_dna.gateway.protocol` | 9: `agent_dna.gateway`, `agent_dna.gateway.__main__`, `agent_dna.gateway.http_sse_proxy`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |
@@ -145,7 +150,7 @@ flowchart BT
 | `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger` |
 | `agent_dna.runtime` | Streaming Runtime Monitor | `agent_dna.advisory`, `agent_dna.approval_fallback`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.observability.metrics`, `agent_dna.shell_guard`, `agent_dna.trace`, `agent_dna.url_guard` | 4: `agent_dna`, `agent_dna.composition`, `agent_dna.connector.middleware`, `api.server` |
 | `agent_dna.swarm_guard` | Swarm cohort isolation, peer-message gating, and cohort kill-switch | nothing in the core | 2: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler` |
-| `agent_dna.witness` | A witness: an independent party that countersigns a log's checkpoints | `agent_dna.checkpoint`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 3: `agent_dna.checkpoint_exchange`, `agent_dna.publisher`, `api.server` |
+| `agent_dna.witness` | A witness: an independent party that countersigns a log's checkpoints | `agent_dna.checkpoint`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 4: `agent_dna.checkpoint_exchange`, `agent_dna.enterprise.audit`, `agent_dna.publisher`, `api.server` |
 
 ## L4: Decision engine: the precedence ladder and what it consults
 
@@ -249,7 +254,7 @@ flowchart BT
 | `agent_dna.lineage` | Server-derived lineage for multi-agent flows (ADR 0021, lineage PR 2) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.identity`, `agent_dna.multi_agent.dual_control`, `agent_dna.pg_compat` | 1: `api.server` |
 | `agent_dna.message_permits` | A message carries its decision; the receiver checks it (ADR 0065) | `agent_dna.channels`, `agent_dna.decision_record`, `agent_dna.signer_python` | 3: `agent_dna.a2a.receiver`, `agent_dna.coverage`, `agent_dna.messages` |
 | `agent_dna.multi_org_budget` | Two-phase budget reserve, commit, and release ledger | nothing in the core | 2: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler` |
-| `agent_dna.pg_compat` | Run a SQLite-written ledger on PostgreSQL with SQLite's write semantics | nothing in the core | 11: `agent_dna.channels`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.decide_limits`, `agent_dna.decide_reservation`, ... |
+| `agent_dna.pg_compat` | Run a SQLite-written ledger on PostgreSQL with SQLite's write semantics | nothing in the core | 12: `agent_dna.channels`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.decide_limits`, `agent_dna.decide_reservation`, ... |
 | `agent_dna.pg_shared_state` | Per-agent baselines and cross-agent windows shared through PostgreSQL | `agent_dna.multi_agent` | 1: `agent_dna.composition` |
 | `agent_dna.pg_store` | PostgresDecisionStore -- the decision ledger on PostgreSQL | `agent_dna.amount`, `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.decision_graph`, `agent_dna.decision_record`, `agent_dna.execution_record`, `agent_dna.grant_revocation`, `agent_dna.grant_spend`, `agent_dna.ledger_reads`, `agent_dna.sqlite_store` | 3: `agent_dna.backup`, `agent_dna.cli`, `agent_dna.composition` |
 | `agent_dna.policy_replay` | Retrospective policy replay (Part B) — "what would this rule have done | `agent_dna.pg_compat` | 3: `agent_dna.cli`, `agent_dna.composition`, `agent_dna.policy_gate` |
@@ -264,11 +269,12 @@ flowchart BT
 |---|---|---|---|
 | `agent_dna.approval_v01` | Evidence-bound approval requests v0.1-experimental | `agent_dna.authority_v01` | 2: `agent_dna.approval_bridge`, `agent_dna.quickstart.approvals` |
 | `agent_dna.authorize_binding` | Bind POST /v1/authorize minting to a sealed ALLOW DecisionRecord | `agent_dna.action_v01`, `agent_dna.authority_v01`, `agent_dna.decision_record`, `agent_dna.dispatch_context_v01`, `agent_dna.wire_serialization_v01` | 5: `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.execution_v01`, `agent_dna.pg_store`, `agent_dna.sqlite_store`, `api.server` |
-| `agent_dna.checkpoint` | Signed log checkpoints -- completeness for the audit trail | `agent_dna`, `agent_dna.log_tree`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer`, `agent_dna.signer_python` | 10: `agent_dna.checkpointer`, `agent_dna.export_manifest`, `agent_dna.log_tree`, `agent_dna.mcp_control.allowlist`, `agent_dna.mcp_control.fingerprint_log`, ... |
+| `agent_dna.checkpoint` | Signed log checkpoints -- completeness for the audit trail | `agent_dna`, `agent_dna.log_tree`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer`, `agent_dna.signer_python` | 11: `agent_dna.checkpointer`, `agent_dna.enterprise.receiver`, `agent_dna.export_manifest`, `agent_dna.log_tree`, `agent_dna.mcp_control.allowlist`, ... |
 | `agent_dna.closure_v01` | Execution closure record v0.1-experimental | `agent_dna.authority_v01`, `agent_dna.dispatch_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody` | 1: `agent_dna.connector.adapters.exact_byte_http` |
 | `agent_dna.decision_graph` | DecisionGraph — append-only, queryable store of DecisionRecords | `agent_dna.decision_record`, `agent_dna.execution_record` | 5: `agent_dna.decision_recorder`, `agent_dna.decision_store`, `agent_dna.pg_store`, `agent_dna.sqlite_store`, `api.server` |
 | `agent_dna.decision_record` | DecisionRecord — the canonical, persistable runtime decision object | `agent_dna.action_v01`, `agent_dna.decision`, `agent_dna.dispatch_context_v01`, `agent_dna.trace` | 9: `agent_dna.authorize_binding`, `agent_dna.decision_graph`, `agent_dna.decision_recorder`, `agent_dna.decision_store`, `agent_dna.ledger_reads`, ... |
 | `agent_dna.dispatch_v01` | Independent dispatch-boundary witness v0.1-experimental | `agent_dna.authority_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody`, `agent_dna.wire_serialization_v01` | 2: `agent_dna.closure_v01`, `agent_dna.connector.adapters.exact_byte_http` |
+| `agent_dna.enterprise.protocol` | Strict wire documents. All amounts are integer minor units, times UTC epoch seconds | `agent_dna.authority_v01` | 3: `agent_dna.enterprise.audit`, `agent_dna.enterprise.decide`, `agent_dna.enterprise.receiver` |
 | `agent_dna.execution_v01` | Execution authorization and closure artifacts v0.1-experimental | `agent_dna.action_v01`, `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.key_custody`, `agent_dna.wire_serialization_v01` | 8: `agent_dna.closure_v01`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.dispatch_v01`, `agent_dna.gateway.framing`, `agent_dna.gateway.https_egress`, ... |
 | `agent_dna.export_manifest` | Signed export manifest — closes the gap between "records are | `agent_dna.checkpoint`, `agent_dna.pq_signing` | 1: `api.server` |
 | `agent_dna.log_tree` | The audit log's Merkle tree, kept as records arrive (ADR 0056) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.merkle` | 4: `agent_dna.checkpoint`, `agent_dna.checkpointer`, `agent_dna.mcp_control.fingerprint_log`, `api.server` |
@@ -279,7 +285,7 @@ flowchart BT
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 3: `agent_dna.multi_org_revocation`, `agent_dna.receiver.gate`, `api.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 4: `agent_dna.checkpoint`, `agent_dna.key_lifecycle`, `agent_dna.quickstart`, `api.server` |
 | `agent_dna.signer_bridge` | Rust-backed signer bridge | `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.signer` |
-| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.envelope_custody`, `agent_dna.key_custody`, `agent_dna.pq_custody`, `agent_dna.pq_signing` | 10: `agent_dna.a2a.__main__`, `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.coverage`, `agent_dna.decoys.ledger`, ... |
+| `agent_dna.signer_python` | ReceiptSigner — Ed25519 signing per drp-spec docs/SIGNING.md | `agent_dna.envelope_custody`, `agent_dna.key_custody`, `agent_dna.pq_custody`, `agent_dna.pq_signing` | 11: `agent_dna.a2a.__main__`, `agent_dna.checkpoint`, `agent_dna.composition`, `agent_dna.coverage`, `agent_dna.decoys.ledger`, ... |
 
 ## L1: Contracts and primitives
 
@@ -288,7 +294,7 @@ flowchart BT
 | `agent_dna.action_v01` | The canonical execution action, and its digest | `agent_dna.authority_v01` | 6: `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record`, `agent_dna.execution_v01`, `agent_dna.quickstart.approvals`, ... |
 | `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 13: `agent_dna`, `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decide_reservation`, `agent_dna.decision`, ... |
 | `agent_dna.amount` | Canonical monetary amount coercion | nothing in the core | 8: `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.eav.invariant_engine`, `agent_dna.grant_spend`, `agent_dna.grants`, ... |
-| `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 30: `agent_dna.action_v01`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, `agent_dna.authorize_binding`, `agent_dna.backup`, ... |
+| `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 34: `agent_dna.action_v01`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, `agent_dna.authorize_binding`, `agent_dna.backup`, ... |
 | `agent_dna.connector.models` | Canonical connector contract. Every adapter (MCP, OpenAI SDK, | nothing in the core | 7: `agent_dna.connector`, `agent_dna.connector.adapters.mcp`, `agent_dna.connector.middleware`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |
 | `agent_dna.dispatch_context_v01` | Versioned dispatch-context digest (D1 / Phase 1, extended for wire binding) | `agent_dna.authority_v01`, `agent_dna.wire_serialization_v01` | 4: `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record`, `api.server` |
 | `agent_dna.envelope_custody` | Encrypted custody for Ed25519 and ML-DSA-65 signing keys (ADR 0066) | `agent_dna.key_custody`, `agent_dna.pq_signing` | 3: `agent_dna.decoys.values`, `agent_dna.pq_custody`, `agent_dna.signer_python` |
@@ -296,8 +302,8 @@ flowchart BT
 | `agent_dna.execution_record` | ExecutionEvent — append-only executor feedback for a decision | nothing in the core | 5: `agent_dna.decision_graph`, `agent_dna.decision_recorder`, `agent_dna.decision_store`, `agent_dna.pg_store`, `agent_dna.sqlite_store` |
 | `agent_dna.gateway.errors` | Gateway failure modes — all fail closed | nothing in the core | 12: `agent_dna.gateway`, `agent_dna.gateway.__main__`, `agent_dna.gateway.credentials`, `agent_dna.gateway.framing`, `agent_dna.gateway.http_sse_proxy`, ... |
 | `agent_dna.identity` | Agent identity normalization (ADR 0021, PR 1 of the lineage work) | nothing in the core | 8: `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.channels`, `agent_dna.connector.cross_agent`, ... |
-| `agent_dna.key_custody` | Where PrivateVault's Ed25519 signing keys live: local or in a KMS | nothing in the core | 13: `agent_dna.authority_v01`, `agent_dna.backup`, `agent_dna.closure_v01`, `agent_dna.composition`, `agent_dna.connector.adapters.exact_byte_http`, ... |
-| `agent_dna.merkle` | A Merkle tree over the audit log (RFC 9162, section 2.1) | nothing in the core | 5: `agent_dna.checkpoint`, `agent_dna.checkpoint_exchange`, `agent_dna.log_tree`, `agent_dna.mcp_control.log_check`, `agent_dna.witness` |
+| `agent_dna.key_custody` | Where PrivateVault's Ed25519 signing keys live: local or in a KMS | nothing in the core | 14: `agent_dna.authority_v01`, `agent_dna.backup`, `agent_dna.closure_v01`, `agent_dna.composition`, `agent_dna.connector.adapters.exact_byte_http`, ... |
+| `agent_dna.merkle` | A Merkle tree over the audit log (RFC 9162, section 2.1) | nothing in the core | 6: `agent_dna.checkpoint`, `agent_dna.checkpoint_exchange`, `agent_dna.enterprise.audit`, `agent_dna.log_tree`, `agent_dna.mcp_control.log_check`, ... |
 | `agent_dna.multi_agent.base` | Shared base types for Cross-Agent Behavioral Invariants (CABI) | `agent_dna.multi_agent.interaction_graph` | 13: `agent_dna.connector.cross_agent`, `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |
 | `agent_dna.multi_agent.events` | The atomic unit of multi-agent behavior: a directed interaction event | nothing in the core | 4: `agent_dna.multi_agent`, `agent_dna.multi_agent.graph_builder`, `agent_dna.multi_agent.interaction_graph`, `agent_dna.multi_agent.runtime_validator` |
 | `agent_dna.multi_agent.interaction_graph` | One execution = one directed multi-agent interaction graph G = (V, E) | `agent_dna.multi_agent.events` | 14: `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.base`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |

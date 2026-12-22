@@ -1325,6 +1325,81 @@
    "top"
   ],
   [
+   "agent_dna.enterprise.audit",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.audit",
+   "agent_dna.enterprise.decide",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.audit",
+   "agent_dna.enterprise.protocol",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.audit",
+   "agent_dna.merkle",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.audit",
+   "agent_dna.witness",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.decide",
+   "agent_dna.enterprise.protocol",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.protocol",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.checkpoint",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.enterprise.audit",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.enterprise.decide",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.enterprise.protocol",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.key_custody",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.enterprise.receiver",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
    "agent_dna.envelope_custody",
    "agent_dna.key_custody",
    "top"
@@ -3225,6 +3300,26 @@
    "top"
   ],
   [
+   "api.enterprise",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "api.enterprise",
+   "agent_dna.enterprise.audit",
+   "top"
+  ],
+  [
+   "api.enterprise",
+   "agent_dna.enterprise.decide",
+   "top"
+  ],
+  [
+   "api.enterprise",
+   "agent_dna.enterprise.receiver",
+   "top"
+  ],
+  [
    "api.server",
    "agent_dna",
    "lazy"
@@ -3616,37 +3711,27 @@
   ],
   [
    "examples.cross_org_http_demo",
-   "agent_dna.multi_org_admission",
+   "agent_dna.authority_v01",
    "top"
   ],
   [
    "examples.cross_org_http_demo",
-   "agent_dna.multi_org_budget",
+   "agent_dna.enterprise.audit",
    "top"
   ],
   [
    "examples.cross_org_http_demo",
-   "agent_dna.multi_org_policy",
+   "agent_dna.enterprise.protocol",
    "top"
   ],
   [
    "examples.cross_org_http_demo",
-   "agent_dna.multi_org_revocation",
+   "agent_dna.enterprise.receiver",
    "top"
   ],
   [
    "examples.cross_org_http_demo",
-   "agent_dna.outcome_reconciler",
-   "top"
-  ],
-  [
-   "examples.cross_org_http_demo",
-   "agent_dna.revocation_list",
-   "top"
-  ],
-  [
-   "examples.cross_org_http_demo",
-   "agent_dna.swarm_guard",
+   "api.enterprise",
    "top"
   ],
   [
@@ -4843,12 +4928,12 @@
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 48,
+  "agent_dna.authority_v01": 53,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
   "agent_dna.channels": 7,
-  "agent_dna.checkpoint": 16,
+  "agent_dna.checkpoint": 17,
   "agent_dna.checkpoint_exchange": 1,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
@@ -4895,6 +4980,10 @@
   "agent_dna.eav.invariant_engine": 1,
   "agent_dna.economics": 3,
   "agent_dna.economics.cost_check": 1,
+  "agent_dna.enterprise.audit": 3,
+  "agent_dna.enterprise.decide": 3,
+  "agent_dna.enterprise.protocol": 4,
+  "agent_dna.enterprise.receiver": 2,
   "agent_dna.envelope_custody": 3,
   "agent_dna.evidence": 4,
   "agent_dna.execution_record": 6,
@@ -4926,7 +5015,7 @@
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
   "agent_dna.invariants": 2,
-  "agent_dna.key_custody": 14,
+  "agent_dna.key_custody": 15,
   "agent_dna.ledger_reads": 4,
   "agent_dna.lineage": 1,
   "agent_dna.log_tree": 5,
@@ -4943,7 +5032,7 @@
   "agent_dna.mcp_control.pins": 2,
   "agent_dna.mcp_control.report": 1,
   "agent_dna.mcp_control.verify_page": 2,
-  "agent_dna.merkle": 6,
+  "agent_dna.merkle": 7,
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 6,
   "agent_dna.multi_agent": 4,
@@ -4970,18 +5059,16 @@
   "agent_dna.multi_agent_security.independence": 2,
   "agent_dna.multi_agent_security.nonce_ledger": 4,
   "agent_dna.multi_agent_security.possession": 2,
-  "agent_dna.multi_org_admission": 1,
-  "agent_dna.multi_org_budget": 3,
-  "agent_dna.multi_org_policy": 2,
-  "agent_dna.multi_org_revocation": 2,
+  "agent_dna.multi_org_budget": 2,
+  "agent_dna.multi_org_policy": 1,
+  "agent_dna.multi_org_revocation": 1,
   "agent_dna.observability.logger": 2,
   "agent_dna.observability.metrics": 2,
   "agent_dna.observability.prometheus_bridge": 2,
   "agent_dna.open_authorizer": 3,
   "agent_dna.operation_registry": 2,
-  "agent_dna.outcome_reconciler": 1,
   "agent_dna.permit_evidence": 1,
-  "agent_dna.pg_compat": 11,
+  "agent_dna.pg_compat": 12,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 3,
   "agent_dna.policy.checker": 6,
@@ -5013,7 +5100,7 @@
   "agent_dna.receiver.transactions": 3,
   "agent_dna.reference_policies": 1,
   "agent_dna.request_bounds": 1,
-  "agent_dna.revocation_list": 4,
+  "agent_dna.revocation_list": 3,
   "agent_dna.runtime": 8,
   "agent_dna.scan": 1,
   "agent_dna.scan.calibrate": 1,
@@ -5026,11 +5113,11 @@
   "agent_dna.shell_guard": 3,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 18,
+  "agent_dna.signer_python": 19,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 14,
   "agent_dna.store.grants": 1,
-  "agent_dna.swarm_guard": 3,
+  "agent_dna.swarm_guard": 2,
   "agent_dna.timeline": 1,
   "agent_dna.trace": 32,
   "agent_dna.uaal_layer": 5,
@@ -5040,7 +5127,8 @@
   "agent_dna.validation.metrics": 4,
   "agent_dna.validation.report": 1,
   "agent_dna.wire_serialization_v01": 8,
-  "agent_dna.witness": 4,
+  "agent_dna.witness": 5,
+  "api.enterprise": 1,
   "api.server": 7,
   "examples.mcp_refund.server": 1,
   "experimental.adapters.git_bundle": 1,
@@ -5133,6 +5221,10 @@
   "agent_dna.eav": 1,
   "agent_dna.eav.invariant_engine": 1,
   "agent_dna.economics": 1,
+  "agent_dna.enterprise.audit": 5,
+  "agent_dna.enterprise.decide": 1,
+  "agent_dna.enterprise.protocol": 1,
+  "agent_dna.enterprise.receiver": 8,
   "agent_dna.envelope_custody": 2,
   "agent_dna.execution_v01": 5,
   "agent_dna.export_manifest": 2,
@@ -5250,6 +5342,7 @@
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
   "agent_dna.witness": 4,
+  "api.enterprise": 4,
   "api.server": 53,
   "examples.amlsim.run_amlsim_sample": 6,
   "examples.authority_blast_radius_demo": 1,
@@ -5259,7 +5352,7 @@
   "examples.change_management_demo": 1,
   "examples.composed_line_demo": 11,
   "examples.confidence_demo": 2,
-  "examples.cross_org_http_demo": 7,
+  "examples.cross_org_http_demo": 5,
   "examples.decision_demo": 2,
   "examples.decision_graph_demo": 3,
   "examples.decoy_lab.lab": 6,
@@ -5677,6 +5770,26 @@
   "agent_dna.economics.cost_check": {
    "group": "agent_dna/economics",
    "path": "agent_dna/economics/cost_check.py"
+  },
+  "agent_dna.enterprise": {
+   "group": "agent_dna/enterprise",
+   "path": "agent_dna/enterprise/__init__.py"
+  },
+  "agent_dna.enterprise.audit": {
+   "group": "agent_dna/enterprise",
+   "path": "agent_dna/enterprise/audit.py"
+  },
+  "agent_dna.enterprise.decide": {
+   "group": "agent_dna/enterprise",
+   "path": "agent_dna/enterprise/decide.py"
+  },
+  "agent_dna.enterprise.protocol": {
+   "group": "agent_dna/enterprise",
+   "path": "agent_dna/enterprise/protocol.py"
+  },
+  "agent_dna.enterprise.receiver": {
+   "group": "agent_dna/enterprise",
+   "path": "agent_dna/enterprise/receiver.py"
   },
   "agent_dna.envelope_custody": {
    "group": "agent_dna (core modules)",
@@ -6306,6 +6419,10 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/witness.py"
   },
+  "api.enterprise": {
+   "group": "api",
+   "path": "api/enterprise.py"
+  },
   "api.server": {
    "group": "api",
    "path": "api/server.py"
@@ -6889,6 +7006,10 @@
   "tools.verify_discovery": {
    "group": "tools",
    "path": "tools/verify_discovery.py"
+  },
+  "tools.verify_enterprise": {
+   "group": "tools",
+   "path": "tools/verify_enterprise.py"
   },
   "tools.verify_inclusion": {
    "group": "tools",
