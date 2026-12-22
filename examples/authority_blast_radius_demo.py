@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from experimental.authority_reachability_v01 import (  # noqa: E402
     AuthorityGraph,
@@ -17,7 +18,7 @@ from experimental.authority_reachability_v01 import (  # noqa: E402
     analyze_change,
 )
 
-VECTORS = Path("spec/authority-reachability-v01/vectors")
+VECTORS = ROOT / "spec/authority-reachability-v01/vectors"
 PAYMENT_SINK = "sink:payment-execute"
 
 

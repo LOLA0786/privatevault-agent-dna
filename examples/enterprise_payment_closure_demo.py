@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """A 25 crore supplier payment, from authorisation to settlement evidence.
 
+The bank and the supplier are invented. The messages are built in this file
+and nothing is sent.
+
 Five records, each binding the one before it. The question this answers is
 not "was the payment authorised" -- most systems can approximate that. It
 is "were the bytes that crossed the wire the bytes somebody authorised,
@@ -52,11 +55,11 @@ ONE = "sha256:" + "1" * 64
 # The exact bytes the payment rail will receive. Everything downstream
 # binds to these, not to a description of them.
 WIRE_BYTES = (
-    b'{"debit":"CORP-A-8841","credit":"TATA-PROJ-4471",'
+    b'{"debit":"CORP-A-8841","credit":"EXAMPLE-SUPPLIER-4471",'
     b'"amount":{"minor_units":25000000000,"currency":"INR"},'
-    b'"rail":"RTGS","beneficiary_bank":"HDFC","purpose":"INV-8841"}'
+    b'"rail":"RTGS","beneficiary_bank":"MOCK","purpose":"INV-8841"}'
 )
-PEER_BYTES = b"CN=rtgs.hdfcbank.example,O=HDFC Bank"
+PEER_BYTES = b"CN=rtgs.mockbank.example,O=Mock Bank"
 
 
 def world() -> dict:
@@ -100,7 +103,7 @@ def world() -> dict:
         "subject_principal": "treasury-agent@bank.example",
         "subject_key_id": "treasury-agent-02",
         "action": "payments.execute",
-        "resource": "supplier:TATA-PROJ-4471",
+        "resource": "supplier:EXAMPLE-SUPPLIER-4471",
         "parameters": {
             "amount": {"minor_units": 25000000000, "currency": "INR"},
             "rail": "RTGS",
@@ -110,14 +113,15 @@ def world() -> dict:
 
     dispatch = {
         "transport": "https",
-        "destination": "rtgs.hdfcbank.example",
+        "destination": "rtgs.mockbank.example",
         "operation": "POST /v1/payments",
         "wire_content_type": "application/json",
+        "serialization": "pv-json-parameters/0.1",
         "wire_content_encoding": "identity",
         "tool_id": "payments.rtgs.v2",
         "tool_schema_digest": ZERO,
         "tool_artifact_digest": ONE,
-        "credential_audience": "rtgs.hdfcbank.example",
+        "credential_audience": "rtgs.mockbank.example",
         "idempotency_key_digest": ZERO,
         "retry_policy_digest": ONE,
     }
@@ -279,7 +283,7 @@ def report(
 
 def main() -> int:
     print(RULE)
-    print("SUPPLIER PAYMENT  25,00,00,000 INR  ->  Tata Projects, via RTGS")
+    print("SUPPLIER PAYMENT  25,00,00,000 INR  ->  Example Supplier, via RTGS")
     print(RULE)
     print("Agent      treasury-agent@bank.example")
     print("Invoice    INV-8841")
@@ -381,7 +385,7 @@ def main() -> int:
     print("  that authorised the payment, so one compromised component")
     print("  cannot produce a complete and consistent fiction.")
     print()
-    print("  The bank acknowledged the instruction. The record says")
+    print("  The mock bank acknowledged the instruction. The record says")
     print("  UNCONFIRMED, because an acknowledgement is not settlement.")
     print(RULE)
     return 0

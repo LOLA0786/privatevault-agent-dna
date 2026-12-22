@@ -5,6 +5,21 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Examples run, tables are whole, the roadmap is current
+
+- **Fixed: `examples/enterprise_payment_closure_demo.py` crashed**, and
+  `examples/authority_blast_radius_demo.py` ran only from the repository root.
+  CI now runs every single-file example. The closure example no longer uses the
+  names of real companies.
+  `tests/test_examples_run.py::test_example_runs`.
+- The roadmap listed shipped work as open: approval quorums, the receiver kit's
+  mTLS default and its revocation list, and the presenter bundle under the
+  secure profile. It now lists what is open.
+- Markdown tables with missing cells are fixed and checked, including one that
+  a generator wrote. `tests/test_docs_structure.py::test_tables_have_whole_rows`.
+- The error for a missing Google KMS client named a package extra that does not
+  exist. It now names the package to install.
+
 ### Procurement packs checked against the code
 
 - `tests/test_procurement_packs.py` ties the packs' settings, limits, routes,

@@ -259,8 +259,8 @@ def render_md(g: dict) -> str:
         "",
         "## Directories",
         "",
-        "| Directory | Modules | Lines |",
-        "|---|---:|---:|",
+        "| Directory | Modules |",
+        "|---|---:|",
     ]
     for n in sorted(stats, key=lambda x: (-stats[x]["modules"], x)):
         lines.append(f"| `{n}` | {stats[n]['modules']} |")

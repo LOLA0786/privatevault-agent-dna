@@ -3,11 +3,11 @@
 Items here are known gaps, stated so a demo or a pilot does not claim them.
 Each names the control that exists today and what is missing.
 
-## External review, 19 October 2026: fixes in progress
+## External review, 19 October 2026: fixed
 
-An independent review reproduced these at `f96804e`. They are fixed in
-this order, each with the review's probes turned into regression tests;
-until then `docs/WHAT-WE-DO-NOT-CLAIM.md` states them as open.
+An independent review reproduced these at `f96804e`. Each was fixed with the
+review's probes turned into regression tests. The last column says what is
+still open.
 
 | Order | Finding | Planned fix |
 |---|---|---|
@@ -31,16 +31,13 @@ until then `docs/WHAT-WE-DO-NOT-CLAIM.md` states them as open.
 
 Shipped: per-agent mTLS client certificates, the key pinned per agent in
 `PV_PRESENTER_BUNDLE`, bound into permits (spec 0.2) and checked by the gate
-before the ledger. Still open:
+before the ledger. The receiver kit serves mTLS only and attaches the
+revocation list (ADR 0027), and the secure profile requires the presenter
+bundle (ADR 0028). Still open:
 
-- The receiver kit's default container command serves plain HTTP; mTLS is
-  `python -m network.receiver_kit.serve` with the three `PV_RECEIVER_TLS_*`
-  variables, and the image has not been run with it in CI.
-- The receiver kit's `build_gate` does not attach a revocation list, so a
-  kit started from its defaults does not refuse revoked permits.
-- The receiver ledger is SQLite: run one receiver host. Replicas on
-  separate hosts would each accept the same permit once.
-- `PV_SECURE_PROFILE=1` does not yet require a presenter bundle.
+- The receiver kit's ledger is SQLite: run one receiver host. The ledger code
+  also runs on PostgreSQL (ADR 0049, step 1), but the kit cannot be configured
+  for it yet.
 - No CRL/OCSP at the gate; a removed key's outstanding permits live until
   expiry (one minute by default).
 - The sidecar does not refuse locally when a permit names a different
@@ -54,12 +51,26 @@ decisions with opt-in retained inputs (`PV_REPLAY_FIELDS`). There is no
 API endpoint; a deployment calls it in process against its stores. The
 treasury demo does exactly that.
 
-## Approvals: single pinned approver, no quorum
+## Approvals: people and directories
 
-The approval bridge (ADR 0020) verifies one signed `approval_v01` artifact
-from a pinned approver and refuses self-approval
-(`APPROVAL_SEPARATION_OF_DUTIES`) and unpinned keys. It does not model
-roles, quorum (two of three), or consensus. Not claimed anywhere.
+Shipped: a signed approval bound to one action (ADR 0020), quorums and roles
+from an operator file (ADR 0031), and an approval by the person a delegation
+chain acts for (ADR 0067). The separate [approval desk](../deploy/procurement/PACK-3-IDENTITY.md)
+adds sign-in and directory provisioning from source. Still open:
+
+- The [Okta test plan](../deploy/procurement/OKTA-TEST-PLAN.md) has no live
+  results.
+- The desk has not run on Kubernetes, across hosts or through a database
+  failover, and it is not in the wheel or the image.
+- The stock runtime does not detect one person holding two approver keys. The
+  desk relies on a person mapping that an operator maintains.
+
+## Between organisations
+
+Shipped: checkpoint exchange between two organisations (ADR 0072) and tested
+distribution of revocations. Admission across organisations (ADR 0071) is
+library code with a local demo. Open: an API route for it. Peer gossip is a
+non-goal.
 
 ## Not in the product
 
