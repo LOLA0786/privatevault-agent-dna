@@ -211,22 +211,22 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4626">
+<body data-pytest-collected="4632">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-22T12:15:38Z",
-  "generatorSeconds": 7.63,
+  "generatedAt": "2026-12-23T04:33:23Z",
+  "generatorSeconds": 6.79,
   "pytest": {
-    "collected": 4626,
+    "collected": 4632,
     "ok": true,
-    "lastLine": "4626 tests collected in 5.83s",
-    "collectSeconds": 5.83
+    "lastLine": "4632 tests collected in 5.30s",
+    "collectSeconds": 5.3
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3029,
+  "astTestNames": 3032,
   "testFiles": 383,
   "modules": 249,
   "zeroImportModules": 55,
@@ -581,13 +581,13 @@ footer {
     },
     {
       "id": "permit mint",
-      "tests": 1007,
-      "files": 67,
+      "tests": 1030,
+      "files": 68,
       "modules": [
         {
           "name": "agent_dna.authority_v01",
           "path": "agent_dna/authority_v01.py",
-          "testFileImports": 53
+          "testFileImports": 54
         },
         {
           "name": "agent_dna.execution_v01",
@@ -1596,7 +1596,7 @@ footer {
     {
       "name": "agent_dna.authority_v01",
       "path": "agent_dna/authority_v01.py",
-      "testFileImports": 53
+      "testFileImports": 54
     },
     {
       "name": "agent_dna.sqlite_store",
@@ -3356,12 +3356,6 @@ footer {
           "astNames": 3
         },
         {
-          "path": "tests/test_showcase.py",
-          "doc": "demos/showcase: what the browser stories show is what the gate answered.",
-          "collected": 17,
-          "astNames": 11
-        },
-        {
           "path": "tests/test_siem_export.py",
           "doc": "tools/siem_export.py: audit export -> ECS / CEF (enterprise hardening).",
           "collected": 4,
@@ -3476,6 +3470,51 @@ footer {
       ]
     },
     {
+      "label": "Authority",
+      "isolated": false,
+      "imports": [
+        "agent_dna.authority_v01"
+      ],
+      "files": [
+        {
+          "path": "tests/test_authority_cli_parity.py",
+          "doc": "The runtime-coupled authority CLI must expose the runtime result faithfully.",
+          "collected": 1,
+          "astNames": 1
+        },
+        {
+          "path": "tests/test_authority_scanner_v01.py",
+          "doc": "Authority scanner, schema, sequence and CLI integration tests.",
+          "collected": 13,
+          "astNames": 13
+        },
+        {
+          "path": "tests/test_authority_v01.py",
+          "doc": "Authority Provenance v0.1-experimental acceptance suite.",
+          "collected": 26,
+          "astNames": 26
+        },
+        {
+          "path": "tests/test_authority_vectors_v01.py",
+          "doc": "Customer-facing Authority Provenance derivation vectors.",
+          "collected": 7,
+          "astNames": 7
+        },
+        {
+          "path": "tests/test_monotonic_delegation.py",
+          "doc": "Authority can only narrow.",
+          "collected": 3,
+          "astNames": 3
+        },
+        {
+          "path": "tests/test_showcase.py",
+          "doc": "demos/showcase: what the browser stories show is what the gate answered.",
+          "collected": 23,
+          "astNames": 14
+        }
+      ]
+    },
+    {
       "label": "API server",
       "isolated": false,
       "imports": [
@@ -3515,45 +3554,6 @@ footer {
         {
           "path": "tests/test_version_consistency.py",
           "doc": "Published package, API, document and chart versions must stay aligned.",
-          "collected": 3,
-          "astNames": 3
-        }
-      ]
-    },
-    {
-      "label": "Authority",
-      "isolated": false,
-      "imports": [
-        "agent_dna.authority_v01"
-      ],
-      "files": [
-        {
-          "path": "tests/test_authority_cli_parity.py",
-          "doc": "The runtime-coupled authority CLI must expose the runtime result faithfully.",
-          "collected": 1,
-          "astNames": 1
-        },
-        {
-          "path": "tests/test_authority_scanner_v01.py",
-          "doc": "Authority scanner, schema, sequence and CLI integration tests.",
-          "collected": 13,
-          "astNames": 13
-        },
-        {
-          "path": "tests/test_authority_v01.py",
-          "doc": "Authority Provenance v0.1-experimental acceptance suite.",
-          "collected": 26,
-          "astNames": 26
-        },
-        {
-          "path": "tests/test_authority_vectors_v01.py",
-          "doc": "Customer-facing Authority Provenance derivation vectors.",
-          "collected": 7,
-          "astNames": 7
-        },
-        {
-          "path": "tests/test_monotonic_delegation.py",
-          "doc": "Authority can only narrow.",
           "collected": 3,
           "astNames": 3
         }

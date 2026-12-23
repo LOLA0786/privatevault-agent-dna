@@ -5,6 +5,18 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The showcase: rogue agents, and attacks on PrivateVault itself
+
+- A fourth story. You approve 500 agents with monitoring, and the agent launches
+  them in a mode that has none. Access controls, the approval, a pattern-based
+  blocking classifier, the audit log and async monitoring say yes. The receiver
+  gate refuses.
+  `tests/test_showcase.py::test_every_check_around_the_fleet_refuses_what_it_should`.
+- `/itself` runs 13 attacks on PrivateVault and shows the measured result of
+  each: 5 held, 3 caught afterwards, 5 got through, 4 of those with admin access
+  to the gate's server.
+  `tests/test_showcase.py::test_attacks_on_privatevault_end_as_the_readme_says`.
+
 ### Three stories to play and record in a browser
 
 - `python -m demos.showcase` plays a payment, a database and a model-weights
