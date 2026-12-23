@@ -46,6 +46,9 @@ denies everything, and one per Job that opens its approved addresses.
 - **Agents cannot change them**, also as admin of the namespace. If a policy does
   appear or change, nothing starts until the reaper has put it back, and that is
   recorded.
+- **Policies of the network plugin count too.** Calico's own come before those of
+  Kubernetes, so one of them can undo the deny. The gate asks the cluster which
+  kinds it has and keeps a governed namespace free of all of them.
 - **A guard runs before the program.** A network plugin applies policies some time
   after a Pod starts. On the test node a Pod under a deny-all policy got out 2 to
   18 times before that. The guard tries addresses that answer, the canaries, and
@@ -60,10 +63,11 @@ denies everything, and one per Job that opens its approved addresses.
 ```bash
 uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
+sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network calico
 ```
 
-It starts a real Kubernetes node, twice, the real PrivateVault API and the gate,
-and takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md)).
+Each starts a real Kubernetes node, the real PrivateVault API and the gate, and
+takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md)).
 
 ## Install
 
@@ -76,7 +80,10 @@ and takes about five minutes ([proof/workload_gate](../proof/workload_gate/READM
 4. Apply `deploy/workload-gate/webhook.yaml` with the gate's address and CA.
 5. Give agents `deploy/workload-gate/agent-rbac.yaml`, in governed namespaces
    only.
-6. Check from an ungoverned Pod that each canary answers. One that no Pod can
+6. Look for cluster-wide policies, such as Calico's `GlobalNetworkPolicy`. Many
+   clusters have one that allows DNS for every Pod. It must leave governed
+   namespaces out.
+7. Check from an ungoverned Pod that each canary answers. One that no Pod can
    reach would make every network look closed.
 
 | Setting | Meaning |
@@ -105,6 +112,8 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
 - **Reading is another.** A program can print what it may not send, or leave it in
   the status of its Pod. Reading does not pass the gate, so `agent-rbac.yaml` lets
   an agent read Jobs only. Whoever reads logs or Pods there can carry data out.
+- **Cluster-wide policies are the operator's.** The gate does not look at them. One
+  that allows can undo the deny, and the guard notices only if it opens a canary.
 - **Single addresses only.** No names that change, no ranges, no UDP. Put a proxy
   with a fixed address in front of such a service. An address behind a Service
   must be the one the traffic ends at.
@@ -127,8 +136,8 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
   refreshed stops new work. Running work ends with its permit.
 - **One gate, SQLite.** No second replica. While the gate is down nothing starts
   and nothing is extended, and work can still be stopped.
-- **Tested on Kubernetes 1.33** with k3s and its own policy controller
-  (kube-router), one node and no GPU. Not with Calico or Cilium: the gate refuses
-  their own kinds of policy, which only unit tests cover. GPU amounts are bound
+- **Tested on Kubernetes 1.33** (k3s) with two network plugins: its own
+  (kube-router) and Calico 3.32 with iptables. Not with Calico's eBPF mode, its
+  operator or its API server, and not with Cilium. One node and no GPU. GPU amounts are bound
   and budgeted in unit tests only. A version that adds new default fields to
   Jobs is refused until `job_manifest` knows them. It needs 1.30 or later.

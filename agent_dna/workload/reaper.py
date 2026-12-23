@@ -8,6 +8,7 @@ was asked for.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
@@ -24,6 +25,8 @@ from agent_dna.workload.store import (
     WorkloadStore,
     moment,
 )
+
+log = logging.getLogger("privatevault.workload")
 
 # How long the cluster may take to create a Job after the gate admitted it.
 CREATE_WITHIN = timedelta(seconds=30)
@@ -104,7 +107,10 @@ class Reaper:
         # workload down before the cluster has it, so an admitted one that shows
         # in this list is always in the store, and is never taken for a stray.
         for namespace in self.namespaces:
-            self.network.tick(namespace, now)
+            try:
+                self.network.tick(namespace, now)
+            except Exception as exc:  # work is stopped all the same
+                log.warning("the network of %s: %s", namespace, exc)
             jobs = {j["metadata"]["uid"]: j for j in self.cluster.jobs(namespace)}
             every_pod = self.cluster.pods(namespace)
             pods = [pod for pod in every_pod if _alive(pod)]

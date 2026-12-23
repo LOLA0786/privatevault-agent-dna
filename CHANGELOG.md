@@ -5,6 +5,20 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The workload gate on Calico (ADR 0074)
+
+- The workload proof also runs on Calico, whose own policies come before those of
+  Kubernetes. The gate now finds and removes every kind of policy that a network
+  plugin brought, and starts nothing while there is one or while it may not look.
+  `tests/workload/test_network.py::test_a_policy_of_a_network_plugin_is_taken_out_too`,
+  `tests/workload/test_network.py::test_the_cluster_is_asked_which_kinds_it_has`,
+  `tests/workload/test_network.py::test_a_kind_that_the_gate_may_not_read_stops_new_work_only`.
+- A finalizer no longer keeps a policy that the gate removes.
+  `tests/workload/test_network.py::test_a_finalizer_does_not_keep_a_policy`.
+- Trouble with network policies no longer keeps the reaper from stopping work.
+- On a cluster with Calico or Cilium, apply `deploy/workload-gate/rbac.yaml` again:
+  the gate needs its new rights, or nothing starts.
+
 ### The workload gate closes the network (ADR 0074)
 
 - A Job reaches the addresses in its permit and nothing else: no DNS, no ping, no

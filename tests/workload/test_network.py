@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import os
 import subprocess
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ import yaml
 from agent_dna.receiver.permit_header import encode_permit_header
 from agent_dna.workload.admission import CONTROLLERS, NAMESPACE_CONTROLLER
 from agent_dna.workload.job import CONTROLLER_LABEL, Canary, job_manifest
+from agent_dna.workload.kube import KubeCluster, PluginPolicy, plugin_kinds
 from agent_dna.workload.network import (
     ALLOW,
     DENY,
@@ -21,7 +23,7 @@ from agent_dna.workload.network import (
     deny_policy,
 )
 
-from .world import GATE, GUARD, STORE, USER, Lab, canary_port, parameters
+from .world import AGENT, GATE, GUARD, STORE, USER, Lab, canary_port, parameters
 
 OPEN_ALL = {"podSelector": {}, "policyTypes": ["Egress"], "egress": [{}]}
 
@@ -159,6 +161,133 @@ def test_a_widened_opening_is_put_back(lab):
     assert events(lab) == [(f"networkpolicy/{name}", "CHANGED")]
 
 
+CALICO = "/apis/crd.projectcalico.org/v1/namespaces/research/networkpolicies"
+
+
+def test_a_policy_of_a_network_plugin_is_taken_out_too(lab):
+    helpful = PluginPolicy(f"{CALICO}/default.helpful", {"uid": "u1"})
+    lab.cluster.plugin_list.append(helpful)
+    name = "networkpolicies.crd.projectcalico.org/default.helpful"
+    assert f"{name} is not from this gate" in refused_now(lab)
+    lab.reaper.tick(lab.now)
+    assert lab.cluster.plugin_list == []
+    assert events(lab) == [(name, "NOT_FROM_GATE")]
+    assert refused_now(lab) is None
+
+
+def test_a_kind_that_the_gate_may_not_read_stops_new_work_only(lab, monkeypatch):
+    def forbidden(namespace):
+        raise PermissionError("the gate has no right to list networkpolicies.example")
+
+    lab.launch(parameters())
+    monkeypatch.setattr(lab.cluster, "plugin_policies", forbidden)
+    assert "no right to list networkpolicies.example" in refused_now(lab)
+    lab.publish(("agent", AGENT))
+    lab.reaper.tick(lab.now)
+    assert lab.cluster.job_list == {}
+
+
+def discovery(*kinds):
+    return {
+        "kind": "APIGroupDiscoveryList",
+        "items": [
+            {
+                "metadata": {"name": group},
+                "versions": [
+                    {
+                        "version": version,
+                        "resources": [
+                            {"resource": resource, "scope": scope}
+                            for resource, scope in resources.items()
+                        ],
+                    }
+                ],
+            }
+            for group, version, resources in kinds
+        ],
+    }
+
+
+OWN = ("networking.k8s.io", "v1", {"networkpolicies": "Namespaced"})
+V3 = ("projectcalico.org", "v3", {"networkpolicies": "Namespaced"})
+STORED = (
+    "crd.projectcalico.org",
+    "v1",
+    {
+        "networkpolicies": "Namespaced",
+        "stagednetworkpolicies": "Namespaced",
+        "globalnetworkpolicies": "Cluster",
+        "networksets": "Namespaced",
+    },
+)
+CILIUM = ("cilium.io", "v2", {"ciliumnetworkpolicies": "Namespaced"})
+
+
+def test_the_cluster_is_asked_which_kinds_it_has():
+    assert plugin_kinds(discovery(OWN)) == []
+    stored = ("crd.projectcalico.org", "v1", "networkpolicies")
+    assert plugin_kinds(discovery(OWN, STORED)) == [stored]
+    # The same policies a second time, or the only place where they are.
+    assert plugin_kinds(discovery(V3, STORED)) == [stored]
+    assert plugin_kinds(discovery(V3)) == [
+        ("projectcalico.org", "v3", "networkpolicies")
+    ]
+    assert plugin_kinds(discovery(CILIUM)) == [
+        ("cilium.io", "v2", "ciliumnetworkpolicies")
+    ]
+    with pytest.raises(ValueError, match="1.30"):
+        plugin_kinds({"kind": "APIGroupList", "groups": []})
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    """The client, with the calls it makes and the answers it gets."""
+    monkeypatch.setattr("ssl.create_default_context", lambda **_: None)
+    cluster = KubeCluster("https://k8s.example", ca_file="ca", token_file="token")
+    calls, answers = [], {}
+
+    def call(method, path, body=None, accept=None):
+        calls.append((method, path, body))
+        answer = answers.get((method, path), {})
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(path, answer, "", {}, None)
+        return answer
+
+    monkeypatch.setattr(cluster, "_call", call)
+    return cluster, calls, answers
+
+
+def test_a_finalizer_does_not_keep_a_policy(api):
+    cluster, calls, answers = api
+    answers["GET", "/apis"] = discovery(OWN, STORED)
+    held = {"name": "default.held", "uid": "u1", "finalizers": ["example.com/stay"]}
+    answers["GET", CALICO] = {"items": [{"metadata": held}]}
+    (policy,) = cluster.plugin_policies("research")
+    # Without its finalizer a policy that was deleted before is gone at once.
+    answers["DELETE", f"{CALICO}/default.held"] = 404
+    cluster.delete_plugin_policy(policy)
+    native = {"name": "held", "namespace": "research", "uid": "u2"}
+    cluster.delete_policy({"metadata": native | {"finalizers": ["x.example/y"]}})
+    cluster.delete_policy({"metadata": native})
+    own = "/apis/networking.k8s.io/v1/namespaces/research/networkpolicies/held"
+    assert [(method, path) for method, path, _ in calls[2:]] == [
+        ("PATCH", f"{CALICO}/default.held"),
+        ("DELETE", f"{CALICO}/default.held"),
+        ("PATCH", own),
+        ("DELETE", own),
+        ("DELETE", own),
+    ]
+    assert calls[2][2] == {"metadata": {"uid": "u1", "finalizers": None}}
+
+
+def test_no_right_to_read_a_kind_is_said_by_name(api):
+    cluster, _, answers = api
+    answers["GET", "/apis"] = discovery(OWN, STORED)
+    answers["GET", CALICO] = 403
+    with pytest.raises(PermissionError, match="networkpolicies.crd.projectcalico.org"):
+        cluster.plugin_policies("research")
+
+
 def test_nothing_starts_when_isolation_cannot_be_tested(tmp_path, monkeypatch):
     lab = Lab(tmp_path)
     dead = Canary("127.0.0.1", 1)
@@ -197,12 +326,13 @@ def test_only_the_gate_writes_policies(lab, operation):
     for controller in CONTROLLERS:
         emptying = controller == NAMESPACE_CONTROLLER and operation == "DELETE"
         assert (ask(controller) is None) == emptying
-    # Other plugins' policies open a network just as well, whoever sends them.
+    # Other plugins' policies open a network just as well. The gate removes them.
     for group, resource in (
         ("cilium.io", "ciliumnetworkpolicies"),
         ("crd.projectcalico.org", "networkpolicies"),
     ):
-        assert ask(USER, group, resource) and ask(GATE, group, resource)
+        assert ask(USER, group, resource)
+        assert (ask(GATE, group, resource) is None) == (operation != "CREATE")
 
 
 @pytest.mark.parametrize(
@@ -274,6 +404,9 @@ def test_settings_that_cannot_isolate_do_not_start():
 
 def test_the_manifests_cover_the_network():
     folder = Path(__file__).parents[2] / "deploy/workload-gate"
+    gate, _ = yaml.safe_load_all((folder / "rbac.yaml").read_text())
+    (plugins,) = (r for r in gate["rules"] if "cilium.io" in r["apiGroups"])
+    assert set(plugins["verbs"]) == {"list", "patch", "delete"}
     (hook,) = yaml.safe_load((folder / "webhook.yaml").read_text())["webhooks"]
     covered = {
         (group, resource, operation)
@@ -282,6 +415,10 @@ def test_the_manifests_cover_the_network():
         for resource in rule["resources"]
         for operation in rule["operations"]
     }
+    for group in plugins["apiGroups"]:
+        assert any(
+            (group, resource, "CREATE") in covered for resource in plugins["resources"]
+        )
     for operation in ("CREATE", "UPDATE", "DELETE"):
         for group, resource in (
             ("networking.k8s.io", "networkpolicies"),

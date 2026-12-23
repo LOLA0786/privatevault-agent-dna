@@ -211,25 +211,25 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4807">
+<body data-pytest-collected="4812">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-23T07:44:29Z",
-  "generatorSeconds": 5.5,
+  "generatedAt": "2026-12-23T09:27:23Z",
+  "generatorSeconds": 5.55,
   "pytest": {
-    "collected": 4807,
+    "collected": 4812,
     "ok": true,
-    "lastLine": "4807 tests collected in 3.42s",
-    "collectSeconds": 3.42
+    "lastLine": "4812 tests collected in 3.48s",
+    "collectSeconds": 3.48
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3104,
+  "astTestNames": 3109,
   "testFiles": 390,
   "modules": 257,
-  "zeroImportModules": 58,
+  "zeroImportModules": 57,
   "spineCoverage": {
     "imported": 67,
     "total": 91,
@@ -775,7 +775,7 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3919,
+    "tests": 3924,
     "files": 257,
     "modules": [
       {
@@ -1234,6 +1234,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.workload.kube",
+        "path": "agent_dna/workload/kube.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.workload.network",
         "path": "agent_dna/workload/network.py",
         "testFileImports": 2
@@ -1599,18 +1604,13 @@ footer {
         "testFileImports": 0
       },
       {
-        "name": "agent_dna.workload.kube",
-        "path": "agent_dna/workload/kube.py",
-        "testFileImports": 0
-      },
-      {
         "name": "agent_dna.workload.server",
         "path": "agent_dna/workload/server.py",
         "testFileImports": 0
       }
     ],
     "moduleCount": 166,
-    "zeroImportCount": 34
+    "zeroImportCount": 33
   },
   "loadBearing": [
     {
@@ -2289,6 +2289,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.workload.kube",
+      "path": "agent_dna/workload/kube.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.workload.network",
       "path": "agent_dna/workload/network.py",
       "testFileImports": 2
@@ -2888,11 +2893,6 @@ footer {
     {
       "name": "agent_dna.workload",
       "path": "agent_dna/workload/__init__.py",
-      "testFileImports": 0
-    },
-    {
-      "name": "agent_dna.workload.kube",
-      "path": "agent_dna/workload/kube.py",
       "testFileImports": 0
     },
     {
@@ -6205,6 +6205,7 @@ footer {
         "agent_dna.wire_serialization_v01",
         "agent_dna.workload.admission",
         "agent_dna.workload.job",
+        "agent_dna.workload.kube",
         "agent_dna.workload.network",
         "agent_dna.workload.reaper",
         "agent_dna.workload.store"
@@ -8220,14 +8221,15 @@ footer {
         "agent_dna.receiver.permit_header",
         "agent_dna.workload.admission",
         "agent_dna.workload.job",
+        "agent_dna.workload.kube",
         "agent_dna.workload.network"
       ],
       "files": [
         {
           "path": "tests/workload/test_network.py",
           "doc": "Work has no network but what its permit names, and nobody else changes that.",
-          "collected": 29,
-          "astNames": 17
+          "collected": 34,
+          "astNames": 22
         }
       ]
     },

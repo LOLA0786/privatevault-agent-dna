@@ -42,10 +42,24 @@ make them weaker than they look.
 
 ## Consequences
 
-- A Job starts a second or two later.
+- A Job starts later: by a second or two with kube-router, about five with Calico.
 - Pods of one Job cannot reach each other.
 - What a program prints, or leaves in its Pod's status, needs no network. Agents
   therefore get a role that reads Jobs only.
 - Operators must keep the canaries running. When one is down, nothing starts.
 - If a canary dies between the launch and the guard, the guard sees a closed
   network that may not be. The window is a few seconds.
+
+## Added on 2026-12-23: Calico
+
+The same proof on Calico 3.32 found two gaps. The webhook refuses such policies.
+The gaps were for one that got in before the namespace was governed, or while the
+webhook was away.
+
+- **Calico's own policies come before those of Kubernetes**, and the gate did not
+  look for them. With the webhook removed, the agent added one. A running Job then
+  sent 86 requests in about 20 seconds to an address that its permit did not name,
+  and nothing took the policy out. The gate now asks the cluster which kinds of
+  policy a namespace can hold, and takes out all but its own. If it may not read
+  one of them, nothing starts.
+- **A finalizer keeps a deleted policy in force.** The gate now takes it off first.

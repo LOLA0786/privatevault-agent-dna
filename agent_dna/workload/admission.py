@@ -163,11 +163,12 @@ class WorkloadGate:
         return bool(request["operation"] == "DELETE")  # stopping needs no permit
 
     def _may_touch_network(self, request: Mapping[str, Any]) -> bool:
-        if request["resource"]["group"] != "networking.k8s.io":
-            return False
-        username = request["userInfo"]["username"]
-        emptying = username == NAMESPACE_CONTROLLER and request["operation"] == "DELETE"
-        return bool(username == self.identity or emptying)
+        username, operation = request["userInfo"]["username"], request["operation"]
+        if username == self.identity:
+            # The gate makes no policies of other kinds. It takes them out.
+            ours = request["resource"]["group"] == "networking.k8s.io"
+            return ours or operation != "CREATE"
+        return username == NAMESPACE_CONTROLLER and operation == "DELETE"
 
     # --------------------------------------------------------- the receiver
 

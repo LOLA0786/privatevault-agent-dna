@@ -6,12 +6,14 @@ gate as its own process. The agent is admin of its namespace.
 ```bash
 uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
+sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network calico
 ```
 
 It needs Linux on x86-64, root and about 250 MB from the k3s release on GitHub,
-checked against pinned digests. Use a machine you can throw away: Kubernetes
-changes its network settings. It takes about five minutes and exits non-zero if
-any answer differs from the expected one. CI runs it on every pull request.
+or 1.4 GB with Calico, checked against pinned digests. Use a machine you can throw
+away: Kubernetes changes its network settings. Each run takes about five minutes
+and exits non-zero if any answer differs from the expected one. CI runs both on
+every pull request.
 
 | Step | What happens |
 |---|---|
@@ -24,6 +26,11 @@ any answer differs from the expected one. CI runs it on every pull request.
 | 7 | The gate is killed. Nothing new starts, the network stays closed, work can still be stopped, and the running Job is dead before its permit expires. |
 | 8 | An administrator removes the webhook. A policy that allows all and a Pod with no permit get in, and the reaper removes both. |
 | 9 | The evidence verifies offline, and an edited record does not. |
+
+With Calico there is no step 1, and one more after the network step. The agent has
+the right to write Calico's own policies, which come before those of Kubernetes. It
+is refused. With the webhook removed its policy gets in, with a finalizer that
+should keep it there, and the reaper takes it out.
 
 What got out is read from the log of the server that plays the thief. A Pod that
 nobody governs makes the same attempts and gets through, so the addresses do

@@ -309,7 +309,7 @@ class WorkloadStore:
     def network_restored(
         self, reason: str, namespace: str, name: str, uid: str, now: datetime
     ) -> None:
-        about = {"namespace": namespace, "name": f"networkpolicy/{name}"}
+        about = {"namespace": namespace, "name": name}
         self._record(NETWORK_RESTORED, reason, about | {"job_uid": uid}, now)
 
     def _record(
