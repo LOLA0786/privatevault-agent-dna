@@ -3326,12 +3326,32 @@
   ],
   [
    "agent_dna.workload.admission",
+   "agent_dna.workload.network",
+   "top"
+  ],
+  [
+   "agent_dna.workload.admission",
    "agent_dna.workload.store",
    "top"
   ],
   [
    "agent_dna.workload.kube",
    "agent_dna.workload.job",
+   "top"
+  ],
+  [
+   "agent_dna.workload.network",
+   "agent_dna.workload.job",
+   "top"
+  ],
+  [
+   "agent_dna.workload.network",
+   "agent_dna.workload.kube",
+   "top"
+  ],
+  [
+   "agent_dna.workload.network",
+   "agent_dna.workload.store",
    "top"
   ],
   [
@@ -3352,6 +3372,11 @@
   [
    "agent_dna.workload.reaper",
    "agent_dna.workload.kube",
+   "top"
+  ],
+  [
+   "agent_dna.workload.reaper",
+   "agent_dna.workload.network",
    "top"
   ],
   [
@@ -3392,6 +3417,11 @@
   [
    "agent_dna.workload.server",
    "agent_dna.workload.kube",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.workload.network",
    "top"
   ],
   [
@@ -5249,10 +5279,11 @@
   "agent_dna.wire_serialization_v01": 9,
   "agent_dna.witness": 5,
   "agent_dna.workload.admission": 1,
-  "agent_dna.workload.job": 3,
-  "agent_dna.workload.kube": 2,
+  "agent_dna.workload.job": 4,
+  "agent_dna.workload.kube": 3,
+  "agent_dna.workload.network": 3,
   "agent_dna.workload.reaper": 1,
-  "agent_dna.workload.store": 3,
+  "agent_dna.workload.store": 4,
   "api.enterprise": 1,
   "api.server": 7,
   "examples.mcp_refund.server": 1,
@@ -5467,10 +5498,11 @@
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
   "agent_dna.witness": 4,
-  "agent_dna.workload.admission": 6,
+  "agent_dna.workload.admission": 7,
   "agent_dna.workload.kube": 1,
-  "agent_dna.workload.reaper": 5,
-  "agent_dna.workload.server": 9,
+  "agent_dna.workload.network": 3,
+  "agent_dna.workload.reaper": 6,
+  "agent_dna.workload.server": 10,
   "agent_dna.workload.store": 3,
   "api.enterprise": 4,
   "api.server": 53,
@@ -6564,6 +6596,10 @@
   "agent_dna.workload.kube": {
    "group": "agent_dna/workload",
    "path": "agent_dna/workload/kube.py"
+  },
+  "agent_dna.workload.network": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/network.py"
   },
   "agent_dna.workload.reaper": {
    "group": "agent_dna/workload",

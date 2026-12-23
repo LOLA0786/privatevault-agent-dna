@@ -46,6 +46,7 @@ AGENT, OTHER = "research-agent", "other-agent"
 RECEIVER, CLUSTER = "cluster.lab.example", "https://kubernetes.lab.example"
 JSON = "pv-json-parameters/0.1"
 PERMIT_SECONDS = 60
+GATE_USER = "system:serviceaccount:privatevault-system:workload-gate"
 
 
 def free_port() -> int:
@@ -258,7 +259,13 @@ class Gate:
     """The workload gate as its own process, with its own key and files."""
 
     def __init__(
-        self, folder: Path, vault: PrivateVault, kubernetes: dict[str, Any], agents: Any
+        self,
+        folder: Path,
+        vault: PrivateVault,
+        kubernetes: dict[str, Any],
+        agents: Any,
+        network: dict[str, Any],
+        canary_port: int,
     ) -> None:
         folder.mkdir()
         self.folder, self.port = folder, free_port()
@@ -291,6 +298,9 @@ class Gate:
                 "api_key_file": str(folder / "feed.key"),
             },
             "kubernetes": kubernetes,
+            "identity": GATE_USER,
+            "network": network,
+            "canary_listen": {"host": "0.0.0.0", "port": canary_port},
             "listen": {
                 "host": "127.0.0.1",
                 "port": self.port,
@@ -300,6 +310,13 @@ class Gate:
             "interval_seconds": 1,
         }
         (folder / "settings.json").write_text(json.dumps(settings, indent=2))
+
+    def start(self) -> None:
+        self._running = self.running()
+        self._running.__enter__()
+
+    def stop(self) -> None:
+        self._running.__exit__(None, None, None)
 
     @contextmanager
     def running(self) -> Iterator[Any]:

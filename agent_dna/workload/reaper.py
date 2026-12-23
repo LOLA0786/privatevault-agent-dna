@@ -16,11 +16,11 @@ from agent_dna.receiver.gate import ReceiverGate
 from agent_dna.revocation_list import RECEIVER_PERMIT_REVOKED
 from agent_dna.workload.job import GRACE_SECONDS
 from agent_dna.workload.kube import Cluster
+from agent_dna.workload.network import NetworkKeeper
 from agent_dna.workload.store import (
     ADMITTED,
     PENDING,
     RUNNING,
-    STOPPING,
     WorkloadStore,
     moment,
 )
@@ -37,6 +37,8 @@ DELETED = "DELETED"
 # Admitted, and no round of the reaper saw it. It may have failed to be created,
 # or have come and gone between two rounds, so it is charged like the others.
 NOT_SEEN = "NOT_SEEN"
+# The guard gave up: the cluster does not enforce network policies.
+NETWORK_OPEN = "NETWORK_OPEN"
 
 
 def _alive(pod: Mapping[str, Any]) -> bool:
@@ -63,6 +65,12 @@ def _finished(job: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _guard_failed(pod: Mapping[str, Any]) -> bool:
+    guards = pod.get("status", {}).get("initContainerStatuses") or []
+    ends = [guard.get("state", {}).get("terminated") or {} for guard in guards]
+    return any(end.get("reason") == "Error" for end in ends)
+
+
 def _job_of(pod: Mapping[str, Any]) -> tuple[str | None, str | None]:
     """The uid and name of the Job a Pod came from. The label stays when the
     owner has been taken off."""
@@ -83,9 +91,11 @@ class Reaper:
         gate: ReceiverGate,
         store: WorkloadStore,
         cluster: Cluster,
+        network: NetworkKeeper,
         namespaces: Iterable[str],
     ) -> None:
         self.gate, self.store, self.cluster = gate, store, cluster
+        self.network = network
         self.namespaces = tuple(namespaces)
         self._strays: dict[str, tuple[str, str, str]] = {}
 
@@ -94,12 +104,15 @@ class Reaper:
         # workload down before the cluster has it, so an admitted one that shows
         # in this list is always in the store, and is never taken for a stray.
         for namespace in self.namespaces:
+            self.network.tick(namespace, now)
             jobs = {j["metadata"]["uid"]: j for j in self.cluster.jobs(namespace)}
-            pods = [p for p in self.cluster.pods(namespace) if _alive(p)]
+            every_pod = self.cluster.pods(namespace)
+            pods = [pod for pod in every_pod if _alive(pod)]
             workloads = [w for w in self.store.open() if w["namespace"] == namespace]
             for workload in workloads:
-                mine = [p for p in pods if _job_of(p)[0] == workload["job_uid"]]
-                self._follow(workload, jobs.get(workload["job_uid"]), mine, now)
+                mine = [p for p in every_pod if _job_of(p)[0] == workload["job_uid"]]
+                job = jobs.get(workload["job_uid"])
+                self._follow(workload, job, mine, now)
             self._stop_strays(namespace, workloads, jobs, pods, now)
 
     # ---------------------------------------------------------- one workload
@@ -108,9 +121,10 @@ class Reaper:
         self,
         workload: dict[str, Any],
         job: Mapping[str, Any] | None,
-        pods: list[dict[str, Any]],
+        every_pod: list[dict[str, Any]],
         now: datetime,
     ) -> None:
+        pods = [pod for pod in every_pod if _alive(pod)]
         if workload["state"] in (PENDING, ADMITTED) and job is None and not pods:
             self._not_created(workload, now)
             return
@@ -123,16 +137,27 @@ class Reaper:
             reason = self._over(workload, job, now)
             if reason is None:
                 return
+            if reason == FAILED and any(_guard_failed(pod) for pod in every_pod):
+                reason = NETWORK_OPEN
             workload = self.store.stopping(workload, reason, now)
-        if workload["state"] == STOPPING:
-            if job is not None and _finished(job) is None:
-                self._delete_job(job)
-            for pod in pods:
-                self._delete_pod(pod)
-            if not pods and (job is None or _finished(job)):
-                self.store.ended(
-                    workload, workload["reason"], now, cluster_ended_at=_ended_at(job)
-                )
+        self._stop(workload, job, pods, now)
+
+    def _stop(
+        self,
+        workload: dict[str, Any],
+        job: Mapping[str, Any] | None,
+        pods: list[dict[str, Any]],
+        now: datetime,
+    ) -> None:
+        running = job is not None and _finished(job) is None
+        if job is not None and running:
+            self._delete_job(job)
+        for pod in pods:
+            self._delete_pod(pod)
+        if not pods and not running:
+            self.store.ended(
+                workload, workload["reason"], now, cluster_ended_at=_ended_at(job)
+            )
 
     def _not_created(self, workload: dict[str, Any], now: datetime) -> None:
         since = moment(workload["created_at"])

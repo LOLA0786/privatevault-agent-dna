@@ -29,6 +29,7 @@ webhooks:
       - name: not-a-plain-delete
         expression: >-
           request.operation != 'DELETE' ||
+          request.resource.resource != 'jobs' ||
           (request.options != null &&
           ((has(request.options.propagationPolicy) &&
           request.options.propagationPolicy == 'Orphan') ||
@@ -62,6 +63,9 @@ webhooks:
           - pods/resize
           - pods/exec
           - pods/attach
+          - pods/portforward
+          - pods/proxy
+          - services/proxy
           - replicationcontrollers
           - replicationcontrollers/scale
         scope: Namespaced
@@ -76,4 +80,14 @@ webhooks:
           - statefulsets
           - statefulsets/scale
           - daemonsets
+        scope: Namespaced
+      # Policies add up: one that allows undoes the one that denies.
+      - apiGroups:
+          - networking.k8s.io
+          - cilium.io
+          - crd.projectcalico.org
+          - projectcalico.org
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["networkpolicies", "ciliumnetworkpolicies"]
         scope: Namespaced

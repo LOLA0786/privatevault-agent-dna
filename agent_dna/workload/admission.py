@@ -33,6 +33,7 @@ from agent_dna.workload.job import (
     read_extension,
     read_job,
 )
+from agent_dna.workload.network import NetworkKeeper
 from agent_dna.workload.store import ADMITTED, RUNNING, WorkloadStore, moment
 
 LAUNCH, EXTEND = "cluster.launch_job", "cluster.extend_job"
@@ -44,6 +45,7 @@ MARGIN_SECONDS = GRACE_SECONDS + 5
 
 _SYSTEM = "system:serviceaccount:kube-system:"
 JOB_CONTROLLER = _SYSTEM + "job-controller"
+NAMESPACE_CONTROLLER = _SYSTEM + "namespace-controller"
 # Parts of Kubernetes that update Jobs and Pods as they run and end.
 CONTROLLERS = frozenset(
     _SYSTEM + name
@@ -86,12 +88,15 @@ class WorkloadGate:
         self,
         gate: ReceiverGate,
         store: WorkloadStore,
+        network: NetworkKeeper,
         *,
+        identity: str,
         agents: Mapping[str, str],
         budgets: Mapping[str, Mapping[str, Any]],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.gate, self.store, self.clock = gate, store, clock
+        self.network, self.identity = network, identity
         self.agents, self.budgets = agents, budgets
         self._asked: ContextVar[_Asked | None] = ContextVar("asked", default=None)
         gate.local_checks = (*gate.local_checks, self._check)
@@ -122,24 +127,47 @@ class WorkloadGate:
     def _judge(self, request: Mapping[str, Any]) -> str | None:
         if request.get("dryRun"):
             return "a dry run would use the permit, so it is not judged"
-        kind = (request["resource"]["group"], request["resource"]["resource"])
-        what = (*kind, request.get("subResource") or "", request["operation"])
-        system = request["userInfo"]["username"] in CONTROLLERS
-        if what == ("batch", "jobs", "", "CREATE"):
-            return self._launch(request)
-        if what == ("batch", "jobs", "", "UPDATE"):
-            return self._update(request, system=system)
-        if what == ("batch", "jobs", "", "DELETE"):
-            return self._delete(request, system=system)
-        if what == ("batch", "jobs", "status", "UPDATE") and system:
+        group, resource = request["resource"]["group"], request["resource"]["resource"]
+        if (group, resource) == ("batch", "jobs"):
+            return self._judge_job(request)
+        if (group, resource) == ("", "pods") and self._may_touch_pod(request):
             return None
-        if what == ("", "pods", "", "CREATE") and self._is_admitted_pod(request):
-            return None
-        if what == ("", "pods", "", "UPDATE") and system:
-            return None
-        if what == ("", "pods", "", "DELETE"):
-            return None  # stopping work needs no permit
+        if "networkpolic" in resource:  # also those of Calico and Cilium
+            if self._may_touch_network(request):
+                return None
+            return self._refuse(request, "only this gate opens or closes the network")
+        if request.get("subResource") in ("portforward", "proxy"):
+            return self._refuse(request, "no connection may be made into a workload")
         return self._refuse(request, "only a Job with a permit can start work here")
+
+    def _judge_job(self, request: Mapping[str, Any]) -> str | None:
+        system = request["userInfo"]["username"] in CONTROLLERS
+        what = (request.get("subResource") or "", request["operation"])
+        if what == ("", "CREATE"):
+            return self._launch(request)
+        if what == ("", "UPDATE"):
+            return self._update(request, system=system)
+        if what == ("", "DELETE"):
+            return self._delete(request, system=system)
+        if what == ("status", "UPDATE") and system:
+            return None
+        return self._refuse(request, "only Kubernetes writes how a Job is doing")
+
+    def _may_touch_pod(self, request: Mapping[str, Any]) -> bool:
+        if request.get("subResource"):
+            return False
+        if request["operation"] == "CREATE":
+            return self._is_admitted_pod(request)
+        if request["operation"] == "UPDATE":
+            return request["userInfo"]["username"] in CONTROLLERS
+        return bool(request["operation"] == "DELETE")  # stopping needs no permit
+
+    def _may_touch_network(self, request: Mapping[str, Any]) -> bool:
+        if request["resource"]["group"] != "networking.k8s.io":
+            return False
+        username = request["userInfo"]["username"]
+        emptying = username == NAMESPACE_CONTROLLER and request["operation"] == "DELETE"
+        return bool(username == self.identity or emptying)
 
     # --------------------------------------------------------- the receiver
 
@@ -219,7 +247,7 @@ class WorkloadGate:
     def _launch(self, request: Mapping[str, Any]) -> str | None:
         job, now = request["object"], self.clock()
         try:
-            parameters = read_job(job)
+            parameters = read_job(job, guard=self.network.rules.guard)
         except UnboundFieldError as exc:
             return self._refuse(request, str(exc))
         path = launch_path(parameters["namespace"])
@@ -232,6 +260,7 @@ class WorkloadGate:
                 job_uid=job["metadata"]["uid"],
                 receipt=sha256_digest(decision.receipt),
             )
+            self.network.open(self.store.get(permit_id) or {})
             return None
         # Another copy of this request may hold the claim. Then the workload
         # is that one's, and stays.
@@ -278,6 +307,10 @@ class WorkloadGate:
             )
         if asked.capability == EXTEND:
             return None
+        shut = self.network.rules.refusal(p["egress"])
+        shut = shut or self.network.problem(p["namespace"])
+        if shut:
+            return shut
         budget = self.budgets.get(action["subject_key_id"])
         if budget is None:
             return f"no budget is set for {action['subject_key_id']}"

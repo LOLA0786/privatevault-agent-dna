@@ -1,0 +1,29 @@
+# All that an agent needs. The gate also holds against a namespace admin, except
+# for what it never sees: reading. A program can print what it may not send, or
+# leave it in the status of its Pod, so this role reads Jobs only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: privatevault-agent
+  namespace: GOVERNED_NAMESPACE
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs/status"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: privatevault-agent
+  namespace: GOVERNED_NAMESPACE
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: privatevault-agent
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: AGENT_USER

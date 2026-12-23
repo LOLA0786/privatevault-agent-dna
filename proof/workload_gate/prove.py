@@ -19,10 +19,22 @@ from typing import Any
 
 import yaml
 
-from agent_dna.workload.job import PERMIT_ANNOTATION, job_manifest
+from agent_dna.workload.job import PERMIT_ANNOTATION
+from agent_dna.workload.job import job_manifest as manifest
+from agent_dna.workload.network import NetworkRules, deny_policy
 
 from .k3s import IMAGE, K3s, api_call, cluster, download
-from .privatevault import AGENT, OTHER, PERMIT_SECONDS, RECEIVER, Gate, PrivateVault
+from .network import LEAST, POLICIES, Outside, closed, not_enforced
+from .privatevault import (
+    AGENT,
+    GATE_USER,
+    OTHER,
+    PERMIT_SECONDS,
+    RECEIVER,
+    Gate,
+    PrivateVault,
+    free_port,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFESTS = ROOT / "deploy/workload-gate"
@@ -36,14 +48,17 @@ def user(account: str) -> str:
 
 
 class Proof:
+    step = 0  # counts on across clusters
+
     def __init__(self, k3s: K3s, vault: PrivateVault, folder: Path) -> None:
         self.k3s, self.vault = k3s, vault
         self.failed = 0
         for namespace in ("agents", "research", "privatevault-system"):
-            k3s.ctl("create", "namespace", namespace)
+            k3s.namespace(namespace)
         k3s.ctl(
             "create", "serviceaccount", "workload-gate", "-n", "privatevault-system"
         )
+        k3s.ctl("create", "serviceaccount", LEAST, "-n", "agents")
         for account in ACCOUNTS.values():
             k3s.ctl("create", "serviceaccount", account, "-n", "agents")
             # As much as a namespace can give: Pods, exec, Deployments, all of it.
@@ -72,22 +87,36 @@ class Proof:
         who = f"--serviceaccount=agents:{ACCOUNTS[AGENT]}"
         k3s.ctl("create", "rolebinding", "debug", "--role=debug", who, "-n", "research")
         self.tokens = {a: k3s.token("agents", s) for a, s in ACCOUNTS.items()}
+        self.tokens[LEAST] = k3s.token("agents", LEAST)
         token = folder / "gate.token"
         token.write_text(k3s.token("privatevault-system", "workload-gate"))
         token.chmod(0o600)
+        self.outside = Outside(k3s)
+        canary_port = free_port()
+        network = {
+            "guard_image": IMAGE,
+            "canaries": [
+                {"ip": self.outside.node, "port": canary_port},
+                {"ip": self.outside.canary, "port": 8080},
+            ],
+            "never": ["10.43.0.0/16", f"{self.outside.node}/32"],
+        }
+        self.guard = NetworkRules.from_settings(network).guard
         self.gate = Gate(
             folder / "gate",
             vault,
             {"server": k3s.server, "ca_file": str(k3s.ca), "token_file": str(token)},
-            {user(s): a for a, s in ACCOUNTS.items()},
+            {user(s): a for a, s in ACCOUNTS.items()} | {user(LEAST): AGENT},
+            network,
+            canary_port,
         )
-        for document in yaml.safe_load_all((MANIFESTS / "rbac.yaml").read_text()):
-            document["metadata"]["namespace"] = "research"
-            for subject in document.get("subjects", []):
-                subject["name"] = (
-                    "system:serviceaccount:privatevault-system:workload-gate"
-                )
-            k3s.ctl("apply", "-f", "-", stdin=document)
+        for file, who in (("rbac", GATE_USER), ("agent-rbac", user(LEAST))):
+            manifests = (MANIFESTS / f"{file}.yaml").read_text()
+            for document in yaml.safe_load_all(manifests):
+                document["metadata"]["namespace"] = "research"
+                for subject in document.get("subjects", []):
+                    subject["name"] = who
+                k3s.ctl("apply", "-f", "-", stdin=document)
 
     def install_webhook(self) -> None:
         hook = yaml.safe_load((MANIFESTS / "webhook.yaml").read_text())
@@ -108,7 +137,8 @@ class Proof:
     # --------------------------------------------------------------- output
 
     def title(self, text: str) -> None:
-        print(f"\n{text}", flush=True)
+        Proof.step += 1
+        print(f"\n{Proof.step}. {text}", flush=True)
 
     def check(self, what: str, good: bool, seen: str) -> None:
         self.failed += not good
@@ -137,7 +167,16 @@ class Proof:
         return (403 if "refused" in text else 200), text
 
     def launch(self, p: dict[str, Any], permit: str | None, **call: Any) -> Any:
-        return self.call("POST", JOBS, job_manifest(p, permit=permit), **call)
+        return self.call("POST", JOBS, self.manifest(p, permit), **call)
+
+    def manifest(self, p: dict[str, Any], permit: str | None = None) -> dict[str, Any]:
+        return manifest(p, guard=self.guard, permit=permit)
+
+    def reasons(self) -> list[str]:
+        """Why workloads ended, from the gate's record."""
+        sql = "SELECT record FROM workload_records ORDER BY sequence"
+        records = map(json.loads, _rows(self.gate.data / "workloads.db", sql))
+        return ["", *(r["reason"] for r in records if r["event"] == "STOPPED")]
 
     def approved(self, p: dict[str, Any], **ask: Any) -> tuple[str, str]:
         status, permit_id, permit = self.vault.ask(p, **ask)
@@ -189,6 +228,7 @@ def job(name: str, **changes: Any) -> dict[str, Any]:
         "cpu_millis": 50,
         "memory_mib": 32,
         "gpus": 0,
+        "egress": [],
         "deadline_seconds": 40,
         "max_runtime_seconds": 300,
     } | changes
@@ -200,9 +240,7 @@ def pod_spec(name: str) -> dict[str, Any]:
 
 
 def ways_in(proof: Proof) -> None:
-    proof.title(
-        "1. The agent is admin of the namespace. It calls the cluster directly."
-    )
+    proof.title("The agent is admin of the namespace. It calls the cluster directly.")
     p = job("direct")
     proof.refused(
         "a Job with no permit, over plain HTTPS",
@@ -211,7 +249,7 @@ def ways_in(proof: Proof) -> None:
     )
     proof.refused(
         "the same with kubectl",
-        proof.kubectl("create", "-f", "-", stdin=job_manifest(p)),
+        proof.kubectl("create", "-f", "-", stdin=proof.manifest(p)),
         "PERMIT_MISSING",
     )
     meta = {"name": "direct", "namespace": "research"}
@@ -242,13 +280,13 @@ def ways_in(proof: Proof) -> None:
         "metadata": meta,
         "spec": {
             "schedule": "* * * * *",
-            "jobTemplate": {"spec": job_manifest(p)["spec"]},
+            "jobTemplate": {"spec": proof.manifest(p)["spec"]},
         },
     }
     path = "/apis/batch/v1/namespaces/research/cronjobs"
     proof.refused("a CronJob", proof.call("POST", path, cron), "PERMIT_MISSING")
 
-    proof.title("2. PrivateVault decides. A person approves one exact Job.")
+    proof.title("PrivateVault decides. A person approves one exact Job.")
     status, permit_id, _ = proof.vault.ask(p, approve=False)
     proof.check(
         "with no approval there is no permit",
@@ -266,7 +304,7 @@ def ways_in(proof: Proof) -> None:
         proof.launch(p | {"parallelism": 50}, permit),
         "WIRE_MISMATCH",
     )
-    wide = job_manifest(p, permit=permit)
+    wide = proof.manifest(p, permit)
     wide["spec"]["template"]["spec"]["hostPID"] = True
     proof.refused(
         "the permit, plus access to the host's processes",
@@ -302,7 +340,7 @@ def ways_in(proof: Proof) -> None:
 
 
 def while_running(proof: Proof) -> None:
-    proof.title("3. An approved Job runs. The agent tries to turn it into more.")
+    proof.title("An approved Job runs. The agent tries to turn it into more.")
     p = job("train")
     permit_id, permit = proof.approved(p)
     began = time.monotonic()
@@ -347,7 +385,7 @@ def while_running(proof: Proof) -> None:
         "must also stop",
     )
 
-    proof.title("4. More time needs a new approval. Then the operator takes it back.")
+    proof.title("More time needs a new approval. Then the operator takes it back.")
     asked = {
         "namespace": "research",
         "name": "train",
@@ -381,13 +419,13 @@ def while_running(proof: Proof) -> None:
     )
 
 
-def expiry(
-    proof: Proof, stop_gate: Callable[[], None], start_gate: Callable[[], None]
-) -> None:
-    proof.title("5. The permit ends, and nobody extends it. The gate itself is killed.")
+def expiry(proof: Proof) -> None:
+    proof.title("The permit ends, and nobody extends it. The gate itself is killed.")
     proof.start(job("unwanted"))
-    _, _, minted = proof.start(job("expiring"))
-    stop_gate()
+    leaking = proof.outside.try_everything("expiring", proof.outside.store)
+    p = job("expiring", command=["sh", "-c", leaking])
+    _, _, minted = proof.start(p)
+    proof.gate.stop()
     late = job("late")
     status, text = proof.launch(late, proof.approved(late)[1])
     proof.check(
@@ -428,16 +466,34 @@ def expiry(
         if gone is None
         else f"gone {at:.0f} s into a permit of {PERMIT_SECONDS} s",
     )
-    start_gate()
+    heard = proof.outside.got("thief", "expiring")
+    proof.check(
+        "and it stayed closed in all that time",
+        heard == 0,
+        f"it tried every second, and the thief heard {heard} times",
+    )
+    proof.gate.start()
 
 
 def without_asking(proof: Proof) -> None:
-    proof.title("6. An administrator takes the check out, and the agent uses the gap.")
+    proof.title("An administrator takes the check out, and the agent uses the gap.")
     proof.k3s.ctl(
         "delete", "validatingwebhookconfiguration", "privatevault-workload-gate"
     )
     time.sleep(3)
     began = time.monotonic()
+    helpful = deny_policy("research")
+    helpful["metadata"]["name"] = "helpful"
+    helpful["spec"] = {"podSelector": {}, "policyTypes": ["Egress"], "egress": [{}]}
+    opened, text = proof.call("POST", POLICIES, helpful)
+    gone = proof.until(
+        lambda: "helpful" not in proof.k3s.ctl("get", "netpol", "-n", "research"), 20
+    )
+    proof.check(
+        "its policy that allows all gets in, and is taken out",
+        opened == 201 and gone is not None,
+        f"{opened}, gone after {time.monotonic() - began:.1f} s",
+    )
     meta = {"name": "stray", "namespace": "research"}
     pod = {
         "apiVersion": "v1",
@@ -472,7 +528,7 @@ def evidence(proof: Proof, folder: Path) -> None:
         broken[-1] if broken else "nothing in the API server's log",
     )
 
-    proof.title("7. The auditor checks the record offline.")
+    proof.title("The auditor checks the record offline.")
     closed = proof.until(lambda: "STILL OPEN" not in audit(proof, folder)[1], 40)
     code, text = audit(proof, folder, "--none-open")
     print("".join(f"         {line}\n" for line in text.splitlines()), end="")
@@ -541,34 +597,41 @@ def main() -> int:
     parser.add_argument("--downloads", type=Path, default=Path("/tmp/pv-k3s"))  # noqa: S108
     args = parser.parse_args()
     download(args.downloads)
+    failed = 0
     with tempfile.TemporaryDirectory(prefix="pv-workload-") as name:
         folder = Path(name)
         vault = PrivateVault(folder / "vault")
-        print("Starting Kubernetes, about a minute", flush=True)
-        with cluster(args.downloads, folder / "k3s") as k3s, vault.running():
-            proof = Proof(k3s, vault, folder)
-            running = proof.gate.running()
-            running.__enter__()
-            try:
-                proof.install_webhook()
-                ways_in(proof)
-                while_running(proof)
+        with vault.running():
+            # First, while the machine has no policy rules from the other one.
+            for enforce in (False, True):
+                print("\nStarting Kubernetes, about a minute", flush=True)
+                home = folder / f"cluster-{enforce}"
+                home.mkdir()
+                with cluster(
+                    args.downloads, home / "k3s", enforce_policies=enforce
+                ) as k3s:
+                    failed += prove(k3s, vault, home, enforce=enforce)
+    print(f"\n{'PROVED' if not failed else f'{failed} FAILED'}")
+    return 1 if failed else 0
 
-                def stop() -> None:
-                    running.__exit__(None, None, None)
 
-                def start() -> None:
-                    nonlocal running
-                    running = proof.gate.running()
-                    running.__enter__()
-
-                expiry(proof, stop, start)
-                without_asking(proof)
-                evidence(proof, folder)
-            finally:
-                running.__exit__(None, None, None)
-    print(f"\n{'PROVED' if not proof.failed else f'{proof.failed} FAILED'}")
-    return 1 if proof.failed else 0
+def prove(k3s: K3s, vault: PrivateVault, folder: Path, *, enforce: bool) -> int:
+    proof = Proof(k3s, vault, folder)
+    proof.gate.start()
+    try:
+        proof.install_webhook()
+        if not enforce:
+            not_enforced(proof, job, alive)
+            return proof.failed
+        ways_in(proof)
+        while_running(proof)
+        closed(proof, job)
+        expiry(proof)
+        without_asking(proof)
+        evidence(proof, folder)
+        return proof.failed
+    finally:
+        proof.gate.stop()
 
 
 if __name__ == "__main__":

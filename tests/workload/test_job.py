@@ -13,7 +13,7 @@ from agent_dna.workload.job import (
     read_job,
 )
 
-from .world import Lab, parameters
+from .world import GUARD, STORE, Lab, parameters
 
 
 @pytest.fixture
@@ -31,11 +31,14 @@ def lab(tmp_path):
         {"memory_mib": 1024 * 1024 * 3},
         {"command": ["sh", "-c", "echo 'ü' $(date)"]},
         {"deadline_seconds": 600},
+        {"egress": [STORE]},
+        {"egress": [STORE, STORE | {"port": 80}, STORE | {"host": "other"}]},
+        {"egress": [{"host": "", "ip": "10.9.9.9", "port": 1}]},
     ],
 )
 def test_a_job_reads_back_as_the_parameters_it_was_made_from(lab, changes):
     p = parameters(**changes)
-    assert read_job(lab.received(job_manifest(p))) == p
+    assert read_job(lab.received(job_manifest(p, guard=GUARD)), guard=GUARD) == p
 
 
 @pytest.mark.parametrize(
@@ -51,16 +54,26 @@ def test_a_job_reads_back_as_the_parameters_it_was_made_from(lab, changes):
         {"deadline_seconds": 601},
         {"gpus": -1},
         {"extra": 1},
+        {"command": ["echo", "$$(HOME)"]},
+        {"egress": [STORE | {"ip": "10.1.2.0/24"}]},
+        {"egress": [STORE | {"ip": "10.1.2.03"}]},
+        {"egress": [STORE | {"ip": "store.example"}]},
+        {"egress": [STORE | {"port": 0}]},
+        {"egress": [STORE | {"port": True}]},
+        {"egress": [STORE | {"host": "a b"}]},
+        {"egress": [STORE | {"protocol": "UDP"}]},
+        {"egress": [STORE] * 33},
+        {"egress": "10.1.2.3"},
     ],
 )
 def test_bad_parameters_make_no_job(changes):
     with pytest.raises(UnboundFieldError):
-        job_manifest(parameters(**changes))
+        job_manifest(parameters(**changes), guard=GUARD)
 
 
 def _set(path: str, value):
     def change(job):
-        *parents, last = path.split("/")
+        *parents, last = [part.replace("~", "/") for part in path.split("/")]
         for part in parents:
             job = job[int(part)] if isinstance(job, list) else job.setdefault(part, {})
         job[last] = value
@@ -99,29 +112,40 @@ UNCOVERED = {
     "generated name": _set("metadata/generateName", "x-"),
     "request below limit": _set(f"{MAIN}/resources/requests/cpu", "1m"),
     "a number as text": _set("spec/parallelism", "2"),
+    "no guard": _set(f"{POD}/initContainers", []),
+    "a guard that does nothing": _set(f"{POD}/initContainers/0/command", ["true"]),
+    "another guard image": _set(f"{POD}/initContainers/0/image", "x"),
+    "ping": _set(f"{POD}/securityContext/sysctls", []),
+    "a name for an address": _set(
+        f"{POD}/hostAliases", [{"ip": "6.6.6.6", "hostnames": ["store.example"]}]
+    ),
+    "its own name servers": _set(f"{POD}/dnsConfig", {"nameservers": ["6.6.6.6"]}),
+    "destinations as other text": _set(
+        "metadata/annotations/privatevault.io~egress", "[ ]"
+    ),
     "a field nobody knows": _set("spec/brandNew", 1),
 }
 
 
 @pytest.mark.parametrize("what", UNCOVERED)
 def test_a_field_outside_the_permit_is_refused(lab, what):
-    job = lab.received(job_manifest(parameters()))
+    job = lab.received(job_manifest(parameters(), guard=GUARD))
     UNCOVERED[what](job)
     with pytest.raises(UnboundFieldError):
-        read_job(job)
+        read_job(job, guard=GUARD)
 
 
 def test_a_second_container_is_refused(lab):
-    job = lab.received(job_manifest(parameters()))
+    job = lab.received(job_manifest(parameters(), guard=GUARD))
     containers = job["spec"]["template"]["spec"]["containers"]
     containers.append(copy.deepcopy(containers[0]) | {"name": "side"})
     with pytest.raises(UnboundFieldError):
-        read_job(job)
+        read_job(job, guard=GUARD)
 
 
 @pytest.mark.parametrize("what", ["host processes", "completions", "job label", "node"])
 def test_an_update_may_only_move_the_deadline(lab, what):
-    old = lab.received(job_manifest(parameters()))
+    old = lab.received(job_manifest(parameters(), guard=GUARD))
     assert read_extension(old, copy.deepcopy(old)) == {}
     new = copy.deepcopy(old)
     new["spec"]["activeDeadlineSeconds"] = 90
@@ -132,7 +156,7 @@ def test_an_update_may_only_move_the_deadline(lab, what):
 
 
 def test_a_deadline_cannot_be_taken_off(lab):
-    old = lab.received(job_manifest(parameters()))
+    old = lab.received(job_manifest(parameters(), guard=GUARD))
     new = copy.deepcopy(old)
     del new["spec"]["activeDeadlineSeconds"]
     with pytest.raises(UnboundFieldError):

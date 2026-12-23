@@ -30,7 +30,7 @@ flowchart LR
   n21["agent_dna/security<br/>2 modules"]
   n22["agent_dna/store<br/>1 modules"]
   n23["agent_dna/validation<br/>5 modules"]
-  n24["agent_dna/workload<br/>7 modules"]
+  n24["agent_dna/workload<br/>8 modules"]
   n25["api<br/>2 modules"]
   n26["examples<br/>38 modules"]
   n27["experimental<br/>62 modules"]
@@ -127,7 +127,7 @@ flowchart LR
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
 | `agent_dna/receiver` | 8 |
-| `agent_dna/workload` | 7 |
+| `agent_dna/workload` | 8 |
 | `agent_dna/consensus` | 6 |
 | `agent_dna/quickstart` | 6 |
 | `agent_dna/a2a` | 5 |

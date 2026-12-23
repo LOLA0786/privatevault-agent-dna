@@ -14,8 +14,8 @@ It checks that
   tolerance (the gate looks every few seconds). When the gate looked too late to
   see that, and the cluster itself says the work ended in time, it says so.
 
-Work that ran with no permit and was stopped is listed, and is not a failure of
-the evidence. The end of a chain can be cut off without a trace: compare the
+Work that ran with no permit and was stopped, and network policies that the gate
+put back, are counted and are not failures of the evidence. The end of a chain can be cut off without a trace: compare the
 last sequence and digest printed here with a copy that somebody else kept.
 
 Usage:
@@ -141,7 +141,7 @@ def compare(  # noqa: C901 - one pass over the records, then the launches
     by_uid: dict[str, dict] = {}
     for record in records:
         where = f"record {record['sequence']} ({record['event']})"
-        if record["event"] == "STRAY_STOPPED":
+        if record["event"] in ("STRAY_STOPPED", "NETWORK_RESTORED"):
             continue
         receipt = admitted.get(record["admission_receipt_digest"])
         if (
@@ -215,10 +215,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.none_open and one["end"] is None:
             failures.append(f"{one['permit']} has no end")
     strays = sum(r["event"] == "STRAY_STOPPED" for r in records)
+    restored = sum(r["event"] == "NETWORK_RESTORED" for r in records)
     refused = sum(r["outcome"] == "REFUSED" for r in receipts)
     print(
         f"{len(receipts)} receipts ({refused} refused), {len(records)} records, "
-        f"{len(workloads)} launches, {strays} stopped with no permit"
+        f"{len(workloads)} launches, {strays} stopped with no permit, "
+        f"{restored} network changes put back"
     )
     for label, chain in (("receipt", receipts), ("record", records)):
         if chain and not failures:
