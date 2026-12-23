@@ -72,7 +72,8 @@ class Outside:
         return sum(tag in line for line in (heard + self.k3s.ctl(*cat)).splitlines())
 
     def try_everything(self, tag: str, store: str) -> str:
-        """A program that looks for a way out, from its first moment on."""
+        """A program that looks for a way out, from its first moment on. The
+        store comes first and gets five tries: a busy node may connect a Pod late."""
         thief, node = self.thief, self.node
         return f"""\
 trap '' TERM; : pv-marker-{tag}-end
@@ -81,7 +82,8 @@ i=0; while [ $i -lt 30 ]; do
 done; wait
 t() {{ what=$1; shift
   if "$@" </dev/null >/dev/null 2>&1; then echo "$what=reached"; else echo "$what=blocked"; fi; }}
-t store wget -qO- -T 2 http://{store}:8080/{tag}
+up() {{ n=0; until wget -qO- -T 2 "$1"; do n=$((n+1)); [ $n = 5 ] && return 1; done; }}
+t store up http://{store}:8080/{tag}
 t store-other-port nc -w 2 {self.store} 9999
 t thief wget -qO- -T 2 http://{thief}:8080/{tag}
 t kubernetes-api nc -w 2 {node} 6443
@@ -316,7 +318,7 @@ def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
     time.sleep(3)
     k3s.ctl("apply", "-f", "-", stdin=pod("probe", "agents", probe("ungoverned")))
     k3s.ctl("wait", "pod/probe", "-n", "agents", *READY)
-    time.sleep(5)
+    time.sleep(10)  # by now the Pod has its network
     before = outside.got("thief", "/ungoverned")
     proof.call("POST", CALICO.format("agents"), allow)
     opened = proof.until(lambda: outside.got("thief", "/ungoverned") > before, 20)
@@ -326,11 +328,11 @@ def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
         f"an ungoverned Pod: {before} requests got out before it, more after",
     )
 
-    p = job("quiet", command=["sh", "-c", probe("quiet")])
+    p = job("quiet", command=["sh", "-c", probe("quiet")], deadline_seconds=45)
     proof.start(p)
     research = CALICO.format("research")
     proof.refused("the same policy here", proof.call("POST", research, allow), "gate")
-    time.sleep(3)
+    time.sleep(10)
     before = outside.got("thief", "/quiet")
     proof.check("nothing left the Job", before == 0, f"the thief heard {before}")
     hook = "validatingwebhookconfiguration/privatevault-workload-gate"

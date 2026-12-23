@@ -346,6 +346,8 @@ def while_running(proof: Proof) -> None:
     permit_id, permit = proof.approved(p)
     began = time.monotonic()
     status, text = proof.launch(p, permit)
+    # At once: a few seconds later the permit is also too old for this Job.
+    again = proof.launch(p, permit)
     uid = json.loads(text)["metadata"]["uid"] if status == 201 else ""
     ran = proof.until(lambda: alive("train"), 40)
     proof.check(
@@ -353,7 +355,7 @@ def while_running(proof: Proof) -> None:
         ran is not None,
         text if not uid else f"{status}, its process is on the node",
     )
-    proof.refused("the same permit again", proof.launch(p, permit), "PERMIT_CONSUMED")
+    proof.refused("the same permit again", again, "PERMIT_CONSUMED")
     path = f"{JOBS}/train"
     proof.refused(
         "more copies",

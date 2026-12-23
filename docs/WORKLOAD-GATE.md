@@ -53,8 +53,8 @@ denies everything, and one per Job that opens its approved addresses.
   after a Pod starts. On the test node a Pod under a deny-all policy got out 2 to
   18 times before that. The guard tries addresses that answer, the canaries, and
   lets the program start when none of them can be reached any more.
-- **A plugin that ignores policies is noticed.** The guard then never lets the
-  program start, and the record says `NETWORK_OPEN`.
+- **A plugin that ignores policies is noticed**, if it connects a Pod at once. The
+  guard then never lets the program start, and the record says `NETWORK_OPEN`.
 - **Some addresses are never opened**, whatever a permit says: link-local, where
   clouds keep credentials, loopback, multicast, and the operator's own list.
 
@@ -120,7 +120,10 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
 - **Pods of one Job cannot talk to each other**, so training across Pods does not
   work yet.
 - **The network plugin does the blocking**, on the node. Someone who controls the
-  node, or the plugin, can open it. The guard looks once, at the start.
+  node, or the plugin, can open it.
+- **The guard looks once, at the start.** It cannot tell a closed network from one
+  that is not up yet. A plugin that connects Pods late and ignores policies would
+  not be noticed.
 - **Not what the program does.** The image and the command are fixed. What the
   program computes is not seen.
 - **A cluster administrator beats it.** They can remove the webhook, the label or

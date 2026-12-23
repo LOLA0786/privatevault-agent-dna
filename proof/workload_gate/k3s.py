@@ -194,24 +194,11 @@ def cluster(downloads: Path, folder: Path, network: Network) -> Iterator[K3s]:
     _configure_containerd(binary, folder, network)
     with _process(binary, folder, network):
         k3s = K3s(binary, folder)
-
-        if network == "calico":
-            _start_calico(k3s, downloads)
-
-        def ready() -> bool:
-            if not k3s.kubeconfig.exists():
-                return False
-            nodes = k3s.ctl("get", "nodes", ok=False)
-            return " Ready " in nodes
-
-        _wait(ready, 180, "Kubernetes did not start; see k3s.log")
-        # The Job names the image by digest, so the node must know it by that.
-        tag = [str(binary), "ctr", "images", "tag", f"{_BUSYBOX}:1.36.1", IMAGE]
-
-        def tagged() -> bool:
-            return subprocess.run(tag, capture_output=True).returncode == 0
-
-        _wait(tagged, 120, "the node did not load its images")
+        try:
+            _get_ready(k3s, downloads, network)
+        except RuntimeError:
+            _explain(k3s)
+            raise
         try:
             yield k3s
         finally:
@@ -223,12 +210,42 @@ def cluster(downloads: Path, folder: Path, network: Network) -> Iterator[K3s]:
                 _stop_calico(k3s)
 
 
+def _get_ready(k3s: K3s, downloads: Path, network: Network) -> None:
+    if network == "calico":
+        _start_calico(k3s, downloads)
+
+    def ready() -> bool:
+        if not k3s.kubeconfig.exists():
+            return False
+        return " Ready " in k3s.ctl("get", "nodes", ok=False)
+
+    _wait(ready, 180, "Kubernetes did not start")
+    # The Job names the image by digest, so the node must know it by that.
+    tag = [str(k3s.binary), "ctr", "images", "tag", f"{_BUSYBOX}:1.36.1", IMAGE]
+
+    def tagged() -> bool:
+        return subprocess.run(tag, capture_output=True).returncode == 0
+
+    _wait(tagged, 120, "the node did not load its images")
+
+
+def _explain(k3s: K3s) -> None:
+    """The folder is gone afterwards, so print what tells why."""
+    print("\n".join((k3s.folder / "k3s.log").read_text().splitlines()[-40:]))
+    if k3s.kubeconfig.exists():
+        system = ("-n", "kube-system")
+        print(k3s.ctl("get", "pods", "-A", "-o", "wide", ok=False))
+        print(k3s.ctl("get", "events", *system, ok=False)[-4000:])
+        node = ("logs", "daemonset/calico-node", *system, "--tail=60")
+        print(k3s.ctl(*node, ok=False), flush=True)
+
+
 def _start_calico(k3s: K3s, downloads: Path) -> None:
     def answers() -> bool:
         up = k3s.kubeconfig.exists()
         return up and k3s.ctl("get", "--raw", "/readyz", ok=False) == "ok"
 
-    _wait(answers, 90, "the API server did not start; see k3s.log")
+    _wait(answers, 90, "the API server did not start")
     items = calico.manifests(downloads, k3s.folder)
     everything = {"apiVersion": "v1", "kind": "List", "items": items}
     k3s.ctl("apply", "--server-side", "-f", "-", stdin=everything)

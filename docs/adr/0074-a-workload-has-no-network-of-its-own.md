@@ -42,7 +42,7 @@ make them weaker than they look.
 
 ## Consequences
 
-- A Job starts later: by a second or two with kube-router, about five with Calico.
+- A Job starts later: by a second or two with kube-router, a few more with Calico.
 - Pods of one Job cannot reach each other.
 - What a program prints, or leaves in its Pod's status, needs no network. Agents
   therefore get a role that reads Jobs only.
@@ -63,3 +63,9 @@ webhook was away.
   policy a namespace can hold, and takes out all but its own. If it may not read
   one of them, nothing starts.
 - **A finalizer keeps a deleted policy in force.** The gate now takes it off first.
+
+It also showed a limit. On a host without eBPF, Calico's XDP failed and kept it
+busy, and new Pods got their network 2 to 6 seconds late. The guard then found a
+closed network before there was one. Nothing got out, then or later, because Calico
+did enforce the policies. The guard would not notice a plugin that connects late
+and ignores them.

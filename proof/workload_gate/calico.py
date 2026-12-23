@@ -2,8 +2,9 @@
 
 The images and the manifest come from the Calico release on GitHub, checked
 against the digest below. The manifest is Calico's own, with two changes: its
-files stay in the proof's folder, and the step that prepares eBPF is left out,
-because the default, iptables, does not use it.
+files stay in the proof's folder, and what needs eBPF is off: the step that
+prepares it, and XDP. The default, iptables, uses neither for the policies here,
+and without eBPF on the host XDP fails and retries until new Pods wait for seconds.
 """
 
 from __future__ import annotations
@@ -94,3 +95,4 @@ def _keep_in(home: Path, pod: dict[str, Any]) -> None:
             env.append({"name": "CNI_NET_DIR", "value": str(home / "cni/net.d")})
         if container["name"] == "calico-node":
             env.append({"name": "CALICO_IPV4POOL_CIDR", "value": "10.42.0.0/16"})
+            env.append({"name": "FELIX_XDPENABLED", "value": "false"})
