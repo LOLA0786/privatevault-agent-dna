@@ -108,7 +108,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 4632+ tests
+uv run python -m pytest -q             # 4741+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 

@@ -93,6 +93,21 @@ jobs:
           uv run python tools/verify_records.py /tmp/ci_vecs/clean.jsonl
           git diff --exit-code spec/test-vectors/
 
+  workload-gate:
+    # proof/workload_gate: a real Kubernetes node, the real API and the workload
+    # gate. Jobs start with a permit, end with it, and leave verifiable records.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install locked development environment
+        run: uv sync --locked --extra dev
+      - name: Prove it on a real node
+        run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.prove
+
   helm:
     # deploy/helm/privatevault: lint and render every CI values file, strict
     # Kubernetes schema validation, unsafe configurations refused at render

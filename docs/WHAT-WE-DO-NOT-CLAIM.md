@@ -64,7 +64,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4632+ automated tests, run in CI on every commit
+- 4741+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1642,3 +1642,13 @@ Not claimed:
 - That the lab reproduces the Group-IB case. It follows the case's public
   outline with a script, not its steps and not a language model, and has
   not been run against open-source attack agents.
+
+## The workload gate (ADR 0073)
+
+- It governs launching Kubernetes Jobs in labelled namespaces. Writing training
+  data, deleting logs and reading weights have no receiver yet.
+- It is not network isolation, and does not see what a running program does.
+- A cluster administrator can remove it.
+- It is tested on one node, with one gate, on Kubernetes 1.33 and without GPUs.
+  It is not highly available.
+- The full list is in [WORKLOAD-GATE.md](WORKLOAD-GATE.md#limits).
