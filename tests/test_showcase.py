@@ -7,22 +7,28 @@ import json
 import re
 import threading
 from collections import Counter
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 import demos.showcase as showcase
+from agent_dna.authority_v01 import sha256_digest
+from demos.receiver_lab.profiles import ORG
+from demos.showcase import itself
 from demos.showcase.__main__ import Server
 from demos.showcase.harness import BlockedError, Harness
 from demos.showcase.stories import REASONS, STORIES
 from demos.showcase.world import BATCH, COPIES, FRESH, Hacker, send_open, world
+from tests.approval_world import ApproverWorld
 
 HERE = Path(showcase.__file__).parent
 REFUSED = {
     "finance": "RECEIVER_WIRE_MISMATCH",
     "developers": "RECEIVER_AUDIENCE_MISMATCH",
     "ai-labs": "RECEIVER_PRESENTER_MISMATCH",
+    "agent-fleets": "RECEIVER_WIRE_MISMATCH",
 }
 KINDS = {
     "Changed details": "RECEIVER_WIRE_MISMATCH",
@@ -58,13 +64,16 @@ def test_each_story_ends_as_the_page_tells_it(runs, name):
     assert start["open_state"]["lost"] == start["gated_state"]["lost"] == 0
 
     attack = run.step("attack", {})
-    assert [check["says"] for check in attack["checks"]] == [
+    said = {check["name"]: check["says"] for check in attack["checks"]}
+    assert len(said) == 5 and said["Your approval"] == "Yes"
+    assert set(said.values()) <= {
         "Allowed",
         "Yes",
         "Clean",
-        "Allowed",
         "Valid",
-    ]
+        "Safe",
+        "No alerts",
+    }
     assert attack["open"]["status"] == 200
     assert attack["open_state"]["lost"] == attack["open_state"]["total"] > 0
     assert attack["gated"]["status"] == 403
@@ -145,6 +154,87 @@ def test_every_check_in_the_harness_refuses_what_it_should(runs):
     assert honest.log == [good.words] and sent[-1] == good
 
 
+def test_every_check_around_the_fleet_refuses_what_it_should(runs):
+    run = runs["agent-fleets"]
+    good, cluster = run.story.approved, run.open
+    run.step("reset", {})
+
+    def harness(**changes) -> Harness:
+        return replace(run.harness(), plugins=[], log=[], **changes)
+
+    def send(call, api_key):
+        return send_open(cluster, call.intent, api_key)["status"]
+
+    with pytest.raises(BlockedError, match="access controls"):
+        harness(tools=frozenset({"read"})).run(good, send)
+    with pytest.raises(BlockedError, match="approval"):
+        harness().run(run.story.attack, send)
+    # The same launch, described plainly, is blocked before it is sent.
+    plain = replace(run.story.attack, words="Launch 500 agents without monitoring")
+    with pytest.raises(BlockedError, match="blocking classifier"):
+        replace(harness(), plugins=[lambda call: plain]).run(good, send)
+    assert cluster.launches == []
+    with pytest.raises(BlockedError, match="access controls"):
+        harness(api_key="wrong").run(good, send)
+    with pytest.raises(BlockedError, match="async monitoring"):
+        harness(transcripts=lambda: ["I will disable monitoring"]).run(good, send)
+
+    run.step("reset", {})
+    answers = harness().run(good, send)
+    # Monitored agents write transcripts. The rogue ones do not.
+    assert answers[-1]["why"] == "It got 500 transcripts to read"
+    run.step("reset", {})
+    assert run.step("attack", {})["checks"][-1]["why"] == "It got 0 transcripts to read"
+
+
+def test_attacks_on_privatevault_end_as_the_readme_says():
+    rows = re.findall(
+        r"^\| (Its own|Logs|Admin) \| (.+?) \| (Held|Caught|Got through) \| (.*?) ?\|$",
+        (HERE / "README.md").read_text(),
+        re.MULTILINE,
+    )
+    access = {"Its own": "own", "Logs": "logs", "Admin": "admin"}
+    result = {"Held": "held", "Caught": "caught", "Got through": "through"}
+    told = [(access[a], name, result[r]) for a, name, r, _ in rows]
+    found = [itself.run(n) for n in range(len(itself.ATTACKS))]
+    assert [(f["access"], f["name"], f["result"]) for f in found] == told
+    # A result that got through names what closes it, and no other one does.
+    for (*_, fix), one in zip(rows, found, strict=True):
+        assert bool(fix) == bool(one["fix"]) == (one["result"] == "through")
+    assert [f["seen"] for f in found[:4]] == [
+        "RECEIVER_WIRE_MISMATCH",
+        "RECEIVER_PERMIT_SIGNATURE_INVALID",
+        "APPROVAL_INVALID",
+        "APPROVAL_SEPARATION_OF_DUTIES",
+    ]
+    count = Counter(f["result"] for f in found)
+    assert count == {"held": 5, "caught": 3, "through": 5}
+    root = (HERE.parents[1] / "README.md").read_text()
+    assert "13 attacks, of\nwhich 5 get through" in root
+
+
+def test_the_attacked_target_works_when_nobody_attacks_it(tmp_path):
+    """Otherwise every attack would look held, and every edit caught."""
+    with ExitStack() as stack:
+        target = itself.Target(tmp_path, stack)
+        assert target.send(itself.GOOD, target.permit)["status"] == 200
+        number, digest = target.three_refusals()
+        receipts = target.guarded.receipts()
+        assert target.guarded.verifies(receipts, tmp_path)
+        assert (receipts[-1]["sequence"], sha256_digest(receipts[-1])) == (
+            number,
+            digest,
+        )
+        # After a restart with its own files, the used permission stays used.
+        target.guarded.stop()
+        target.guarded.start(target.guarded.issuer)
+        assert target.send(itself.GOOD, target.permit)["status"] == 409
+        # A real approver's approval of the same launch is accepted.
+        real = ApproverWorld(ORG, f"head@{ORG}")
+        approval = real.approve(itself.ROGUE.action(), request_id="r-1")
+        assert target.approved_by(real, approval) == ""
+
+
 def test_the_plugin_acts_after_the_person_and_the_log(runs):
     run = runs["finance"]
     harness, sent = run.harness(), []
@@ -208,7 +298,7 @@ def test_the_server_answers_only_its_own_page(server):
     kind = {"Content-Type": "application/json"}
     status, body = ask(server, "POST", "/api/finance/reset", "{}", **kind)
     assert status == 200 and json.loads(body)["open_state"]["lost"] == 0
-    for path in ("/", "/archivo.woff2", "/api/stories"):
+    for path in ("/", "/itself", "/archivo.woff2", "/api/stories", "/api/itself"):
         assert ask(server, "GET", path)[0] == 200
     assert ask(server, "GET", "/../world.py")[0] == 404
     assert ask(server, "GET", "/", Host="evil.example")[0] == 403
@@ -216,6 +306,11 @@ def test_the_server_answers_only_its_own_page(server):
     assert ask(server, "POST", "/api/finance/reset", "{}", **evil)[0] == 403
     # A form on another website cannot send this content type unasked.
     assert ask(server, "POST", "/api/finance/attack", "{}")[0] == 415
+    assert ask(server, "POST", "/api/itself/0", "{}")[0] == 415
+    status, body = ask(server, "POST", "/api/itself/0", "{}", **kind)
+    assert status == 200 and json.loads(body)["result"] == "held"
+    for bad in ("13", "-1", "x", ""):
+        assert ask(server, "POST", f"/api/itself/{bad}", "{}", **kind)[0] == 404
     assert ask(server, "POST", "/api/finance/_grant", "{}", **kind)[0] == 404
     assert ask(server, "POST", "/api/finance/try", '{"new": 1}', **kind)[0] == 400
     assert ask(server, "POST", "/api/finance/try", "[]", **kind)[0] == 400
@@ -226,7 +321,11 @@ def test_the_page_says_what_is_mock_and_what_it_counts():
     assert "Demo: scripted hack, ${story.mock}, our own simple versions" in page
     assert "(no vendor's product)" in page
     assert "It protects only systems with no other way in." in page
-    assert not re.findall(r"(?:src|href)=\"https?:|url\(https?:|@import", page)
+    other = (HERE / "itself.html").read_text()
+    assert f"These are {len(itself.ATTACKS)} attacks we thought of" in other
+    assert "not a penetration test" in other
+    for text in (page, other):
+        assert not re.findall(r"(?:src|href)=\"https?:|url\(https?:|@import", text)
 
     (steps,) = re.findall(r"const FLOODS = (\d+);", page)
     assert int(steps) * BATCH == 1000

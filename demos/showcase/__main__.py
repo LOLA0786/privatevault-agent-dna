@@ -12,12 +12,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from . import itself
 from .stories import STORIES
 from .world import STEPS, Run, world
 
 HERE = Path(__file__).parent
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/itself": ("itself.html", "text/html; charset=utf-8"),
     "/archivo.woff2": ("archivo.woff2", "font/woff2"),
 }
 
@@ -56,6 +58,9 @@ class _Handler(BaseHTTPRequestHandler):
         if path in FILES:
             name, kind = FILES[path]
             self._answer(200, (HERE / name).read_bytes(), kind)
+        elif path == "/api/itself":
+            names = [{"access": a.access, "name": a.name} for a in itself.ATTACKS]
+            self._answer(200, json.dumps(names).encode())
         elif path == "/api/stories":
             pages = {
                 name: story.page
@@ -76,6 +81,8 @@ class _Handler(BaseHTTPRequestHandler):
         _, _, story, step = (self.path.split("/") + [""] * 4)[:4]
         if self.headers.get("Content-Type") != "application/json":
             self._answer(415, b'{"error": "send JSON"}')
+        elif story == "itself" and step in {str(n) for n in range(len(itself.ATTACKS))}:
+            self._answer(200, json.dumps(itself.run(int(step))).encode())
         elif story not in self.server.runs or step not in STEPS:
             self._answer(404, b'{"error": "not found"}')
         else:

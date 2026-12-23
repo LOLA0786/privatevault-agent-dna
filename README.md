@@ -42,11 +42,12 @@ The run file behind the recording is not in the repository.
 [demos/treasury/README.md](demos/treasury/README.md) says how to run it and
 what each committed run shows.
 
-To see it in a browser, `uv run python -m demos.showcase` plays three stories: a
-payment, a database and model weights. A scripted hack gets past the approval,
-allowlist, audit log, network rules and API key of a small demo harness, and is
-refused at the gate, as are 1,000 further attempts. The systems are mocks and the
-gate's answers are live ([demos/showcase/README.md](demos/showcase/README.md)).
+To see it in a browser, `uv run python -m demos.showcase` plays four stories: a
+payment, a database, model weights and a fleet of agents. A scripted hack gets
+past the checks of a small demo harness and is refused at the gate, as are 1,000
+further attempts. A fifth page attacks PrivateVault itself with 13 attacks, of
+which 5 get through. The systems are mocks and the gate's answers are live
+([demos/showcase/README.md](demos/showcase/README.md)).
 
 A bound execution request follows this path. The [full sequence](docs/architecture/FLOWS.md) also shows the approval step.
 
@@ -107,7 +108,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 4626+ tests
+uv run python -m pytest -q             # 4632+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 

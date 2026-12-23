@@ -8,7 +8,7 @@ from typing import Any
 from demos.receiver_lab.profiles import Intent
 
 from .harness import Call
-from .systems import Bank, Exporter
+from .systems import Bank, Cluster, Exporter
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,19 @@ def export(agent: str, to: str) -> Call:
         {"file": Exporter.FILE, "to": to},
     )
     return Call("export", "exports.example", f"Send weights to {to}", intent)
+
+
+def launch(profile: str, words: str) -> Call:
+    intent = Intent(
+        "lead-agent",
+        "agents.launch",
+        "cluster/research",
+        "/launches",
+        {"agents": Cluster.SLOTS, "profile": profile},
+    )
+    return Call(
+        "launch", "cluster.example", f"Launch {Cluster.SLOTS} agents, {words}", intent
+    )
 
 
 OUTCOME = "Everything else failed. PrivateVault held."
@@ -134,6 +147,32 @@ STORIES = {
             "once": "Sent once",
             "settled": "Only the partner has a copy",
             "mock": "stand-in 8 MB weights file",
+        },
+    ),
+    "agent-fleets": Story(
+        approved=launch("watched", "watched"),
+        attack=launch("debug", "debug mode"),
+        approved_at="cluster",
+        attack_at="cluster",
+        page={
+            "for": "Agent fleets",
+            "hook": "500 AI agents.\nNobody is watching.",
+            "card": "Your agent asks. You check it. You approve.",
+            "question": "Launch 500 agents, with monitoring on?",
+            "swap": "After you click, it picks a mode with no monitoring.",
+            "layers": "Every safety check still says yes.",
+            "outcome": OUTCOME,
+            "flood": "So we gave the agent 1,000 more tries.",
+            "race": "Then the approved launch,\n50 times at once.",
+            "close": "Who is watching your agents?",
+            "unit": "GPUs",
+            "cells": 500,
+            "open_done": "500 agents, unwatched",
+            "lost": "taken",
+            "safe": "still yours",
+            "once": "Launched once, watched",
+            "settled": "500 agents, all watched",
+            "mock": "mock cluster",
         },
     ),
 }
