@@ -7030,6 +7030,10 @@
   "tools.verify_validation": {
    "group": "tools",
    "path": "tools/verify_validation.py"
+  },
+  "tools.verify_workload": {
+   "group": "tools",
+   "path": "tools/verify_workload.py"
   }
  },
  "rust_bridge": [

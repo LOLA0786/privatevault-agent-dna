@@ -11,6 +11,7 @@ from pathlib import Path
 INDEPENDENT_VERIFIERS = (
     Path("tools/verify_records.py"),
     Path("tools/verify_enterprise.py"),
+    Path("tools/verify_workload.py"),
     # One decision against a witnessed checkpoint (ADR 0054). It reuses
     # verify_records.py, its sibling, which is itself independent.
     Path("tools/verify_inclusion.py"),

@@ -5,6 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Managed WebAssembly workload lab
+
+- Added signed launch and delegation, import-free workers, lease expiry,
+  recursive revocation and cumulative capacity checks. The broker guards
+  versioned dataset writes and sealed weight delivery. A separate witness
+  signs log heads. See `tests/test_workload_gate.py` and
+  [the operator guide](demos/workload_gate/README.md).
+
 ### Three stories to play and record in a browser
 
 - `python -m demos.showcase` plays a payment, a database and a model-weights

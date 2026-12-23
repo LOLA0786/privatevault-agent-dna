@@ -107,7 +107,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 4626+ tests
+uv run python -m pytest -q             # 4643+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 
@@ -124,6 +124,12 @@ curl -s -X POST http://localhost:8000/v1/decide \
 ```
 
 ***
+
+## Experimental workload gate
+
+Try the [managed WebAssembly lab](demos/workload_gate/README.md) for signed
+worker launch, child permissions, lease expiry, local data access and
+independently witnessed audit records. Its scope is the managed runtime.
 
 ## Core Invariants
 
