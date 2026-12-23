@@ -194,6 +194,8 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.connector.*",
             "agent_dna.receiver",
             "agent_dna.receiver.*",
+            "agent_dna.workload",
+            "agent_dna.workload.*",
             "agent_dna.gateway",
             "agent_dna.gateway.*",
             "agent_dna.messages",

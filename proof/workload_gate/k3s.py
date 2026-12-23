@@ -1,0 +1,215 @@
+"""One real Kubernetes node (k3s) for the proof. Needs Linux and root.
+
+The binary and its images come from the k3s release on GitHub and are checked
+against the digests below. Nothing is installed: everything is in one folder.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import signal
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+VERSION = "v1.33.4+k3s1"
+RELEASE = "https://github.com/k3s-io/k3s/releases/download/v1.33.4%2Bk3s1/"
+DIGESTS = {
+    "k3s": "10da34c350ab8a02e4513a6021046db9e9afecc31bae77419bc6444cbd7b1400",
+    "k3s-airgap-images-amd64.tar.zst": "1a3738a77c4a3fef4a85c16d7f2eadcd337605f9279fcddbc3eb4f982fbd2238",
+}
+_BUSYBOX = "docker.io/rancher/mirrored-library-busybox"
+IMAGE = (
+    f"{_BUSYBOX}@sha256:"
+    "21a5bc93624c80bf8022b7bfad82a3242fa380bb9869300fe5ab4326311ae0ff"
+)
+_OFF = "traefik,servicelb,metrics-server,local-storage,coredns"
+
+
+def download(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, digest in DIGESTS.items():
+        path = folder / name
+        if not path.exists():
+            print(f"Downloading {name}", flush=True)
+            urllib.request.urlretrieve(RELEASE + name, path)  # noqa: S310 - https
+        with path.open("rb") as fh:
+            found = hashlib.file_digest(fh, "sha256").hexdigest()
+        if found != digest:
+            raise RuntimeError(f"{name} is not the pinned file: {found}")
+    (folder / "k3s").chmod(0o755)
+
+
+class K3s:
+    def __init__(self, binary: Path, folder: Path) -> None:
+        self.binary, self.folder = binary, folder
+        self.kubeconfig = folder / "admin.yaml"
+
+    def ctl(self, *args: str, stdin: Any = None, ok: bool = True) -> str:
+        """kubectl as the cluster administrator."""
+        return self.ctl_as([], *args, stdin=stdin, ok=ok)
+
+    def ctl_as(
+        self, who: list[str], *args: str, stdin: Any = None, ok: bool = True
+    ) -> str:
+        done = subprocess.run(
+            [str(self.binary), "kubectl", "--kubeconfig", str(self.kubeconfig)]
+            + [*who, *args],
+            input=None if stdin is None else json.dumps(stdin),
+            capture_output=True,
+            text=True,
+            env=_plain_env(),
+            timeout=60,
+        )
+        if ok and done.returncode:
+            raise RuntimeError(f"kubectl {args}: {done.stderr}")
+        return done.stdout + done.stderr
+
+    def token(self, namespace: str, account: str) -> str:
+        return self.ctl(
+            "create", "token", account, "-n", namespace, "--duration=2h"
+        ).strip()
+
+    @property
+    def server(self) -> str:
+        return "https://127.0.0.1:6443"
+
+    @property
+    def ca(self) -> Path:
+        path = self.folder / "ca.crt"
+        if not path.exists():
+            raw = self.ctl("config", "view", "--raw", "-o", "json")
+            (cluster,) = json.loads(raw)["clusters"]
+            data = cluster["cluster"]["certificate-authority-data"]
+            path.write_bytes(base64.b64decode(data))
+        return path
+
+
+def _plain_env() -> dict[str, str]:
+    """Without proxy settings: everything here talks to this computer only."""
+    skip = ("INVOCATION_ID",)  # k3s would think that systemd started it
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if "proxy" not in k.lower() and k not in skip
+    }
+
+
+def _allow_restricted_host(binary: Path, folder: Path) -> None:
+    """Some hosts do not let even root lower ``oom_score_adj``. containerd has
+    a setting for them, which k3s takes through a template."""
+    try:
+        score = Path("/proc/self/oom_score_adj")
+        was = score.read_text()
+        score.write_text("-998")
+        score.write_text(was)
+        return
+    except PermissionError:
+        pass
+    config = folder / "data/agent/etc/containerd/config.toml"
+    section = "[plugins.'io.containerd.cri.v1.runtime']\n"
+    with _process(binary, folder):
+        _wait(config.exists, 90, "containerd was not configured")
+    text = config.read_text()
+    if text.count(section) != 1:
+        raise RuntimeError("unexpected containerd configuration")
+    config.with_name("config-v3.toml.tmpl").write_text(
+        text.replace(section, section + "  restrict_oom_score_adj = true\n")
+    )
+
+
+@contextmanager
+def _process(binary: Path, folder: Path) -> Iterator[None]:
+    with (folder / "k3s.log").open("ab") as log:
+        server = subprocess.Popen(
+            [str(binary), "server", "--data-dir", str(folder / "data")]
+            + ["--write-kubeconfig", str(folder / "admin.yaml")]
+            + ["--write-kubeconfig-mode", "600", "--disable", _OFF]
+            + ["--disable-network-policy", "--disable-helm-controller"]
+            + ["--disable-cloud-controller"],
+            stdout=log,
+            stderr=log,
+            env=_plain_env(),
+            start_new_session=True,
+        )
+    try:
+        yield
+    finally:
+        os.killpg(server.pid, signal.SIGTERM)
+        server.wait(timeout=60)
+
+
+def _wait(done: Any, seconds: float, problem: str) -> None:
+    end = time.monotonic() + seconds
+    while not done():
+        if time.monotonic() > end:
+            raise RuntimeError(problem)
+        time.sleep(0.5)
+
+
+@contextmanager
+def cluster(downloads: Path, folder: Path) -> Iterator[K3s]:
+    binary = downloads / "k3s"
+    images = folder / "data/agent/images"
+    images.mkdir(parents=True)
+    archive = "k3s-airgap-images-amd64.tar.zst"
+    (images / archive).symlink_to(downloads / archive)
+    _allow_restricted_host(binary, folder)
+    with _process(binary, folder):
+        k3s = K3s(binary, folder)
+
+        def ready() -> bool:
+            if not k3s.kubeconfig.exists():
+                return False
+            nodes = k3s.ctl("get", "nodes", ok=False)
+            return " Ready " in nodes
+
+        _wait(ready, 180, "Kubernetes did not start; see k3s.log")
+        # The Job names the image by digest, so the node must know it by that.
+        tag = [str(binary), "ctr", "images", "tag", f"{_BUSYBOX}:1.36.1", IMAGE]
+
+        def tagged() -> bool:
+            return subprocess.run(tag, capture_output=True).returncode == 0
+
+        _wait(tagged, 120, "the node did not load its images")
+        try:
+            yield k3s
+        finally:
+            k3s.ctl("delete", "pods,jobs", "--all", "-n", "research", ok=False)
+
+
+def api_call(
+    k3s: K3s, token: str, method: str, path: str, body: Any = None
+) -> tuple[int, str]:
+    """A plain HTTPS request to the Kubernetes API, with no client library."""
+    import ssl
+
+    http = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        urllib.request.HTTPSHandler(
+            context=ssl.create_default_context(cafile=str(k3s.ca))
+        ),
+    )
+    kind = "merge-patch+json" if method == "PATCH" else "json"
+    request = urllib.request.Request(  # noqa: S310 - https, this computer
+        k3s.server + path,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"application/{kind}",
+        },
+        method=method,
+    )
+    try:
+        with http.open(request, timeout=30) as answer:
+            return answer.status, answer.read().decode()
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read()).get("message", "")

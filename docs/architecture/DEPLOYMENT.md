@@ -12,6 +12,7 @@ running deployment actually enforces.
 | Platform | Demo with console and metrics | `docker-compose.platform.yml` (API, operator console, Prometheus; `deploy/platform`) | SQLite volume |
 | Kubernetes | Production, several replicas | Helm chart `deploy/helm/privatevault` | PostgreSQL |
 | Receiver side | Owner of the system of record | `network/receiver_kit` (Docker image, compose file) | Receiver's own SQLite ledger |
+| Workload gate | Owner of the cluster | `python -m agent_dna.workload.server`, `deploy/workload-gate` ([WORKLOAD-GATE.md](../WORKLOAD-GATE.md)) | SQLite on the gate's host |
 | Partner sandbox | Black-box partner testing | `deploy/partners/campfire-blackbox` | SQLite |
 
 ## Kubernetes (Helm chart)

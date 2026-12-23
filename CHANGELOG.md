@@ -5,6 +5,24 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The workload gate: the cluster checks the permit (ADR 0073)
+
+- Kubernetes asks PrivateVault before a Job starts in a governed namespace. The
+  Job must be the exact one its permit names, and every other way to start a
+  container is refused.
+  `tests/workload/test_admission.py::test_an_approved_job_starts_once`,
+  `tests/workload/test_admission.py::test_no_other_way_in_works_even_with_a_good_permit`.
+- Work ends with its permission: a time limit that must fit inside the permit, a
+  reaper for revoked, expired and unpermitted work, and extensions that each need
+  a new permit.
+  `tests/workload/test_reaper.py::test_work_is_stopped_so_that_it_is_gone_when_the_permit_expires`,
+  `tests/workload/test_reaper.py::test_a_revocation_stops_running_work`.
+- Signed records of every start, extension and end, and
+  `tools/verify_workload_records.py` to check them offline.
+  `tests/workload/test_reaper.py::test_the_evidence_verifies_offline_and_edits_show`.
+- `proof/workload_gate` proves it on a real Kubernetes node with permits from the
+  real API, and runs in CI. Limits: `docs/WORKLOAD-GATE.md`.
+
 ### The showcase: rogue agents, and attacks on PrivateVault itself
 
 - A fourth story. You approve 500 agents with monitoring, and the agent launches
