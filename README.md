@@ -42,11 +42,12 @@ The run file behind the recording is not in the repository.
 [demos/treasury/README.md](demos/treasury/README.md) says how to run it and
 what each committed run shows.
 
-To see it in a browser, `uv run python -m demos.showcase` plays three stories: a
-payment, a database and model weights. A scripted hack gets past the approval,
-allowlist, audit log, network rules and API key of a small demo harness, and is
-refused at the gate, as are 1,000 further attempts. The systems are mocks and the
-gate's answers are live ([demos/showcase/README.md](demos/showcase/README.md)).
+To see it in a browser, `uv run python -m demos.showcase` plays four stories: a
+payment, a database, model weights and a fleet of agents. A scripted hack gets
+past the checks of a small demo harness and is refused at the gate, as are 1,000
+further attempts. A fifth page attacks PrivateVault itself with 13 attacks, of
+which 5 get through. The systems are mocks and the gate's answers are live
+([demos/showcase/README.md](demos/showcase/README.md)).
 
 A bound execution request follows this path. The [full sequence](docs/architecture/FLOWS.md) also shows the approval step.
 
@@ -107,7 +108,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 4643+ tests
+uv run python -m pytest -q             # 4758+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 
@@ -125,11 +126,14 @@ curl -s -X POST http://localhost:8000/v1/decide \
 
 ***
 
-## Experimental workload gate
+## Workloads: two separate gates
 
-Try the [managed WebAssembly lab](demos/workload_gate/README.md) for signed
-worker launch, child permissions, lease expiry, local data access and
-independently witnessed audit records. Its scope is the managed runtime.
+| | What it governs | Status |
+|---|---|---|
+| [Workload gate](docs/WORKLOAD-GATE.md) | Kubernetes Jobs. The cluster asks before a Job starts, and the Job ends with its permit. | Proved on one real node, not highly available ([proof](proof/workload_gate/README.md)) |
+| [Managed WebAssembly lab](demos/workload_gate/README.md) | Small WebAssembly programs in its own runtime: signed launch, child permissions, lease expiry, local data access and independently witnessed audit records. | Experimental |
+
+They do not share permits or records.
 
 ## Core Invariants
 

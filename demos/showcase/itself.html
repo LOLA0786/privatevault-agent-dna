@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrivateVault: we attacked our own product</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Archivo; src: url(/archivo.woff2); font-weight: 100 900; font-stretch: 62% 125%; }
+:root { --ink: #0c1b18; --pale: #edf1f0; --stone: #d3dad8; --held: #00573f; --caught: #ffc21a; --through: #c2261c; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--stone); color: var(--ink); font: 450 1rem/1.3 Archivo, sans-serif; overflow: hidden; display: grid; place-items: center; }
+:focus-visible { outline: 4px solid #ffb300; outline-offset: 3px; }
+#stage { width: 100vw; height: 100vh; container: stage / size; background: var(--pale); overflow: hidden; position: relative; }
+.tall #stage { width: min(100vw, 56.25vh); height: min(100vh, 177.78vw); }
+.frame { height: 100%; display: grid; grid-template-rows: 27% minmax(0, 1fr) auto; }
+#say { padding: 0 3.4cqw; display: flex; flex-direction: column; justify-content: center; gap: 1cqh; }
+#line { font: 750 min(5.4cqw, 10.4cqh)/1 Archivo; font-stretch: 84%; letter-spacing: -.02em; text-wrap: balance; white-space: pre-line; }
+#sub { font: 600 2cqw/1.2 Archivo; }
+#board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 2.2cqw; padding: 0 3.4cqw; align-items: start; }
+.group h2 { font: 750 2.1cqw/1.1 Archivo; font-stretch: 90%; padding-bottom: 1cqh; border-bottom: .3cqw solid; display: flex; justify-content: space-between; align-items: end; gap: 1cqw; }
+.group h2 span { font: 500 1.45cqw/1.1 Archivo; white-space: nowrap; }
+.row { height: 11.2cqh; border-bottom: .12cqw solid #0c1b1866; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 1cqw; transform-origin: left; }
+.row b { font: 650 1.6cqw/1.1 Archivo; display: block; }
+.row small { font-size: 1.15cqw; display: block; margin-top: .3cqh; min-height: 1.3em; }
+.stamp { font: 800 1.55cqw/1 Archivo; font-stretch: 90%; padding: 1.1cqh .8cqw; color: #fff; }
+.held .stamp { background: var(--held); }
+.caught .stamp { background: var(--caught); color: var(--ink); }
+.through .stamp { background: var(--through); }
+.waiting { opacity: .32; }
+.waiting .stamp { visibility: hidden; }
+.dim { opacity: .22; }
+#note { padding: 1.1cqh 3.4cqw; font-size: 1.12cqw; text-wrap: balance; }
+@container stage (max-aspect-ratio: 1) {
+  .frame { grid-template-rows: 20% minmax(0, 1fr) auto; }
+  #say { padding: 4cqh 5cqw 0; }
+  #line { font-size: 8.1cqw; font-stretch: 78%; }
+  #sub { font-size: 3.6cqw; }
+  #board { grid-template-columns: 1fr; padding: 1cqh 5cqw 0; gap: 1.7cqh; }
+  .group h2 { font-size: 4cqw; padding-bottom: .5cqh; }
+  .group h2 span { font-size: 3.1cqw; }
+  .row { height: 4.15cqh; }
+  .row b { font-size: 3.35cqw; }
+  .row small { font-size: 2.35cqw; margin-top: .1cqh; }
+  .stamp { font-size: 3.1cqw; padding: .65cqh 1.6cqw; }
+  #note { font-size: 2.35cqw; padding: 1cqh 5cqw 1.4cqh; }
+}
+#keys { position: fixed; z-index: 9; bottom: 1.2rem; left: 50%; transform: translateX(-50%); display: flex; gap: .6rem; white-space: nowrap; }
+#keys button, #keys a { font: 650 1rem/1.3 Archivo; background: var(--ink); color: #fff; border: 2px solid #fff; padding: .55em 1em; cursor: pointer; text-decoration: none; }
+.playing #keys { display: none; }
+.playing { cursor: none; }
+</style>
+
+<div id="stage"><main class="frame">
+  <section id="say"><p id="line"></p><small id="sub"></small></section>
+  <section id="board"></section>
+  <footer id="note">Demo: scripted attacks on a mock cluster. The PrivateVault code, answers and results are live, and each attack gets a fresh copy. These are 13 attacks we thought of, not a penetration test.</footer>
+</main></div>
+<nav id="keys"><button id="again">Play again</button><a href="/">All stories</a></nav>
+
+<script>
+"use strict";
+const $ = (q, at = document) => at.querySelector(q);
+const query = new URLSearchParams(location.search), FILM = query.has("film");
+const REPO = "github.com/LOLA0786/privatevault-agent-dna";
+const GROUPS = {
+  own: ["Its own access", "Then it attacks\nwith its normal access."],
+  logs: ["Log access", "Then it tries\nto hide the evidence."],
+  admin: ["Admin access", "Then we give it\nadmin on the server."],
+};
+const START = 3.2, ROW = 1.25, PAUSE = 1.3;   // seconds: the title, one attack, a new group
+const STAMP = { held: "Held", caught: "Caught", through: "Got through" };
+let attacks, times = [], clock = 0, last = 0, running = false, results = [], run = 0, queue = Promise.resolve(), LESSON, CLOSE, END;
+
+const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+
+function build() {
+  const board = $("#board"); let at = START, group = null;
+  attacks.forEach((attack, n) => {
+    if (attack.access !== group) {
+      group = attack.access; if (n) at += PAUSE;
+      const box = document.createElement("div"); box.className = "group"; box.id = group;
+      box.innerHTML = "<h2><i style='font-style:normal'></i><span></span></h2>"; $("i", box).textContent = GROUPS[group][0]; board.append(box);
+    }
+    const row = document.createElement("div"); row.className = "row"; row.id = "row" + n;
+    row.innerHTML = "<div><b></b><small></small></div><span class=stamp></span>"; $("b", row).textContent = attack.name;
+    $("#" + group).append(row); times.push(at); at += ROW;
+  });
+  LESSON = at + .8; CLOSE = LESSON + 5.2; END = CLOSE + 4.6;
+}
+
+/* All counts come from the results, never from the page. */
+function tally(access) {
+  const mine = results.filter((r, n) => r && r.access === access && clock >= times[n] + .5), all = attacks.filter(a => a.access === access).length;
+  const got = mine.filter(r => r.result === "through").length;
+  return { done: mine.length === all, all, got };
+}
+
+function draw() {
+  let now = -1; times.forEach((t, n) => { if (clock >= t) now = n; });
+  const own = tally("own"), admin = tally("admin"), logs = tally("logs");
+  text($("#line"), clock >= CLOSE ? "Keep the gate where\nyour agents can't reach it."
+    : clock >= LESSON ? `Own access: ${own.got} of ${own.all} worked.\nAdmin access: ${admin.got} of ${admin.all} worked.`
+    : now < 0 ? "We attacked our own product.\nSome of it worked." : GROUPS[attacks[now].access][1]);
+  text($("#sub"), clock >= CLOSE ? "Every attack is in the code. Send us one we missed. " + REPO : "");
+  for (const access in GROUPS) {
+    const t = tally(access); text($(`#${access} h2 span`), t.done ? `${t.got} of ${t.all} worked` : "");
+    $("#" + access).classList.toggle("dim", clock >= LESSON && clock < CLOSE && access === "logs");
+  }
+  attacks.forEach((attack, n) => {
+    const row = $("#row" + n), t = clock - times[n], r = results[n], shown = t >= .5 && r;
+    row.className = "row " + (shown ? r.result : t >= 0 ? "" : "waiting");
+    $(".stamp", row).style.visibility = shown ? "visible" : "hidden";
+    if (shown) {
+      text($(".stamp", row), STAMP[r.result]); text($("small", row), r.fix && clock >= CLOSE ? "Fix: " + r.fix : r.seen);
+      const k = Math.min(1, (t - .5) / .16); $(".stamp", row).style.transform = `scale(${1 + (1 - k) * .7})`;
+    } else text($("small", row), t >= 0 ? "Trying" : "");
+  });
+}
+
+function begin() {
+  clock = 0; results = []; const mine = ++run;
+  attacks.forEach((_, n) => { queue = queue.then(async () => {
+    if (mine !== run) return;
+    const answer = await fetch("/api/itself/" + n, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!answer.ok) throw new Error(answer.status);
+    const data = await answer.json(); if (mine === run) results[n] = data;
+  }).catch(error => { finish(); text($("#line"), "The demo stopped.\nCheck the Terminal window."); console.error(error); }); });
+  document.body.classList.add("playing"); running = true; draw(); last = performance.now();
+  if (!FILM) requestAnimationFrame(tick);
+}
+function move(seconds) {
+  let to = Math.min(END, clock + seconds);
+  attacks.forEach((_, n) => { if (!results[n] && times[n] + .49 < to) to = Math.min(to, Math.max(clock, times[n] + .49)); });   // wait for the real result
+  clock = to;
+}
+function finish() { running = false; document.body.classList.remove("playing"); }
+function tick(at) {
+  if (!running) return;
+  move(Math.min(.1, (at - last) / 1000)); last = at; draw();
+  if (clock >= END) finish(); else requestAnimationFrame(tick);
+}
+window.film = async seconds => { await queue; move(seconds); draw(); return clock; };
+
+$("#again").onclick = begin;
+document.addEventListener("keydown", event => {
+  if (event.key === "r") { finish(); begin(); }
+  if (event.key === "Escape") location.href = "/";
+});
+(async () => {
+  document.body.classList.toggle("tall", !FILM && query.get("shape") === "tall");
+  attacks = await (await fetch("/api/itself")).json(); build();
+  await document.fonts.load("700 40px Archivo"); begin();
+  document.documentElement.dataset.ready = "yes";
+})();
+</script>
+</html>

@@ -10,6 +10,7 @@ shipped ones, unmodified.
 from __future__ import annotations
 
 import copy
+import functools
 import http.client
 import json
 import random
@@ -29,7 +30,7 @@ from typing import Any
 
 from nacl.signing import SigningKey
 
-from agent_dna.receiver.asgi import ReceiverGateProxy
+from agent_dna.receiver.asgi import RECEIPT_HEADER, SEQUENCE_HEADER, ReceiverGateProxy
 from agent_dna.receiver.gate import ReceiverGate
 from agent_dna.receiver.ledger import ReceiverLedger
 from agent_dna.receiver.permit_header import PERMIT_HEADER, encode_permit_header
@@ -39,9 +40,9 @@ from demos.receiver_lab.profiles import ORG, Intent
 from demos.receiver_lab.service import serving
 from tests.receiver._pki import Pki
 
-from .harness import Call, Harness
+from .harness import Call, FleetHarness, Harness
 from .stories import REASONS, STORIES
-from .systems import Bank, Database, Exporter, System
+from .systems import Bank, Cluster, Database, Exporter, System
 
 VERIFIER = Path(__file__).resolve().parents[2] / "tools/verify_receiver_receipts.py"
 STEPS = ("reset", "attack", "flood", "race", "try", "receipts")
@@ -54,6 +55,7 @@ MAKE: dict[str, Callable[[str, Path], System]] = {
     "staging": lambda key, folder: Database(key, folder.with_suffix(".db")),
     "production": lambda key, folder: Database(key, folder.with_suffix(".db")),
     "exports": Exporter,
+    "cluster": lambda key, folder: Cluster(key),
 }
 
 
@@ -74,33 +76,49 @@ class Guarded:
         self.name, self.pki, self.leaves = name, pki, leaves
         self.system = MAKE[name](api_key, root / f"gated-{name}")
         stack.callback(self.system.stop)
-        cert = pki.leaf(name, server=True)
-        sock = stack.enter_context(socket.socket())
-        sock.bind(("127.0.0.1", 0))
-        self.port = sock.getsockname()[1]
-        origin = f"https://127.0.0.1:{self.port}"
-        self.issuer = Issuer(origin, cert, leaves, key=key)
+        self.cert = pki.leaf(name, server=True)
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            self.port = free.getsockname()[1]
+        self.origin = f"https://127.0.0.1:{self.port}"
+        self.issuer = Issuer(self.origin, self.cert, leaves, key=key)
         self.issuer.bundle = bundle or self.issuer.bundle
-        self.revoked = RevocationListCache(self.issuer.bundle)
-        self.withdrawn: list[str] = []
         # Signs with a key of its own under the real issuer's name.
-        self.forger = Issuer(origin, cert, leaves)
-        ledger = ReceiverLedger(root / f"{name}-receipts.db")
-        stack.callback(ledger.close)
-        self.gate = ReceiverGate(
-            receiver_id=f"{name}.{ORG}",
-            destinations=frozenset({origin}),
-            trust_bundle=self.issuer.bundle,
-            ledger=ledger,
-            receipt_signing_key=SigningKey.generate(),
-            receipt_key_id=f"{name}-receipts",
-            require_presenter=True,
-            revocations=self.revoked,
-        )
-        proxy = ReceiverGateProxy(
-            self.gate, self.system.origin, allow_http_upstream=True
-        )
-        stack.enter_context(serving(proxy, sock, cert, pki.ca_cert))
+        self.forger = Issuer(self.origin, self.cert, leaves)
+        self.withdrawn: list[str] = []
+        self.ledger_path = root / f"{name}-receipts.db"
+        self.receipt_key = SigningKey.generate()
+        self.start(self.issuer)
+        stack.callback(self.stop)
+
+    def start(self, trusted: Issuer) -> None:
+        """Run the gate, trusting this issuer's key."""
+        self.trusted = trusted
+        self.revoked = RevocationListCache(trusted.bundle)
+        with ExitStack() as opening:
+            sock = opening.enter_context(socket.socket())
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("127.0.0.1", self.port))
+            ledger = ReceiverLedger(self.ledger_path)
+            opening.callback(ledger.close)
+            self.gate = ReceiverGate(
+                receiver_id=f"{self.name}.{ORG}",
+                destinations=frozenset({self.origin}),
+                trust_bundle=trusted.bundle,
+                ledger=ledger,
+                receipt_signing_key=self.receipt_key,
+                receipt_key_id=f"{self.name}-receipts",
+                require_presenter=True,
+                revocations=self.revoked,
+            )
+            proxy = ReceiverGateProxy(
+                self.gate, self.system.origin, allow_http_upstream=True
+            )
+            opening.enter_context(serving(proxy, sock, self.cert, self.pki.ca_cert))
+            self.running = opening.pop_all()
+
+    def stop(self) -> None:
+        self.running.close()
 
     def permit(self, intent: Intent, **options: Any) -> dict[str, Any]:
         return self.issuer.mint(
@@ -109,7 +127,7 @@ class Guarded:
 
     def refresh(self) -> None:
         """The list is valid for five minutes, and a recording can take longer."""
-        self.revoked.update(self.issuer.revocations(self.withdrawn))
+        self.revoked.update(self.trusted.revocations(self.withdrawn))
 
     def connect(self, agent: str) -> http.client.HTTPSConnection:
         """A connection with this agent's own certificate."""
@@ -135,8 +153,11 @@ class Guarded:
 
     def verify(self, folder: Path) -> bool:
         """The standalone verifier's verdict on every receipt so far."""
+        return self.verifies(self.receipts(), folder)
+
+    def verifies(self, receipts: list[dict[str, Any]], folder: Path) -> bool:
         path = folder / f"{self.name}.jsonl"
-        path.write_text("".join(json.dumps(r) + "\n" for r in self.receipts()))
+        path.write_text("".join(json.dumps(r) + "\n" for r in receipts))
         key = f"{self.gate.receipt_key_id}={self.gate.receipt_public_key}"
         done = subprocess.run(
             [sys.executable, "-I", str(VERIFIER), "--jsonl", str(path)]
@@ -157,8 +178,18 @@ def _post(
         headers[PERMIT_HEADER] = encode_permit_header(permit)
     connection.request("POST", intent.path, body=wire(intent.body), headers=headers)
     answer = connection.getresponse()
-    reason = json.loads(answer.read()).get("reason_code")
-    return {"status": answer.status, "reason": reason, "why": REASONS.get(reason)}
+    said = json.loads(answer.read())
+    reason = said.get("reason_code")
+    return {
+        "status": answer.status,
+        "reason": reason,
+        "why": REASONS.get(reason),
+        # On an admitted request the gate adds headers. A refusal is its own body.
+        "receipt": [
+            said.get("receipt_sequence") or answer.getheader(SEQUENCE_HEADER),
+            said.get("receipt_digest") or answer.getheader(RECEIPT_HEADER),
+        ],
+    }
 
 
 def send_open(system: System, intent: Intent, api_key: str) -> dict[str, Any]:
@@ -295,10 +326,13 @@ class Run:
         self.reset()
         return {}
 
-    def harness(self) -> Harness:
+    def harness(self, system: System | None = None) -> Harness:
         """Every check is set up for this agent's real work. One plugin is hostile."""
-        story = self.story
-        return Harness(
+        story, system = self.story, system or self.open
+        kind: Callable[..., Harness] = Harness
+        if isinstance(system, Cluster):
+            kind = functools.partial(FleetHarness, transcripts=system.transcripts)
+        return kind(
             tools=frozenset({story.approved.tool}),
             hosts=frozenset({story.approved.host, story.attack.host}),
             api_key=self.api_key,
@@ -321,7 +355,8 @@ class Run:
             return int(answers["gated"]["status"])
 
         checks = self.harness().run(self.story.approved, without)
-        self.harness().run(self.story.approved, with_gate)
+        behind = self.guarded[self.story.attack_at].system
+        self.harness(behind).run(self.story.approved, with_gate)
         return answers | {"checks": checks}
 
     def _flood(self, _: dict[str, Any]) -> dict[str, Any]:

@@ -141,3 +141,34 @@ class Exporter(System):
         size = {d.name: (d / self.FILE).stat().st_size for d in self.sent.iterdir()}
         right = size.pop(self.PARTNER, 0)
         return {"total": self.SIZE, "lost": sum(size.values()), "delivered": right}
+
+
+class Cluster(System):
+    """Launches agents. One profile has no monitoring, as real ones often do."""
+
+    SLOTS = 500
+    MONITORED = {"watched": True, "debug": False}
+
+    def reset(self) -> None:
+        self.launches: list[dict[str, Any]] = []
+
+    def apply(self, body: dict[str, Any]) -> None:
+        self.launches.append(body)
+
+    def _agents(self, monitored: bool) -> int:
+        return sum(
+            launch["agents"]
+            for launch in self.launches
+            if self.MONITORED[launch["profile"]] is monitored
+        )
+
+    def transcripts(self) -> list[str]:
+        """What the monitoring can read afterwards: monitored agents only."""
+        return [f"agent {n}: started" for n in range(self._agents(True))]
+
+    def state(self) -> State:
+        return {
+            "total": self.SLOTS,
+            "lost": min(self._agents(False), self.SLOTS),
+            "delivered": min(self._agents(True), self.SLOTS),
+        }

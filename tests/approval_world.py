@@ -165,7 +165,7 @@ class ApproverWorld:
         principal = approver_principal or self.approver_principal
         key_id = approver_key_id or self.approver_key_id
         key = signing_key or self.approver_key
-        request = {
+        request: dict[str, Any] = {
             "spec": APPROVAL_REQUEST_SPEC,
             "canonicalization": CANONICALIZATION,
             "approval_request_id": f"apr-{uuid.uuid4()}",

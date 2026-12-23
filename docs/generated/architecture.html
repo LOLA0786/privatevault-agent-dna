@@ -211,25 +211,25 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4643">
+<body data-pytest-collected="4758">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-23T05:16:03Z",
-  "generatorSeconds": 8.86,
+  "generatedAt": "2026-12-23T06:16:46Z",
+  "generatorSeconds": 5.53,
   "pytest": {
-    "collected": 4643,
+    "collected": 4758,
     "ok": true,
-    "lastLine": "4643 tests collected in 5.22s",
-    "collectSeconds": 5.22
+    "lastLine": "4758 tests collected in 3.56s",
+    "collectSeconds": 3.56
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3046,
-  "testFiles": 384,
-  "modules": 249,
-  "zeroImportModules": 55,
+  "astTestNames": 3086,
+  "testFiles": 389,
+  "modules": 256,
+  "zeroImportModules": 58,
   "spineCoverage": {
     "imported": 67,
     "total": 91,
@@ -581,18 +581,18 @@ footer {
     },
     {
       "id": "permit mint",
-      "tests": 1007,
-      "files": 67,
+      "tests": 1030,
+      "files": 69,
       "modules": [
         {
           "name": "agent_dna.authority_v01",
           "path": "agent_dna/authority_v01.py",
-          "testFileImports": 53
+          "testFileImports": 55
         },
         {
           "name": "agent_dna.execution_v01",
           "path": "agent_dna/execution_v01.py",
-          "testFileImports": 29
+          "testFileImports": 30
         },
         {
           "name": "agent_dna.authorize_binding",
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3761,
-    "files": 252,
+    "tests": 3870,
+    "files": 256,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -814,23 +814,23 @@ footer {
         "testFileImports": 19
       },
       {
+        "name": "agent_dna.receiver.permit_header",
+        "path": "agent_dna/receiver/permit_header.py",
+        "testFileImports": 18
+      },
+      {
         "name": "agent_dna.cli",
         "path": "agent_dna/cli.py",
         "testFileImports": 17
       },
       {
-        "name": "agent_dna.receiver.permit_header",
-        "path": "agent_dna/receiver/permit_header.py",
+        "name": "agent_dna.receiver.gate",
+        "path": "agent_dna/receiver/gate.py",
         "testFileImports": 16
       },
       {
         "name": "agent_dna.consensus.signing",
         "path": "agent_dna/consensus/signing.py",
-        "testFileImports": 15
-      },
-      {
-        "name": "agent_dna.receiver.gate",
-        "path": "agent_dna/receiver/gate.py",
         "testFileImports": 15
       },
       {
@@ -849,13 +849,13 @@ footer {
         "testFileImports": 12
       },
       {
-        "name": "agent_dna.multi_agent_security",
-        "path": "agent_dna/multi_agent_security/__init__.py",
-        "testFileImports": 10
-      },
-      {
         "name": "agent_dna.receiver.ledger",
         "path": "agent_dna/receiver/ledger.py",
+        "testFileImports": 11
+      },
+      {
+        "name": "agent_dna.multi_agent_security",
+        "path": "agent_dna/multi_agent_security/__init__.py",
         "testFileImports": 10
       },
       {
@@ -869,13 +869,13 @@ footer {
         "testFileImports": 8
       },
       {
-        "name": "agent_dna.consensus",
-        "path": "agent_dna/consensus/__init__.py",
-        "testFileImports": 7
-      },
-      {
         "name": "agent_dna.revocation_list",
         "path": "agent_dna/revocation_list.py",
+        "testFileImports": 8
+      },
+      {
+        "name": "agent_dna.consensus",
+        "path": "agent_dna/consensus/__init__.py",
         "testFileImports": 7
       },
       {
@@ -1009,6 +1009,16 @@ footer {
         "testFileImports": 4
       },
       {
+        "name": "agent_dna.wire_serialization_v01",
+        "path": "agent_dna/wire_serialization_v01.py",
+        "testFileImports": 4
+      },
+      {
+        "name": "agent_dna.workload.job",
+        "path": "agent_dna/workload/job.py",
+        "testFileImports": 4
+      },
+      {
         "name": "agent_dna",
         "path": "agent_dna/__init__.py",
         "testFileImports": 3
@@ -1074,8 +1084,8 @@ footer {
         "testFileImports": 3
       },
       {
-        "name": "agent_dna.wire_serialization_v01",
-        "path": "agent_dna/wire_serialization_v01.py",
+        "name": "agent_dna.workload.admission",
+        "path": "agent_dna/workload/admission.py",
         "testFileImports": 3
       },
       {
@@ -1409,6 +1419,16 @@ footer {
         "testFileImports": 1
       },
       {
+        "name": "agent_dna.workload.reaper",
+        "path": "agent_dna/workload/reaper.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.workload.store",
+        "path": "agent_dna/workload/store.py",
+        "testFileImports": 1
+      },
+      {
         "name": "api.enterprise",
         "path": "api/enterprise.py",
         "testFileImports": 1
@@ -1567,10 +1587,25 @@ footer {
         "name": "agent_dna.validation.report",
         "path": "agent_dna/validation/report.py",
         "testFileImports": 0
+      },
+      {
+        "name": "agent_dna.workload",
+        "path": "agent_dna/workload/__init__.py",
+        "testFileImports": 0
+      },
+      {
+        "name": "agent_dna.workload.kube",
+        "path": "agent_dna/workload/kube.py",
+        "testFileImports": 0
+      },
+      {
+        "name": "agent_dna.workload.server",
+        "path": "agent_dna/workload/server.py",
+        "testFileImports": 0
       }
     ],
-    "moduleCount": 158,
-    "zeroImportCount": 31
+    "moduleCount": 165,
+    "zeroImportCount": 34
   },
   "loadBearing": [
     {
@@ -1589,14 +1624,14 @@ footer {
       "testFileImports": 63
     },
     {
+      "name": "agent_dna.authority_v01",
+      "path": "agent_dna/authority_v01.py",
+      "testFileImports": 55
+    },
+    {
       "name": "agent_dna.advisory",
       "path": "agent_dna/advisory.py",
       "testFileImports": 54
-    },
-    {
-      "name": "agent_dna.authority_v01",
-      "path": "agent_dna/authority_v01.py",
-      "testFileImports": 53
     },
     {
       "name": "agent_dna.sqlite_store",
@@ -1616,7 +1651,7 @@ footer {
     {
       "name": "agent_dna.execution_v01",
       "path": "agent_dna/execution_v01.py",
-      "testFileImports": 29
+      "testFileImports": 30
     },
     {
       "name": "agent_dna.signer_python",
@@ -1649,13 +1684,18 @@ footer {
       "testFileImports": 19
     },
     {
+      "name": "agent_dna.receiver.permit_header",
+      "path": "agent_dna/receiver/permit_header.py",
+      "testFileImports": 18
+    },
+    {
       "name": "agent_dna.cli",
       "path": "agent_dna/cli.py",
       "testFileImports": 17
     },
     {
-      "name": "agent_dna.receiver.permit_header",
-      "path": "agent_dna/receiver/permit_header.py",
+      "name": "agent_dna.receiver.gate",
+      "path": "agent_dna/receiver/gate.py",
       "testFileImports": 16
     },
     {
@@ -1666,11 +1706,6 @@ footer {
     {
       "name": "agent_dna.open_authorizer",
       "path": "agent_dna/open_authorizer.py",
-      "testFileImports": 15
-    },
-    {
-      "name": "agent_dna.receiver.gate",
-      "path": "agent_dna/receiver/gate.py",
       "testFileImports": 15
     },
     {
@@ -1704,13 +1739,13 @@ footer {
       "testFileImports": 11
     },
     {
-      "name": "agent_dna.multi_agent_security",
-      "path": "agent_dna/multi_agent_security/__init__.py",
-      "testFileImports": 10
-    },
-    {
       "name": "agent_dna.receiver.ledger",
       "path": "agent_dna/receiver/ledger.py",
+      "testFileImports": 11
+    },
+    {
+      "name": "agent_dna.multi_agent_security",
+      "path": "agent_dna/multi_agent_security/__init__.py",
       "testFileImports": 10
     },
     {
@@ -1734,6 +1769,11 @@ footer {
       "testFileImports": 8
     },
     {
+      "name": "agent_dna.revocation_list",
+      "path": "agent_dna/revocation_list.py",
+      "testFileImports": 8
+    },
+    {
       "name": "agent_dna.consensus",
       "path": "agent_dna/consensus/__init__.py",
       "testFileImports": 7
@@ -1741,11 +1781,6 @@ footer {
     {
       "name": "agent_dna.gateway.errors",
       "path": "agent_dna/gateway/errors.py",
-      "testFileImports": 7
-    },
-    {
-      "name": "agent_dna.revocation_list",
-      "path": "agent_dna/revocation_list.py",
       "testFileImports": 7
     },
     {
@@ -1949,6 +1984,16 @@ footer {
       "testFileImports": 4
     },
     {
+      "name": "agent_dna.wire_serialization_v01",
+      "path": "agent_dna/wire_serialization_v01.py",
+      "testFileImports": 4
+    },
+    {
+      "name": "agent_dna.workload.job",
+      "path": "agent_dna/workload/job.py",
+      "testFileImports": 4
+    },
+    {
       "name": "agent_dna",
       "path": "agent_dna/__init__.py",
       "testFileImports": 3
@@ -2039,8 +2084,8 @@ footer {
       "testFileImports": 3
     },
     {
-      "name": "agent_dna.wire_serialization_v01",
-      "path": "agent_dna/wire_serialization_v01.py",
+      "name": "agent_dna.workload.admission",
+      "path": "agent_dna/workload/admission.py",
       "testFileImports": 3
     },
     {
@@ -2539,6 +2584,16 @@ footer {
       "testFileImports": 1
     },
     {
+      "name": "agent_dna.workload.reaper",
+      "path": "agent_dna/workload/reaper.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.workload.store",
+      "path": "agent_dna/workload/store.py",
+      "testFileImports": 1
+    },
+    {
       "name": "api.enterprise",
       "path": "api/enterprise.py",
       "testFileImports": 1
@@ -2818,6 +2873,21 @@ footer {
     {
       "name": "agent_dna.validation.report",
       "path": "agent_dna/validation/report.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.workload",
+      "path": "agent_dna/workload/__init__.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.workload.kube",
+      "path": "agent_dna/workload/kube.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.workload.server",
+      "path": "agent_dna/workload/server.py",
       "testFileImports": 0
     }
   ],
@@ -3356,12 +3426,6 @@ footer {
           "astNames": 3
         },
         {
-          "path": "tests/test_showcase.py",
-          "doc": "demos/showcase: what the browser stories show is what the gate answered.",
-          "collected": 17,
-          "astNames": 11
-        },
-        {
           "path": "tests/test_siem_export.py",
           "doc": "tools/siem_export.py: audit export -> ECS / CEF (enterprise hardening).",
           "collected": 4,
@@ -3420,6 +3484,12 @@ footer {
           "doc": "Every GitHub Action the workflows run is pinned to a full commit SHA.",
           "collected": 7,
           "astNames": 2
+        },
+        {
+          "path": "tests/workload/__init__.py",
+          "doc": "",
+          "collected": 0,
+          "astNames": 0
         }
       ]
     },
@@ -3476,6 +3546,51 @@ footer {
       ]
     },
     {
+      "label": "Authority",
+      "isolated": false,
+      "imports": [
+        "agent_dna.authority_v01"
+      ],
+      "files": [
+        {
+          "path": "tests/test_authority_cli_parity.py",
+          "doc": "The runtime-coupled authority CLI must expose the runtime result faithfully.",
+          "collected": 1,
+          "astNames": 1
+        },
+        {
+          "path": "tests/test_authority_scanner_v01.py",
+          "doc": "Authority scanner, schema, sequence and CLI integration tests.",
+          "collected": 13,
+          "astNames": 13
+        },
+        {
+          "path": "tests/test_authority_v01.py",
+          "doc": "Authority Provenance v0.1-experimental acceptance suite.",
+          "collected": 26,
+          "astNames": 26
+        },
+        {
+          "path": "tests/test_authority_vectors_v01.py",
+          "doc": "Customer-facing Authority Provenance derivation vectors.",
+          "collected": 7,
+          "astNames": 7
+        },
+        {
+          "path": "tests/test_monotonic_delegation.py",
+          "doc": "Authority can only narrow.",
+          "collected": 3,
+          "astNames": 3
+        },
+        {
+          "path": "tests/test_showcase.py",
+          "doc": "demos/showcase: what the browser stories show is what the gate answered.",
+          "collected": 23,
+          "astNames": 14
+        }
+      ]
+    },
+    {
       "label": "API server",
       "isolated": false,
       "imports": [
@@ -3515,45 +3630,6 @@ footer {
         {
           "path": "tests/test_version_consistency.py",
           "doc": "Published package, API, document and chart versions must stay aligned.",
-          "collected": 3,
-          "astNames": 3
-        }
-      ]
-    },
-    {
-      "label": "Authority",
-      "isolated": false,
-      "imports": [
-        "agent_dna.authority_v01"
-      ],
-      "files": [
-        {
-          "path": "tests/test_authority_cli_parity.py",
-          "doc": "The runtime-coupled authority CLI must expose the runtime result faithfully.",
-          "collected": 1,
-          "astNames": 1
-        },
-        {
-          "path": "tests/test_authority_scanner_v01.py",
-          "doc": "Authority scanner, schema, sequence and CLI integration tests.",
-          "collected": 13,
-          "astNames": 13
-        },
-        {
-          "path": "tests/test_authority_v01.py",
-          "doc": "Authority Provenance v0.1-experimental acceptance suite.",
-          "collected": 26,
-          "astNames": 26
-        },
-        {
-          "path": "tests/test_authority_vectors_v01.py",
-          "doc": "Customer-facing Authority Provenance derivation vectors.",
-          "collected": 7,
-          "astNames": 7
-        },
-        {
-          "path": "tests/test_monotonic_delegation.py",
-          "doc": "Authority can only narrow.",
           "collected": 3,
           "astNames": 3
         }
@@ -6114,6 +6190,31 @@ footer {
         "agent_dna.execution_v01",
         "agent_dna.receiver.gate",
         "agent_dna.receiver.ledger",
+        "agent_dna.receiver.permit_header",
+        "agent_dna.revocation_list",
+        "agent_dna.wire_serialization_v01",
+        "agent_dna.workload.admission",
+        "agent_dna.workload.job",
+        "agent_dna.workload.reaper",
+        "agent_dna.workload.store"
+      ],
+      "files": [
+        {
+          "path": "tests/workload/world.py",
+          "doc": "A workload gate with a test issuer, and a cluster that is a Python object.",
+          "collected": 0,
+          "astNames": 0
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.authority_v01",
+        "agent_dna.execution_v01",
+        "agent_dna.receiver.gate",
+        "agent_dna.receiver.ledger",
         "agent_dna.wire_serialization_v01"
       ],
       "files": [
@@ -8088,6 +8189,23 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.receiver.permit_header",
+        "agent_dna.workload.admission",
+        "agent_dna.workload.job"
+      ],
+      "files": [
+        {
+          "path": "tests/workload/test_admission.py",
+          "doc": "The cluster's gate: what starts work, what may change it, what is refused.",
+          "collected": 38,
+          "astNames": 15
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.revocation_list"
       ],
       "files": [
@@ -8209,6 +8327,37 @@ footer {
           "doc": "",
           "collected": 1,
           "astNames": 1
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.workload.admission",
+        "agent_dna.workload.job"
+      ],
+      "files": [
+        {
+          "path": "tests/workload/test_reaper.py",
+          "doc": "Work stops when its permission does, and the record says when it was gone.",
+          "collected": 21,
+          "astNames": 16
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.workload.job"
+      ],
+      "files": [
+        {
+          "path": "tests/workload/test_job.py",
+          "doc": "A permit covers one exact Job. Every other field in it is refused.",
+          "collected": 50,
+          "astNames": 6
         }
       ]
     }

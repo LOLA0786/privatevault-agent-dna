@@ -3300,6 +3300,126 @@
    "top"
   ],
   [
+   "agent_dna.workload.admission",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.workload.admission",
+   "agent_dna.receiver.gate",
+   "top"
+  ],
+  [
+   "agent_dna.workload.admission",
+   "agent_dna.receiver.permit_header",
+   "top"
+  ],
+  [
+   "agent_dna.workload.admission",
+   "agent_dna.wire_serialization_v01",
+   "top"
+  ],
+  [
+   "agent_dna.workload.admission",
+   "agent_dna.workload.job",
+   "top"
+  ],
+  [
+   "agent_dna.workload.admission",
+   "agent_dna.workload.store",
+   "top"
+  ],
+  [
+   "agent_dna.workload.kube",
+   "agent_dna.workload.job",
+   "top"
+  ],
+  [
+   "agent_dna.workload.reaper",
+   "agent_dna.receiver.gate",
+   "top"
+  ],
+  [
+   "agent_dna.workload.reaper",
+   "agent_dna.revocation_list",
+   "top"
+  ],
+  [
+   "agent_dna.workload.reaper",
+   "agent_dna.workload.job",
+   "top"
+  ],
+  [
+   "agent_dna.workload.reaper",
+   "agent_dna.workload.kube",
+   "top"
+  ],
+  [
+   "agent_dna.workload.reaper",
+   "agent_dna.workload.store",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.key_custody",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.receiver.gate",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.receiver.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.revocation_list",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.workload.admission",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.workload.kube",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.workload.reaper",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.workload.store",
+   "top"
+  ],
+  [
+   "agent_dna.workload.store",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.workload.store",
+   "agent_dna.key_custody",
+   "top"
+  ],
+  [
+   "agent_dna.workload.store",
+   "agent_dna.multi_org_budget",
+   "top"
+  ],
+  [
    "api.enterprise",
    "agent_dna.authority_v01",
    "top"
@@ -4928,7 +5048,7 @@
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 53,
+  "agent_dna.authority_v01": 56,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
@@ -5015,7 +5135,7 @@
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
   "agent_dna.invariants": 2,
-  "agent_dna.key_custody": 15,
+  "agent_dna.key_custody": 17,
   "agent_dna.ledger_reads": 4,
   "agent_dna.lineage": 1,
   "agent_dna.log_tree": 5,
@@ -5059,7 +5179,7 @@
   "agent_dna.multi_agent_security.independence": 2,
   "agent_dna.multi_agent_security.nonce_ledger": 4,
   "agent_dna.multi_agent_security.possession": 2,
-  "agent_dna.multi_org_budget": 2,
+  "agent_dna.multi_org_budget": 3,
   "agent_dna.multi_org_policy": 1,
   "agent_dna.multi_org_revocation": 1,
   "agent_dna.observability.logger": 2,
@@ -5092,15 +5212,15 @@
   "agent_dna.rate": 1,
   "agent_dna.rate_limit": 1,
   "agent_dna.receiver.asgi": 1,
-  "agent_dna.receiver.gate": 3,
-  "agent_dna.receiver.ledger": 3,
-  "agent_dna.receiver.permit_header": 4,
+  "agent_dna.receiver.gate": 6,
+  "agent_dna.receiver.ledger": 4,
+  "agent_dna.receiver.permit_header": 5,
   "agent_dna.receiver.receipts": 3,
   "agent_dna.receiver.tls": 1,
   "agent_dna.receiver.transactions": 3,
   "agent_dna.reference_policies": 1,
   "agent_dna.request_bounds": 1,
-  "agent_dna.revocation_list": 3,
+  "agent_dna.revocation_list": 5,
   "agent_dna.runtime": 8,
   "agent_dna.scan": 1,
   "agent_dna.scan.calibrate": 1,
@@ -5126,8 +5246,13 @@
   "agent_dna.validation.guard": 1,
   "agent_dna.validation.metrics": 4,
   "agent_dna.validation.report": 1,
-  "agent_dna.wire_serialization_v01": 8,
+  "agent_dna.wire_serialization_v01": 9,
   "agent_dna.witness": 5,
+  "agent_dna.workload.admission": 1,
+  "agent_dna.workload.job": 3,
+  "agent_dna.workload.kube": 2,
+  "agent_dna.workload.reaper": 1,
+  "agent_dna.workload.store": 3,
   "api.enterprise": 1,
   "api.server": 7,
   "examples.mcp_refund.server": 1,
@@ -5342,6 +5467,11 @@
   "agent_dna.validation.report": 2,
   "agent_dna.wire_serialization_v01": 1,
   "agent_dna.witness": 4,
+  "agent_dna.workload.admission": 6,
+  "agent_dna.workload.kube": 1,
+  "agent_dna.workload.reaper": 5,
+  "agent_dna.workload.server": 9,
+  "agent_dna.workload.store": 3,
   "api.enterprise": 4,
   "api.server": 53,
   "examples.amlsim.run_amlsim_sample": 6,
@@ -6419,6 +6549,34 @@
    "group": "agent_dna (core modules)",
    "path": "agent_dna/witness.py"
   },
+  "agent_dna.workload": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/__init__.py"
+  },
+  "agent_dna.workload.admission": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/admission.py"
+  },
+  "agent_dna.workload.job": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/job.py"
+  },
+  "agent_dna.workload.kube": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/kube.py"
+  },
+  "agent_dna.workload.reaper": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/reaper.py"
+  },
+  "agent_dna.workload.server": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/server.py"
+  },
+  "agent_dna.workload.store": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/store.py"
+  },
   "api.enterprise": {
    "group": "api",
    "path": "api/enterprise.py"
@@ -7034,6 +7192,10 @@
   "tools.verify_workload": {
    "group": "tools",
    "path": "tools/verify_workload.py"
+  },
+  "tools.verify_workload_records": {
+   "group": "tools",
+   "path": "tools/verify_workload_records.py"
   }
  },
  "rust_bridge": [

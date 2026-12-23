@@ -11,6 +11,8 @@ a shell, cloud launch credentials or direct access to a training store can
 still operate outside it. Keep those privileges with the platform owner.
 This code has no Kubernetes admission hook, native Python job sandbox or
 public service route. Use synthetic data in an isolated environment.
+The gate for Kubernetes Jobs is a separate one:
+[docs/WORKLOAD-GATE.md](../../docs/WORKLOAD-GATE.md).
 
 ## Run the proof
 

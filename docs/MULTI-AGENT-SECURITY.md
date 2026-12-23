@@ -172,7 +172,10 @@ fallback. The final delegate must sign a receiver-issued challenge.
 ```python
 from hashlib import sha256
 from agent_dna.multi_agent_security import (
-    DelegationChallenges, authorize, link_hash, sign_possession,
+    DelegationChallenges,
+    authorize,
+    link_hash,
+    sign_possession,
 )
 
 # Receiver startup: keep this instance, do not rebuild it from agent input.
@@ -182,8 +185,11 @@ challenges = DelegationChallenges("payments-service")
 # them. Include destination, method, path, headers and body as appropriate.
 request_hash = sha256(request_bytes).hexdigest()
 challenge = challenges.issue(
-    chain_hash=link_hash(chain[-1]), agent_id="payer",
-    capability="payments.pay_invoice", amount=80, request_hash=request_hash,
+    chain_hash=link_hash(chain[-1]),
+    agent_id="payer",
+    capability="payments.pay_invoice",
+    amount=80,
+    request_hash=request_hash,
 )
 
 # Send the challenge over authenticated transport. The delegate's trusted
@@ -192,8 +198,14 @@ proof = sign_possession(payer_signing_key, challenge)
 
 # Receiver still holds the exact request bytes and its own challenge state.
 decision = authorize(
-    chain, anchors, agent_id="payer", capability="payments.pay_invoice", amount=80,
-    proof=proof, challenges=challenges, request_hash=request_hash,
+    chain,
+    anchors,
+    agent_id="payer",
+    capability="payments.pay_invoice",
+    amount=80,
+    proof=proof,
+    challenges=challenges,
+    request_hash=request_hash,
 )
 ```
 
