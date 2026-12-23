@@ -108,7 +108,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 4758+ tests
+uv run python -m pytest -q             # 4807+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
 ```
 
@@ -130,7 +130,7 @@ curl -s -X POST http://localhost:8000/v1/decide \
 
 | | What it governs | Status |
 |---|---|---|
-| [Workload gate](docs/WORKLOAD-GATE.md) | Kubernetes Jobs. The cluster asks before a Job starts, and the Job ends with its permit. | Proved on one real node, not highly available ([proof](proof/workload_gate/README.md)) |
+| [Workload gate](docs/WORKLOAD-GATE.md) | Kubernetes Jobs. The cluster asks before a Job starts. The Job reaches only the addresses in its permit, and ends with it. | Proved on one real node, not highly available ([proof](proof/workload_gate/README.md)) |
 | [Managed WebAssembly lab](demos/workload_gate/README.md) | Small WebAssembly programs in its own runtime: signed launch, child permissions, lease expiry, local data access and independently witnessed audit records. | Experimental |
 
 They do not share permits or records.

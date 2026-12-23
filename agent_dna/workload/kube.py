@@ -1,4 +1,4 @@
-"""The four calls the reaper makes to the Kubernetes API."""
+"""The calls the gate makes to the Kubernetes API."""
 
 from __future__ import annotations
 
@@ -20,6 +20,12 @@ class Cluster(Protocol):
     def delete_job(self, namespace: str, name: str, uid: str) -> None: ...
 
     def delete_pod(self, namespace: str, name: str, uid: str) -> None: ...
+
+    def policies(self, namespace: str) -> list[dict[str, Any]]: ...
+
+    def write_policy(self, policy: dict[str, Any], *, replace: bool) -> None: ...
+
+    def delete_policy(self, namespace: str, name: str, uid: str) -> None: ...
 
 
 class KubeCluster:
@@ -92,3 +98,24 @@ class KubeCluster:
         Pod from the list before anyone knows that its processes are gone."""
         path = f"/api/v1/namespaces/{namespace}/pods/{name}"
         self._delete(path, uid, gracePeriodSeconds=GRACE_SECONDS)
+
+    @staticmethod
+    def _policies(namespace: str) -> str:
+        return f"/apis/networking.k8s.io/v1/namespaces/{namespace}/networkpolicies"
+
+    def policies(self, namespace: str) -> list[dict[str, Any]]:
+        return list(self._call("GET", self._policies(namespace))["items"])
+
+    def write_policy(self, policy: dict[str, Any], *, replace: bool) -> None:
+        path = self._policies(policy["metadata"]["namespace"])
+        if replace:
+            self._call("PUT", f"{path}/{policy['metadata']['name']}", policy)
+            return
+        try:
+            self._call("POST", path, policy)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 409:  # there already
+                raise
+
+    def delete_policy(self, namespace: str, name: str, uid: str) -> None:
+        self._delete(f"{self._policies(namespace)}/{name}", uid)

@@ -18,7 +18,7 @@ from agent_dna.workload.admission import (
 )
 from agent_dna.workload.job import job_manifest
 
-from .world import AGENT, OTHER, OTHER_USER, Lab, parameters
+from .world import AGENT, GUARD, OTHER, OTHER_USER, Lab, parameters
 
 
 @pytest.fixture
@@ -85,7 +85,9 @@ def test_time_and_revocation(lab):
 def test_a_field_outside_the_permit_is_refused_with_a_receipt(lab):
     p = parameters()
     permit = lab.permit(p)
-    job = lab.received(job_manifest(p, permit=encode_permit_header(permit)))
+    job = lab.received(
+        job_manifest(p, guard=GUARD, permit=encode_permit_header(permit))
+    )
     job["spec"]["template"]["spec"]["hostPID"] = True
     refusal = lab.ask("CREATE", "jobs", job)
     assert "RECEIVER_WIRE_MISMATCH" in refusal and "hostPID" in refusal
@@ -105,7 +107,6 @@ def test_a_field_outside_the_permit_is_refused_with_a_receipt(lab):
         ("apps", "statefulsets", "scale", "UPDATE"),
         ("apps", "daemonsets", "", "CREATE"),
         ("batch", "cronjobs", "", "CREATE"),
-        ("batch", "jobs", "status", "UPDATE"),
         ("example.com", "clusters", "", "CREATE"),
     ],
 )
@@ -117,6 +118,11 @@ def test_no_other_way_in_works_even_with_a_good_permit(
     refusal = lab.ask(operation, resource, obj, group=group, sub=sub)
     assert refusal and "only a Job with a permit" in refusal
     assert [r["outcome"] for r in lab.gate.ledger.iter_receipts()] == ["REFUSED"]
+
+
+def test_an_agent_cannot_write_how_its_job_is_doing(lab):
+    refusal = lab.ask("UPDATE", "jobs", {"metadata": {"name": "x"}}, sub="status")
+    assert "only Kubernetes writes how a Job is doing" in refusal
 
 
 def test_only_the_job_controller_makes_pods_and_only_for_admitted_jobs(lab):
@@ -215,7 +221,9 @@ def test_a_name_in_use_is_refused_before_the_permit_is_used(lab):
 def test_one_permit_starts_one_job_under_a_race(lab):
     p = parameters()
     header = encode_permit_header(lab.permit(p))
-    jobs = [lab.received(job_manifest(p, permit=header)) for _ in range(24)]
+    jobs = [
+        lab.received(job_manifest(p, guard=GUARD, permit=header)) for _ in range(24)
+    ]
     with ThreadPoolExecutor(12) as pool:
         answers = list(pool.map(lambda job: lab.ask("CREATE", "jobs", job), jobs))
     winners = [j for j, refusal in zip(jobs, answers, strict=True) if refusal is None]

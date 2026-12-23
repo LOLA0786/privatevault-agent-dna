@@ -34,11 +34,12 @@ PENDING, ADMITTED, RUNNING, STOPPING, ENDED = (
     "ENDED",
 )
 # Record events.
-STARTED, EXTENDED, STOPPED, STRAY_STOPPED = (
+STARTED, EXTENDED, STOPPED, STRAY_STOPPED, NETWORK_RESTORED = (
     "STARTED",
     "EXTENDED",
     "STOPPED",
     "STRAY_STOPPED",
+    "NETWORK_RESTORED",
 )
 
 _SCHEMA = """
@@ -304,6 +305,12 @@ class WorkloadStore:
             {"namespace": namespace, "name": f"{kind}/{name}", "job_uid": uid},
             now,
         )
+
+    def network_restored(
+        self, reason: str, namespace: str, name: str, uid: str, now: datetime
+    ) -> None:
+        about = {"namespace": namespace, "name": f"networkpolicy/{name}"}
+        self._record(NETWORK_RESTORED, reason, about | {"job_uid": uid}, now)
 
     def _record(
         self, event: str, reason: str | None, about: Mapping[str, Any], now: datetime

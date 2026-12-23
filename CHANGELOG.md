@@ -5,6 +5,27 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The workload gate closes the network (ADR 0074)
+
+- A Job reaches the addresses in its permit and nothing else: no DNS, no ping, no
+  connections in. The approver signs each address and port.
+  `tests/workload/test_network.py::test_only_the_approved_address_is_opened_and_for_these_pods_only`,
+  `tests/workload/test_network.py::test_another_destination_than_the_approved_one_is_refused`.
+- Only the gate writes network policies in a governed namespace. Others are
+  refused, and taken out and recorded if they appear.
+  `tests/workload/test_network.py::test_only_the_gate_writes_policies`,
+  `tests/workload/test_network.py::test_nothing_starts_while_the_network_is_not_as_it_should_be`.
+- A guard keeps the program from starting until its network is closed. New Pods
+  were open for a moment even under a deny-all policy, and on clusters that ignore
+  policies they stay open.
+  `tests/workload/test_network.py::test_the_guard_waits_until_the_network_is_closed`,
+  `tests/workload/test_network.py::test_a_cluster_that_does_not_enforce_policies_shows_in_the_record`.
+- A role for agents, `deploy/workload-gate/agent-rbac.yaml`, that reads Jobs and
+  no Pods or logs: a program can leave data in either.
+  `tests/workload/test_network.py::test_the_manifests_cover_the_network`.
+- Launch parameters have a new field, `egress`. The gate has three new settings:
+  `identity`, `network` and `canary_listen`.
+
 ### Managed WebAssembly workload lab
 
 - Added signed launch and delegation, import-free workers, lease expiry,

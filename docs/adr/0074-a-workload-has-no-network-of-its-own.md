@@ -1,0 +1,51 @@
+# ADR 0074: A workload has no network but what its permit names
+
+- Status: Accepted
+- Date: 2026-12-23
+
+## Context
+
+ADR 0073 decides what starts and how long it runs. An approved Job could still
+send anything anywhere. Kubernetes has network policies for this. Three things
+make them weaker than they look.
+
+- **They add up.** An agent that is admin of its namespace can add one that allows
+  everything.
+- **They come late.** The plugin applies them after the Pod has started. We
+  measured it: with a deny-all policy in place beforehand, six new Pods in a row
+  got out 2 to 18 times each in their first moments.
+- **They may do nothing.** Some plugins accept policies and ignore them.
+
+## Decision
+
+1. **Destinations are part of the permit.** Each is one IPv4 address and one TCP
+   port. The approver sees them, and another destination is another Job.
+2. **The gate owns every policy in a governed namespace.** The API server refuses
+   anyone else's, including the policy kinds of Calico and Cilium.
+3. **A guard container runs first.** It ends when addresses that answer can no
+   longer be reached. It is part of the exact Job, so it cannot be left out.
+4. **No DNS.** A lookup carries data out. Approved addresses get their names
+   through the Pod's hosts file.
+5. **No connections in**, by policy and through the API server's own
+   `port-forward` and proxies.
+6. **Nothing starts when the state is unclear**: the deny policy is missing, a
+   policy is not the gate's, or a canary does not answer.
+
+## Alternatives
+
+- **Wait a fixed time before starting.** It fails on the slow day and proves
+  nothing on a plugin that ignores policies.
+- **A mutating webhook that adds the guard.** The Job that runs would then not be
+  the Job that was approved.
+- **Names in place of addresses.** Policies know addresses. Resolving a name at
+  approval and again at launch gives two answers.
+
+## Consequences
+
+- A Job starts a second or two later.
+- Pods of one Job cannot reach each other.
+- What a program prints, or leaves in its Pod's status, needs no network. Agents
+  therefore get a role that reads Jobs only.
+- Operators must keep the canaries running. When one is down, nothing starts.
+- If a canary dies between the launch and the guard, the guard sees a closed
+  network that may not be. The window is a few seconds.

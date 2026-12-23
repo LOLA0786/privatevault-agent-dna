@@ -68,7 +68,7 @@ verified.
 
 | Document | Status | What it covers |
 |---|---|---|
-| [WORKLOAD-GATE.md](WORKLOAD-GATE.md) | current | The receiver inside a Kubernetes cluster: Jobs start with a permit and end with it, settings and limits |
+| [WORKLOAD-GATE.md](WORKLOAD-GATE.md) | current | The receiver inside a Kubernetes cluster: Jobs start with a permit, end with it and reach only the addresses in it; settings and limits |
 | [ENTERPRISE-PERMIT-DEMO.md](ENTERPRISE-PERMIT-DEMO.md) | current demo | Cross-company delegation, signed receipts, replica races and offline audit |
 | [API-SURFACE.md](API-SURFACE.md) | reference, incomplete | HTTP API detail; predates `/v1/authorize`, `/v1/revocations` and `/v1/flows`. The complete route list is in [architecture/FLOWS.md](architecture/FLOWS.md) |
 | [HARNESS_INTEGRATION.md](HARNESS_INTEGRATION.md) | reference | Wiring an agent harness to PrivateVault |

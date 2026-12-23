@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4758+ automated tests, run in CI on every commit
+- 4807+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1660,7 +1660,9 @@ Not claimed:
 - It governs launching Kubernetes Jobs in labelled namespaces. Writing training
   data and reading weights are covered only inside the local WebAssembly lab, and
   deleting logs is covered nowhere.
-- It is not network isolation, and does not see what a running program does.
+- Its network isolation is enforced by the cluster's network plugin. It is tested
+  with k3s only. What a Job sends to an approved address, or leaves in its log or
+  its Pod's status, is not seen.
 - A cluster administrator can remove it.
 - It is tested on one node, with one gate, on Kubernetes 1.33 and without GPUs.
   It is not highly available.

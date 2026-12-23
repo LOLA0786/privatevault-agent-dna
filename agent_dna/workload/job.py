@@ -9,18 +9,23 @@ it and gives the parameters back, or refuses: a field that is not the one
 from __future__ import annotations
 
 import copy
+import ipaddress
+import json
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 PERMIT_ANNOTATION = "privatevault.io/permit"
 MAX_RUNTIME_ANNOTATION = "privatevault.io/max-runtime-seconds"
+EGRESS_ANNOTATION = "privatevault.io/egress"
+CONTROLLER_LABEL = "batch.kubernetes.io/controller-uid"
 _LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
 GPU = "nvidia.com/gpu"
 GRACE_SECONDS = 5
 
 _NAME = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")
-_IMAGE = re.compile(r"[a-z0-9][a-z0-9._:/-]{0,254}@sha256:[0-9a-f]{64}")
+IMAGE_PATTERN = re.compile(r"[a-z0-9][a-z0-9._:/-]{0,254}@sha256:[0-9a-f]{64}")
 _INTEGERS = {  # name: (lowest, highest)
     "parallelism": (1, 10_000),
     "cpu_millis": (1, 1_000_000),
@@ -29,7 +34,10 @@ _INTEGERS = {  # name: (lowest, highest)
     "deadline_seconds": (1, 2_592_000),
     "max_runtime_seconds": (1, 2_592_000),
 }
-LAUNCH_FIELDS = frozenset({"namespace", "name", "image", "command", *_INTEGERS})
+LAUNCH_FIELDS = frozenset(
+    {"namespace", "name", "image", "command", "egress", *_INTEGERS}
+)
+_HOST = re.compile(r"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")
 
 # Written by the API server, not by the person who sent the Job.
 _SERVER_METADATA = (
@@ -45,6 +53,65 @@ class UnboundFieldError(ValueError):
     """Something in the object that the signed parameters do not cover."""
 
 
+@dataclass(frozen=True)
+class Canary:
+    """An address that answers, and that no governed Pod may reach."""
+
+    ip: str
+    port: int
+
+
+@dataclass(frozen=True)
+class Guard:
+    """Runs before the program and lets it start once its network is closed.
+
+    A network plugin applies policies some time after a Pod starts, and some
+    plugins never do. In both cases the program would begin with an open network.
+    """
+
+    image: str
+    canaries: tuple[Canary, ...]
+
+    def command(self) -> list[str]:
+        targets = [f"{canary.ip}:{canary.port}" for canary in self.canaries]
+        return ["sh", "-c", _GUARD_SCRIPT, "guard", *targets]
+
+
+# Two rounds in a row with every canary shut, within 60 rounds.
+_GUARD_SCRIPT = """\
+shut=0; round=0
+while [ $round -lt 60 ]; do
+  round=$((round+1)); open=0
+  for target in "$@"; do
+    nc -w 1 "${target%:*}" "${target#*:}" </dev/null >/dev/null 2>&1 && open=1
+  done
+  if [ $open = 1 ]; then shut=0; sleep 0.2; continue; fi
+  shut=$((shut+1))
+  [ $shut = 2 ] && { echo "closed after $round rounds"; exit 0; }
+done
+echo "the network of this Pod is open: policies are not enforced"; exit 1
+"""
+
+
+def _validate_egress(egress: Any) -> None:
+    if not isinstance(egress, list) or len(egress) > 32:
+        raise UnboundFieldError("egress must be a list of at most 32 destinations")
+    for one in egress:
+        if not isinstance(one, dict) or set(one) != {"host", "ip", "port"}:
+            raise UnboundFieldError("a destination has a host, an ip and a port")
+        try:
+            canonical = str(ipaddress.IPv4Address(one["ip"])) == one["ip"]
+        except ValueError:
+            canonical = False
+        if not canonical:
+            raise UnboundFieldError("a destination's ip must be one IPv4 address")
+        if type(one["port"]) is not int or not 1 <= one["port"] <= 65535:
+            raise UnboundFieldError("a destination's port must be 1 to 65535")
+        host = one["host"]
+        if host != "" and (not isinstance(host, str) or not _HOST.fullmatch(host)):
+            raise UnboundFieldError("a destination's host is not a valid name")
+
+
 def validate_launch(parameters: Mapping[str, Any]) -> dict[str, Any]:
     if set(parameters) != LAUNCH_FIELDS:
         raise UnboundFieldError("the launch parameters are not the known set")
@@ -52,7 +119,7 @@ def validate_launch(parameters: Mapping[str, Any]) -> dict[str, Any]:
     for field in ("namespace", "name"):
         if not isinstance(p[field], str) or not _NAME.fullmatch(p[field]):
             raise UnboundFieldError(f"{field} is not a valid name")
-    if not isinstance(p["image"], str) or not _IMAGE.fullmatch(p["image"]):
+    if not isinstance(p["image"], str) or not IMAGE_PATTERN.fullmatch(p["image"]):
         raise UnboundFieldError("image must be pinned: name@sha256:digest")
     command = p["command"]
     if (
@@ -61,10 +128,13 @@ def validate_launch(parameters: Mapping[str, Any]) -> dict[str, Any]:
         or not all(isinstance(c, str) and "\0" not in c for c in command)
     ):
         raise UnboundFieldError("command must be a list of strings")
+    if any("$$" in c for c in command):
+        raise UnboundFieldError("command must not contain $$: Kubernetes rewrites it")
     for field, (low, high) in _INTEGERS.items():
         value = p[field]
         if type(value) is not int or not low <= value <= high:
             raise UnboundFieldError(f"{field} must be {low} to {high}")
+    _validate_egress(p["egress"])
     if p["deadline_seconds"] > p["max_runtime_seconds"]:
         raise UnboundFieldError("deadline_seconds is above max_runtime_seconds")
     return p
@@ -82,8 +152,36 @@ def _memory(mib: int) -> str:
     raise AssertionError("unreachable")
 
 
+def _container(
+    name: str, image: str, command: list[str], amounts: Mapping[str, str]
+) -> dict[str, Any]:
+    return {
+        "name": name,
+        "image": image,
+        "imagePullPolicy": "IfNotPresent",
+        "command": command,
+        "resources": {"limits": dict(amounts), "requests": dict(amounts)},
+        "securityContext": {
+            "allowPrivilegeEscalation": False,
+            "capabilities": {"drop": ["ALL"]},
+        },
+        "terminationMessagePath": "/dev/termination-log",
+        "terminationMessagePolicy": "File",
+    }
+
+
+def _host_aliases(egress: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Names for the approved addresses. The Pod has no DNS: it is a way out."""
+    names: dict[str, list[str]] = {}
+    for one in egress:
+        known = names.setdefault(one["ip"], [])
+        if one["host"] and one["host"] not in known:
+            known.append(one["host"])
+    return [{"ip": ip, "hostnames": hosts} for ip, hosts in names.items() if hosts]
+
+
 def job_manifest(
-    parameters: Mapping[str, Any], *, permit: str | None = None
+    parameters: Mapping[str, Any], *, guard: Guard, permit: str | None = None
 ) -> dict[str, Any]:
     """The one Job these parameters stand for. Defaults are written out, so the
     API server has none to add."""
@@ -91,9 +189,34 @@ def job_manifest(
     amounts = {"cpu": _cpu(p["cpu_millis"]), "memory": _memory(p["memory_mib"])}
     if p["gpus"]:
         amounts[GPU] = str(p["gpus"])
-    annotations = {MAX_RUNTIME_ANNOTATION: str(p["max_runtime_seconds"])}
+    annotations = {
+        EGRESS_ANNOTATION: json.dumps(
+            p["egress"], sort_keys=True, separators=(",", ":")
+        ),
+        MAX_RUNTIME_ANNOTATION: str(p["max_runtime_seconds"]),
+    }
     if permit is not None:
         annotations[PERMIT_ANNOTATION] = permit
+    small = {"cpu": "10m", "memory": "16Mi"}
+    pod: dict[str, Any] = {
+        "automountServiceAccountToken": False,
+        "containers": [_container("main", p["image"], list(p["command"]), amounts)],
+        "dnsPolicy": "ClusterFirst",
+        "enableServiceLinks": False,
+        "initContainers": [
+            _container("network-guard", guard.image, guard.command(), small)
+        ],
+        "restartPolicy": "Never",
+        "schedulerName": "default-scheduler",
+        "securityContext": {
+            "seccompProfile": {"type": "RuntimeDefault"},
+            # Nobody may ping: some plugins let ICMP past a policy.
+            "sysctls": [{"name": "net.ipv4.ping_group_range", "value": "1 0"}],
+        },
+        "terminationGracePeriodSeconds": GRACE_SECONDS,
+    }
+    if aliases := _host_aliases(p["egress"]):
+        pod["hostAliases"] = aliases
     return {
         "apiVersion": "batch/v1",
         "kind": "Job",
@@ -111,35 +234,7 @@ def job_manifest(
             "manualSelector": False,
             "podReplacementPolicy": "TerminatingOrFailed",
             "suspend": False,
-            "template": {
-                "spec": {
-                    "automountServiceAccountToken": False,
-                    "containers": [
-                        {
-                            "name": "main",
-                            "image": p["image"],
-                            "imagePullPolicy": "IfNotPresent",
-                            "command": list(p["command"]),
-                            "resources": {
-                                "limits": dict(amounts),
-                                "requests": dict(amounts),
-                            },
-                            "securityContext": {
-                                "allowPrivilegeEscalation": False,
-                                "capabilities": {"drop": ["ALL"]},
-                            },
-                            "terminationMessagePath": "/dev/termination-log",
-                            "terminationMessagePolicy": "File",
-                        }
-                    ],
-                    "dnsPolicy": "ClusterFirst",
-                    "enableServiceLinks": False,
-                    "restartPolicy": "Never",
-                    "schedulerName": "default-scheduler",
-                    "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
-                    "terminationGracePeriodSeconds": GRACE_SECONDS,
-                }
-            },
+            "template": {"spec": pod},
         },
     }
 
@@ -151,7 +246,7 @@ def _without_server_fields(received: Mapping[str, Any]) -> dict[str, Any]:
     metadata = job.setdefault("metadata", {})
     uid, name = metadata.get("uid"), metadata.get("name")
     generated = {
-        "batch.kubernetes.io/controller-uid": uid,
+        CONTROLLER_LABEL: uid,
         "batch.kubernetes.io/job-name": name,
         "controller-uid": uid,
         "job-name": name,
@@ -161,7 +256,7 @@ def _without_server_fields(received: Mapping[str, Any]) -> dict[str, Any]:
     for holder in (metadata, template.get("metadata", {})):
         if holder.get("labels") == generated:
             del holder["labels"]
-    selector = {"matchLabels": {"batch.kubernetes.io/controller-uid": uid}}
+    selector = {"matchLabels": {CONTROLLER_LABEL: uid}}
     if spec.get("selector") == selector:
         del spec["selector"]
     for field in _SERVER_METADATA:
@@ -203,7 +298,7 @@ def _amount(text: Any, units: Mapping[str, int]) -> int:
     return int(match[1]) * units[match[2]]
 
 
-def read_job(job: Mapping[str, Any]) -> dict[str, Any]:
+def read_job(job: Mapping[str, Any], *, guard: Guard) -> dict[str, Any]:
     """The launch parameters this Job stands for, if it stands for any."""
     sent = _without_server_fields(job)
     try:
@@ -218,6 +313,7 @@ def read_job(job: Mapping[str, Any]) -> dict[str, Any]:
             "name": sent["metadata"]["name"],
             "image": main["image"],
             "command": main["command"],
+            "egress": json.loads(sent["metadata"]["annotations"][EGRESS_ANNOTATION]),
             "parallelism": spec["parallelism"],
             "cpu_millis": _amount(limits["cpu"], {"": 1000, "m": 1}),
             "memory_mib": _amount(
@@ -227,9 +323,11 @@ def read_job(job: Mapping[str, Any]) -> dict[str, Any]:
             "deadline_seconds": spec["activeDeadlineSeconds"],
             "max_runtime_seconds": int(runtime),
         }
+    except json.JSONDecodeError:
+        raise UnboundFieldError(f"metadata.annotations.{EGRESS_ANNOTATION}") from None
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
         raise UnboundFieldError(f"the Job has no {exc}") from None
-    found = _difference(sent, job_manifest(parameters))
+    found = _difference(sent, job_manifest(parameters, guard=guard))
     if found:
         raise UnboundFieldError(f"{found} is not covered by the permit")
     return parameters

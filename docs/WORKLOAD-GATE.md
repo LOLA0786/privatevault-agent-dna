@@ -15,11 +15,15 @@ inside its own runtime.
 ## What it does
 
 - **Start.** A Job starts only with a permit for that exact Job: image digest,
-  command, copies, CPU, memory, GPUs, time limit. The permit is the one used for
-  payments: signed, single use, with an expiry, naming the approval behind it.
+  command, copies, CPU, memory, GPUs, network destinations, time limit. The
+  permit is the one used for payments: signed, single use, with an expiry, naming
+  the approval behind it.
 - **No other way in.** Bare Pods, Deployments, CronJobs, a shell in a running
   Pod and debug containers are refused. Pods are admitted only from the Job
   controller, for an admitted Job.
+- **Network.** A Job reaches the addresses in its permit, and nothing else: one
+  IPv4 address and TCP port each, with an optional name. No DNS, no ping, and no
+  connection into it. See [below](#the-network).
 - **Budget.** Each agent has core-seconds and GPU-seconds per period. The
   approved maximum is held at launch and charged when the work ends.
 - **End.** The time limit must fit inside the permit, so Kubernetes stops the
@@ -33,6 +37,24 @@ inside its own runtime.
   end gets a signed record. `tools/verify_workload_records.py` checks both
   offline, without this package.
 
+## The network
+
+Kubernetes adds network policies together, so one that allows undoes one that
+denies. The gate therefore owns all of them in a governed namespace: one that
+denies everything, and one per Job that opens its approved addresses.
+
+- **Agents cannot change them**, also as admin of the namespace. If a policy does
+  appear or change, nothing starts until the reaper has put it back, and that is
+  recorded.
+- **A guard runs before the program.** A network plugin applies policies some time
+  after a Pod starts. On the test node a Pod under a deny-all policy got out 2 to
+  18 times before that. The guard tries addresses that answer, the canaries, and
+  lets the program start when none of them can be reached any more.
+- **A plugin that ignores policies is noticed.** The guard then never lets the
+  program start, and the record says `NETWORK_OPEN`.
+- **Some addresses are never opened**, whatever a permit says: link-local, where
+  clouds keep credentials, loopback, multicast, and the operator's own list.
+
 ## Proof
 
 ```bash
@@ -40,19 +62,22 @@ uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
 ```
 
-It starts one real Kubernetes node, the real PrivateVault API and the gate, and
-takes about three minutes ([proof/workload_gate](../proof/workload_gate/README.md)).
+It starts a real Kubernetes node, twice, the real PrivateVault API and the gate,
+and takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md)).
 
 ## Install
 
 1. Run `python -m agent_dna.workload.server settings.json` on a host that agents
    cannot administer and the API server can reach over TLS.
-2. Give its identity `deploy/workload-gate/rbac.yaml`: it can see and stop work,
-   and start nothing.
+2. Give its identity `deploy/workload-gate/rbac.yaml`: it can see and stop work
+   and write network policies, and start nothing.
 3. Label a namespace that only Jobs use: `privatevault.io/governed=true`. **The
    reaper stops everything in it that has no permit.**
 4. Apply `deploy/workload-gate/webhook.yaml` with the gate's address and CA.
-5. Give agents rights in governed namespaces only.
+5. Give agents `deploy/workload-gate/agent-rbac.yaml`, in governed namespaces
+   only.
+6. Check from an ungoverned Pod that each canary answers. One that no Pod can
+   reach would make every network look closed.
 
 | Setting | Meaning |
 |---|---|
@@ -65,18 +90,30 @@ takes about three minutes ([proof/workload_gate](../proof/workload_gate/README.m
 | `budgets` | Per agent: `period`, `core_seconds`, `gpu_seconds` |
 | `revocations` | `url` of `/v1/revocations` and `api_key_file` |
 | `kubernetes` | `server`, `ca_file`, and `token_file` or `cert_file` and `key_file` |
+| `identity` | The Kubernetes user name the gate runs as |
+| `network` | `guard_image`, pinned, with `sh` and `nc`; `canaries`, one to four `ip` and `port`; `never`, networks no permit opens: put the cluster's service range and its nodes here |
+| `canary_listen` | `host` and `port` of the canary that the gate runs itself |
 | `listen` | `host`, `port`, `cert_file`, `key_file` |
 | `interval_seconds` | How often the reaper looks |
 
 A client makes the Job with `agent_dna.workload.job.job_manifest(parameters,
-permit=...)` and sends it with any Kubernetes client.
+guard=..., permit=...)` and sends it with any Kubernetes client.
 
 ## Limits
 
-- **Not network isolation.** The gate decides what starts and how long it runs.
-  What a running Job can reach is for network policy.
-- **Not what the program does.** The image and the command are fixed. Code that
-  the program downloads and runs is not seen.
+- **An approved address is a way out.** What a Job sends there is not looked at.
+- **Reading is another.** A program can print what it may not send, or leave it in
+  the status of its Pod. Reading does not pass the gate, so `agent-rbac.yaml` lets
+  an agent read Jobs only. Whoever reads logs or Pods there can carry data out.
+- **Single addresses only.** No names that change, no ranges, no UDP. Put a proxy
+  with a fixed address in front of such a service. An address behind a Service
+  must be the one the traffic ends at.
+- **Pods of one Job cannot talk to each other**, so training across Pods does not
+  work yet.
+- **The network plugin does the blocking**, on the node. Someone who controls the
+  node, or the plugin, can open it. The guard looks once, at the start.
+- **Not what the program does.** The image and the command are fixed. What the
+  program computes is not seen.
 - **A cluster administrator beats it.** They can remove the webhook, the label or
   the gate. While the reaper still runs it stops what gets in through the gap,
   seconds later. If both are gone, nothing does.
@@ -90,6 +127,8 @@ permit=...)` and sends it with any Kubernetes client.
   refreshed stops new work. Running work ends with its permit.
 - **One gate, SQLite.** No second replica. While the gate is down nothing starts
   and nothing is extended, and work can still be stopped.
-- **Tested on Kubernetes 1.33** with one node and no GPU. GPU amounts are bound
+- **Tested on Kubernetes 1.33** with k3s and its own policy controller
+  (kube-router), one node and no GPU. Not with Calico or Cilium: the gate refuses
+  their own kinds of policy, which only unit tests cover. GPU amounts are bound
   and budgeted in unit tests only. A version that adds new default fields to
   Jobs is refused until `job_manifest` knows them. It needs 1.30 or later.

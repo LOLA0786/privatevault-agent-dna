@@ -73,6 +73,11 @@ class K3s:
             raise RuntimeError(f"kubectl {args}: {done.stderr}")
         return done.stdout + done.stderr
 
+    def namespace(self, name: str) -> None:
+        self.ctl("create", "namespace", name)
+        # Pods are refused until Kubernetes has made this account.
+        self.ctl("wait", "serviceaccount/default", "-n", name, "--for=create")
+
     def token(self, namespace: str, account: str) -> str:
         return self.ctl(
             "create", "token", account, "-n", namespace, "--duration=2h"
@@ -127,14 +132,16 @@ def _allow_restricted_host(binary: Path, folder: Path) -> None:
 
 
 @contextmanager
-def _process(binary: Path, folder: Path) -> Iterator[None]:
+def _process(
+    binary: Path, folder: Path, *, enforce_policies: bool = True
+) -> Iterator[None]:
     with (folder / "k3s.log").open("ab") as log:
         server = subprocess.Popen(
             [str(binary), "server", "--data-dir", str(folder / "data")]
             + ["--write-kubeconfig", str(folder / "admin.yaml")]
             + ["--write-kubeconfig-mode", "600", "--disable", _OFF]
-            + ["--disable-network-policy", "--disable-helm-controller"]
-            + ["--disable-cloud-controller"],
+            + ["--disable-helm-controller", "--disable-cloud-controller"]
+            + ([] if enforce_policies else ["--disable-network-policy"]),
             stdout=log,
             stderr=log,
             env=_plain_env(),
@@ -156,14 +163,16 @@ def _wait(done: Any, seconds: float, problem: str) -> None:
 
 
 @contextmanager
-def cluster(downloads: Path, folder: Path) -> Iterator[K3s]:
+def cluster(
+    downloads: Path, folder: Path, *, enforce_policies: bool = True
+) -> Iterator[K3s]:
     binary = downloads / "k3s"
     images = folder / "data/agent/images"
-    images.mkdir(parents=True)
+    images.mkdir(parents=True, exist_ok=True)
     archive = "k3s-airgap-images-amd64.tar.zst"
     (images / archive).symlink_to(downloads / archive)
     _allow_restricted_host(binary, folder)
-    with _process(binary, folder):
+    with _process(binary, folder, enforce_policies=enforce_policies):
         k3s = K3s(binary, folder)
 
         def ready() -> bool:
@@ -183,7 +192,10 @@ def cluster(downloads: Path, folder: Path) -> Iterator[K3s]:
         try:
             yield k3s
         finally:
-            k3s.ctl("delete", "pods,jobs", "--all", "-n", "research", ok=False)
+            hooks = "validatingwebhookconfigurations"
+            k3s.ctl("delete", hooks, "--all", ok=False)
+            for namespace in ("research", "agents", "outside"):
+                k3s.ctl("delete", "jobs,pods", "--all", "-n", namespace, ok=False)
 
 
 def api_call(

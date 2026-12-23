@@ -30,6 +30,11 @@ from agent_dna.receiver.ledger import ReceiverLedger
 from agent_dna.revocation_list import RevocationListCache
 from agent_dna.workload.admission import WorkloadGate
 from agent_dna.workload.kube import KubeCluster
+from agent_dna.workload.network import (
+    NetworkKeeper,
+    NetworkRules,
+    canary_listener,
+)
 from agent_dna.workload.reaper import Reaper
 from agent_dna.workload.store import WorkloadStore
 
@@ -48,6 +53,9 @@ SETTINGS = frozenset(
         "budgets",
         "revocations",
         "kubernetes",
+        "identity",
+        "network",
+        "canary_listen",
         "listen",
         "interval_seconds",
     }
@@ -81,14 +89,20 @@ class Service:
             signing_key=key,
             key_id=settings["receipt_key_id"],
         )
+        cluster = KubeCluster(**settings["kubernetes"])
+        rules = NetworkRules.from_settings(settings["network"])
+        network = NetworkKeeper(self.store, cluster, rules)
         self.admission = WorkloadGate(
             self.gate,
             self.store,
+            network,
+            identity=settings["identity"],
             agents=settings["agents"],
             budgets=settings["budgets"],
         )
-        cluster = KubeCluster(**settings["kubernetes"])
-        self.reaper = Reaper(self.gate, self.store, cluster, settings["namespaces"])
+        self.reaper = Reaper(
+            self.gate, self.store, cluster, network, settings["namespaces"]
+        )
         self.app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
         self.app.add_api_route("/admit", self._admit, methods=["POST"])
         self.app.add_api_route("/healthz", self._health, methods=["GET"])
@@ -144,7 +158,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     service = Service(json.loads(args.settings.read_text(encoding="utf-8")))
     listen = service.settings["listen"]
-    with service.reaping():
+    canary = service.settings["canary_listen"]
+    with canary_listener(canary["host"], canary["port"]), service.reaping():
         uvicorn.run(
             service.app,
             host=listen["host"],

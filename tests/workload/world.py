@@ -7,8 +7,12 @@ The real cluster is in ``proof/workload_gate``.
 
 from __future__ import annotations
 
+import atexit
 import copy
+import functools
+import ipaddress
 import itertools
+import socket
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -40,7 +44,13 @@ from agent_dna.workload.admission import (
     job_path,
     launch_path,
 )
-from agent_dna.workload.job import job_manifest
+from agent_dna.workload.job import Canary, Guard, job_manifest
+from agent_dna.workload.network import (
+    NetworkKeeper,
+    NetworkRules,
+    canary_listener,
+    deny_policy,
+)
 from agent_dna.workload.reaper import Reaper
 from agent_dna.workload.store import WorkloadStore
 
@@ -51,6 +61,26 @@ AGENT, USER = "research-agent", "system:serviceaccount:agents:research"
 OTHER, OTHER_USER = "other-agent", "system:serviceaccount:agents:other"
 IMAGE = "registry.example/train@sha256:" + "ab" * 32
 JSON = "pv-json-parameters/0.1"
+GATE = "system:serviceaccount:privatevault-system:workload-gate"
+STORE = {"host": "store.example", "ip": "10.1.2.3", "port": 443}
+
+
+@functools.cache
+def canary_port() -> int:
+    """One listener for the whole test run."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+    listener = canary_listener("127.0.0.1", port)
+    listener.__enter__()
+    atexit.register(listener.__exit__, None, None, None)
+    return port
+
+
+GUARD = Guard(
+    "registry.example/guard@sha256:" + "cd" * 32, (Canary("127.0.0.1", canary_port()),)
+)
+RULES = NetworkRules(GUARD, (ipaddress.IPv4Network("10.43.0.0/16"),))
 T0 = datetime(2026, 12, 23, 10, 0, 0, tzinfo=UTC)
 
 
@@ -64,6 +94,7 @@ def parameters(**changes: Any) -> dict[str, Any]:
         "cpu_millis": 500,
         "memory_mib": 1024,
         "gpus": 0,
+        "egress": [],
         "deadline_seconds": 60,
         "max_runtime_seconds": 600,
     } | changes
@@ -83,6 +114,7 @@ class FakeCluster:
     def __init__(self) -> None:
         self.job_list: dict[str, dict[str, Any]] = {}
         self.pod_list: dict[str, dict[str, Any]] = {}
+        self.policy_list: dict[str, dict[str, Any]] = {}
 
     def jobs(self, namespace: str) -> list[dict[str, Any]]:
         return copy.deepcopy(list(self.job_list.values()))
@@ -95,6 +127,19 @@ class FakeCluster:
 
     def delete_pod(self, namespace: str, name: str, uid: str) -> None:
         self.pod_list[uid]["metadata"]["deletionTimestamp"] = "now"
+
+    def policies(self, namespace: str) -> list[dict[str, Any]]:
+        return copy.deepcopy(list(self.policy_list.values()))
+
+    def write_policy(self, policy: dict[str, Any], *, replace: bool) -> None:
+        name = policy["metadata"]["name"]
+        assert replace == (name in self.policy_list)
+        uid = {"uid": str(uuid.uuid4())}
+        self.policy_list[name] = policy | {"metadata": policy["metadata"] | uid}
+
+    def delete_policy(self, namespace: str, name: str, uid: str) -> None:
+        assert self.policy_list[name]["metadata"]["uid"] == uid
+        del self.policy_list[name]
 
     def exit(self) -> None:
         """The node confirms that deleted Pods have stopped."""
@@ -129,6 +174,7 @@ class Lab:
         self.publish()
         self.budget = {"period": "2026-12", "core_seconds": 100_000} | budget
         self.cluster, self._serial = FakeCluster(), itertools.count(1)
+        self.cluster.write_policy(deny_policy("research"), replace=False)
         self.start()
 
     def start(self) -> None:
@@ -148,14 +194,19 @@ class Lab:
             signing_key=self.receipt_key,
             key_id="gate-01",
         )
+        self.network = NetworkKeeper(self.store, self.cluster, RULES)
         self.admission = WorkloadGate(
             self.gate,
             self.store,
+            self.network,
+            identity=GATE,
             agents={USER: AGENT, OTHER_USER: OTHER},
             budgets={AGENT: self.budget},
             clock=lambda: self.now,
         )
-        self.reaper = Reaper(self.gate, self.store, self.cluster, ["research"])
+        self.reaper = Reaper(
+            self.gate, self.store, self.cluster, self.network, ["research"]
+        )
 
     def publish(self, *rows: tuple[str, str]) -> None:
         self.revoked.rows.extend(rows)
@@ -308,7 +359,7 @@ class Lab:
     ) -> tuple[str | None, dict[str, Any]]:
         """Send a Job. When it is admitted, the cluster creates it and its Pods."""
         header = None if permit is None else encode_permit_header(permit)
-        job = self.received(job_manifest(p, permit=header))
+        job = self.received(job_manifest(p, guard=GUARD, permit=header))
         refusal = self.ask("CREATE", "jobs", job, **ask)
         if refusal is None:
             self.cluster.job_list[job["metadata"]["uid"]] = job
