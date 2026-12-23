@@ -7,6 +7,18 @@ its cryptography. Where we can't back a claim with a test, a public
 artifact, or a third-party attestation, we say so directly here
 rather than leave it ambiguous.
 
+## Managed Wasm workload lab
+
+Only modules admitted by the local broker in `demos/workload_gate/` are
+covered. There is no interception of native processes, cluster-wide
+admission, host egress filtering, multi-host failover or live cloud proof.
+In `tests/test_workload_gate.py`, the two keys for a request are synthetic
+and the witness runs on the same host. Compute and GPU budgets account for
+admitted lease time. No GPU utilization or hardware isolation is certified.
+The training store and encrypted outbox are local. No external dataset,
+model registry or delivery service is covered. See the
+[lab boundary](../demos/workload_gate/README.md).
+
 ## Human identity pilot limits
 
 The [approval desk](../deploy/procurement/PACK-3-IDENTITY.md) is a separate
@@ -64,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4741+ automated tests, run in CI on every commit
+- 4758+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1646,7 +1658,8 @@ Not claimed:
 ## The workload gate (ADR 0073)
 
 - It governs launching Kubernetes Jobs in labelled namespaces. Writing training
-  data, deleting logs and reading weights have no receiver yet.
+  data and reading weights are covered only inside the local WebAssembly lab, and
+  deleting logs is covered nowhere.
 - It is not network isolation, and does not see what a running program does.
 - A cluster administrator can remove it.
 - It is tested on one node, with one gate, on Kubernetes 1.33 and without GPUs.

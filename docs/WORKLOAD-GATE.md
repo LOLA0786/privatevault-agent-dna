@@ -6,8 +6,11 @@ before anything can start in a governed namespace, whoever sent the request and
 with whatever client. Work also ends when its permission does.
 
 It is the first receiver of its kind here: **launching cluster Jobs**. Writing
-training data, deleting logs and reading weights are not built
-([ADR 0073](adr/0073-the-cluster-checks-the-permit.md)).
+training data, deleting logs and reading weights are not built for a cluster
+([ADR 0073](adr/0073-the-cluster-checks-the-permit.md)). The
+[managed WebAssembly lab](../demos/workload_gate/README.md) is a separate
+experiment. It shows data writes, weights, child permissions and a witnessed log
+inside its own runtime.
 
 ## What it does
 

@@ -5,6 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Managed WebAssembly workload lab
+
+- Added signed launch and delegation, import-free workers, lease expiry,
+  recursive revocation and cumulative capacity checks. The broker guards
+  versioned dataset writes and sealed weight delivery. A separate witness
+  signs log heads. See `tests/test_workload_gate.py` and
+  [the operator guide](demos/workload_gate/README.md).
+
 ### The workload gate: the cluster checks the permit (ADR 0073)
 
 - Kubernetes asks PrivateVault before a Job starts in a governed namespace. The

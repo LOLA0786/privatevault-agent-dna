@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4741">
+<body data-pytest-collected="4758">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-23T05:19:55Z",
-  "generatorSeconds": 5.47,
+  "generatedAt": "2026-12-23T06:16:46Z",
+  "generatorSeconds": 5.53,
   "pytest": {
-    "collected": 4741,
+    "collected": 4758,
     "ok": true,
-    "lastLine": "4741 tests collected in 3.55s",
-    "collectSeconds": 3.55
+    "lastLine": "4758 tests collected in 3.56s",
+    "collectSeconds": 3.56
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3069,
-  "testFiles": 388,
+  "astTestNames": 3086,
+  "testFiles": 389,
   "modules": 256,
   "zeroImportModules": 58,
   "spineCoverage": {
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3853,
-    "files": 255,
+    "tests": 3870,
+    "files": 256,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -1139,6 +1139,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.enterprise.protocol",
+        "path": "agent_dna/enterprise/protocol.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.export_manifest",
         "path": "agent_dna/export_manifest.py",
         "testFileImports": 2
@@ -1291,11 +1296,6 @@ footer {
       {
         "name": "agent_dna.enterprise.audit",
         "path": "agent_dna/enterprise/audit.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.enterprise.protocol",
-        "path": "agent_dna/enterprise/protocol.py",
         "testFileImports": 1
       },
       {
@@ -2154,6 +2154,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.enterprise.protocol",
+      "path": "agent_dna/enterprise/protocol.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.export_manifest",
       "path": "agent_dna/export_manifest.py",
       "testFileImports": 2
@@ -2396,11 +2401,6 @@ footer {
     {
       "name": "agent_dna.enterprise.audit",
       "path": "agent_dna/enterprise/audit.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.enterprise.protocol",
-      "path": "agent_dna/enterprise/protocol.py",
       "testFileImports": 1
     },
     {
@@ -7467,6 +7467,21 @@ footer {
           "doc": "The payout simulator that decoy keys lead to (ADR 0068).",
           "collected": 13,
           "astNames": 13
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.enterprise.protocol"
+      ],
+      "files": [
+        {
+          "path": "tests/test_workload_gate.py",
+          "doc": "Control-plane and process-boundary checks for the managed Wasm runtime.",
+          "collected": 17,
+          "astNames": 17
         }
       ]
     },

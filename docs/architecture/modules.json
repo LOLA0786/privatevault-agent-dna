@@ -7189,6 +7189,10 @@
    "group": "tools",
    "path": "tools/verify_validation.py"
   },
+  "tools.verify_workload": {
+   "group": "tools",
+   "path": "tools/verify_workload.py"
+  },
   "tools.verify_workload_records": {
    "group": "tools",
    "path": "tools/verify_workload_records.py"
