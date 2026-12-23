@@ -151,6 +151,12 @@ class NetworkKeeper:
                 return f"network policy {_name(policy)} is not from this gate"
             if mine is not None and policy["spec"] != mine["spec"]:
                 return f"network policy {_name(policy)} was changed"
+        try:
+            others = self.cluster.plugin_policies(namespace)
+        except PermissionError as exc:
+            return str(exc)
+        if others:
+            return f"network policy {others[0]} is not from this gate"
         for canary in self.rules.guard.canaries:
             if not _answers(canary):
                 return f"canary {canary.ip}:{canary.port} does not answer"
@@ -177,15 +183,29 @@ class NetworkKeeper:
                 continue
             self.cluster.write_policy(mine, replace=theirs is not None)
             if theirs is not None:
-                uid = theirs["metadata"]["uid"]
-                self.store.network_restored("CHANGED", namespace, name, uid, now)
+                self._note("CHANGED", theirs, now)
             elif name == DENY:
-                self.store.network_restored("MISSING", namespace, name, "", now)
-        for name, policy in found.items():
-            uid = policy["metadata"]["uid"]
-            self.cluster.delete_policy(namespace, name, uid)
+                self._note("MISSING", mine, now)
+        for policy in found.values():
+            self.cluster.delete_policy(policy)
             if not _is_leftover(policy):
-                self.store.network_restored("NOT_FROM_GATE", namespace, name, uid, now)
+                self._note("NOT_FROM_GATE", policy, now)
+        for other in self.cluster.plugin_policies(namespace):
+            self.cluster.delete_plugin_policy(other)
+            uid = other.metadata["uid"]
+            self.store.network_restored(
+                "NOT_FROM_GATE", namespace, str(other), uid, now
+            )
+
+    def _note(self, reason: str, policy: Mapping[str, Any], now: datetime) -> None:
+        about = policy["metadata"]
+        self.store.network_restored(
+            reason,
+            about["namespace"],
+            f"networkpolicy/{about['name']}",
+            about.get("uid", ""),
+            now,
+        )
 
 
 def _answers(canary: Canary) -> bool:

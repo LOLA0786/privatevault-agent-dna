@@ -296,5 +296,5 @@ def test_the_gate_may_stop_work_and_not_start_it():
     text = (root / "deploy/workload-gate/rbac.yaml").read_text()
     role, _ = yaml.safe_load_all(text)
     for rule in role["rules"]:
-        if rule["resources"] != ["networkpolicies"]:
+        if "networkpolicies" not in rule["resources"]:
             assert set(rule["verbs"]) == {"get", "list", "delete"}

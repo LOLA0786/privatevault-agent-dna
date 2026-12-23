@@ -14,6 +14,7 @@ import ipaddress
 import itertools
 import socket
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,7 @@ from agent_dna.workload.admission import (
     launch_path,
 )
 from agent_dna.workload.job import Canary, Guard, job_manifest
+from agent_dna.workload.kube import PluginPolicy
 from agent_dna.workload.network import (
     NetworkKeeper,
     NetworkRules,
@@ -115,6 +117,7 @@ class FakeCluster:
         self.job_list: dict[str, dict[str, Any]] = {}
         self.pod_list: dict[str, dict[str, Any]] = {}
         self.policy_list: dict[str, dict[str, Any]] = {}
+        self.plugin_list: list[PluginPolicy] = []
 
     def jobs(self, namespace: str) -> list[dict[str, Any]]:
         return copy.deepcopy(list(self.job_list.values()))
@@ -137,9 +140,16 @@ class FakeCluster:
         uid = {"uid": str(uuid.uuid4())}
         self.policy_list[name] = policy | {"metadata": policy["metadata"] | uid}
 
-    def delete_policy(self, namespace: str, name: str, uid: str) -> None:
-        assert self.policy_list[name]["metadata"]["uid"] == uid
-        del self.policy_list[name]
+    def delete_policy(self, policy: Mapping[str, Any]) -> None:
+        about = policy["metadata"]
+        assert self.policy_list[about["name"]]["metadata"]["uid"] == about["uid"]
+        del self.policy_list[about["name"]]
+
+    def plugin_policies(self, namespace: str) -> list[PluginPolicy]:
+        return list(self.plugin_list)
+
+    def delete_plugin_policy(self, policy: PluginPolicy) -> None:
+        self.plugin_list.remove(policy)
 
     def exit(self) -> None:
         """The node confirms that deleted Pods have stopped."""

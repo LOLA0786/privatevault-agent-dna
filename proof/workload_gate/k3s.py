@@ -16,9 +16,11 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from . import calico
 
 VERSION = "v1.33.4+k3s1"
 RELEASE = "https://github.com/k3s-io/k3s/releases/download/v1.33.4%2Bk3s1/"
@@ -33,14 +35,25 @@ IMAGE = (
 )
 _OFF = "traefik,servicelb,metrics-server,local-storage,coredns"
 
+# What enforces network policies: nothing, k3s itself (kube-router), or Calico.
+Network = Literal["nothing", "k3s", "calico"]
+_FLAGS: dict[Network, list[str]] = {
+    "nothing": ["--disable-network-policy"],
+    "k3s": [],
+    "calico": calico.FLAGS,
+}
 
-def download(folder: Path) -> None:
+
+def download(folder: Path, network: Network) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    for name, digest in DIGESTS.items():
+    files = {name: (RELEASE, digest) for name, digest in DIGESTS.items()}
+    if network == "calico":
+        files[calico.ARCHIVE] = (calico.RELEASE, calico.DIGEST)
+    for name, (release, digest) in files.items():
         path = folder / name
         if not path.exists():
             print(f"Downloading {name}", flush=True)
-            urllib.request.urlretrieve(RELEASE + name, path)  # noqa: S310 - https
+            urllib.request.urlretrieve(release + name, path)  # noqa: S310 - https
         with path.open("rb") as fh:
             found = hashlib.file_digest(fh, "sha256").hexdigest()
         if found != digest:
@@ -108,40 +121,46 @@ def _plain_env() -> dict[str, str]:
     }
 
 
-def _allow_restricted_host(binary: Path, folder: Path) -> None:
-    """Some hosts do not let even root lower ``oom_score_adj``. containerd has
-    a setting for them, which k3s takes through a template."""
+def _may_lower_oom_score() -> bool:
+    """Some hosts do not let even root do this."""
     try:
         score = Path("/proc/self/oom_score_adj")
         was = score.read_text()
         score.write_text("-998")
         score.write_text(was)
-        return
     except PermissionError:
-        pass
+        return False
+    return True
+
+
+def _configure_containerd(binary: Path, folder: Path, network: Network) -> None:
+    """k3s writes containerd's configuration, and takes changes as a template."""
     config = folder / "data/agent/etc/containerd/config.toml"
-    section = "[plugins.'io.containerd.cri.v1.runtime']\n"
-    with _process(binary, folder):
-        _wait(config.exists, 90, "containerd was not configured")
-    text = config.read_text()
-    if text.count(section) != 1:
-        raise RuntimeError("unexpected containerd configuration")
-    config.with_name("config-v3.toml.tmpl").write_text(
-        text.replace(section, section + "  restrict_oom_score_adj = true\n")
-    )
+    config.parent.mkdir(parents=True, exist_ok=True)
+    text = '{{ template "base" . }}\n'
+    if not _may_lower_oom_score():
+        # The setting for such hosts belongs in a section that the base has.
+        section = "[plugins.'io.containerd.cri.v1.runtime']\n"
+        with _process(binary, folder, network):
+            _wait(config.exists, 90, "containerd was not configured")
+        text = config.read_text()
+        if text.count(section) != 1:
+            raise RuntimeError("unexpected containerd configuration")
+        text = text.replace(section, section + "  restrict_oom_score_adj = true\n")
+    if network == "calico":
+        text += calico.containerd(folder)
+    config.with_name("config-v3.toml.tmpl").write_text(text)
 
 
 @contextmanager
-def _process(
-    binary: Path, folder: Path, *, enforce_policies: bool = True
-) -> Iterator[None]:
+def _process(binary: Path, folder: Path, network: Network) -> Iterator[None]:
     with (folder / "k3s.log").open("ab") as log:
         server = subprocess.Popen(
             [str(binary), "server", "--data-dir", str(folder / "data")]
             + ["--write-kubeconfig", str(folder / "admin.yaml")]
             + ["--write-kubeconfig-mode", "600", "--disable", _OFF]
             + ["--disable-helm-controller", "--disable-cloud-controller"]
-            + ([] if enforce_policies else ["--disable-network-policy"]),
+            + _FLAGS[network],
             stdout=log,
             stderr=log,
             env=_plain_env(),
@@ -163,32 +182,23 @@ def _wait(done: Any, seconds: float, problem: str) -> None:
 
 
 @contextmanager
-def cluster(
-    downloads: Path, folder: Path, *, enforce_policies: bool = True
-) -> Iterator[K3s]:
+def cluster(downloads: Path, folder: Path, network: Network) -> Iterator[K3s]:
     binary = downloads / "k3s"
     images = folder / "data/agent/images"
     images.mkdir(parents=True, exist_ok=True)
-    archive = "k3s-airgap-images-amd64.tar.zst"
-    (images / archive).symlink_to(downloads / archive)
-    _allow_restricted_host(binary, folder)
-    with _process(binary, folder, enforce_policies=enforce_policies):
+    archives = [downloads / "k3s-airgap-images-amd64.tar.zst"]
+    if network == "calico":
+        archives += calico.images(downloads)
+    for archive in archives:
+        (images / archive.name).symlink_to(archive)
+    _configure_containerd(binary, folder, network)
+    with _process(binary, folder, network):
         k3s = K3s(binary, folder)
-
-        def ready() -> bool:
-            if not k3s.kubeconfig.exists():
-                return False
-            nodes = k3s.ctl("get", "nodes", ok=False)
-            return " Ready " in nodes
-
-        _wait(ready, 180, "Kubernetes did not start; see k3s.log")
-        # The Job names the image by digest, so the node must know it by that.
-        tag = [str(binary), "ctr", "images", "tag", f"{_BUSYBOX}:1.36.1", IMAGE]
-
-        def tagged() -> bool:
-            return subprocess.run(tag, capture_output=True).returncode == 0
-
-        _wait(tagged, 120, "the node did not load its images")
+        try:
+            _get_ready(k3s, downloads, network)
+        except RuntimeError:
+            _explain(k3s)
+            raise
         try:
             yield k3s
         finally:
@@ -196,6 +206,73 @@ def cluster(
             k3s.ctl("delete", hooks, "--all", ok=False)
             for namespace in ("research", "agents", "outside"):
                 k3s.ctl("delete", "jobs,pods", "--all", "-n", namespace, ok=False)
+            if network == "calico":
+                _stop_calico(k3s)
+
+
+def _get_ready(k3s: K3s, downloads: Path, network: Network) -> None:
+    if network == "calico":
+        _start_calico(k3s, downloads)
+
+    def ready() -> bool:
+        if not k3s.kubeconfig.exists():
+            return False
+        return " Ready " in k3s.ctl("get", "nodes", ok=False)
+
+    _wait(ready, 180, "Kubernetes did not start")
+    # The Job names the image by digest, so the node must know it by that.
+    tag = [str(k3s.binary), "ctr", "images", "tag", f"{_BUSYBOX}:1.36.1", IMAGE]
+
+    def tagged() -> bool:
+        return subprocess.run(tag, capture_output=True).returncode == 0
+
+    _wait(tagged, 120, "the node did not load its images")
+
+
+def _explain(k3s: K3s) -> None:
+    """The folder is gone afterwards, so print what tells why."""
+    print("\n".join((k3s.folder / "k3s.log").read_text().splitlines()[-40:]))
+    if k3s.kubeconfig.exists():
+        system = ("-n", "kube-system")
+        print(k3s.ctl("get", "pods", "-A", "-o", "wide", ok=False))
+        print(k3s.ctl("get", "events", *system, ok=False)[-4000:])
+        node = ("logs", "daemonset/calico-node", *system, "--tail=60")
+        print(k3s.ctl(*node, ok=False), flush=True)
+
+
+def _start_calico(k3s: K3s, downloads: Path) -> None:
+    def answers() -> bool:
+        up = k3s.kubeconfig.exists()
+        return up and k3s.ctl("get", "--raw", "/readyz", ok=False) == "ok"
+
+    _wait(answers, 90, "the API server did not start")
+    items = calico.manifests(downloads, k3s.folder)
+    everything = {"apiVersion": "v1", "kind": "List", "items": items}
+    k3s.ctl("apply", "--server-side", "-f", "-", stdin=everything)
+    node = ("get", "daemonset", "calico-node", "-n", "kube-system")
+    count = (*node, "-o", "jsonpath={.status.numberReady}")
+    _wait(lambda: k3s.ctl(*count) == "1", 180, "Calico did not start")
+
+
+def _stop_calico(k3s: K3s) -> None:
+    """Containers outlive k3s, and this one would go on writing firewall rules.
+    Its own network plugin takes the other Pod down, so it goes last."""
+
+    def running(name: str) -> bool:
+        return name in k3s.ctl("get", "pods", "-n", "kube-system", ok=False)
+
+    def containers() -> bytes:
+        tasks = [str(k3s.binary), "ctr", "tasks", "ls", "-q"]
+        return subprocess.run(tasks, capture_output=True).stdout
+
+    with suppress(RuntimeError):  # the proof is over, so this decides nothing
+        for kind, name in (
+            ("deployment", "calico-kube-controllers"),
+            ("daemonset", "calico-node"),
+        ):
+            k3s.ctl("delete", kind, name, "-n", "kube-system", ok=False)
+            _wait(lambda name=name: not running(name), 60, f"{name} did not stop")
+        _wait(lambda: not containers(), 30, "containers are left")
 
 
 def api_call(

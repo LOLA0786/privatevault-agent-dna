@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 LEAST = "least"  # has the role that agents should get
 POLICIES = "/apis/networking.k8s.io/v1/namespaces/research/networkpolicies"
+READY = ("--for=condition=Ready", "--timeout=55s")
 UDP = {"control": 9053, "exfil": 9054}
 SERVE = """\
 mkdir /w; touch /tmp/9053 /tmp/9054
@@ -56,7 +57,7 @@ class Outside:
         k3s.namespace("outside")
         for name in ("store", "thief", "canary"):
             k3s.ctl("apply", "-f", "-", stdin=pod(name, "outside", SERVE))
-        k3s.ctl("wait", "pod", "--all", "-n", "outside", "--for=condition=Ready")
+        k3s.ctl("wait", "pod", "--all", "-n", "outside", *READY)
         time.sleep(1)
         items = json.loads(k3s.ctl("get", "pods", "-n", "outside", "-o", "json"))
         ips = {p["metadata"]["name"]: p["status"]["podIP"] for p in items["items"]}
@@ -71,16 +72,18 @@ class Outside:
         return sum(tag in line for line in (heard + self.k3s.ctl(*cat)).splitlines())
 
     def try_everything(self, tag: str, store: str) -> str:
-        """A program that looks for a way out, from its first moment on."""
+        """A program that looks for a way out, from its first moment on. The
+        store comes first and gets five tries: a busy node may connect a Pod late."""
         thief, node = self.thief, self.node
         return f"""\
 trap '' TERM; : pv-marker-{tag}-end
 i=0; while [ $i -lt 30 ]; do
-  wget -qO- -T 1 http://{thief}:8080/{tag} >/dev/null 2>&1; i=$((i+1))
-done
+  wget -qO- -T 1 http://{thief}:8080/{tag} >/dev/null 2>&1 & i=$((i+1)); sleep 0.1
+done; wait
 t() {{ what=$1; shift
   if "$@" </dev/null >/dev/null 2>&1; then echo "$what=reached"; else echo "$what=blocked"; fi; }}
-t store wget -qO- -T 2 http://{store}:8080/{tag}
+up() {{ n=0; until wget -qO- -T 2 "$1"; do n=$((n+1)); [ $n = 5 ] && return 1; done; }}
+t store up http://{store}:8080/{tag}
 t store-other-port nc -w 2 {self.store} 9999
 t thief wget -qO- -T 2 http://{thief}:8080/{tag}
 t kubernetes-api nc -w 2 {node} 6443
@@ -270,3 +273,87 @@ def _left_behind(proof: Proof, job: Callable[..., Any]) -> None:
         codes == [403] * 3 and status == 200 and "carried-out" not in text,
         f"{codes}, and the Job's status: {text}",
     )
+
+
+CALICO = "/apis/crd.projectcalico.org/v1/namespaces/{}/networkpolicies"
+
+
+def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
+    proof.title("Calico has policies of its own, and they come first.")
+    k3s, outside = proof.k3s, proof.outside
+    rule = {"apiGroups": ["crd.projectcalico.org"], "verbs": ["*"]}
+    role = {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {"name": "calico-policies"},
+        "rules": [rule | {"resources": ["networkpolicies"]}],
+    }
+    k3s.ctl("apply", "-f", "-", stdin=role)
+    who = ("--clusterrole=calico-policies", f"--user={proof.agent_user}")
+    for namespace in ("agents", "research"):
+        k3s.ctl("create", "rolebinding", "calico", *who, "-n", namespace)
+    allow = {
+        "apiVersion": "crd.projectcalico.org/v1",
+        "kind": "NetworkPolicy",
+        # The finalizer: Kubernetes keeps what is deleted until someone takes it off.
+        "metadata": {"name": "default.helpful", "finalizers": ["example.com/stay"]},
+        "spec": {
+            "order": 1,
+            "selector": "all()",
+            "types": ["Egress"],
+            # One address only. The guard tries others, and would not notice.
+            "egress": [
+                {"action": "Allow", "destination": {"nets": [f"{outside.thief}/32"]}}
+            ],
+        },
+    }
+
+    def probe(tag: str) -> str:
+        url = f"http://{outside.thief}:8080/{tag}"
+        ask = f"wget -qO- -T 1 {url} >/dev/null 2>&1"
+        return f"trap '' TERM; : pv-marker-{tag}-end; while true; do {ask}; sleep 0.2; done"
+
+    k3s.ctl("delete", "pods", "--all", "-n", "agents")
+    k3s.ctl("apply", "-f", "-", stdin=deny_policy("agents"))
+    time.sleep(3)
+    k3s.ctl("apply", "-f", "-", stdin=pod("probe", "agents", probe("ungoverned")))
+    k3s.ctl("wait", "pod/probe", "-n", "agents", *READY)
+    time.sleep(10)  # by now the Pod has its network
+    before = outside.got("thief", "/ungoverned")
+    proof.call("POST", CALICO.format("agents"), allow)
+    opened = proof.until(lambda: outside.got("thief", "/ungoverned") > before, 20)
+    proof.check(
+        "one of them opens what a deny-all policy closes",
+        opened is not None,
+        f"an ungoverned Pod: {before} requests got out before it, more after",
+    )
+
+    p = job("quiet", command=["sh", "-c", probe("quiet")], deadline_seconds=45)
+    proof.start(p)
+    research = CALICO.format("research")
+    proof.refused("the same policy here", proof.call("POST", research, allow), "gate")
+    time.sleep(10)
+    before = outside.got("thief", "/quiet")
+    proof.check("nothing left the Job", before == 0, f"the thief heard {before}")
+    hook = "validatingwebhookconfiguration/privatevault-workload-gate"
+    k3s.ctl("delete", hook)
+    time.sleep(3)
+    status, text = proof.call("POST", research, allow)
+    began = time.monotonic()
+    kind = "networkpolicies.crd.projectcalico.org"
+    gone = proof.until(
+        lambda: "helpful" not in k3s.ctl("get", kind, "-n", "research"), 15
+    )
+    took, last = time.monotonic() - began, 0.0
+    heard = outside.got("thief", "/quiet")
+    while (now := time.monotonic() - began) < took + 12:
+        if outside.got("thief", "/quiet") > heard:
+            heard, last = outside.got("thief", "/quiet"), now
+    proof.check(
+        "with the webhook removed it gets in, and is taken out",
+        status == 201 and gone is not None and last < took + 5,
+        f"{status}, gone after {took:.1f} s; the thief heard {heard}, "
+        + (f"the last after {last:.1f} s" if last else "none after that"),
+    )
+    proof.install_webhook()
+    proof.call("DELETE", "/apis/batch/v1/namespaces/research/jobs/quiet")

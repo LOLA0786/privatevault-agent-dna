@@ -6,10 +6,26 @@ import json
 import ssl
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
 from agent_dna.workload.job import GRACE_SECONDS
+
+_DISCOVERY = "application/json;v=v2;g=apidiscovery.k8s.io;as=APIGroupDiscoveryList"
+
+
+@dataclass(frozen=True)
+class PluginPolicy:
+    """A policy of a kind that a network plugin brought, such as Calico."""
+
+    path: str
+    metadata: Mapping[str, Any]
+
+    def __str__(self) -> str:
+        _, _, group, _, _, _, resource, name = self.path.split("/")
+        return f"{resource}.{group}/{name}"
 
 
 class Cluster(Protocol):
@@ -25,7 +41,11 @@ class Cluster(Protocol):
 
     def write_policy(self, policy: dict[str, Any], *, replace: bool) -> None: ...
 
-    def delete_policy(self, namespace: str, name: str, uid: str) -> None: ...
+    def delete_policy(self, policy: Mapping[str, Any]) -> None: ...
+
+    def plugin_policies(self, namespace: str) -> list[PluginPolicy]: ...
+
+    def delete_plugin_policy(self, policy: PluginPolicy) -> None: ...
 
 
 class KubeCluster:
@@ -56,8 +76,11 @@ class KubeCluster:
             urllib.request.HTTPSHandler(context=context),
         )
 
-    def _call(self, method: str, path: str, body: Any = None) -> Any:
-        headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    def _call(
+        self, method: str, path: str, body: Any = None, accept: str = "application/json"
+    ) -> Any:
+        kind = "merge-patch+json" if method == "PATCH" else "json"
+        headers = {"Accept": accept, "Content-Type": f"application/{kind}"}
         if self.token_file is not None:
             token = Path(self.token_file).read_text(encoding="utf-8").strip()
             headers["Authorization"] = f"Bearer {token}"
@@ -117,5 +140,61 @@ class KubeCluster:
             if exc.code != 409:  # there already
                 raise
 
-    def delete_policy(self, namespace: str, name: str, uid: str) -> None:
-        self._delete(f"{self._policies(namespace)}/{name}", uid)
+    def delete_policy(self, policy: Mapping[str, Any]) -> None:
+        metadata = policy["metadata"]
+        path = f"{self._policies(metadata['namespace'])}/{metadata['name']}"
+        self._take_out(path, metadata)
+
+    def _take_out(self, path: str, metadata: Mapping[str, Any]) -> None:
+        """Delete a policy now. With a finalizer it would stay, and stay open."""
+        if metadata.get("finalizers"):
+            patch = {"metadata": {"uid": metadata["uid"], "finalizers": None}}
+            try:
+                self._call("PATCH", path, patch)
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (404, 409):
+                    raise
+        self._delete(path, metadata["uid"])
+
+    def plugin_policies(self, namespace: str) -> list[PluginPolicy]:
+        found = []
+        for group, version, resource in plugin_kinds(
+            self._call("GET", "/apis", accept=_DISCOVERY)
+        ):
+            path = f"/apis/{group}/{version}/namespaces/{namespace}/{resource}"
+            try:
+                items = self._call("GET", path)["items"]
+            except urllib.error.HTTPError as exc:
+                if exc.code == 403:
+                    what = f"the gate has no right to list {resource}.{group}"
+                    raise PermissionError(what) from exc
+                raise
+            for item in items:
+                metadata = item["metadata"]
+                found.append(PluginPolicy(f"{path}/{metadata['name']}", metadata))
+        return found
+
+    def delete_plugin_policy(self, policy: PluginPolicy) -> None:
+        self._take_out(policy.path, policy.metadata)
+
+
+def plugin_kinds(discovery: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """Group, version and resource of every kind of policy that a namespace can
+    hold, beside Kubernetes' own. The names are the plugins', so ask the cluster."""
+    if discovery["kind"] != "APIGroupDiscoveryList":
+        raise ValueError("this needs Kubernetes 1.30 or later")
+    kinds: dict[tuple[str, str], str] = {}
+    for group in discovery["items"]:
+        for version in group["versions"]:
+            for one in version.get("resources", []):
+                name = one["resource"]
+                # Calico only reports what a staged policy would do.
+                if "networkpolic" in name and not name.startswith("staged"):
+                    if one["scope"] == "Namespaced":
+                        key = (group["metadata"]["name"], name)
+                        kinds.setdefault(key, version["version"])
+    kinds.pop(("networking.k8s.io", "networkpolicies"), None)
+    if ("crd.projectcalico.org", "networkpolicies") in kinds:
+        # Calico's own API server shows the stored ones a second time.
+        kinds.pop(("projectcalico.org", "networkpolicies"), None)
+    return [(group, kinds[group, name], name) for group, name in kinds]

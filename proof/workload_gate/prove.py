@@ -23,8 +23,8 @@ from agent_dna.workload.job import PERMIT_ANNOTATION
 from agent_dna.workload.job import job_manifest as manifest
 from agent_dna.workload.network import NetworkRules, deny_policy
 
-from .k3s import IMAGE, K3s, api_call, cluster, download
-from .network import LEAST, POLICIES, Outside, closed, not_enforced
+from .k3s import IMAGE, K3s, Network, api_call, cluster, download
+from .network import LEAST, POLICIES, Outside, calicos_own, closed, not_enforced
 from .privatevault import (
     AGENT,
     GATE_USER,
@@ -91,6 +91,7 @@ class Proof:
         token = folder / "gate.token"
         token.write_text(k3s.token("privatevault-system", "workload-gate"))
         token.chmod(0o600)
+        self.agent_user = user(ACCOUNTS[AGENT])
         self.outside = Outside(k3s)
         canary_port = free_port()
         network = {
@@ -345,6 +346,8 @@ def while_running(proof: Proof) -> None:
     permit_id, permit = proof.approved(p)
     began = time.monotonic()
     status, text = proof.launch(p, permit)
+    # At once: a few seconds later the permit is also too old for this Job.
+    again = proof.launch(p, permit)
     uid = json.loads(text)["metadata"]["uid"] if status == 201 else ""
     ran = proof.until(lambda: alive("train"), 40)
     proof.check(
@@ -352,7 +355,7 @@ def while_running(proof: Proof) -> None:
         ran is not None,
         text if not uid else f"{status}, its process is on the node",
     )
-    proof.refused("the same permit again", proof.launch(p, permit), "PERMIT_CONSUMED")
+    proof.refused("the same permit again", again, "PERMIT_CONSUMED")
     path = f"{JOBS}/train"
     proof.refused(
         "more copies",
@@ -483,7 +486,7 @@ def without_asking(proof: Proof) -> None:
     time.sleep(3)
     began = time.monotonic()
     helpful = deny_policy("research")
-    helpful["metadata"]["name"] = "helpful"
+    helpful["metadata"] |= {"name": "helpful", "finalizers": ["example.com/stay"]}
     helpful["spec"] = {"podSelector": {}, "policyTypes": ["Egress"], "egress": [{}]}
     opened, text = proof.call("POST", POLICIES, helpful)
     gone = proof.until(
@@ -595,37 +598,45 @@ def _rows(path: Path, sql: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--downloads", type=Path, default=Path("/tmp/pv-k3s"))  # noqa: S108
+    parser.add_argument(
+        "--network",
+        choices=("k3s", "calico"),
+        default="k3s",
+        help="what enforces network policies",
+    )
     args = parser.parse_args()
-    download(args.downloads)
+    download(args.downloads, args.network)
     failed = 0
     with tempfile.TemporaryDirectory(prefix="pv-workload-") as name:
         folder = Path(name)
         vault = PrivateVault(folder / "vault")
         with vault.running():
             # First, while the machine has no policy rules from the other one.
-            for enforce in (False, True):
+            networks: dict[str, list[Network]]
+            networks = {"k3s": ["nothing", "k3s"], "calico": ["calico"]}
+            for network in networks[args.network]:
                 print("\nStarting Kubernetes, about a minute", flush=True)
-                home = folder / f"cluster-{enforce}"
+                home = folder / f"cluster-{network}"
                 home.mkdir()
-                with cluster(
-                    args.downloads, home / "k3s", enforce_policies=enforce
-                ) as k3s:
-                    failed += prove(k3s, vault, home, enforce=enforce)
+                with cluster(args.downloads, home / "k3s", network) as k3s:
+                    failed += prove(k3s, vault, home, network)
     print(f"\n{'PROVED' if not failed else f'{failed} FAILED'}")
     return 1 if failed else 0
 
 
-def prove(k3s: K3s, vault: PrivateVault, folder: Path, *, enforce: bool) -> int:
+def prove(k3s: K3s, vault: PrivateVault, folder: Path, network: Network) -> int:
     proof = Proof(k3s, vault, folder)
     proof.gate.start()
     try:
         proof.install_webhook()
-        if not enforce:
+        if network == "nothing":
             not_enforced(proof, job, alive)
             return proof.failed
         ways_in(proof)
         while_running(proof)
         closed(proof, job)
+        if network == "calico":
+            calicos_own(proof, job)
         expiry(proof)
         without_asking(proof)
         evidence(proof, folder)
