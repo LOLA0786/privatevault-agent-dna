@@ -9,10 +9,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import socket
-import socketserver
-import threading
-from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -218,26 +215,3 @@ def _answers(canary: Canary) -> bool:
             return True
     except OSError:
         return False
-
-
-class _Close(socketserver.BaseRequestHandler):
-    def handle(self) -> None:
-        pass
-
-
-class _Listener(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-
-
-@contextmanager
-def canary_listener(host: str, port: int) -> Iterator[None]:
-    """Accepts and closes. Pods must be able to reach it when nothing stops them,
-    and never can when something does."""
-    with _Listener((host, port), _Close) as server:
-        worker = threading.Thread(target=server.serve_forever, daemon=True)
-        worker.start()
-        try:
-            yield
-        finally:
-            server.shutdown()

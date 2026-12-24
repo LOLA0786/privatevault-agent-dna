@@ -45,6 +45,8 @@ from agent_dna.workload.admission import EXTEND, LAUNCH, job_path, launch_path
 from tests.approval_world import ApproverWorld
 from tests.receiver._pki import Pki
 
+from .k3s import K3s
+
 ROOT = Path(__file__).resolve().parents[2]
 ORG = "lab.example"
 AGENT, OTHER = "research-agent", "other-agent"
@@ -84,8 +86,8 @@ def _wait_for(port: int, process: Any, log: Path) -> None:
 
 
 class PrivateVault:
-    def __init__(self, folder: Path) -> None:
-        self.folder = folder
+    def __init__(self, folder: Path, host: str = "127.0.0.1") -> None:
+        self.folder, self.host = folder, host
         folder.mkdir()
         self.port = free_port()
         self.approver = ApproverWorld(ORG, f"head-of-research@{ORG}")
@@ -138,7 +140,7 @@ class PrivateVault:
             "PV_AUTHORIZATION_TTL_SECONDS": str(PERMIT_SECONDS),
         }
         command = [sys.executable, "-m", "uvicorn", "api.server:app"]
-        command += ["--host", "127.0.0.1", "--port", str(self.port)]
+        command += ["--host", self.host, "--port", str(self.port)]
         with _running(command, f / "api.log", env) as process:
             _wait_for(self.port, process, f / "api.log")
             yield
@@ -261,9 +263,10 @@ class PrivateVault:
 
 
 class Alarms:
-    """Stands in for whatever wakes the operator up."""
+    """Stands in for whatever wakes the operator up. With a folder it is an https
+    address on this node, for a gate that runs inside the cluster."""
 
-    def __init__(self) -> None:
+    def __init__(self, node: str = "127.0.0.1", folder: Path | None = None) -> None:
         got: list[str] = []
 
         class Receiver(http.server.BaseHTTPRequestHandler):
@@ -276,10 +279,32 @@ class Alarms:
             def log_message(self, *_: Any) -> None:
                 pass
 
-        self.got = got
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+        self.got, self.ca = got, b""
+        server = http.server.ThreadingHTTPServer((node, 0), Receiver)
+        if folder:
+            pki = Pki(folder)
+            leaf = pki.leaf("alarms", server=True, ip=node)
+            self.ca = Path(pki.ca_cert).read_bytes()
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.minimum_version = ssl.TLSVersion.TLSv1_2
+            tls.load_cert_chain(leaf.cert, leaf.key)
+            server.socket = tls.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.url = f"http://127.0.0.1:{server.server_port}/alarm"
+        scheme = "https" if folder else "http"
+        self.url = f"{scheme}://{node}:{server.server_port}/alarm"
+
+
+def read_status(page: str, tls: ssl.SSLContext) -> tuple[int, list[str]]:
+    """The page that a monitor watches: its answer, and the gaps it names."""
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=tls)
+    )
+    try:
+        with opener.open(page, timeout=5) as answer:
+            status, body = answer.status, answer.read()
+    except urllib.error.HTTPError as exc:
+        status, body = exc.code, exc.read()
+    return status, [gap["reason"] for gap in json.loads(body)["gaps"]]
 
 
 class Gate:
@@ -287,6 +312,7 @@ class Gate:
 
     def __init__(
         self,
+        k3s: K3s,
         folder: Path,
         vault: PrivateVault,
         kubernetes: dict[str, Any],
@@ -296,7 +322,7 @@ class Gate:
         alarm: Alarms,
     ) -> None:
         folder.mkdir()
-        self.folder, self.port = folder, free_port()
+        self.k3s, self.folder, self.port = k3s, folder, free_port()
         self.data = folder / "data"
         self.data.mkdir()
         pki = Pki(folder / "pki")
@@ -350,20 +376,12 @@ class Gate:
         (folder / "webhook.yaml").write_text(yaml.safe_dump(self.webhook))
 
     def status(self) -> tuple[int, list[str]]:
-        """The page that a monitor watches."""
-        context = ssl.create_default_context(cadata=base64.b64decode(self.ca).decode())
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            urllib.request.HTTPSHandler(context=context),
-        )
-        try:
-            with opener.open(
-                f"https://127.0.0.1:{self.port}/enforcement", timeout=5
-            ) as answer:
-                status, body = answer.status, answer.read()
-        except urllib.error.HTTPError as exc:
-            status, body = exc.code, exc.read()
-        return status, [gap["reason"] for gap in json.loads(body)["gaps"]]
+        ca = base64.b64decode(self.ca).decode()
+        tls = ssl.create_default_context(cadata=ca)
+        return read_status(f"https://127.0.0.1:{self.port}/enforcement", tls)
+
+    def install_webhook(self) -> None:
+        self.k3s.ctl("apply", "-f", "-", stdin=self.webhook)
 
     def start(self) -> None:
         self._running = self.running()

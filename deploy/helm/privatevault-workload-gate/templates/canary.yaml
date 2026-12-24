@@ -1,0 +1,61 @@
+# An address that answers and that no governed Pod may reach. Its address is part of
+# every Job, so it is fixed. When it does not answer, nothing starts.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gate.name" . }}-canary
+  labels: {{- include "gate.labels" . | nindent 4 }}
+spec:
+  clusterIP: {{ .Values.network.canaryIP }}
+  selector:
+    {{- include "gate.selector" . | nindent 4 }}
+    app.kubernetes.io/component: canary
+  ports:
+    - {name: tcp, port: 8080, targetPort: 8080, protocol: TCP}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gate.name" . }}-canary
+  labels: {{- include "gate.labels" . | nindent 4 }}
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      {{- include "gate.selector" . | nindent 6 }}
+      app.kubernetes.io/component: canary
+  template:
+    metadata:
+      labels:
+        {{- include "gate.selector" . | nindent 8 }}
+        app.kubernetes.io/component: canary
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext: {{- include "gate.podSecurity" . | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "gate.selector" . | nindent 14 }}
+              app.kubernetes.io/component: canary
+      containers:
+        - name: canary
+          image: {{ include "gate.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [python, -m, agent_dna.workload.canary, "8080"]
+          readinessProbe:
+            tcpSocket: {port: 8080}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          securityContext: {{- include "gate.containerSecurity" . | nindent 12 }}

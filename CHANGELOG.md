@@ -5,6 +5,20 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### A Helm chart for the workload gate
+
+- `deploy/helm/privatevault-workload-gate` installs the gate from the PrivateVault
+  image. Values that would leave a hole do not render.
+  `tests/workload/test_chart.py::test_what_is_not_safe_does_not_render`,
+  `tests/workload/test_chart.py::test_the_cluster_and_the_gate_get_the_shipped_webhook`,
+  `tests/workload/test_chart.py::test_the_rights_are_the_shipped_ones`.
+- `tools/init_workload_gate.py` makes its keys and certificate.
+  `tests/workload/test_chart.py::test_the_tool_makes_what_the_chart_mounts`.
+- The workload proof also runs against a gate that this chart installed.
+- The canary can run on its own, and the alarm can go to a private authority.
+  `tests/workload/test_chart.py::test_the_canary_answers_until_it_is_stopped`,
+  `tests/workload/test_chart.py::test_the_alarm_can_go_to_a_private_authority`.
+
 ### The gate notices when it is no longer obeyed (ADR 0076)
 
 - A watch beside the program tries the network for as long as the program runs. The

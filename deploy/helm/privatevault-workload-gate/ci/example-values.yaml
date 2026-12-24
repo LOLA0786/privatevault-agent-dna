@@ -1,0 +1,22 @@
+# For rendering only: these keys and addresses belong to nobody.
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+secretName: pv-workload-gate-keys
+caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCg==
+governedNamespaces: [research, evals]
+agents:
+  - name: research-agent
+    users: ["system:serviceaccount:agents:research"]
+    budget: {period: "2027-01", core_seconds: 360000, gpu_seconds: 0}
+receiver:
+  id: cluster.example.com
+  destination: https://kubernetes.example.com
+privatevault:
+  revocationsUrl: https://privatevault.example.com/v1/revocations
+network:
+  guardImage: registry.example.com/busybox@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  canaryIP: 10.96.0.77
+  moreCanaries: [{ip: 10.96.0.1, port: 443}]
+  never: [10.96.0.0/12, 192.0.2.0/24]
+alarm:
+  url: https://alarms.example.com/privatevault

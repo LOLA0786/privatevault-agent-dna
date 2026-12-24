@@ -1,0 +1,95 @@
+{{- /* The cluster and the gate get the same text, so the gate can tell when they
+differ. tests/workload/test_chart.py holds it to deploy/workload-gate/webhook.yaml,
+where the rules are explained. */ -}}
+{{- define "gate.webhook" -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ include "gate.name" . }}
+webhooks:
+  - name: workload-gate.privatevault.io
+    clientConfig:
+      service:
+        name: {{ include "gate.name" . }}
+        namespace: {{ .Release.Namespace }}
+        path: /admit
+        port: 443
+      caBundle: {{ .Values.caBundle }}
+    admissionReviewVersions: ["v1"]
+    failurePolicy: Fail
+    matchPolicy: Equivalent
+    sideEffects: NoneOnDryRun
+    timeoutSeconds: 5
+    namespaceSelector:
+      matchLabels:
+        privatevault.io/governed: "true"
+    objectSelector: {}
+    matchConditions:
+      # Deleting a Job needs no permit. Deleting it and leaving its Pods does.
+      - name: not-a-plain-delete
+        expression: >-
+          request.operation != 'DELETE' ||
+          request.resource.resource != 'jobs' ||
+          (request.options != null &&
+          ((has(request.options.propagationPolicy) &&
+          request.options.propagationPolicy == 'Orphan') ||
+          (has(request.options.orphanDependents) &&
+          request.options.orphanDependents == true)))
+      # Kubernetes notes how its own Pods and Jobs end.
+      - name: not-upkeep-by-kubernetes
+        expression: >-
+          !(request.operation == 'UPDATE' &&
+          (request.resource.resource == 'pods' && !has(request.subResource) ||
+          request.resource.resource == 'jobs' && has(request.subResource) &&
+          request.subResource == 'status') &&
+          request.userInfo.username in [
+          'system:serviceaccount:kube-system:job-controller',
+          'system:serviceaccount:kube-system:generic-garbage-collector',
+          'system:serviceaccount:kube-system:namespace-controller',
+          'system:serviceaccount:kube-system:pod-garbage-collector',
+          'system:serviceaccount:kube-system:ttl-after-finished-controller'])
+    rules:
+      - apiGroups: ["batch"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["jobs", "jobs/status", "cronjobs"]
+        scope: Namespaced
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "CONNECT"]
+        resources:
+          - pods
+          - pods/ephemeralcontainers
+          - pods/resize
+          - pods/exec
+          - pods/attach
+          - pods/portforward
+          - pods/proxy
+          - services/proxy
+          - replicationcontrollers
+          - replicationcontrollers/scale
+        scope: Namespaced
+      - apiGroups: ["apps"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources:
+          - deployments
+          - deployments/scale
+          - replicasets
+          - replicasets/scale
+          - statefulsets
+          - statefulsets/scale
+          - daemonsets
+        scope: Namespaced
+      # Policies add up: one that allows undoes the one that denies.
+      - apiGroups:
+          - networking.k8s.io
+          - cilium.io
+          - crd.projectcalico.org
+          - projectcalico.org
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["networkpolicies", "ciliumnetworkpolicies"]
+        scope: Namespaced
+{{- end -}}
+{{ include "gate.webhook" . }}
