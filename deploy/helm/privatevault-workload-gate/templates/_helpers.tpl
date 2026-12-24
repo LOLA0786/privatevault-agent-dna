@@ -18,8 +18,18 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- if .Values.image.digest -}}
 {{- printf "%s@%s" .Values.image.repository .Values.image.digest -}}
 {{- else -}}
-{{- printf "%s:%s" .Values.image.repository .Values.image.tag -}}
+{{- printf "%s:%s" .Values.image.repository (default (printf "v%s" .Chart.AppVersion) .Values.image.tag) -}}
 {{- end -}}
+{{- end -}}
+
+{{/* Where any Pod of this chart may run. */}}
+{{- define "gate.nodes" -}}
+{{- with .Values.nodeSelector -}}
+nodeSelector: {{- toYaml . | nindent 2 }}
+{{ end -}}
+{{- with .Values.tolerations -}}
+tolerations: {{- toYaml . | nindent 2 }}
+{{ end -}}
 {{- end -}}
 
 {{- define "gate.podSecurity" -}}
@@ -40,9 +50,6 @@ capabilities: {drop: ["ALL"]}
 {{- define "gate.validate" -}}
 {{- if gt (len (include "gate.name" .)) 63 -}}
 {{- fail "the release name is too long" -}}
-{{- end -}}
-{{- if not (or .Values.image.digest .Values.image.tag) -}}
-{{- fail "set image.digest or image.tag: no release up to v0.5.0 has the workload gate" -}}
 {{- end -}}
 {{- range .Values.governedNamespaces -}}
 {{- if or (eq . $.Release.Namespace) (eq . "default") (hasPrefix "kube-" .) -}}

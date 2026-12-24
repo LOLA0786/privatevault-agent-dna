@@ -63,9 +63,13 @@ def free_port() -> int:
 
 
 @contextmanager
-def _running(command: list[str], log: Path, env: Mapping[str, str]) -> Iterator[Any]:
+def _running(
+    command: list[str], log: Path, env: Mapping[str, str], cwd: Path | None = None
+) -> Iterator[Any]:
     with log.open("ab") as out:
-        process = subprocess.Popen(command, stdout=out, stderr=out, env=dict(env))
+        process = subprocess.Popen(
+            command, stdout=out, stderr=out, env=dict(env), cwd=cwd
+        )
     try:
         yield process
     finally:
@@ -128,7 +132,10 @@ class PrivateVault:
         (self.folder / name).write_text(json.dumps(value), encoding="utf-8")
 
     @contextmanager
-    def running(self) -> Iterator[None]:
+    def running(
+        self, code: Path | None = None, settings: Mapping[str, str] | None = None
+    ) -> Iterator[None]:
+        """Serve, from the source tree ``code`` when one is given."""
         f = self.folder
         env = {k: v for k, v in os.environ.items() if not k.startswith("PV_")} | {
             "PV_DB_PATH": str(f / "pv.db"),
@@ -139,9 +146,12 @@ class PrivateVault:
             "PV_GRANTS_FILE": str(f / "grants.json"),
             "PV_AUTHORIZATION_TTL_SECONDS": str(PERMIT_SECONDS),
         }
+        env |= settings or {}
+        if code:
+            env["PYTHONPATH"] = str(code)
         command = [sys.executable, "-m", "uvicorn", "api.server:app"]
         command += ["--host", self.host, "--port", str(self.port)]
-        with _running(command, f / "api.log", env) as process:
+        with _running(command, f / "api.log", env, code) as process:
             _wait_for(self.port, process, f / "api.log")
             yield
 
@@ -170,6 +180,25 @@ class PrivateVault:
         extension: bool = False,
     ) -> tuple[int, str | None, str | None]:
         """Decide, and mint when allowed: (status, permit id, permit header)."""
+        status, request = self.decide(
+            parameters, agent=agent, approve=approve, extension=extension
+        )
+        if request is None:
+            return status, None, None
+        status, permit = self.mint(request)
+        if permit is None:
+            raise RuntimeError(f"/v1/authorize: {status}")
+        return 200, permit["execution_authorization_id"], encode_permit_header(permit)
+
+    def decide(
+        self,
+        parameters: dict[str, Any],
+        *,
+        agent: str = AGENT,
+        approve: bool = True,
+        extension: bool = False,
+    ) -> tuple[int, dict[str, Any] | None]:
+        """(status, the request for the permit when the answer was yes)."""
         namespace = parameters["namespace"]
         operation = f"POST {launch_path(namespace)}"
         if extension:
@@ -207,47 +236,47 @@ class PrivateVault:
             body["approval"] = approval
         status, decided = self._post("/v1/decide", agent, body)
         if status != 200:
-            return status, None, None
+            return status, None
         wire = serialize_parameters_wire(parameters, serialization=JSON)
         record, same = decided["record"], sha256_digest({"proof": "workload_gate"})
         del context["adapter"]
-        status, minted = self._post(
-            "/v1/authorize",
-            agent,
-            {
-                "request_id": request_id,
-                "agent_id": agent,
-                "organisation_id": ORG,
-                "decision_id": record["decision_id"],
-                "record_hash": record["record_hash"],
-                "action": action,
-                "dispatch": context
-                | {
-                    "wire_content_encoding": "identity",
-                    "tool_id": "kubernetes.jobs",
-                    "tool_schema_digest": same,
-                    "tool_artifact_digest": same,
-                    "credential_audience": RECEIVER,
-                    "idempotency_key_digest": same,
-                    "retry_policy_digest": same,
-                },
-                "expected_wire_bytes_digest": sha256_bytes_digest(wire),
-                "expected_wire_bytes_length": len(wire),
-                "expected_peer_identity_digest": same,
-                "decision_receipt_digest": "sha256:" + record["record_hash"],
-                "authority_receipt_digest": same,
-                "state_snapshot_digest": same,
-                "policy_bundle_digest": same,
-                "obligations_digest": same,
-                "approval_artifact_digest": approval_digest,
+        return 200, {
+            "request_id": request_id,
+            "agent_id": agent,
+            "organisation_id": ORG,
+            "decision_id": record["decision_id"],
+            "record_hash": record["record_hash"],
+            "action": action,
+            "dispatch": context
+            | {
+                "wire_content_encoding": "identity",
+                "tool_id": "kubernetes.jobs",
+                "tool_schema_digest": same,
+                "tool_artifact_digest": same,
+                "credential_audience": RECEIVER,
+                "idempotency_key_digest": same,
+                "retry_policy_digest": same,
             },
-        )
+            "expected_wire_bytes_digest": sha256_bytes_digest(wire),
+            "expected_wire_bytes_length": len(wire),
+            "expected_peer_identity_digest": same,
+            "decision_receipt_digest": "sha256:" + record["record_hash"],
+            "authority_receipt_digest": same,
+            "state_snapshot_digest": same,
+            "policy_bundle_digest": same,
+            "obligations_digest": same,
+            "approval_artifact_digest": approval_digest,
+        }
+
+    def mint(self, request: dict[str, Any]) -> tuple[int, dict[str, Any] | None]:
+        """(status, the permit). It must name the approval it was asked with."""
+        status, minted = self._post("/v1/authorize", request["agent_id"], request)
         if status != 200:
-            raise RuntimeError(f"/v1/authorize: {status} {minted}")
+            return status, None
         permit = minted["authorization"]
-        if permit["approval_artifact_digest"] != approval_digest:
+        if permit["approval_artifact_digest"] != request["approval_artifact_digest"]:
             raise RuntimeError("the permit does not name the approval")
-        return 200, permit["execution_authorization_id"], encode_permit_header(permit)
+        return 200, permit
 
     def suspend(self, kind: str, identifier: str) -> None:
         """What an operator does in the store. The gate learns of it from the

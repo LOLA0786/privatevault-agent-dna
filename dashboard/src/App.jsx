@@ -108,7 +108,7 @@ function App() {
 
       <section className="hero" id="overview">
         <div>
-          <p className="eyebrow">Decision security platform · v0.5.0</p>
+          <p className="eyebrow">Decision security platform · v0.6.0</p>
           <h1>Control the action.<br />Prove the decision.</h1>
           <p className="lede">
             Multi-agent dual-control on every decide with a shared execution id,

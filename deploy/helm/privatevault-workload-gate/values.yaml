@@ -4,8 +4,9 @@
 
 image:
   repository: ghcr.io/lola0786/privatevault-agent-dna
-  # One of the two. v0.5.0 and earlier do not have the gate in them.
   digest: ""   # sha256:<64 hex>. Takes precedence over tag.
+  # Defaults to the release tag of the chart's appVersion. v0.5.0 and earlier do
+  # not have the gate in them.
   tag: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
@@ -69,6 +70,7 @@ priorityClassName: ""
 resources:
   requests: {cpu: 100m, memory: 192Mi}
   limits: {memory: 512Mi}
-nodeSelector: {}
+# For all Pods of this chart. The released image runs on x86-64 only.
+nodeSelector: {kubernetes.io/arch: amd64}
 tolerations: []
-affinity: {}
+affinity: {}   # of the gate alone

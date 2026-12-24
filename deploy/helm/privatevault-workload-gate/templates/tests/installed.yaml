@@ -15,6 +15,7 @@ spec:
   imagePullSecrets: {{- toYaml . | nindent 4 }}
   {{- end }}
   securityContext: {{- include "gate.podSecurity" . | nindent 4 }}
+  {{- include "gate.nodes" . | trim | nindent 2 }}
   containers:
     - name: installed
       image: {{ include "gate.image" . | quote }}

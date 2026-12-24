@@ -3,7 +3,7 @@ name: privatevault-workload-gate
 description: Kubernetes asks PrivateVault before a Job starts, and the Job ends with its permit
 type: application
 version: 0.1.0
-appVersion: "0.5.0"
+appVersion: "0.6.0"
 kubeVersion: ">=1.30.0-0"
 home: https://privatevault.ai/
 sources:

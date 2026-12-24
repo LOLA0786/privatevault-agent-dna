@@ -25,5 +25,8 @@ A fourth, [`workload_gate/`](workload_gate/README.md), is about compute and not
 money. It runs on a real Kubernetes node, so it needs root and is started by
 itself.
 
+`python -m proof.upgrade` is about releases: it takes a ledger from the last release
+to this version and back.
+
 The attack-indexed threat model is `docs/THREAT-MODEL.md`; a one-day
 evaluation guide is `docs/EVALUATE.md`.

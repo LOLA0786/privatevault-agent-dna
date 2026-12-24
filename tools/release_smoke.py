@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run an installed PrivateVault release and check that it works.
 
-    python tools/release_smoke.py --version 0.5.0 --python /tmp/venv/bin/python
-    python tools/release_smoke.py --version 0.5.0 --image ghcr.io/...@sha256:...
+    python tools/release_smoke.py --version 0.6.0 --python /tmp/venv/bin/python
+    python tools/release_smoke.py --version 0.6.0 --image ghcr.io/...@sha256:...
 
 Standard library only. With ``--python`` the server runs from an empty
 directory with that interpreter, so the code under test is the installed
@@ -13,7 +13,8 @@ digest. Either way:
   2. it reports the expected version;
   3. it answers a decision, and the audit export verifies with the
      independent verifier next to this file;
-  4. the same export with one byte changed is refused.
+  4. the same export with one byte changed is refused;
+  5. it has the workload gate, and the gate finds what it imports.
 
 This is a smoke test of the packaging on a development profile. It does not
 test a production deployment.
@@ -199,6 +200,16 @@ def installed_version(python: str, folder: Path) -> str:
     return found
 
 
+def has_the_gate(command: list[str], folder: Path) -> bool:
+    done = subprocess.run(
+        [*command, "-m", "agent_dna.workload.server", "--help"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+    )
+    return done.returncode == 0 and "workload gate" in done.stdout
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", required=True)
@@ -216,14 +227,19 @@ def main() -> int:
                 print(f"FAIL installed {found}, expected {args.version}")
                 return 1
 
+            interpreter = [args.python, "-I"]
+
             def run(port: int, no_auth: bool, where: Path):
                 return installed(args.python, port, no_auth, where)
         else:
+            interpreter = ["docker", "run", "--rm", args.image, "python"]
 
             def run(port: int, no_auth: bool, where: Path):
                 return container(args.image, port, no_auth, where)
 
         problems = check(args.version, run, folder)
+        if not has_the_gate(interpreter, folder):
+            problems.append("the workload gate does not start")
     for problem in problems:
         print("FAIL", problem)
     if not problems:

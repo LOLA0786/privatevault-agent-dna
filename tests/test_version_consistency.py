@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 from api.server import app
+from proof.upgrade import LAST_RELEASE
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,7 +19,7 @@ def test_product_versions_match():
     package_version = tomllib.loads(_read("pyproject.toml"))["project"]["version"]
     lock = json.loads(_read("dashboard/package-lock.json"))
 
-    assert package_version == "0.5.0"
+    assert package_version == "0.6.0"
     found = {
         "api": app.version,
         "dashboard": json.loads(_read("dashboard/package.json"))["version"],
@@ -29,6 +30,8 @@ def test_product_versions_match():
         "docs/API-SURFACE.md": r"^Version (\S+)\. ",
         "dashboard/src/App.jsx": r"platform · v([\d.]+)<",
         "deploy/helm/privatevault/Chart.yaml": r'^appVersion: "(.+)"$',
+        "deploy/helm/privatevault-workload-gate/Chart.yaml": r'^appVersion: "(.+)"$',
+        "deploy/helm/privatevault-workload-gate/README.md": r"TAG=v(\S+)$",
         "deploy/partners/campfire-blackbox/partner-pack/API.yaml": r"^  version: (\S+)$",
         "uv.lock": r'name = "privatevault-agent-dna"\nversion = "(.+)"',
     }.items():
@@ -50,6 +53,14 @@ def test_the_version_has_release_notes_with_its_limits():
     ):
         assert limit in notes, limit
     assert f"\n## {version}" in _read("CHANGELOG.md")
+
+
+def test_the_upgrade_is_proved_from_the_release_before():
+    versions = [
+        tuple(map(int, path.stem[1:].split(".")))
+        for path in (ROOT / "docs/releases").glob("v*.md")
+    ]
+    assert LAST_RELEASE == "v{}.{}.{}".format(*sorted(versions)[-2])
 
 
 def test_the_chart_asks_for_the_tag_a_release_publishes():

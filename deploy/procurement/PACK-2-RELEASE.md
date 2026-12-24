@@ -50,7 +50,17 @@ The files were also downloaded again after publication. Their hashes matched, an
 
 The [tag workflow](../../.github/workflows/release.yml) refuses a commit without a passing master CI run and keeps the release a draft until the downloaded wheel and image have run. The [Dockerfile](../../Dockerfile) uses a digest-pinned base and hashed requirements for the default build. A custom image needs fresh evidence. The approval desk runs from a source checkout and is not in the wheel or the image.
 
-Changes merged after the v0.5.0 commit are listed under Unreleased in the [changelog](../../CHANGELOG.md). They belong to no release.
+## v0.6.0 · prepared, not published
+
+The source reads version `0.6.0`. That does not identify a published image. The [release notes](../../docs/releases/v0.6.0.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.6.0 artefact is approved for a buyer.
+
+| Evidence | Recorded value |
+|---|---|
+| Source commit and its passing master CI run | Pending |
+| Image digest, from `image-digest.txt` | Pending |
+| Wheel, source distribution and `SHA256SUMS` hashes | Pending |
+| Wheel inventory `sbom.cdx.json` and image inventory `sbom-image.spdx.json` | Pending |
+| Release job, including the `published` job that installed and ran the downloaded files | Pending |
 
 ## For each future tag
 

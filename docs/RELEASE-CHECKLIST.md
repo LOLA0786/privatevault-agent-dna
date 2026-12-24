@@ -9,7 +9,7 @@
    tag. The tagger email must be the listed one. Nobody else can do this step.
 
    ```bash
-   git fetch origin && git tag -s v0.5.0 -m v0.5.0 <commit> && git push origin v0.5.0
+   git fetch origin && git tag -s v0.6.0 -m v0.6.0 <commit> && git push origin v0.6.0
    ```
 4. The release workflow refuses a commit whose CI has not passed. It builds,
    signs and drafts the release, then installs and runs the downloaded files
@@ -64,6 +64,8 @@
 - [ ] `CHANGELOG.md`, API docs, threat model, and non-claims match shipped code.
 - [ ] Container starts as a non-root user and refuses unauthenticated startup by
       default.
+- [ ] `python -m proof.upgrade` starts from the last published release and proves
+      the upgrade and the way back on SQLite and PostgreSQL.
 - [ ] Upgrade, rollback, backup, and key-rotation steps are reviewed for the target
       deployment.
 - [ ] Release tag, source archive checksum, image digest and proof-of-run artifact are recorded.

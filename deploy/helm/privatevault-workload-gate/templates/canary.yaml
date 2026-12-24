@@ -39,6 +39,7 @@ spec:
       priorityClassName: {{ . }}
       {{- end }}
       securityContext: {{- include "gate.podSecurity" . | nindent 8 }}
+      {{- include "gate.nodes" . | trim | nindent 6 }}
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
