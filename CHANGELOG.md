@@ -5,6 +5,22 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Work ends on a node that is cut off (ADR 0075)
+
+- A Pod carries the approved maximum as a limit that its node applies by itself.
+  Before, a Job on a node without a connection ran until the node was back.
+  `tests/workload/test_cut_off_node.py::test_the_node_has_a_limit_of_its_own`,
+  `tests/workload/test_cut_off_node.py::test_a_job_without_that_limit_is_refused`.
+- An end is recorded when the node has confirmed it. Before, a Pod that was deleted
+  by force counted as stopped while its processes could still run.
+  `tests/workload/test_cut_off_node.py::test_a_pod_that_disappears_from_a_silent_node_is_not_called_stopped`,
+  `tests/workload/test_cut_off_node.py::test_a_phase_set_by_the_cluster_is_not_the_nodes_word`.
+- For a node that never comes back the record says that no node confirmed the end.
+  `tests/workload/test_cut_off_node.py::test_a_node_that_never_comes_back`.
+- The workload proof also runs on two nodes and cuts one off.
+- Clients must build Jobs with this version of `job_manifest`, and the gate needs
+  `deploy/workload-gate/rbac.yaml` again: it now reads node leases.
+
 ### The workload gate on Calico (ADR 0074)
 
 - The workload proof also runs on Calico, whose own policies come before those of

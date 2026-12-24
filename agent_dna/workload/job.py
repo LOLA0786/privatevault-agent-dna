@@ -199,6 +199,10 @@ def job_manifest(
         annotations[PERMIT_ANNOTATION] = permit
     small = {"cpu": "10m", "memory": "16Mi"}
     pod: dict[str, Any] = {
+        # The Job's own limit is applied by the cluster, which cannot reach a node
+        # that is cut off. This one is applied by the node. It cannot be raised
+        # later, so it is the approved maximum.
+        "activeDeadlineSeconds": p["max_runtime_seconds"],
         "automountServiceAccountToken": False,
         "containers": [_container("main", p["image"], list(p["command"]), amounts)],
         "dnsPolicy": "ClusterFirst",

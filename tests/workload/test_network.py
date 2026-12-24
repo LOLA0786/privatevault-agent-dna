@@ -404,7 +404,7 @@ def test_settings_that_cannot_isolate_do_not_start():
 
 def test_the_manifests_cover_the_network():
     folder = Path(__file__).parents[2] / "deploy/workload-gate"
-    gate, _ = yaml.safe_load_all((folder / "rbac.yaml").read_text())
+    gate, *_ = yaml.safe_load_all((folder / "rbac.yaml").read_text())
     (plugins,) = (
         r for r in gate["rules"] if "patch" in r["verbs"] and "get" not in r["verbs"]
     )

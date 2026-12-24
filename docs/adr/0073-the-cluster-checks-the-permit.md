@@ -48,3 +48,4 @@ Each of these is its own receiver, with its own place to check:
 - An extension that meets an edit conflict in Kubernetes uses its permit up, and
   needs another one. The work then ends at its old limit.
 - The network of a running Job is decided in ADR 0074.
+- What happens on a node that is cut off is decided in ADR 0075.

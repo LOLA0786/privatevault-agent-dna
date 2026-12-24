@@ -35,6 +35,7 @@ from .privatevault import (
     PrivateVault,
     free_port,
 )
+from .second_node import SecondNode
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFESTS = ROOT / "deploy/workload-gate"
@@ -100,7 +101,7 @@ class Proof:
                 {"ip": self.outside.node, "port": canary_port},
                 {"ip": self.outside.canary, "port": 8080},
             ],
-            "never": ["10.43.0.0/16", f"{self.outside.node}/32"],
+            "never": ["10.43.0.0/16", *(f"{ip}/32" for ip in self.outside.nodes)],
         }
         self.guard = NetworkRules.from_settings(network).guard
         self.gate = Gate(
@@ -114,7 +115,8 @@ class Proof:
         for file, who in (("rbac", GATE_USER), ("agent-rbac", user(LEAST))):
             manifests = (MANIFESTS / f"{file}.yaml").read_text()
             for document in yaml.safe_load_all(manifests):
-                document["metadata"]["namespace"] = "research"
+                if document["metadata"]["namespace"] == "GOVERNED_NAMESPACE":
+                    document["metadata"]["namespace"] = "research"
                 for subject in document.get("subjects", []):
                     subject["name"] = who
                 k3s.ctl("apply", "-f", "-", stdin=document)
@@ -173,11 +175,11 @@ class Proof:
     def manifest(self, p: dict[str, Any], permit: str | None = None) -> dict[str, Any]:
         return manifest(p, guard=self.guard, permit=permit)
 
-    def reasons(self) -> list[str]:
-        """Why workloads ended, from the gate's record."""
+    def ends(self) -> dict[str, str]:
+        """Which workloads ended and why, from the gate's record."""
         sql = "SELECT record FROM workload_records ORDER BY sequence"
         records = map(json.loads, _rows(self.gate.data / "workloads.db", sql))
-        return ["", *(r["reason"] for r in records if r["event"] == "STOPPED")]
+        return {r["name"]: r["reason"] for r in records if r["event"] == "STOPPED"}
 
     def approved(self, p: dict[str, Any], **ask: Any) -> tuple[str, str]:
         status, permit_id, permit = self.vault.ask(p, **ask)
@@ -562,6 +564,54 @@ def evidence(proof: Proof, folder: Path) -> None:
     )
 
 
+def cut_off(proof: Proof, node: SecondNode, folder: Path) -> None:
+    proof.title("The node that runs a Job is cut off from the cluster.")
+    proof.start(job("cut", deadline_seconds=30, max_runtime_seconds=80))
+    began = time.monotonic()
+    node.cut_off()
+    time.sleep(40)
+    proof.check(
+        "the cluster cannot stop it at its limit of 30 s",
+        alive("cut"),
+        "alive after 40 s: only the node could stop it",
+    )
+    which = ("pods", "-l", "batch.kubernetes.io/job-name=cut", "-n", "research")
+    proof.k3s.ctl("delete", *which, "--force", "--grace-period=0", ok=False)
+    time.sleep(3)
+    left = "cut-" in proof.k3s.ctl("get", *which)
+    proof.check(
+        "an administrator deletes its Pod by force, and it runs on",
+        not left and alive("cut"),
+        "the cluster lists no Pod, and the process is there",
+    )
+    proof.check(
+        "the record does not call it stopped",
+        "cut" not in proof.ends(),
+        "it waits for the node",
+    )
+    gone = proof.until(lambda: not alive("cut"), 60)
+    took = time.monotonic() - began
+    proof.check(
+        "the node stops it by itself at the approved maximum of 80 s",
+        gone is not None and "cut" not in proof.ends(),
+        "still alive" if gone is None else f"gone after {took:.0f} s, still cut off",
+    )
+    node.reconnect()
+    back = proof.until(lambda: "cut" in proof.ends(), 90)
+    proof.check(
+        "with the node back, its end is recorded",
+        back is not None,
+        f"{proof.ends().get('cut')}, {back or 0:.0f} s later",
+    )
+    code, text = audit(proof, folder)
+    told = [line for line in text.splitlines() if "after its permit expired" in line]
+    proof.check(
+        "and the auditor is told that it was there after its permit",
+        code == 1 and len(told) == 1,
+        told[0] if told else text,
+    )
+
+
 def audit(
     proof: Proof, folder: Path, *extra: str, fresh: bool = True
 ) -> tuple[int, str]:
@@ -604,7 +654,16 @@ def main() -> int:
         default="k3s",
         help="what enforces network policies",
     )
+    parser.add_argument(
+        "--nodes",
+        type=int,
+        choices=(1, 2),
+        default=1,
+        help="with 2, Jobs run on a second node, which is cut off at the end",
+    )
     args = parser.parse_args()
+    if args.nodes == 2 and args.network != "k3s":
+        parser.error("two nodes are set up for the k3s network only")
     download(args.downloads, args.network)
     failed = 0
     with tempfile.TemporaryDirectory(prefix="pv-workload-") as name:
@@ -614,11 +673,16 @@ def main() -> int:
             # First, while the machine has no policy rules from the other one.
             networks: dict[str, list[Network]]
             networks = {"k3s": ["nothing", "k3s"], "calico": ["calico"]}
+            if args.nodes == 2:
+                networks = {"k3s": ["k3s"]}
             for network in networks[args.network]:
                 print("\nStarting Kubernetes, about a minute", flush=True)
                 home = folder / f"cluster-{network}"
                 home.mkdir()
-                with cluster(args.downloads, home / "k3s", network) as k3s:
+                k3s_home = home / "k3s"
+                with cluster(
+                    args.downloads, k3s_home, network, nodes=args.nodes
+                ) as k3s:
                     failed += prove(k3s, vault, home, network)
     print(f"\n{'PROVED' if not failed else f'{failed} FAILED'}")
     return 1 if failed else 0
@@ -640,6 +704,8 @@ def prove(k3s: K3s, vault: PrivateVault, folder: Path, network: Network) -> int:
         expiry(proof)
         without_asking(proof)
         evidence(proof, folder)
+        if k3s.second:
+            cut_off(proof, k3s.second, folder)
         return proof.failed
     finally:
         proof.gate.stop()

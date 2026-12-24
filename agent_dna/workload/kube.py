@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import ssl
 import urllib.error
 import urllib.request
@@ -12,6 +13,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from agent_dna.workload.job import GRACE_SECONDS
+
+log = logging.getLogger("privatevault.workload")
 
 _DISCOVERY = "application/json;v=v2;g=apidiscovery.k8s.io;as=APIGroupDiscoveryList"
 
@@ -36,6 +39,8 @@ class Cluster(Protocol):
     def delete_job(self, namespace: str, name: str, uid: str) -> None: ...
 
     def delete_pod(self, namespace: str, name: str, uid: str) -> None: ...
+
+    def node_heard(self, node: str) -> str: ...
 
     def policies(self, namespace: str) -> list[dict[str, Any]]: ...
 
@@ -121,6 +126,19 @@ class KubeCluster:
         Pod from the list before anyone knows that its processes are gone."""
         path = f"/api/v1/namespaces/{namespace}/pods/{name}"
         self._delete(path, uid, gracePeriodSeconds=GRACE_SECONDS)
+
+    def node_heard(self, node: str) -> str:
+        """The node's last sign of life, or nothing when there is none to read."""
+        leases = "/apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases"
+        try:
+            lease = self._call("GET", f"{leases}/{node}")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 403:
+                log.warning("the gate has no right to read node leases")
+            if exc.code in (403, 404):
+                return ""
+            raise
+        return str(lease["spec"].get("renewTime") or "")
 
     @staticmethod
     def _policies(namespace: str) -> str:

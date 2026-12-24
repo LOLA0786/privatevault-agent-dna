@@ -31,6 +31,11 @@ log = logging.getLogger("privatevault.workload")
 # How long the cluster may take to create a Job after the gate admitted it.
 CREATE_WITHIN = timedelta(seconds=30)
 
+# A node stops a Pod by itself at the approved maximum, give or take this much.
+NODE_SLACK = timedelta(seconds=30)
+# Nodes give a sign of life every ten seconds.
+SILENT_AFTER = timedelta(seconds=25)
+
 COMPLETED = "COMPLETED"
 FAILED = "FAILED"
 DEADLINE = "RUNTIME_LIMIT"
@@ -72,6 +77,14 @@ def _guard_failed(pod: Mapping[str, Any]) -> bool:
     guards = pod.get("status", {}).get("initContainerStatuses") or []
     ends = [guard.get("state", {}).get("terminated") or {} for guard in guards]
     return any(end.get("reason") == "Error" for end in ends)
+
+
+def _stopped(pod: Mapping[str, Any]) -> bool:
+    """Has the node said that nothing of this Pod runs? The phase alone is not
+    enough: when a node is taken off, the cluster sets it without asking."""
+    main = pod.get("status", {}).get("containerStatuses") or []
+    ended = bool(main) and all("terminated" in c.get("state", {}) for c in main)
+    return not _alive(pod) and (ended or _guard_failed(pod))
 
 
 def _job_of(pod: Mapping[str, Any]) -> tuple[str | None, str | None]:
@@ -131,6 +144,7 @@ class Reaper:
         now: datetime,
     ) -> None:
         pods = [pod for pod in every_pod if _alive(pod)]
+        self._note_nodes(workload, every_pod, now)
         if workload["state"] in (PENDING, ADMITTED) and job is None and not pods:
             self._not_created(workload, now)
             return
@@ -160,10 +174,51 @@ class Reaper:
             self._delete_job(job)
         for pod in pods:
             self._delete_pod(pod)
-        if not pods and not running:
-            self.store.ended(
-                workload, workload["reason"], now, cluster_ended_at=_ended_at(job)
-            )
+        if pods or running or not self._nodes_agree(workload, now):
+            return
+        nodes = self.store.pods(workload["permit_id"])
+        at = _ended_at(job) or max((pod["lost_at"] or "" for pod in nodes), default="")
+        if any(pod["silent"] for pod in nodes):
+            at = None  # the cluster does not know what a silent node did
+        self.store.ended(workload, workload["reason"], now, cluster_ended_at=at or None)
+
+    def _note_nodes(
+        self, workload: dict[str, Any], every_pod: list[dict[str, Any]], now: datetime
+    ) -> None:
+        longest = timedelta(
+            seconds=workload["parameters"]["max_runtime_seconds"] + GRACE_SECONDS
+        )
+        for pod in every_pod:
+            uid, node = pod["metadata"]["uid"], pod.get("spec", {}).get("nodeName")
+            if node:
+                gone_by = now + longest + NODE_SLACK
+                self.store.pod_seen(workload, uid, node, gone_by)
+            if _stopped(pod):
+                self.store.pod_stopped(uid)
+
+    def _nodes_agree(self, workload: dict[str, Any], now: datetime) -> bool:
+        """A Pod can leave the list while its node is cut off and still runs it:
+        after a forced delete, or when the node was taken off. It counts as
+        stopped once its node has been heard from again, or has had to stop it
+        by itself."""
+        waiting, assumed = False, False
+        for pod in self.store.pods(workload["permit_id"]):
+            if pod["stopped"]:
+                continue
+            heard = self.cluster.node_heard(pod["node"])
+            if pod["heard"] is None:
+                silent = not heard or now - moment(heard) > SILENT_AFTER
+                self.store.pod_lost(pod["uid"], now, heard=heard, silent=silent)
+                waiting = True
+            elif heard and heard != pod["heard"]:
+                self.store.pod_stopped(pod["uid"])
+            elif now >= moment(pod["gone_by"]):
+                assumed = True
+            else:
+                waiting = True
+        if assumed and not waiting:
+            self.store.node_silent(workload, now)
+        return not waiting
 
     def _not_created(self, workload: dict[str, Any], now: datetime) -> None:
         since = moment(workload["created_at"])

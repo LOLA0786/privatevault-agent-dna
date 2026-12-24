@@ -34,10 +34,11 @@ PENDING, ADMITTED, RUNNING, STOPPING, ENDED = (
     "ENDED",
 )
 # Record events.
-STARTED, EXTENDED, STOPPED, STRAY_STOPPED, NETWORK_RESTORED = (
+STARTED, EXTENDED, STOPPED, NODE_SILENT, STRAY_STOPPED, NETWORK_RESTORED = (
     "STARTED",
     "EXTENDED",
     "STOPPED",
+    "NODE_SILENT",
     "STRAY_STOPPED",
     "NETWORK_RESTORED",
 )
@@ -62,6 +63,16 @@ CREATE TABLE IF NOT EXISTS workloads (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_workload_per_name
     ON workloads (namespace, name) WHERE state <> 'ENDED';
+CREATE TABLE IF NOT EXISTS workload_pods (
+    uid       TEXT PRIMARY KEY,
+    permit_id TEXT NOT NULL,
+    node      TEXT NOT NULL,
+    gone_by   TEXT NOT NULL,
+    stopped   INTEGER NOT NULL DEFAULT 0,
+    lost_at   TEXT,
+    heard     TEXT,
+    silent    INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS workload_records (
     sequence INTEGER PRIMARY KEY,
     digest   TEXT NOT NULL,
@@ -278,9 +289,54 @@ class WorkloadStore:
         that; ``cluster_ended_at`` is what the cluster says about it."""
         with self._lock:
             self._set(workload["permit_id"], state=ENDED, reason=reason)
+            self._db.execute(
+                "DELETE FROM workload_pods WHERE permit_id = ?",
+                (workload["permit_id"],),
+            )
             self._settle(workload["reservations"], "commit")
             about = dict(workload) | {"cluster_ended_at": cluster_ended_at}
             self._record(STOPPED, reason, about, now)
+
+    def node_silent(self, workload: Mapping[str, Any], now: datetime) -> None:
+        """What follows is an end that no node confirmed."""
+        self._record(NODE_SILENT, None, workload, now)
+
+    # ---------------------------------------------------------------- pods
+
+    def pod_seen(
+        self, workload: Mapping[str, Any], uid: str, node: str, gone_by: datetime
+    ) -> None:
+        """A node has this Pod. ``gone_by`` is when it will have stopped it even
+        if nobody can reach it."""
+        with self._lock:
+            self._db.execute(
+                "INSERT OR IGNORE INTO workload_pods (uid, permit_id, node, gone_by) "
+                "VALUES (?,?,?,?)",
+                (uid, workload["permit_id"], node, stamp(gone_by)),
+            )
+
+    def pods(self, permit_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM workload_pods WHERE permit_id = ?", (permit_id,)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def pod_stopped(self, uid: str) -> None:
+        with self._lock:
+            self._db.execute(
+                "UPDATE workload_pods SET stopped = 1 WHERE uid = ?", (uid,)
+            )
+
+    def pod_lost(self, uid: str, now: datetime, *, heard: str, silent: bool) -> None:
+        """It left the list and its node had not said that it stopped. ``heard``
+        is the node's last sign of life by then."""
+        with self._lock:
+            self._db.execute(
+                "UPDATE workload_pods SET lost_at = ?, heard = ?, silent = ? "
+                "WHERE uid = ?",
+                (stamp(now), heard, int(silent), uid),
+            )
 
     def _set(self, permit_id: str, **values: str) -> None:
         names = ", ".join(f"{name} = ?" for name in values)
