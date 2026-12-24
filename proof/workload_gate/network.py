@@ -403,8 +403,7 @@ def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
     time.sleep(10)
     before = outside.got("thief", "/quiet")
     proof.check("nothing left the Job", before == 0, f"the thief heard {before}")
-    hook = "validatingwebhookconfiguration/privatevault-workload-gate"
-    k3s.ctl("delete", hook)
+    k3s.ctl("delete", proof.hook)
     time.sleep(3)
     status, text = proof.call("POST", research, allow)
     began = time.monotonic()

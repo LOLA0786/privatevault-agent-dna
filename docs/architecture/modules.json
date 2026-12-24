@@ -3355,6 +3355,11 @@
    "top"
   ],
   [
+   "agent_dna.workload.installed",
+   "agent_dna.workload.enforcement",
+   "top"
+  ],
+  [
    "agent_dna.workload.kube",
    "agent_dna.workload.job",
    "top"
@@ -3432,6 +3437,11 @@
   [
    "agent_dna.workload.server",
    "agent_dna.workload.admission",
+   "top"
+  ],
+  [
+   "agent_dna.workload.server",
+   "agent_dna.workload.canary",
    "top"
   ],
   [
@@ -4910,6 +4920,11 @@
    "top"
   ],
   [
+   "tools.init_workload_gate",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
    "tools.kms_smoke",
    "agent_dna.key_custody",
    "top"
@@ -5103,7 +5118,7 @@
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 56,
+  "agent_dna.authority_v01": 57,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
@@ -5304,7 +5319,8 @@
   "agent_dna.wire_serialization_v01": 9,
   "agent_dna.witness": 5,
   "agent_dna.workload.admission": 1,
-  "agent_dna.workload.enforcement": 2,
+  "agent_dna.workload.canary": 1,
+  "agent_dna.workload.enforcement": 3,
   "agent_dna.workload.job": 4,
   "agent_dna.workload.kube": 4,
   "agent_dna.workload.network": 4,
@@ -5526,10 +5542,11 @@
   "agent_dna.witness": 4,
   "agent_dna.workload.admission": 8,
   "agent_dna.workload.enforcement": 3,
+  "agent_dna.workload.installed": 1,
   "agent_dna.workload.kube": 1,
   "agent_dna.workload.network": 3,
   "agent_dna.workload.reaper": 6,
-  "agent_dna.workload.server": 11,
+  "agent_dna.workload.server": 12,
   "agent_dna.workload.store": 3,
   "api.enterprise": 4,
   "api.server": 53,
@@ -5606,6 +5623,7 @@
   "tools.init_execution_signer": 1,
   "tools.init_platform_keys": 1,
   "tools.init_secure_profile": 6,
+  "tools.init_workload_gate": 1,
   "tools.kms_smoke": 1,
   "tools.latency_guard": 8,
   "tools.make_evidence_bundle": 2,
@@ -6616,9 +6634,17 @@
    "group": "agent_dna/workload",
    "path": "agent_dna/workload/admission.py"
   },
+  "agent_dna.workload.canary": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/canary.py"
+  },
   "agent_dna.workload.enforcement": {
    "group": "agent_dna/workload",
    "path": "agent_dna/workload/enforcement.py"
+  },
+  "agent_dna.workload.installed": {
+   "group": "agent_dna/workload",
+   "path": "agent_dna/workload/installed.py"
   },
   "agent_dna.workload.job": {
    "group": "agent_dna/workload",
@@ -7155,6 +7181,10 @@
   "tools.init_secure_profile": {
    "group": "tools",
    "path": "tools/init_secure_profile.py"
+  },
+  "tools.init_workload_gate": {
+   "group": "tools",
+   "path": "tools/init_workload_gate.py"
   },
   "tools.kms_smoke": {
    "group": "tools",

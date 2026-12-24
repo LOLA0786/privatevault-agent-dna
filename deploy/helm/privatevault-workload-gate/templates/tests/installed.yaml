@@ -1,0 +1,28 @@
+# helm test: is the gate asked, and can an ungoverned Pod reach every canary?
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "gate.name" . }}-installed
+  labels: {{- include "gate.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext: {{- include "gate.podSecurity" . | nindent 4 }}
+  containers:
+    - name: installed
+      image: {{ include "gate.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command: [python, -m, agent_dna.workload.installed, /etc/gate/settings.json, /etc/gate/webhook.yaml]
+      securityContext: {{- include "gate.containerSecurity" . | nindent 8 }}
+      volumeMounts:
+        - {name: config, mountPath: /etc/gate, readOnly: true}
+  volumes:
+    - name: config
+      configMap: {name: {{ include "gate.name" . }}}

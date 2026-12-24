@@ -92,12 +92,16 @@ uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network calico
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --nodes 2
+sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --chart gate.tar
 ```
 
 Each starts real Kubernetes, the real PrivateVault API and the gate, and
 takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md)).
 
 ## Install
+
+With Helm: [deploy/helm/privatevault-workload-gate](../deploy/helm/privatevault-workload-gate/README.md).
+By hand:
 
 1. Run `python -m agent_dna.workload.server settings.json` on a host that agents
    cannot administer and the API server can reach over TLS.
@@ -129,9 +133,9 @@ takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md
 | `kubernetes` | `server`, `ca_file`, and `token_file` or `cert_file` and `key_file` |
 | `identity` | The Kubernetes user name the gate runs as |
 | `network` | `guard_image`, pinned, with `sh` and `nc`; `canaries`, one to four `ip` and `port`; `never`, networks no permit opens: put the cluster's service range and its nodes here |
-| `canary_listen` | `host` and `port` of the canary that the gate runs itself |
+| `canary_listen` | `host` and `port` of a canary that the gate runs itself, or `null` |
 | `webhook_file` | The webhook as installed, with every field written out |
-| `alarm` | `url`, https, and `key_file` for its bearer token; or `null`, and nobody is told |
+| `alarm` | `url`, https, `key_file` for its bearer token, and `ca_file` if its authority is a private one; or `null`, and nobody is told |
 | `listen` | `host`, `port`, `cert_file`, `key_file` |
 | `interval_seconds` | How often the reaper looks |
 

@@ -14,7 +14,7 @@ import json
 import logging
 import threading
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -30,6 +30,7 @@ from agent_dna.receiver.gate import ReceiverGate
 from agent_dna.receiver.ledger import ReceiverLedger
 from agent_dna.revocation_list import RevocationListCache
 from agent_dna.workload.admission import WorkloadGate
+from agent_dna.workload.canary import canary_listener
 from agent_dna.workload.enforcement import (
     NOT_CHECKED,
     Alarm,
@@ -38,11 +39,7 @@ from agent_dna.workload.enforcement import (
     read_webhook,
 )
 from agent_dna.workload.kube import KubeCluster
-from agent_dna.workload.network import (
-    NetworkKeeper,
-    NetworkRules,
-    canary_listener,
-)
+from agent_dna.workload.network import NetworkKeeper, NetworkRules
 from agent_dna.workload.reaper import Reaper
 from agent_dna.workload.store import WorkloadStore
 
@@ -197,7 +194,9 @@ def main(argv: list[str] | None = None) -> int:
     service = Service(json.loads(args.settings.read_text(encoding="utf-8")))
     listen = service.settings["listen"]
     canary = service.settings["canary_listen"]
-    with canary_listener(canary["host"], canary["port"]), service.reaping():
+    # Null when the canaries run elsewhere, as they do in the Helm chart.
+    own = canary_listener(canary["host"], canary["port"]) if canary else nullcontext()
+    with own, service.reaping():
         uvicorn.run(
             service.app,
             host=listen["host"],

@@ -1,0 +1,11 @@
+{{- include "gate.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gate.name" . }}
+  labels: {{- include "gate.labels" . | nindent 4 }}
+data:
+  settings.json: |
+    {{- include "gate.settings" . | nindent 4 }}
+  webhook.yaml: |
+    {{- include "gate.webhook" . | nindent 4 }}

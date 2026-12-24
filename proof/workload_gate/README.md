@@ -8,13 +8,16 @@ uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network calico
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --nodes 2
+
+docker build -t privatevault-agent-dna:ci . && docker save privatevault-agent-dna:ci -o gate.tar
+sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --chart gate.tar
 ```
 
 It needs Linux on x86-64, root and about 250 MB from the k3s release on GitHub,
 or 1.4 GB with Calico, checked against pinned digests. Use a machine you can throw
 away: Kubernetes changes its network settings. Each run takes about five minutes
 and exits non-zero if any answer differs from the expected one. CI runs all
-three on every pull request.
+four on every pull request.
 
 | Step | What happens |
 |---|---|
@@ -41,6 +44,10 @@ not reach are on the first. At the end the second node is cut off while a Job ru
 on it. The cluster cannot stop the Job, and an administrator deletes its Pod by
 force. The process runs on, the record does not call it stopped, and the node ends
 it at the approved maximum. The verifier then reports that it outlived its permit.
+
+With `--chart` the gate runs inside the cluster, installed with Helm from its image as
+an operator would do it, and there is no step 1. It adds `--network calico` too. The
+same attempts follow. At the end the release is removed, and its records stay.
 
 What got out is read from the log of the server that plays the thief. A Pod that
 nobody governs makes the same attempts and gets through, so the addresses do

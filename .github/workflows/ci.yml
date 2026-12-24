@@ -137,6 +137,40 @@ jobs:
       - name: Prove it on two real nodes
         run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.prove --nodes 2
 
+  workload-gate-chart:
+    # deploy/helm/privatevault-workload-gate: rendered, checked against the
+    # Kubernetes schemas, then installed from the real image and attacked.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.16.4
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install locked development environment
+        run: uv sync --locked --extra dev
+      - name: The chart renders, and nothing unsafe does
+        env:
+          CHART: deploy/helm/privatevault-workload-gate
+          REQUIRE_HELM: "1"
+        run: |
+          set -euo pipefail
+          helm lint --strict "$CHART" -f "$CHART/ci/example-values.yaml"
+          helm template pv "$CHART" -n privatevault-gate -f "$CHART/ci/example-values.yaml" > /tmp/gate.yaml
+          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
+            | tar xz -C /tmp kubeconform
+          /tmp/kubeconform -strict -summary -kubernetes-version 1.31.0 /tmp/gate.yaml
+          uv run --no-sync python -m pytest -q tests/workload/test_chart.py
+      - name: Build the image
+        run: |
+          docker build -t privatevault-agent-dna:ci .
+          docker save privatevault-agent-dna:ci -o /tmp/gate.tar
+      - name: Install it on a real node and attack it
+        run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.prove --chart /tmp/gate.tar
+
   helm:
     # deploy/helm/privatevault: lint and render every CI values file, strict
     # Kubernetes schema validation, unsafe configurations refused at render

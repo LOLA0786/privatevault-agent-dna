@@ -35,7 +35,9 @@ IMAGE = (
     f"{_BUSYBOX}@sha256:"
     "21a5bc93624c80bf8022b7bfad82a3242fa380bb9869300fe5ab4326311ae0ff"
 )
-_OFF = "traefik,servicelb,metrics-server,local-storage,coredns"
+_OFF = "traefik,servicelb,metrics-server"
+_ADDONS = ("coredns", "local-path-provisioner")
+_ALSO_OFF = "local-storage,coredns"  # a gate inside the cluster needs these two
 
 # What enforces network policies: nothing, k3s itself (kube-router), or Calico.
 Network = Literal["nothing", "k3s", "calico"]
@@ -189,7 +191,12 @@ def _wait(done: Any, seconds: float, problem: str) -> None:
 
 @contextmanager
 def cluster(
-    downloads: Path, folder: Path, network: Network, *, nodes: int = 1
+    downloads: Path,
+    folder: Path,
+    network: Network,
+    *,
+    nodes: int = 1,
+    gate_image: Path | None = None,
 ) -> Iterator[K3s]:
     binary = downloads / "k3s"
     archives = [downloads / "k3s-airgap-images-amd64.tar.zst"]
@@ -197,9 +204,12 @@ def cluster(
     if network == "calico":
         archives += calico.images(downloads)
         extra = calico.containerd(folder)
+    if gate_image:
+        archives.append(gate_image.resolve())
     _link_images(folder / "data", archives)
     second = SecondNode(binary, folder, _plain_env()) if nodes == 2 else None
     flags = _FLAGS[network] + (second.server_flags if second else [])
+    flags += [] if gate_image else ["--disable", _ALSO_OFF]
     with second.wired() if second else nullcontext():
         first = partial(_process, binary, folder, flags)
         _configure_containerd(folder / "data", first, extra)
@@ -215,7 +225,7 @@ def cluster(
                 try:
                     yield k3s
                 finally:
-                    _empty(k3s, network)
+                    _empty(k3s, network, inside=gate_image is not None)
 
 
 def _link_images(data: Path, archives: list[Path]) -> None:
@@ -240,13 +250,19 @@ def _joined(k3s: K3s, second: SecondNode, archives: list[Path]) -> Iterator[None
         yield
 
 
-def _empty(k3s: K3s, network: Network) -> None:
+def _empty(k3s: K3s, network: Network, *, inside: bool) -> None:
     if k3s.second:
         k3s.second.reconnect()
     k3s.ctl("delete", "validatingwebhookconfigurations", "--all", ok=False)
     for namespace in ("research", "agents", "outside"):
         k3s.ctl("delete", "jobs,pods", "--all", "-n", namespace, ok=False)
+    if inside:
+        for namespace in ("privatevault-gate", "kube-system"):
+            which = ("deployments,pods", "--all", "-n", namespace)
+            if network != "calico" or namespace != "kube-system":
+                k3s.ctl("delete", *which, ok=False)
     if network == "calico":
+        k3s.ctl("delete", "deployment", *_ADDONS, "-n", "kube-system", ok=False)
         _stop_calico(k3s)
 
 

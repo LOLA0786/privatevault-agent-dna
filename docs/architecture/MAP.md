@@ -30,12 +30,12 @@ flowchart LR
   n21["agent_dna/security<br/>2 modules"]
   n22["agent_dna/store<br/>1 modules"]
   n23["agent_dna/validation<br/>5 modules"]
-  n24["agent_dna/workload<br/>9 modules"]
+  n24["agent_dna/workload<br/>11 modules"]
   n25["api<br/>2 modules"]
   n26["examples<br/>38 modules"]
   n27["experimental<br/>62 modules"]
   n28["rust/pv_runtime (PyO3)"]
-  n29["tools<br/>53 modules"]
+  n29["tools<br/>54 modules"]
   n0 -.->|1| n3
   n0 -->|5| n5
   n0 -->|1| n6
@@ -101,7 +101,7 @@ flowchart LR
   n26 -->|1| n27
   n27 -->|15| n0
   n27 -->|1| n6
-  n29 -->|68| n0
+  n29 -->|69| n0
   n29 -->|3| n5
   n29 -->|3| n15
   n29 -->|1| n17
@@ -118,13 +118,13 @@ flowchart LR
 |---|---:|
 | `agent_dna (core modules)` | 108 |
 | `experimental` | 62 |
-| `tools` | 53 |
+| `tools` | 54 |
 | `examples` | 38 |
 | `agent_dna/gateway` | 16 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/mcp_control` | 12 |
+| `agent_dna/workload` | 11 |
 | `agent_dna/connector` | 10 |
-| `agent_dna/workload` | 9 |
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
 | `agent_dna/receiver` | 8 |
@@ -150,7 +150,7 @@ flowchart LR
 
 | Module | Imported by | Imports |
 |---|---:|---:|
-| `agent_dna.authority_v01` | 56 | 1 |
+| `agent_dna.authority_v01` | 57 | 1 |
 | `agent_dna.decision` | 35 | 6 |
 | `agent_dna.trace` | 32 | 0 |
 | `agent_dna` | 31 | 21 |

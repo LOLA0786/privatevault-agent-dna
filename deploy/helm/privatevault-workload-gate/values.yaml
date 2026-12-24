@@ -1,0 +1,74 @@
+# The workload gate: see README.md in this directory for the order of steps.
+# Everything without a default has to be set, and a misspelt name is refused.
+# One release per cluster, and one Pod: the gate keeps its state in SQLite.
+
+image:
+  repository: ghcr.io/lola0786/privatevault-agent-dna
+  # One of the two. v0.5.0 and earlier do not have the gate in them.
+  digest: ""   # sha256:<64 hex>. Takes precedence over tag.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Written by tools/init_workload_gate.py. Pass its values.yaml with -f.
+secretName: ""
+caBundle: ""
+receiptKeyId: gate-01
+
+# Namespaces that only Jobs with a permit may use. They must exist and carry the
+# label privatevault.io/governed=true. The gate stops everything else in them.
+governedNamespaces: []
+
+# Who may launch, and how much. ``users`` are Kubernetes user names, such as
+# system:serviceaccount:agents:research. They get a role for Jobs in the governed
+# namespaces, and nothing else. Change ``period`` to begin a new budget.
+agents: []
+#  - name: research-agent
+#    users: ["system:serviceaccount:agents:research"]
+#    budget: {period: "2027-01", core_seconds: 360000, gpu_seconds: 0}
+
+# What permits must name to be good here.
+receiver:
+  id: ""            # cluster.example.com
+  destination: ""   # https://kubernetes.example.com
+
+privatevault:
+  revocationsUrl: ""   # https://privatevault.example.com/v1/revocations
+
+network:
+  # A small image with sh and nc, pinned: name@sha256:<64 hex>. It runs beside
+  # every Job and checks that the network is closed.
+  guardImage: ""
+  # A free address of the cluster's service range, for the chart's own canary.
+  canaryIP: ""
+  # More addresses that answer and that no Job may reach. The Kubernetes API is a
+  # good one: {ip: 10.96.0.1, port: 443}.
+  moreCanaries: []
+  # Networks no permit may open: the service range, the nodes, the control plane.
+  never: []
+
+# Where the gate says that it is no longer asked. Without a url, say so.
+alarm:
+  url: ""
+  nobodyIsTold: false
+  privateCA: false   # the Secret holds alarm-ca.pem
+
+persistence:
+  size: 1Gi
+  storageClass: ""
+  existingClaim: ""
+
+# The API server calls this port. Some clouds let it reach 443 and 10250 only.
+port: 8443
+intervalSeconds: 1
+
+serviceAccount:
+  annotations: {}
+podAnnotations: {}
+priorityClassName: ""
+resources:
+  requests: {cpu: 100m, memory: 192Mi}
+  limits: {memory: 512Mi}
+nodeSelector: {}
+tolerations: []
+affinity: {}

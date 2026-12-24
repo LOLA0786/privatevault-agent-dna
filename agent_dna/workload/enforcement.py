@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ssl
 import threading
 import urllib.request
 from collections.abc import Iterable, Mapping
@@ -119,11 +120,18 @@ class Enforcement:
 class Alarm:
     """Tells an address of the operator's when gaps appear and when they close."""
 
-    def __init__(self, enforcement: Enforcement, url: str, key_file: str) -> None:
+    def __init__(
+        self,
+        enforcement: Enforcement,
+        url: str,
+        key_file: str,
+        ca_file: str | None = None,
+    ) -> None:
         parts = urlsplit(url)
         if parts.scheme != "https" and parts.hostname != "127.0.0.1":
             raise ValueError("the alarm goes to https, or to this host")
         self.enforcement, self.url, self.key_file = enforcement, url, key_file
+        self._tls = ssl.create_default_context(cafile=ca_file)
         self._told: tuple[Gap, ...] = ()
 
     def tick(self) -> None:
@@ -145,7 +153,9 @@ class Alarm:
                 "Authorization": f"Bearer {key}",
             },
         )
-        with urllib.request.urlopen(request, timeout=5):  # noqa: S310
+        with urllib.request.urlopen(  # noqa: S310 - checked above
+            request, timeout=5, context=self._tls
+        ):
             self._told = gaps
 
     def run(self, stop: threading.Event, seconds: float) -> None:

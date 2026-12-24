@@ -1,0 +1,19 @@
+The cluster now asks {{ include "gate.name" . }} before anything starts in:
+{{- range .Values.governedNamespaces }}
+  {{ . }}
+{{- end }}
+
+Each must carry the label. The gate stops everything in them that has no permit:
+{{- range .Values.governedNamespaces }}
+  kubectl label namespace {{ . }} privatevault.io/governed=true
+{{- end }}
+
+Then check that all is in place:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
+
+Have a monitor outside the cluster read https://<the gate>/enforcement. A gate that
+is down raises no alarm.
+{{- if .Values.alarm.nobodyIsTold }}
+
+WARNING: alarm.nobodyIsTold is set. Nobody hears when the cluster stops asking.
+{{- end }}

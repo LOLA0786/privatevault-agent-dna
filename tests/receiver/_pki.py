@@ -36,7 +36,14 @@ class Pki:
             "-keyout", str(self.ca_key), "-out", str(self.ca_cert),
         )  # fmt: skip
 
-    def leaf(self, name: str, *, server: bool = False, key: Path | None = None) -> Leaf:
+    def leaf(
+        self,
+        name: str,
+        *,
+        server: bool = False,
+        key: Path | None = None,
+        ip: str = "127.0.0.1",
+    ) -> Leaf:
         """Issue a leaf. ``key`` re-uses an existing key (same presenter)."""
         out = self.dir / f"{name}.pem"
         keyfile = key or self.dir / f"{name}.key"
@@ -53,7 +60,7 @@ class Pki:
         ext.write_text(
             "basicConstraints=critical,CA:FALSE\n"
             + (
-                "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"
+                f"subjectAltName=DNS:localhost,IP:{ip}\nextendedKeyUsage=serverAuth\n"
                 if server
                 else "extendedKeyUsage=clientAuth\n"
             )

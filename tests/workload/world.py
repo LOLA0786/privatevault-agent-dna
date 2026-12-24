@@ -45,13 +45,13 @@ from agent_dna.workload.admission import (
     job_path,
     launch_path,
 )
+from agent_dna.workload.canary import canary_listener
 from agent_dna.workload.enforcement import Enforcement, read_webhook
 from agent_dna.workload.job import GRACE_SECONDS, Canary, Guard, job_manifest
 from agent_dna.workload.kube import PluginPolicy
 from agent_dna.workload.network import (
     NetworkKeeper,
     NetworkRules,
-    canary_listener,
     deny_policy,
 )
 from agent_dna.workload.reaper import Reaper

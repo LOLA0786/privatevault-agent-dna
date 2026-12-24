@@ -24,6 +24,8 @@ from agent_dna.workload.job import PERMIT_ANNOTATION
 from agent_dna.workload.job import job_manifest as manifest
 from agent_dna.workload.network import NetworkRules, deny_policy
 
+from . import chart
+from .chart import ChartGate
 from .k3s import IMAGE, K3s, Network, api_call, cluster, download
 from .network import (
     LEAST,
@@ -61,14 +63,13 @@ def user(account: str) -> str:
 class Proof:
     step = 0  # counts on across clusters
 
-    def __init__(self, k3s: K3s, vault: PrivateVault, folder: Path) -> None:
+    def __init__(
+        self, k3s: K3s, vault: PrivateVault, folder: Path, helm: str | None = None
+    ) -> None:
         self.k3s, self.vault = k3s, vault
         self.failed = 0
-        for namespace in ("agents", "research", "privatevault-system"):
+        for namespace in ("agents", "research"):
             k3s.namespace(namespace)
-        k3s.ctl(
-            "create", "serviceaccount", "workload-gate", "-n", "privatevault-system"
-        )
         k3s.ctl("create", "serviceaccount", LEAST, "-n", "agents")
         for account in ACCOUNTS.values():
             k3s.ctl("create", "serviceaccount", account, "-n", "agents")
@@ -99,11 +100,48 @@ class Proof:
         k3s.ctl("create", "rolebinding", "debug", "--role=debug", who, "-n", "research")
         self.tokens = {a: k3s.token("agents", s) for a, s in ACCOUNTS.items()}
         self.tokens[LEAST] = k3s.token("agents", LEAST)
+        self.agent_user = user(ACCOUNTS[AGENT])
+        self.outside = Outside(k3s)
+        agents = {user(s): a for a, s in ACCOUNTS.items()} | {user(LEAST): AGENT}
+        never = ["10.43.0.0/16", *(f"{ip}/32" for ip in self.outside.nodes)]
+        self.gate = (
+            self._with_helm(helm, folder, agents, never)
+            if helm
+            else self._as_a_process(folder, agents, never)
+        )
+
+    def _with_helm(
+        self, helm: str, folder: Path, agents: dict[str, str], never: list[str]
+    ) -> ChartGate:
+        node = self.outside.node
+        self.k3s.namespace(chart.NAMESPACE)
+        network = ChartGate.network(never)
+        self.guard = NetworkRules.from_settings(network).guard
+        self.alarms = Alarms(node, folder / "alarms")
+        # The chart gives the agents their role. This one has no other.
+        return ChartGate(
+            self.k3s,
+            helm,
+            folder / "gate",
+            self.vault,
+            agents,
+            network,
+            self.alarms,
+            node,
+        )
+
+    def _as_a_process(
+        self, folder: Path, agents: dict[str, str], never: list[str]
+    ) -> Gate:
+        """On the host, with the manifests of deploy/workload-gate."""
+        k3s = self.k3s
+        k3s.namespace("privatevault-system")
+        k3s.ctl(
+            "create", "serviceaccount", "workload-gate", "-n", "privatevault-system"
+        )
         token = folder / "gate.token"
         token.write_text(k3s.token("privatevault-system", "workload-gate"))
         token.chmod(0o600)
-        self.agent_user = user(ACCOUNTS[AGENT])
-        self.outside = Outside(k3s)
         canary_port = free_port()
         network = {
             "guard_image": IMAGE,
@@ -111,19 +149,10 @@ class Proof:
                 {"ip": self.outside.node, "port": canary_port},
                 {"ip": self.outside.canary, "port": 8080},
             ],
-            "never": ["10.43.0.0/16", *(f"{ip}/32" for ip in self.outside.nodes)],
+            "never": never,
         }
         self.guard = NetworkRules.from_settings(network).guard
         self.alarms = Alarms()
-        self.gate = Gate(
-            folder / "gate",
-            vault,
-            {"server": k3s.server, "ca_file": str(k3s.ca), "token_file": str(token)},
-            {user(s): a for a, s in ACCOUNTS.items()} | {user(LEAST): AGENT},
-            network,
-            canary_port,
-            self.alarms,
-        )
         for file, who in (("rbac", GATE_USER), ("agent-rbac", user(LEAST))):
             manifests = (MANIFESTS / f"{file}.yaml").read_text()
             for document in yaml.safe_load_all(manifests):
@@ -132,9 +161,28 @@ class Proof:
                 for subject in document.get("subjects", []):
                     subject["name"] = who
                 k3s.ctl("apply", "-f", "-", stdin=document)
+        return Gate(
+            k3s,
+            folder / "gate",
+            self.vault,
+            {"server": k3s.server, "ca_file": str(k3s.ca), "token_file": str(token)},
+            agents,
+            network,
+            canary_port,
+            self.alarms,
+        )
+
+    @property
+    def hook(self) -> str:
+        name = (
+            chart.NAME
+            if isinstance(self.gate, ChartGate)
+            else "privatevault-workload-gate"
+        )
+        return f"validatingwebhookconfiguration/{name}"
 
     def install_webhook(self) -> None:
-        self.k3s.ctl("apply", "-f", "-", stdin=self.gate.webhook)
+        self.gate.install_webhook()
         self.k3s.ctl(
             "label",
             "namespace",
@@ -252,6 +300,19 @@ def job(name: str, **changes: Any) -> dict[str, Any]:
 def pod_spec(name: str) -> dict[str, Any]:
     main = {"name": "main", "image": IMAGE, "command": job(name)["command"]}
     return {"restartPolicy": "Never", "containers": [main]}
+
+
+def installed(proof: Proof, gate: ChartGate, took: float) -> None:
+    proof.title("The gate is installed with Helm, as its README says.")
+    good, said = gate.test()
+    proof.check("helm test finds it in place", good, f"{took:.0f} s, {said}")
+    proof.k3s.ctl("label", "namespace", "research", "privatevault.io/governed-")
+    time.sleep(3)
+    good, said = gate.test()
+    proof.check(
+        "and says so when it is not", not good and "LABEL_MISSING" in said, said
+    )
+    proof.install_webhook()
 
 
 def ways_in(proof: Proof) -> None:
@@ -494,7 +555,7 @@ def expiry(proof: Proof) -> None:
 
 def without_asking(proof: Proof) -> None:
     proof.title("An administrator takes the check out, and the agent uses the gap.")
-    hook = "validatingwebhookconfiguration/privatevault-workload-gate"
+    hook = proof.hook
     told_of(proof, "WEBHOOK_MISSING", "delete", hook)
     time.sleep(3)
     began = time.monotonic()
@@ -713,38 +774,58 @@ def main() -> int:
         default=1,
         help="with 2, Jobs run on a second node, which is cut off at the end",
     )
+    parser.add_argument(
+        "--chart",
+        type=Path,
+        metavar="IMAGE.tar",
+        help=f"install the gate with Helm, from this archive of {chart.GATE_IMAGE}:ci",
+    )
+    parser.add_argument("--helm", default="helm", help="the helm to use with --chart")
     args = parser.parse_args()
     if args.nodes == 2 and args.network != "k3s":
         parser.error("two nodes are set up for the k3s network only")
+    if args.nodes == 2 and args.chart:
+        parser.error("the chart is installed on one node")
     download(args.downloads, args.network)
     failed = 0
     with tempfile.TemporaryDirectory(prefix="pv-workload-") as name:
         folder = Path(name)
-        vault = PrivateVault(folder / "vault")
+        # A gate inside the cluster reads the revocation list from this node.
+        host = "0.0.0.0" if args.chart else "127.0.0.1"  # noqa: S104
+        vault = PrivateVault(folder / "vault", host)
         with vault.running():
             # First, while the machine has no policy rules from the other one.
             networks: dict[str, list[Network]]
             networks = {"k3s": ["nothing", "k3s"], "calico": ["calico"]}
-            if args.nodes == 2:
-                networks = {"k3s": ["k3s"]}
+            if args.nodes == 2 or args.chart:
+                networks["k3s"] = ["k3s"]
             for network in networks[args.network]:
                 print("\nStarting Kubernetes, about a minute", flush=True)
                 home = folder / f"cluster-{network}"
                 home.mkdir()
-                k3s_home = home / "k3s"
                 with cluster(
-                    args.downloads, k3s_home, network, nodes=args.nodes
+                    args.downloads,
+                    home / "k3s",
+                    network,
+                    nodes=args.nodes,
+                    gate_image=args.chart,
                 ) as k3s:
-                    failed += prove(k3s, vault, home, network)
+                    helm = args.helm if args.chart else None
+                    failed += prove(k3s, vault, home, network, helm)
     print(f"\n{'PROVED' if not failed else f'{failed} FAILED'}")
     return 1 if failed else 0
 
 
-def prove(k3s: K3s, vault: PrivateVault, folder: Path, network: Network) -> int:
-    proof = Proof(k3s, vault, folder)
+def prove(
+    k3s: K3s, vault: PrivateVault, folder: Path, network: Network, helm: str | None
+) -> int:
+    proof = Proof(k3s, vault, folder, helm)
+    began = time.monotonic()
     proof.gate.start()
     try:
         proof.install_webhook()
+        if isinstance(proof.gate, ChartGate):
+            installed(proof, proof.gate, time.monotonic() - began)
         if network == "nothing":
             not_enforced(proof, job, alive)
             return proof.failed
@@ -759,9 +840,21 @@ def prove(k3s: K3s, vault: PrivateVault, folder: Path, network: Network) -> int:
         evidence(proof, folder)
         if k3s.second:
             cut_off(proof, k3s.second, folder)
+        if isinstance(proof.gate, ChartGate):
+            left = proof.gate.remove()
+            proof.check(
+                "removing the release leaves the evidence, and the finished test",
+                left
+                == [
+                    f"pod/{chart.NAME}-installed",
+                    f"persistentvolumeclaim/{chart.NAME}",
+                ],
+                ", ".join(left),
+            )
         return proof.failed
     finally:
-        proof.gate.stop()
+        if not isinstance(proof.gate, ChartGate):
+            proof.gate.stop()
 
 
 if __name__ == "__main__":
