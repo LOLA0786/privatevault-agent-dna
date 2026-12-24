@@ -50,6 +50,11 @@ def test_the_installed_wheel_passes(tmp_path):
     assert wrong.returncode == 1 and "expected 0.0.1" in wrong.stdout
 
 
+def test_a_release_without_the_gate_is_noticed(tmp_path):
+    nothing_installed = [sys.executable, "-I", "-S"]
+    assert not release_smoke.has_the_gate(nothing_installed, tmp_path)
+
+
 def test_an_image_must_be_named_by_digest():
     done = _smoke("--version", VERSION, "--image", "ghcr.io/x/y:v1")
     assert done.returncode == 2 and "digest" in done.stderr

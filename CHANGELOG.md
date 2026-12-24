@@ -5,6 +5,24 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.6.0
+
+### Upgrading from v0.5.0 is proved, and so is the way back
+
+- `proof/upgrade.py` runs v0.5.0 from its tag, this version, and v0.5.0 again on
+  one ledger, on SQLite and PostgreSQL. On PostgreSQL both then serve at once.
+  CI runs it. `tests/test_version_consistency.py::test_the_upgrade_is_proved_from_the_release_before`.
+- Release metadata advanced to v0.6.0. A release is checked for the workload gate
+  before it becomes public.
+  `tests/test_release_smoke.py::test_a_release_without_the_gate_is_noticed`.
+- The gate's chart uses the image of its own release, and puts all its Pods on
+  x86-64 nodes, which that image is for. Before, `nodeSelector` and `tolerations`
+  did not reach the canary.
+  `tests/workload/test_chart.py::test_without_a_digest_it_is_the_image_of_the_same_release`,
+  `tests/workload/test_chart.py::test_there_is_one_gate_with_no_more_than_it_needs`.
+
 ### A Helm chart for the workload gate
 
 - `deploy/helm/privatevault-workload-gate` installs the gate from the PrivateVault

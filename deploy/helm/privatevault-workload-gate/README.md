@@ -12,12 +12,21 @@ bundle, and an API key of audit scope for its revocation list.
 
 ## 1. The image
 
-No release up to v0.5.0 has the gate in it. Build it from this repository and push it
-where your cluster can pull it:
+Releases have the gate from v0.6.0 on. Check who signed the image, and give the chart
+its digest:
 
 ```bash
-docker build -t REGISTRY/privatevault:gate . && docker push REGISTRY/privatevault:gate
+REPO=LOLA0786/privatevault-agent-dna TAG=v0.6.0
+gh release download "$TAG" --repo "$REPO" --pattern image-digest.txt
+cosign verify "$(cat image-digest.txt)" \
+  --certificate-identity "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The image is for x86-64 nodes, and the chart puts its Pods there. Use the chart and
+the image of the same version. For an image of your own, build it from the commit that
+the chart comes from and set `image.repository` and `image.tag`. If you build it for
+ARM, set `nodeSelector` too.
 
 ## 2. The keys
 
@@ -36,7 +45,7 @@ uv run python tools/init_workload_gate.py --out gate --namespace privatevault-ga
 so is a value that would leave a hole.
 
 ```yaml
-image: {repository: REGISTRY/privatevault, tag: gate}
+image: {digest: "sha256:..."}         # what image-digest.txt has after the @
 governedNamespaces: [agent-jobs]
 agents:
   - name: research-agent            # its name in PrivateVault

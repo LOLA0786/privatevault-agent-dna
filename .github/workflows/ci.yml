@@ -83,6 +83,13 @@ jobs:
           path: /tmp/proof-of-run.json
           if-no-files-found: error
 
+      - name: Upgrade from the last release, and back
+        run: |
+          last=$(uv run python -c "from proof.upgrade import LAST_RELEASE as r; print(r)")
+          git fetch --quiet --depth 1 origin tag "$last"
+          uv run python -m proof.upgrade
+          uv run python -m proof.upgrade "$TEST_DATABASE_URL"
+
       - name: Verify committed spec vectors
         # Assert the expected exit status and diagnostic for each fixture.
         run: uv run python -m pytest -q tests/test_spec_vectors.py

@@ -51,6 +51,7 @@ verified.
 | [AAT02-VECTORS.md](AAT02-VECTORS.md) | current | pv-delegation/2 as AAT -02 conformance vectors: coverage, the depth-counting difference, what is not covered |
 | [SECURITY.md](SECURITY.md) | current | Security model |
 | [THREAT-MODEL.md](THREAT-MODEL.md) | reference | Threats indexed by attack, with the test for each |
+| [releases/v0.6.0.md](releases/v0.6.0.md) | reference | Release notes for v0.6.0: the workload gate, upgrade steps and limits |
 | [releases/v0.5.0.md](releases/v0.5.0.md) | reference | Release notes for v0.5.0: changes, upgrade steps and limits |
 | [SECURITY-MIGRATION-v0.5.md](SECURITY-MIGRATION-v0.5.md) | reference | Migration notes for DRP 0.2 mintable decisions |
 | [PRODUCTION-HARDENING.md](PRODUCTION-HARDENING.md) | reference | Hardening capabilities, each marked shipped, scoped or not started |

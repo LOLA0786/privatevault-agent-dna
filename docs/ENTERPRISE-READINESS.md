@@ -35,7 +35,7 @@ corresponding buyer commitments.
 | SOC 2 / ISO 27001 | Not started (mapping only) | `docs/compliance/soc2/control_mapping.md` | organisational controls, auditor |
 | India: CERT-In / RBI | Partial (deployment-dependent) | self-hosted in the customer's environment (`Dockerfile`, `deploy/helm/privatevault/Chart.yaml`) | 180-day log retention in India and NTP sync are the operator's; no residency enforcement in shipped code (`docs/GLOBAL_DEPLOYMENT.md` is experimental) |
 | Observability | Partial | `agent_dna/observability/metrics.py`, `agent_dna/observability/logger.py`, `tests/test_metrics_endpoint.py` | no tracing, no alert rules |
-| Versioning / upgrade | Partial | `CHANGELOG.md`, `docs/SECURITY-MIGRATION-v0.5.md`, `docs/RELEASE-CHECKLIST.md` | no published support window or schema-migration tool |
+| Versioning / upgrade | Partial | `CHANGELOG.md`, `docs/SECURITY-MIGRATION-v0.5.md`, `docs/RELEASE-CHECKLIST.md`, `proof/upgrade.py` (v0.5.0 to this version and back, SQLite and PostgreSQL, in CI) | small ledgers only; no published support window or schema-migration tool |
 
 The full analysis, with effort and priority per row, is kept outside the
 repository with the review that produced it.

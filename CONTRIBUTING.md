@@ -32,6 +32,8 @@ uv run mypy agents proof demos
 uv run mypy --strict --follow-imports=skip agent_dna/security
 uv run python end_to_end_coding_agents_demo.py
 uv run python tools/prove.py -o /tmp/proof-of-run.json
+uv run python -m proof.upgrade
+uv run python -m proof.upgrade "$TEST_DATABASE_URL"
 uv run python -m pytest -q tests/test_spec_vectors.py
 uv run python tools/generate_test_vectors.py --out /tmp/ci_vecs
 uv run python tools/verify_records.py /tmp/ci_vecs/clean.jsonl

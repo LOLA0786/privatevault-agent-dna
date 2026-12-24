@@ -115,6 +115,22 @@ def test_the_rights_are_the_shipped_ones(rendered):
 
 
 @needs_helm
+def test_without_a_digest_it_is_the_image_of_the_same_release(tmp_path, rendered):
+    def images(values):
+        done = render(tmp_path, values)
+        assert done.returncode == 0, done.stderr
+        pods = [d for d in yaml.safe_load_all(done.stdout) if d and d["kind"] == "Pod"]
+        return {c["image"] for d in pods for c in d["spec"]["containers"]}
+
+    repository = "ghcr.io/lola0786/privatevault-agent-dna"
+    version = yaml.safe_load((CHART / "Chart.yaml").read_text())["appVersion"]
+    image = {"repository": repository, "digest": ""}
+    assert images(EXAMPLE | {"image": image}) == {f"{repository}:v{version}"}
+    own = images(EXAMPLE | {"image": image | {"tag": "own"}})
+    assert own == {f"{repository}:own"}
+
+
+@needs_helm
 def test_the_gate_can_read_its_settings(rendered):
     settings = json.loads(one(rendered, "ConfigMap")["data"]["settings.json"])
     assert set(settings) == SETTINGS
@@ -127,7 +143,11 @@ def test_the_gate_can_read_its_settings(rendered):
 
 
 @needs_helm
-def test_there_is_one_gate_with_no_more_than_it_needs(rendered):
+def test_there_is_one_gate_with_no_more_than_it_needs(tmp_path):
+    pool = {"tolerations": [{"key": "pool", "operator": "Exists"}]}
+    done = render(tmp_path, EXAMPLE | pool)
+    assert done.returncode == 0, done.stderr
+    rendered = [d for d in yaml.safe_load_all(done.stdout) if d]
     gate = one(rendered, "Deployment")["spec"]
     # Two would stop each other's Jobs, also for a moment during an upgrade.
     assert gate["replicas"] == 1 and gate["strategy"] == {"type": "Recreate"}
@@ -139,6 +159,9 @@ def test_there_is_one_gate_with_no_more_than_it_needs(rendered):
     pods += [d["spec"] for d in rendered if d["kind"] == "Pod"]
     assert len(pods) == 3
     for pod in pods:
+        # The released image has no other architecture.
+        assert pod["nodeSelector"] == {"kubernetes.io/arch": "amd64"}
+        assert pod["tolerations"] == [{"key": "pool", "operator": "Exists"}]
         assert pod["securityContext"]["runAsNonRoot"] is True
         for container in pod["containers"]:
             assert container["securityContext"] == {
@@ -151,7 +174,6 @@ def test_there_is_one_gate_with_no_more_than_it_needs(rendered):
 
 
 UNSAFE = {
-    "no image": ({"image": {"digest": ""}}, "no release up to v0.5.0"),
     "a digest that is none": ({"image": {"digest": "latest"}}, "digest"),
     "no keys": ({"secretName": ""}, "secretName"),
     "no authority": ({"caBundle": ""}, "caBundle"),
