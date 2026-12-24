@@ -15,7 +15,7 @@ from typing import Any
 
 from agent_dna.receiver.gate import ReceiverGate
 from agent_dna.revocation_list import RECEIVER_PERMIT_REVOKED
-from agent_dna.workload.job import GRACE_SECONDS
+from agent_dna.workload.job import GRACE_SECONDS, SAW_IT_OPEN, WATCH
 from agent_dna.workload.kube import Cluster
 from agent_dna.workload.network import NetworkKeeper
 from agent_dna.workload.store import (
@@ -45,8 +45,11 @@ DELETED = "DELETED"
 # Admitted, and no round of the reaper saw it. It may have failed to be created,
 # or have come and gone between two rounds, so it is charged like the others.
 NOT_SEEN = "NOT_SEEN"
-# The guard gave up: the cluster does not enforce network policies.
+# The guard found the network open before the program started, or the watch did
+# while it ran.
 NETWORK_OPEN = "NETWORK_OPEN"
+# The watch ended while the program ran, and did not say why.
+NETWORK_UNWATCHED = "NETWORK_UNWATCHED"
 
 
 def _alive(pod: Mapping[str, Any]) -> bool:
@@ -73,10 +76,31 @@ def _finished(job: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _beside(pod: Mapping[str, Any], name: str) -> list[Mapping[str, Any]]:
+    """How a container beside the program ended, now and before a restart."""
+    found = pod.get("status", {}).get("initContainerStatuses") or []
+    states = [
+        c.get(s) or {}
+        for c in found
+        for s in ("state", "lastState")
+        if c.get("name") == name
+    ]
+    return [state["terminated"] for state in states if state.get("terminated")]
+
+
 def _guard_failed(pod: Mapping[str, Any]) -> bool:
-    guards = pod.get("status", {}).get("initContainerStatuses") or []
-    ends = [guard.get("state", {}).get("terminated") or {} for guard in guards]
-    return any(end.get("reason") == "Error" for end in ends)
+    return any(end.get("exitCode") for end in _beside(pod, "network-guard"))
+
+
+def _network_end(pod: Mapping[str, Any]) -> str | None:
+    """Why this Pod has to stop because of its network, if it does."""
+    ends = _beside(pod, WATCH)
+    if _guard_failed(pod) or any(e.get("exitCode") == SAW_IT_OPEN for e in ends):
+        return NETWORK_OPEN
+    main = pod.get("status", {}).get("containerStatuses") or []
+    if ends and any("running" in c.get("state", {}) for c in main):
+        return NETWORK_UNWATCHED
+    return None
 
 
 def _stopped(pod: Mapping[str, Any]) -> bool:
@@ -114,6 +138,8 @@ class Reaper:
         self.network = network
         self.namespaces = tuple(namespaces)
         self._strays: dict[str, tuple[str, str, str]] = {}
+        # Per namespace: why its network could not be looked after last round.
+        self.trouble: dict[str, str] = {}
 
     def tick(self, now: datetime) -> None:
         # The cluster is read first and the store after it. The gate writes a
@@ -122,8 +148,10 @@ class Reaper:
         for namespace in self.namespaces:
             try:
                 self.network.tick(namespace, now)
+                self.trouble.pop(namespace, None)
             except Exception as exc:  # work is stopped all the same
                 log.warning("the network of %s: %s", namespace, exc)
+                self.trouble[namespace] = f"{type(exc).__name__}: {exc}"
             jobs = {j["metadata"]["uid"]: j for j in self.cluster.jobs(namespace)}
             every_pod = self.cluster.pods(namespace)
             pods = [pod for pod in every_pod if _alive(pod)]
@@ -154,11 +182,11 @@ class Reaper:
             self.store.started(workload, now)
             workload["state"] = RUNNING
         if workload["state"] == RUNNING:
-            reason = self._over(workload, job, now)
+            open_ = [end for pod in every_pod if (end := _network_end(pod))]
+            # What the watch saw counts also when the program has ended since.
+            reason = open_[0] if open_ else self._over(workload, job, now)
             if reason is None:
                 return
-            if reason == FAILED and any(_guard_failed(pod) for pod in every_pod):
-                reason = NETWORK_OPEN
             workload = self.store.stopping(workload, reason, now)
         self._stop(workload, job, pods, now)
 
@@ -169,10 +197,14 @@ class Reaper:
         pods: list[dict[str, Any]],
         now: datetime,
     ) -> None:
+        # With an open network every second counts, so the Pods come first.
+        hurry = workload["reason"] in (NETWORK_OPEN, NETWORK_UNWATCHED)
+        for pod in pods if hurry else ():
+            self._delete_pod(pod, grace=1)
         running = job is not None and _finished(job) is None
         if job is not None and running:
             self._delete_job(job)
-        for pod in pods:
+        for pod in () if hurry else pods:
             self._delete_pod(pod)
         if pods or running or not self._nodes_agree(workload, now):
             return
@@ -292,9 +324,11 @@ class Reaper:
                 metadata["namespace"], metadata["name"], metadata["uid"]
             )
 
-    def _delete_pod(self, pod: Mapping[str, Any]) -> None:
+    def _delete_pod(
+        self, pod: Mapping[str, Any], *, grace: int = GRACE_SECONDS
+    ) -> None:
         metadata = pod["metadata"]
         if not metadata.get("deletionTimestamp"):
             self.cluster.delete_pod(
-                metadata["namespace"], metadata["name"], metadata["uid"]
+                metadata["namespace"], metadata["name"], metadata["uid"], grace=grace
             )

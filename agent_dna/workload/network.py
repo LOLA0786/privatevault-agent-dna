@@ -157,6 +157,10 @@ class NetworkKeeper:
             return str(exc)
         if others:
             return f"network policy {others[0]} is not from this gate"
+        return self.silent_canary()
+
+    def silent_canary(self) -> str | None:
+        """Without a canary that answers, nobody can tell open from closed."""
         for canary in self.rules.guard.canaries:
             if not _answers(canary):
                 return f"canary {canary.ip}:{canary.port} does not answer"

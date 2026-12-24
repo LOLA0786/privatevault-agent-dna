@@ -57,8 +57,33 @@ denies everything, and one per Job that opens its approved addresses.
   lets the program start when none of them can be reached any more.
 - **A plugin that ignores policies is noticed**, if it connects a Pod at once. The
   guard then never lets the program start, and the record says `NETWORK_OPEN`.
+- **A watch runs beside the program.** It goes on trying the canaries. A plugin can
+  fail, or be overruled on the node, while every policy looks as it should. When a
+  canary answers, the gate stops the Job, and the record says `NETWORK_OPEN`.
 - **Some addresses are never opened**, whatever a permit says: link-local, where
   clouds keep credentials, loopback, multicast, and the operator's own list.
+
+## When the check itself is taken away
+
+A cluster administrator can remove the webhook or the namespace's label. The gate
+cannot prevent that. It looks every round, and while something is not as installed
+it starts nothing, records the gap and says so in two ways:
+
+- **An alarm** to the address in `alarm`: a JSON `POST` with a `text` and the list of
+  `gaps`, sent until it arrives, and once more when all is well.
+- **A page**, `/enforcement`: 200 while all is in place, 503 and the gaps otherwise.
+  Have a monitor outside the cluster read it. A gate that is down raises no alarm,
+  so no answer is an alarm too. It is not a liveness probe.
+
+| Gap | Meaning |
+|---|---|
+| `WEBHOOK_MISSING`, `WEBHOOK_CHANGED` | The cluster does not ask the gate, or not as it was set up to |
+| `LABEL_MISSING` | A governed namespace has lost its label |
+| `CANARY_SILENT` | A canary does not answer, so nobody can tell an open network from a closed one |
+| `NETWORK_NOT_KEPT` | The gate could not read or write network policies |
+| `NOT_CHECKED` | Three looks in a row failed, or the gate has not looked lately |
+
+The verifier lists each gap with its start and length.
 
 ## Proof
 
@@ -77,10 +102,12 @@ takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md
 1. Run `python -m agent_dna.workload.server settings.json` on a host that agents
    cannot administer and the API server can reach over TLS.
 2. Give its identity `deploy/workload-gate/rbac.yaml`: it can see and stop work
-   and write network policies, read whether a node is in touch, and start nothing.
+   and write network policies, read whether a node is in touch and whether its own
+   webhook is in place, and start nothing.
 3. Label a namespace that only Jobs use: `privatevault.io/governed=true`. **The
    reaper stops everything in it that has no permit.**
-4. Apply `deploy/workload-gate/webhook.yaml` with the gate's address and CA.
+4. Apply `deploy/workload-gate/webhook.yaml` with the gate's address and CA. Give
+   the gate the same file as `webhook_file`.
 5. Give agents `deploy/workload-gate/agent-rbac.yaml`, in governed namespaces
    only.
 6. Look for cluster-wide policies, such as Calico's `GlobalNetworkPolicy`. Many
@@ -103,6 +130,8 @@ takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md
 | `identity` | The Kubernetes user name the gate runs as |
 | `network` | `guard_image`, pinned, with `sh` and `nc`; `canaries`, one to four `ip` and `port`; `never`, networks no permit opens: put the cluster's service range and its nodes here |
 | `canary_listen` | `host` and `port` of the canary that the gate runs itself |
+| `webhook_file` | The webhook as installed, with every field written out |
+| `alarm` | `url`, https, and `key_file` for its bearer token; or `null`, and nobody is told |
 | `listen` | `host`, `port`, `cert_file`, `key_file` |
 | `interval_seconds` | How often the reaper looks |
 
@@ -116,7 +145,8 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
   the status of its Pod. Reading does not pass the gate, so `agent-rbac.yaml` lets
   an agent read Jobs only. Whoever reads logs or Pods there can carry data out.
 - **Cluster-wide policies are the operator's.** The gate does not look at them. One
-  that allows can undo the deny, and the guard notices only if it opens a canary.
+  that allows can undo the deny, and guard and watch notice only if it opens a
+  canary.
 - **Single addresses only.** No names that change, no ranges, no UDP. Put a proxy
   with a fixed address in front of such a service. An address behind a Service
   must be the one the traffic ends at.
@@ -124,14 +154,19 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
   work yet.
 - **The network plugin does the blocking**, on the node. Someone who controls the
   node, or the plugin, can open it.
-- **The guard looks once, at the start.** It cannot tell a closed network from one
+- **The guard looks at the start.** It cannot tell a closed network from one
   that is not up yet. A plugin that connects Pods late and ignores policies would
   not be noticed.
+- **The watch needs seconds, and sees canaries only.** In the proof a Job was gone
+  5 to 7 seconds after its network opened, and up to 31 requests had left. An
+  opening that reaches no canary is not noticed. With the gate down, or the node
+  cut off, nobody acts on it.
 - **Not what the program does.** The image and the command are fixed. What the
   program computes is not seen.
 - **A cluster administrator beats it.** They can remove the webhook, the label or
   the gate. While the reaper still runs it stops what gets in through the gap,
-  seconds later. If both are gone, nothing does.
+  seconds later, and the gate raises an alarm. If the gate is gone too, only your
+  monitor can tell, and the record has nothing about that time.
 - **Only governed namespaces.** An agent with rights elsewhere can work there.
 - **Only the API server may reach the gate.** It does not authenticate its
   caller. Someone who can reach it and holds a permit could use the permit up.

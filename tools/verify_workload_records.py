@@ -15,6 +15,9 @@ It checks that
   see that, and the cluster itself says the work ended in time, it says so;
 - an end that no node confirmed is named as such.
 
+It lists the times in which enforcement was off, as the gate saw them. It cannot
+list those in which the gate itself was down.
+
 Work that ran with no permit and was stopped, and network policies that the gate
 put back, are counted and are not failures of the evidence. The end of a chain can
 be cut off without a trace: compare the last sequence and digest printed here with
@@ -62,6 +65,12 @@ FIELDS = {
     "cluster_ended_at",
     "record_key_id",
     "signature",
+}
+NOT_A_WORKLOAD = {
+    "STRAY_STOPPED",
+    "NETWORK_RESTORED",
+    "ENFORCEMENT_OFF",
+    "ENFORCEMENT_ON",
 }
 LAUNCH = re.compile(r"/apis/batch/v1/namespaces/[^/]+/jobs")
 EXTEND = re.compile(r"/apis/batch/v1/namespaces/[^/]+/jobs/[^/]+")
@@ -123,6 +132,22 @@ def verify_chain(records: list[dict], receiver_id: str, keys: dict) -> list[str]
     return failures
 
 
+def gaps(records: list[dict]) -> list[str]:
+    """When the cluster did not ask the gate, or the gate could not tell."""
+    lines, since = [], {}
+    for record in records:
+        key = (record["reason"], record["namespace"])
+        if record["event"] == "ENFORCEMENT_OFF":
+            since[key] = record["recorded_at"]
+        elif record["event"] == "ENFORCEMENT_ON" and key in since:
+            began, ended = since.pop(key), record["recorded_at"]
+            lasted = _seconds_after(began, ended)
+            lines.append(f"{' '.join(filter(None, key))}: {began}, for {lasted:.0f}s")
+    for key, began in since.items():
+        lines.append(f"{' '.join(filter(None, key))}: {began}, STILL OFF")
+    return lines
+
+
 def _seconds_after(expires: str, moment: str) -> float:
     after = datetime.fromisoformat(moment) - datetime.fromisoformat(expires)
     return after.total_seconds()
@@ -148,7 +173,7 @@ def compare(  # noqa: C901 - one pass over the records, then the launches
     by_uid: dict[str, dict] = {}
     for record in records:
         where = f"record {record['sequence']} ({record['event']})"
-        if record["event"] in ("STRAY_STOPPED", "NETWORK_RESTORED"):
+        if record["event"] in NOT_A_WORKLOAD:
             continue
         receipt = admitted.get(record["admission_receipt_digest"])
         if (
@@ -219,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {one['name'] or one['permit']}: {end}{extra}")
         if args.none_open and one["end"] is None:
             failures.append(f"{one['permit']} has no end")
+    for line in gaps(records):
+        print(f"  enforcement off, {line}")
     strays = sum(r["event"] == "STRAY_STOPPED" for r in records)
     restored = sum(r["event"] == "NETWORK_RESTORED" for r in records)
     refused = sum(r["outcome"] == "REFUSED" for r in receipts)

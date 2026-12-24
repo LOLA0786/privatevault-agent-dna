@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4823+ automated tests, run in CI on every commit
+- 4849+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1666,7 +1666,10 @@ Not claimed:
   approved address, or leaves in its log or its Pod's status, is not seen.
 - On a node that is cut off from the cluster, work can outlive its permit, up to
   the approved maximum. The evidence then reports it.
-- A cluster administrator can remove it.
+- A Job whose network opens while it runs is stopped within seconds, not at once,
+  and only if a canary can be reached.
+- A cluster administrator can remove it. It notices and raises an alarm, unless the
+  gate itself is removed.
 - It is tested on Kubernetes 1.33 with one gate, on two nodes of one machine, and
   without GPUs. It is not highly available.
 - The full list is in [WORKLOAD-GATE.md](WORKLOAD-GATE.md#limits).

@@ -24,9 +24,11 @@ three on every pull request.
 | 4 | The approved Job runs. The same permit again, more copies, more time, a shell, a debug container, leaving its Pod behind. All refused. |
 | 5 | A new approval extends it past its first limit. The operator revokes the permit, and the process is killed. |
 | 6 | A Job with one approved address tries the others from its first moment: another server over TCP and UDP, the Kubernetes API, the node. The agent tries to open the network, to connect in, and to redirect the approved address. With the role for agents, it cannot read what a Job leaves behind either. |
-| 7 | The gate is killed. Nothing new starts, the network stays closed, work can still be stopped, and the running Job is dead before its permit expires. |
-| 8 | An administrator removes the webhook. A policy that allows all and a Pod with no permit get in, and the reaper removes both. |
-| 9 | The evidence verifies offline, and an edited record does not. |
+| 7 | The firewall on the node is opened while a Job runs. Every policy is still in place. The Job is killed within seconds. |
+| 8 | The gate is killed. Nothing new starts, the network stays closed, work can still be stopped, and the running Job is dead before its permit expires. |
+| 9 | An administrator removes the webhook, and the operator gets an alarm. A policy that allows all and a Pod with no permit get in, and the reaper removes both. |
+| 10 | The webhook is weakened, then the label removed. Each raises an alarm, and an approved Job is refused meanwhile. |
+| 11 | The evidence verifies offline, and an edited record does not. |
 
 With Calico there is no step 1, and one more after the network step. The agent has
 the right to write Calico's own policies, which come before those of Kubernetes. It
@@ -47,5 +49,5 @@ ignores a polite stop on purpose.
 
 **Real:** Kubernetes, its processes, the API's decisions, permits and revocation
 list, the gate, the receipts. **Stand-ins:** the approver's key is held by the
-script, and the workload is a shell loop. Limits are in
+script, the script receives the alarms, and the workload is a shell loop. Limits are in
 [docs/WORKLOAD-GATE.md](../../docs/WORKLOAD-GATE.md#limits).

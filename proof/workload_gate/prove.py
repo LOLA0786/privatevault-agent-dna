@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -24,13 +25,22 @@ from agent_dna.workload.job import job_manifest as manifest
 from agent_dna.workload.network import NetworkRules, deny_policy
 
 from .k3s import IMAGE, K3s, Network, api_call, cluster, download
-from .network import LEAST, POLICIES, Outside, calicos_own, closed, not_enforced
+from .network import (
+    LEAST,
+    POLICIES,
+    Outside,
+    calicos_own,
+    closed,
+    not_enforced,
+    opened_on_the_node,
+)
 from .privatevault import (
     AGENT,
     GATE_USER,
     OTHER,
     PERMIT_SECONDS,
     RECEIVER,
+    Alarms,
     Gate,
     PrivateVault,
     free_port,
@@ -104,6 +114,7 @@ class Proof:
             "never": ["10.43.0.0/16", *(f"{ip}/32" for ip in self.outside.nodes)],
         }
         self.guard = NetworkRules.from_settings(network).guard
+        self.alarms = Alarms()
         self.gate = Gate(
             folder / "gate",
             vault,
@@ -111,23 +122,19 @@ class Proof:
             {user(s): a for a, s in ACCOUNTS.items()} | {user(LEAST): AGENT},
             network,
             canary_port,
+            self.alarms,
         )
         for file, who in (("rbac", GATE_USER), ("agent-rbac", user(LEAST))):
             manifests = (MANIFESTS / f"{file}.yaml").read_text()
             for document in yaml.safe_load_all(manifests):
-                if document["metadata"]["namespace"] == "GOVERNED_NAMESPACE":
+                if document["metadata"].get("namespace") == "GOVERNED_NAMESPACE":
                     document["metadata"]["namespace"] = "research"
                 for subject in document.get("subjects", []):
                     subject["name"] = who
                 k3s.ctl("apply", "-f", "-", stdin=document)
 
     def install_webhook(self) -> None:
-        hook = yaml.safe_load((MANIFESTS / "webhook.yaml").read_text())
-        hook["webhooks"][0]["clientConfig"] = {
-            "url": f"https://127.0.0.1:{self.gate.port}/admit",
-            "caBundle": self.gate.ca,
-        }
-        self.k3s.ctl("apply", "-f", "-", stdin=hook)
+        self.k3s.ctl("apply", "-f", "-", stdin=self.gate.webhook)
         self.k3s.ctl(
             "label",
             "namespace",
@@ -212,11 +219,16 @@ class Proof:
 
 
 def alive(name: str) -> bool:
-    """Is a process of this workload running on the node?"""
+    """Is a process of this workload running in a Pod on the node? The name also
+    shows in the command line of a shell that was asked to run this file."""
     found = subprocess.run(
-        ["pgrep", "-f", f"[p]v-marker-{name}-end"], capture_output=True
+        ["pgrep", "-f", f"[p]v-marker-{name}-end"], capture_output=True, text=True
     )
-    return found.returncode == 0
+    for pid in found.stdout.split():
+        with suppress(OSError):  # it ended meanwhile
+            if "kubepods" in Path(f"/proc/{pid}/cgroup").read_text():
+                return True
+    return False
 
 
 def job(name: str, **changes: Any) -> dict[str, Any]:
@@ -482,9 +494,8 @@ def expiry(proof: Proof) -> None:
 
 def without_asking(proof: Proof) -> None:
     proof.title("An administrator takes the check out, and the agent uses the gap.")
-    proof.k3s.ctl(
-        "delete", "validatingwebhookconfiguration", "privatevault-workload-gate"
-    )
+    hook = "validatingwebhookconfiguration/privatevault-workload-gate"
+    told_of(proof, "WEBHOOK_MISSING", "delete", hook)
     time.sleep(3)
     began = time.monotonic()
     helpful = deny_policy("research")
@@ -522,6 +533,47 @@ def without_asking(proof: Proof) -> None:
         f"gone after {took:.0f} s",
     )
     proof.install_webhook()
+    all_clear(proof)
+
+    proof.title("The check stays, and is made toothless.")
+    weak = '[{"op":"replace","path":"/webhooks/0/failurePolicy","value":"Ignore"}]'
+    told_of(proof, "WEBHOOK_CHANGED", "patch", hook, "--type=json", "-p", weak)
+    p = job("weakened")
+    proof.refused(
+        "an approved Job, while the cluster still asks",
+        proof.launch(p, proof.approved(p)[1]),
+        "WEBHOOK_CHANGED",
+    )
+    proof.install_webhook()
+    all_clear(proof)
+    label = ("label", "namespace", "research", "privatevault.io/governed-")
+    told_of(proof, "LABEL_MISSING", *label)
+    proof.install_webhook()
+    all_clear(proof)
+
+
+def told_of(proof: Proof, gap: str, *change: str) -> None:
+    """An administrator makes this change. Only what arrives after it counts."""
+    proof.alarms.got.clear()
+    proof.k3s.ctl(*change)
+    began = time.monotonic()
+    told = proof.until(lambda: any(gap in text for text in proof.alarms.got), 20)
+    status, gaps = proof.gate.status()
+    proof.check(
+        f"the operator is told: {gap}",
+        told is not None and status == 503 and gap in gaps,
+        f"alarm after {time.monotonic() - began:.1f} s, status page {status} {gaps}",
+    )
+
+
+def all_clear(proof: Proof) -> None:
+    over = proof.until(lambda: "on again" in "".join(proof.alarms.got[-1:]), 20)
+    status, gaps = proof.gate.status()
+    proof.check(
+        "and that it is over",
+        over is not None and (status, gaps) == (200, []),
+        f"{proof.alarms.got[-1:]}, status page {status}",
+    )
 
 
 def evidence(proof: Proof, folder: Path) -> None:
@@ -699,6 +751,7 @@ def prove(k3s: K3s, vault: PrivateVault, folder: Path, network: Network) -> int:
         ways_in(proof)
         while_running(proof)
         closed(proof, job)
+        opened_on_the_node(proof, job, alive)
         if network == "calico":
             calicos_own(proof, job)
         expiry(proof)

@@ -38,7 +38,13 @@ class Cluster(Protocol):
 
     def delete_job(self, namespace: str, name: str, uid: str) -> None: ...
 
-    def delete_pod(self, namespace: str, name: str, uid: str) -> None: ...
+    def delete_pod(
+        self, namespace: str, name: str, uid: str, *, grace: int = GRACE_SECONDS
+    ) -> None: ...
+
+    def webhook(self, name: str) -> dict[str, Any] | None: ...
+
+    def labels(self, namespace: str) -> dict[str, str]: ...
 
     def node_heard(self, node: str) -> str: ...
 
@@ -121,11 +127,26 @@ class KubeCluster:
         path = f"/apis/batch/v1/namespaces/{namespace}/jobs/{name}"
         self._delete(path, uid, propagationPolicy="Background")
 
-    def delete_pod(self, namespace: str, name: str, uid: str) -> None:
+    def delete_pod(
+        self, namespace: str, name: str, uid: str, *, grace: int = GRACE_SECONDS
+    ) -> None:
         """Ask the node to stop it. Never forced: a forced delete removes the
         Pod from the list before anyone knows that its processes are gone."""
         path = f"/api/v1/namespaces/{namespace}/pods/{name}"
-        self._delete(path, uid, gracePeriodSeconds=GRACE_SECONDS)
+        self._delete(path, uid, gracePeriodSeconds=grace)
+
+    def webhook(self, name: str) -> dict[str, Any] | None:
+        kind = "admissionregistration.k8s.io/v1/validatingwebhookconfigurations"
+        try:
+            return dict(self._call("GET", f"/apis/{kind}/{name}"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise
+
+    def labels(self, namespace: str) -> dict[str, str]:
+        found = self._call("GET", f"/api/v1/namespaces/{namespace}")
+        return dict(found["metadata"].get("labels") or {})
 
     def node_heard(self, node: str) -> str:
         """The node's last sign of life, or nothing when there is none to read."""
