@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,14 +34,10 @@ PENDING, ADMITTED, RUNNING, STOPPING, ENDED = (
     "ENDED",
 )
 # Record events.
-STARTED, EXTENDED, STOPPED, NODE_SILENT, STRAY_STOPPED, NETWORK_RESTORED = (
-    "STARTED",
-    "EXTENDED",
-    "STOPPED",
-    "NODE_SILENT",
-    "STRAY_STOPPED",
-    "NETWORK_RESTORED",
-)
+STARTED, EXTENDED, STOPPED = "STARTED", "EXTENDED", "STOPPED"
+NODE_SILENT, STRAY_STOPPED = "NODE_SILENT", "STRAY_STOPPED"
+NETWORK_RESTORED = "NETWORK_RESTORED"
+ENFORCEMENT_OFF, ENFORCEMENT_ON = "ENFORCEMENT_OFF", "ENFORCEMENT_ON"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS workloads (
@@ -72,6 +68,11 @@ CREATE TABLE IF NOT EXISTS workload_pods (
     lost_at   TEXT,
     heard     TEXT,
     silent    INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS enforcement_gaps (
+    reason    TEXT NOT NULL,
+    namespace TEXT NOT NULL,
+    PRIMARY KEY (reason, namespace)
 );
 CREATE TABLE IF NOT EXISTS workload_records (
     sequence INTEGER PRIMARY KEY,
@@ -367,6 +368,30 @@ class WorkloadStore:
     ) -> None:
         about = {"namespace": namespace, "name": name}
         self._record(NETWORK_RESTORED, reason, about | {"job_uid": uid}, now)
+
+    def enforcement(self, gaps: Iterable[tuple[str, str]], now: datetime) -> None:
+        """Record what stopped or started to hold since the last call. ``gaps``
+        is all that does not hold now: a reason, and a namespace or nothing."""
+        current = set(gaps)
+        with self._lock:
+            rows = self._db.execute("SELECT reason, namespace FROM enforcement_gaps")
+            known = {(row["reason"], row["namespace"]) for row in rows.fetchall()}
+            for event, changed, sql in (
+                (
+                    ENFORCEMENT_OFF,
+                    current - known,
+                    "INSERT INTO enforcement_gaps VALUES (?,?)",
+                ),
+                (
+                    ENFORCEMENT_ON,
+                    known - current,
+                    "DELETE FROM enforcement_gaps WHERE reason = ? AND namespace = ?",
+                ),
+            ):
+                for reason, namespace in sorted(changed):
+                    self._db.execute(sql, (reason, namespace))
+                    about = {"namespace": namespace, "name": "", "job_uid": ""}
+                    self._record(event, reason, about, now)
 
     def _record(
         self, event: str, reason: str | None, about: Mapping[str, Any], now: datetime

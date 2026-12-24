@@ -26,6 +26,7 @@ from agent_dna.wire_serialization_v01 import (
     WIRE_SERIALIZATION_JSON_PARAMETERS_V01,
     serialize_parameters_wire,
 )
+from agent_dna.workload.enforcement import Enforcement
 from agent_dna.workload.job import (
     GRACE_SECONDS,
     PERMIT_ANNOTATION,
@@ -89,6 +90,7 @@ class WorkloadGate:
         gate: ReceiverGate,
         store: WorkloadStore,
         network: NetworkKeeper,
+        enforcement: Enforcement,
         *,
         identity: str,
         agents: Mapping[str, str],
@@ -96,7 +98,8 @@ class WorkloadGate:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.gate, self.store, self.clock = gate, store, clock
-        self.network, self.identity = network, identity
+        self.network, self.enforcement = network, enforcement
+        self.identity = identity
         self.agents, self.budgets = agents, budgets
         self._asked: ContextVar[_Asked | None] = ContextVar("asked", default=None)
         gate.local_checks = (*gate.local_checks, self._check)
@@ -308,7 +311,8 @@ class WorkloadGate:
             )
         if asked.capability == EXTEND:
             return None
-        shut = self.network.rules.refusal(p["egress"])
+        shut = self.enforcement.refusal(p["namespace"])
+        shut = shut or self.network.rules.refusal(p["egress"])
         shut = shut or self.network.problem(p["namespace"])
         if shut:
             return shut

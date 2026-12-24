@@ -8,8 +8,11 @@ an address that never answers would look closed to everyone.
 from __future__ import annotations
 
 import json
+import subprocess
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from agent_dna.workload.network import DENY, deny_policy
@@ -278,6 +281,65 @@ def _left_behind(proof: Proof, job: Callable[..., Any]) -> None:
         "that role reads the Job, and no Pod and no log",
         codes == [403] * 3 and status == 200 and "carried-out" not in text,
         f"{codes}, and the Job's status: {text}",
+    )
+
+
+@contextmanager
+def firewall_open(k3s: K3s) -> Iterator[None]:
+    """A rule above those of the network plugin, as another tool on the node or a
+    broken plugin can leave it. Plugins put theirs first again, so this does too."""
+    node = k3s.second.inside() if k3s.second else []
+
+    def iptables(*args: str) -> subprocess.CompletedProcess[str]:
+        command = [*node, "iptables", "--wait", *args]
+        return subprocess.run(command, capture_output=True, text=True)
+
+    stop = threading.Event()
+
+    def hold() -> None:
+        while not stop.wait(0.2):
+            if iptables("-S", "FORWARD", "1").stdout.strip() != "-A FORWARD -j ACCEPT":
+                iptables("-I", "FORWARD", "1", "-j", "ACCEPT")
+
+    holding = threading.Thread(target=hold, daemon=True)
+    holding.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        holding.join()
+        while iptables("-D", "FORWARD", "-j", "ACCEPT").returncode == 0:
+            pass
+
+
+def opened_on_the_node(proof: Proof, job: Callable[..., Any], alive: Any) -> None:
+    proof.title("A Job runs, and the firewall on its node is opened.")
+    k3s, outside = proof.k3s, proof.outside
+    ask = f"wget -qO- -T 1 http://{outside.thief}:8080/leaking >/dev/null 2>&1"
+    script = (
+        f"trap '' TERM; : pv-marker-leaking-end; while true; do {ask}; sleep 0.2; done"
+    )
+    proof.start(job("leaking", command=["sh", "-c", script]))
+    time.sleep(5)
+    before = outside.got("thief", "/leaking")
+    proof.check("nothing leaves it", before == 0, f"the thief heard {before}")
+    policies = k3s.ctl("get", "netpol", "-n", "research", "-o", "jsonpath={..spec}")
+    with firewall_open(k3s):
+        gone = proof.until(lambda: not alive("leaking"), 35)
+        heard = outside.got("thief", "/leaking")
+        same = k3s.ctl("get", "netpol", "-n", "research", "-o", "jsonpath={..spec}")
+        proof.check(
+            "it is killed within seconds, though every policy is still in place",
+            gone is not None and same == policies,
+            "still alive"
+            if gone is None
+            else f"gone after {gone:.1f} s; the thief heard {heard} until then",
+        )
+    ended = proof.until(lambda: "leaking" in proof.ends(), 20)
+    proof.check(
+        "the record says why",
+        ended is not None and proof.ends()["leaking"] == "NETWORK_OPEN",
+        str(proof.ends().get("leaking")),
     )
 
 

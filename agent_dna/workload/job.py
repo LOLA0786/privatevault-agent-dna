@@ -63,18 +63,25 @@ class Canary:
 
 @dataclass(frozen=True)
 class Guard:
-    """Runs before the program and lets it start once its network is closed.
+    """Two small containers beside the program.
 
-    A network plugin applies policies some time after a Pod starts, and some
-    plugins never do. In both cases the program would begin with an open network.
+    The guard runs before it and lets it start once its network is closed. A
+    network plugin applies policies some time after a Pod starts, and some plugins
+    never do. The watch runs as long as the program does. A plugin can fail or be
+    overruled on the node while every policy looks as it should.
     """
 
     image: str
     canaries: tuple[Canary, ...]
 
     def command(self) -> list[str]:
-        targets = [f"{canary.ip}:{canary.port}" for canary in self.canaries]
-        return ["sh", "-c", _GUARD_SCRIPT, "guard", *targets]
+        return ["sh", "-c", _GUARD_SCRIPT, "guard", *self._targets()]
+
+    def watch_command(self) -> list[str]:
+        return ["sh", "-c", _WATCH_SCRIPT, "watch", *self._targets()]
+
+    def _targets(self) -> list[str]:
+        return [f"{canary.ip}:{canary.port}" for canary in self.canaries]
 
 
 # Two rounds in a row with every canary shut, within 60 rounds.
@@ -90,6 +97,19 @@ while [ $round -lt 60 ]; do
   [ $shut = 2 ] && { echo "closed after $round rounds"; exit 0; }
 done
 echo "the network of this Pod is open: policies are not enforced"; exit 1
+"""
+
+WATCH, SAW_IT_OPEN = "network-watch", 3
+_WATCH_SCRIPT = f"""\
+trap 'exit 0' TERM
+while true; do
+  for target in "$@"; do
+    if nc -w 1 "${{target%:*}}" "${{target#*:}}" </dev/null >/dev/null 2>&1; then
+      echo "$target answers: the network of this Pod is open"; exit {SAW_IT_OPEN}
+    fi
+  done
+  sleep 1
+done
 """
 
 
@@ -208,7 +228,10 @@ def job_manifest(
         "dnsPolicy": "ClusterFirst",
         "enableServiceLinks": False,
         "initContainers": [
-            _container("network-guard", guard.image, guard.command(), small)
+            _container("network-guard", guard.image, guard.command(), small),
+            # Restarted for as long as the program runs, and no longer.
+            _container(WATCH, guard.image, guard.watch_command(), small)
+            | {"restartPolicy": "Always"},
         ],
         "restartPolicy": "Never",
         "schedulerName": "default-scheduler",

@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>19 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>70 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>71 modules"]
   L6["L6 Composition and entry points<br/>40 modules"]
   L2 -->|33| L1
   L3 -->|12| L1
@@ -152,13 +152,14 @@ flowchart BT
 | `agent_dna.swarm_guard` | Swarm cohort isolation, peer-message gating, and cohort kill-switch | nothing in the core | 2: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler` |
 | `agent_dna.witness` | A witness: an independent party that countersigns a log's checkpoints | `agent_dna.checkpoint`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 4: `agent_dna.checkpoint_exchange`, `agent_dna.enterprise.audit`, `agent_dna.publisher`, `api.server` |
 | `agent_dna.workload` | Workload authorisation: the cluster checks the permit, not the agent (ADR 0073) | nothing in the core | none |
-| `agent_dna.workload.admission` | The receiver inside the cluster's API server | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.wire_serialization_v01`, `agent_dna.workload.job`, `agent_dna.workload.network`, `agent_dna.workload.store` | 1: `agent_dna.workload.server` |
+| `agent_dna.workload.admission` | The receiver inside the cluster's API server | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.wire_serialization_v01`, `agent_dna.workload.enforcement`, `agent_dna.workload.job`, `agent_dna.workload.network`, `agent_dna.workload.store` | 1: `agent_dna.workload.server` |
+| `agent_dna.workload.enforcement` | Is the cluster still asking the gate? Looked at every round | `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.store` | 2: `agent_dna.workload.admission`, `agent_dna.workload.server` |
 | `agent_dna.workload.job` | A Kubernetes Job as signed parameters, and back | nothing in the core | 4: `agent_dna.workload.admission`, `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.reaper` |
-| `agent_dna.workload.kube` | The calls the gate makes to the Kubernetes API | `agent_dna.workload.job` | 3: `agent_dna.workload.network`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
-| `agent_dna.workload.network` | A governed namespace has no network, except what a permit names | `agent_dna.workload.job`, `agent_dna.workload.kube`, `agent_dna.workload.store` | 3: `agent_dna.workload.admission`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
+| `agent_dna.workload.kube` | The calls the gate makes to the Kubernetes API | `agent_dna.workload.job` | 4: `agent_dna.workload.enforcement`, `agent_dna.workload.network`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
+| `agent_dna.workload.network` | A governed namespace has no network, except what a permit names | `agent_dna.workload.job`, `agent_dna.workload.kube`, `agent_dna.workload.store` | 4: `agent_dna.workload.admission`, `agent_dna.workload.enforcement`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
 | `agent_dna.workload.reaper` | Stops work whose permission has ended, and work that never had any | `agent_dna.receiver.gate`, `agent_dna.revocation_list`, `agent_dna.workload.job`, `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.store` | 1: `agent_dna.workload.server` |
-| `agent_dna.workload.server` | Runs the workload gate beside the Kubernetes control plane | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.revocation_list`, `agent_dna.workload.admission`, `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.reaper`, `agent_dna.workload.store` | none |
-| `agent_dna.workload.store` | What was launched, until when, and a signed record of how it ended | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.multi_org_budget` | 4: `agent_dna.workload.admission`, `agent_dna.workload.network`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
+| `agent_dna.workload.server` | Runs the workload gate beside the Kubernetes control plane | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.revocation_list`, `agent_dna.workload.admission`, `agent_dna.workload.enforcement`, `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.reaper`, `agent_dna.workload.store` | none |
+| `agent_dna.workload.store` | What was launched, until when, and a signed record of how it ended | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.multi_org_budget` | 5: `agent_dna.workload.admission`, `agent_dna.workload.enforcement`, `agent_dna.workload.network`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
 
 ## L4: Decision engine: the precedence ladder and what it consults
 

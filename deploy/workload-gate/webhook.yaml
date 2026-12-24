@@ -6,7 +6,9 @@
 # can always be stopped and tidied up, also while the gate is down.
 #
 # Needs Kubernetes 1.30 or later (match conditions).
-# Only cluster administrators may change this object or the namespace label.
+# Only cluster administrators may change this object or the namespace label. The
+# gate gets this same file as its `webhook_file`, and notices a difference. So
+# every field is written out, also those that Kubernetes would fill in.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingWebhookConfiguration
 metadata:
@@ -24,6 +26,7 @@ webhooks:
     namespaceSelector:
       matchLabels:
         privatevault.io/governed: "true"
+    objectSelector: {}
     matchConditions:
       # Deleting a Job needs no permit. Deleting it and leaving its Pods does.
       - name: not-a-plain-delete

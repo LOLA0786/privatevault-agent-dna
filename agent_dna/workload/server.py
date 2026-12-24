@@ -15,13 +15,14 @@ import logging
 import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
 from agent_dna.authority_v01 import strict_json_loads
 from agent_dna.key_custody import signer_from_seed_file
@@ -29,6 +30,13 @@ from agent_dna.receiver.gate import ReceiverGate
 from agent_dna.receiver.ledger import ReceiverLedger
 from agent_dna.revocation_list import RevocationListCache
 from agent_dna.workload.admission import WorkloadGate
+from agent_dna.workload.enforcement import (
+    NOT_CHECKED,
+    Alarm,
+    Enforcement,
+    Gap,
+    read_webhook,
+)
 from agent_dna.workload.kube import KubeCluster
 from agent_dna.workload.network import (
     NetworkKeeper,
@@ -56,6 +64,8 @@ SETTINGS = frozenset(
         "identity",
         "network",
         "canary_listen",
+        "webhook_file",
+        "alarm",
         "listen",
         "interval_seconds",
     }
@@ -92,10 +102,21 @@ class Service:
         cluster = KubeCluster(**settings["kubernetes"])
         rules = NetworkRules.from_settings(settings["network"])
         network = NetworkKeeper(self.store, cluster, rules)
+        self.enforcement = Enforcement(
+            self.store,
+            cluster,
+            network,
+            webhook=read_webhook(settings["webhook_file"]),
+            namespaces=settings["namespaces"],
+        )
+        # Null says that nobody is told, so leaving it out is not a slip.
+        alarm = settings["alarm"]
+        self.alarm = Alarm(self.enforcement, **alarm) if alarm is not None else None
         self.admission = WorkloadGate(
             self.gate,
             self.store,
             network,
+            self.enforcement,
             identity=settings["identity"],
             agents=settings["agents"],
             budgets=settings["budgets"],
@@ -106,6 +127,7 @@ class Service:
         self.app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
         self.app.add_api_route("/admit", self._admit, methods=["POST"])
         self.app.add_api_route("/healthz", self._health, methods=["GET"])
+        self.app.add_api_route("/enforcement", self._enforcement, methods=["GET"])
         self._last_tick: datetime | None = None
 
     async def _admit(self, request: Request) -> dict[str, Any]:
@@ -118,6 +140,16 @@ class Service:
     def _health(self) -> dict[str, Any]:
         last = self._last_tick
         return {"last_reaper_run": None if last is None else last.isoformat()}
+
+    def _enforcement(self) -> JSONResponse:
+        """For a monitor outside the cluster: 200 only while all is in place."""
+        gaps = [vars(gap) for gap in self.enforcement.gaps]
+        patience = timedelta(seconds=max(15, 5 * self.settings["interval_seconds"]))
+        last = self._last_tick
+        if last is None or datetime.now(UTC) - last > patience:
+            late = "the gate has not looked at the cluster lately"
+            gaps.append(vars(Gap(NOT_CHECKED, "", late)))
+        return JSONResponse({"gaps": gaps}, status_code=503 if gaps else 200)
 
     def step(self) -> None:
         """One round: fetch the revocation list, then compare the cluster."""
@@ -132,6 +164,7 @@ class Service:
             self._last_tick = datetime.now(UTC)
         except Exception as exc:  # the next round tries again
             log.warning("reaper round failed: %s", exc)
+        self.enforcement.tick(datetime.now(UTC), self.reaper.trouble)
 
     @contextmanager
     def reaping(self) -> Iterator[None]:
@@ -144,6 +177,11 @@ class Service:
 
         worker = threading.Thread(target=loop, name="reaper", daemon=True)
         worker.start()
+        if self.alarm:  # on its own, so that a slow receiver holds nothing up
+            every = self.settings["interval_seconds"]
+            threading.Thread(
+                target=self.alarm.run, args=(stop, every), name="alarm", daemon=True
+            ).start()
         try:
             yield
         finally:

@@ -5,6 +5,22 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The gate notices when it is no longer obeyed (ADR 0076)
+
+- A watch beside the program tries the network for as long as the program runs. The
+  Job is stopped when its network opens, also when every policy is in place.
+  `tests/workload/test_enforcement.py::test_work_is_stopped_at_once_when_its_network_opens`,
+  `tests/workload/test_enforcement.py::test_work_without_a_watch_is_stopped`.
+- The gate notices when its webhook or a namespace's label is removed or changed.
+  It then admits nothing, records the gap and raises an alarm.
+  `tests/workload/test_enforcement.py::test_a_changed_webhook_is_noticed_and_stops_new_work`,
+  `tests/workload/test_enforcement.py::test_the_alarm_is_sent_until_it_arrives_and_then_once`.
+- `/enforcement` on the gate is a page for a monitor.
+  `tests/workload/test_enforcement.py::test_the_status_page_says_so`.
+- The gate has two new settings, `webhook_file` and `alarm`, and needs
+  `deploy/workload-gate/rbac.yaml` and `webhook.yaml` again. Clients must build Jobs
+  with this version of `job_manifest`.
+
 ### Work ends on a node that is cut off (ADR 0075)
 
 - A Pod carries the approved maximum as a limit that its node applies by itself.

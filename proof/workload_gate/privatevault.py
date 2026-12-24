@@ -7,12 +7,15 @@ signed approval from the pinned approver there is none.
 from __future__ import annotations
 
 import base64
+import http.server
 import json
 import os
 import signal
 import socket
+import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
 from nacl.signing import SigningKey
 
 from agent_dna.apikeys import generate_key
@@ -41,6 +45,7 @@ from agent_dna.workload.admission import EXTEND, LAUNCH, job_path, launch_path
 from tests.approval_world import ApproverWorld
 from tests.receiver._pki import Pki
 
+ROOT = Path(__file__).resolve().parents[2]
 ORG = "lab.example"
 AGENT, OTHER = "research-agent", "other-agent"
 RECEIVER, CLUSTER = "cluster.lab.example", "https://kubernetes.lab.example"
@@ -147,9 +152,9 @@ class PrivateVault:
                 "X-API-Key": self.keys[agent]["key"],
             },
         )
-        http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            with http.open(request, timeout=30) as answer:
+            with opener.open(request, timeout=30) as answer:
                 return answer.status, json.loads(answer.read())
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read())
@@ -255,6 +260,28 @@ class PrivateVault:
         )
 
 
+class Alarms:
+    """Stands in for whatever wakes the operator up."""
+
+    def __init__(self) -> None:
+        got: list[str] = []
+
+        class Receiver(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                size = int(self.headers["Content-Length"])
+                got.append(json.loads(self.rfile.read(size))["text"])
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *_: Any) -> None:
+                pass
+
+        self.got = got
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{server.server_port}/alarm"
+
+
 class Gate:
     """The workload gate as its own process, with its own key and files."""
 
@@ -266,6 +293,7 @@ class Gate:
         agents: Any,
         network: dict[str, Any],
         canary_port: int,
+        alarm: Alarms,
     ) -> None:
         folder.mkdir()
         self.folder, self.port = folder, free_port()
@@ -300,6 +328,8 @@ class Gate:
             "kubernetes": kubernetes,
             "identity": GATE_USER,
             "network": network,
+            "webhook_file": str(folder / "webhook.yaml"),
+            "alarm": {"url": alarm.url, "key_file": str(folder / "feed.key")},
             "canary_listen": {"host": "0.0.0.0", "port": canary_port},
             "listen": {
                 "host": "127.0.0.1",
@@ -310,6 +340,30 @@ class Gate:
             "interval_seconds": 1,
         }
         (folder / "settings.json").write_text(json.dumps(settings, indent=2))
+        # Both the cluster and the gate get this one, as an operator would do it.
+        shipped = ROOT / "deploy/workload-gate/webhook.yaml"
+        self.webhook = yaml.safe_load(shipped.read_text())
+        self.webhook["webhooks"][0]["clientConfig"] = {
+            "url": f"https://127.0.0.1:{self.port}/admit",
+            "caBundle": self.ca,
+        }
+        (folder / "webhook.yaml").write_text(yaml.safe_dump(self.webhook))
+
+    def status(self) -> tuple[int, list[str]]:
+        """The page that a monitor watches."""
+        context = ssl.create_default_context(cadata=base64.b64decode(self.ca).decode())
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPSHandler(context=context),
+        )
+        try:
+            with opener.open(
+                f"https://127.0.0.1:{self.port}/enforcement", timeout=5
+            ) as answer:
+                status, body = answer.status, answer.read()
+        except urllib.error.HTTPError as exc:
+            status, body = exc.code, exc.read()
+        return status, [gap["reason"] for gap in json.loads(body)["gaps"]]
 
     def start(self) -> None:
         self._running = self.running()

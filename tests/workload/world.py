@@ -45,7 +45,8 @@ from agent_dna.workload.admission import (
     job_path,
     launch_path,
 )
-from agent_dna.workload.job import Canary, Guard, job_manifest
+from agent_dna.workload.enforcement import Enforcement, read_webhook
+from agent_dna.workload.job import GRACE_SECONDS, Canary, Guard, job_manifest
 from agent_dna.workload.kube import PluginPolicy
 from agent_dna.workload.network import (
     NetworkKeeper,
@@ -82,6 +83,7 @@ def canary_port() -> int:
 GUARD = Guard(
     "registry.example/guard@sha256:" + "cd" * 32, (Canary("127.0.0.1", canary_port()),)
 )
+WEBHOOK = read_webhook(Path(__file__).parents[2] / "deploy/workload-gate/webhook.yaml")
 RULES = NetworkRules(GUARD, (ipaddress.IPv4Network("10.43.0.0/16"),))
 T0 = datetime(2026, 12, 23, 10, 0, 0, tzinfo=UTC)
 
@@ -120,6 +122,9 @@ class FakeCluster:
         self.plugin_list: list[PluginPolicy] = []
         # Each node's last sign of life. The test moves it on.
         self.heard: dict[str, str] = {}
+        self.hook: dict[str, Any] | None = copy.deepcopy(WEBHOOK)
+        self.namespace_labels = {"privatevault.io/governed": "true"}
+        self.graces: list[int] = []
 
     def jobs(self, namespace: str) -> list[dict[str, Any]]:
         return copy.deepcopy(list(self.job_list.values()))
@@ -130,7 +135,17 @@ class FakeCluster:
     def delete_job(self, namespace: str, name: str, uid: str) -> None:
         self.job_list.pop(uid, None)
 
-    def delete_pod(self, namespace: str, name: str, uid: str) -> None:
+    def webhook(self, name: str) -> dict[str, Any] | None:
+        assert name == WEBHOOK["metadata"]["name"]
+        return copy.deepcopy(self.hook)
+
+    def labels(self, namespace: str) -> dict[str, str]:
+        return dict(self.namespace_labels)
+
+    def delete_pod(
+        self, namespace: str, name: str, uid: str, *, grace: int = GRACE_SECONDS
+    ) -> None:
+        self.graces.append(grace)
         self.pod_list[uid]["metadata"]["deletionTimestamp"] = "now"
 
     def node_heard(self, node: str) -> str:
@@ -210,10 +225,19 @@ class Lab:
             key_id="gate-01",
         )
         self.network = NetworkKeeper(self.store, self.cluster, RULES)
+        self.enforcement = Enforcement(
+            self.store,
+            self.cluster,
+            self.network,
+            webhook=WEBHOOK,
+            namespaces=["research"],
+        )
+        self.enforcement.tick(self.now)
         self.admission = WorkloadGate(
             self.gate,
             self.store,
             self.network,
+            self.enforcement,
             identity=GATE,
             agents={USER: AGENT, OTHER_USER: OTHER},
             budgets={AGENT: self.budget},

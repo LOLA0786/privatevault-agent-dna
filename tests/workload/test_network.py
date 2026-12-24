@@ -352,7 +352,8 @@ def test_a_cluster_that_does_not_enforce_policies_shows_in_the_record(lab):
     }
     for pod in lab.cluster.pod_list.values():
         end = {"terminated": {"reason": "Error", "exitCode": 1}}
-        pod["status"] = {"phase": "Failed", "initContainerStatuses": [{"state": end}]}
+        guard = {"name": "network-guard", "state": end}
+        pod["status"] = {"phase": "Failed", "initContainerStatuses": [guard]}
     lab.reaper.tick(lab.now)
     assert lab.events()[-1] == ("STOPPED", "NETWORK_OPEN")
 

@@ -211,25 +211,25 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4823">
+<body data-pytest-collected="4849">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-24T05:50:27Z",
-  "generatorSeconds": 5.07,
+  "generatedAt": "2026-12-24T08:05:17Z",
+  "generatorSeconds": 5.4,
   "pytest": {
-    "collected": 4823,
+    "collected": 4849,
     "ok": true,
-    "lastLine": "4823 tests collected in 3.17s",
-    "collectSeconds": 3.17
+    "lastLine": "4849 tests collected in 3.40s",
+    "collectSeconds": 3.4
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3119,
-  "testFiles": 391,
-  "modules": 257,
-  "zeroImportModules": 57,
+  "astTestNames": 3136,
+  "testFiles": 392,
+  "modules": 258,
+  "zeroImportModules": 56,
   "spineCoverage": {
     "imported": 67,
     "total": 91,
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3935,
-    "files": 258,
+    "tests": 3961,
+    "files": 259,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -879,6 +879,11 @@ footer {
         "testFileImports": 7
       },
       {
+        "name": "agent_dna.workload.job",
+        "path": "agent_dna/workload/job.py",
+        "testFileImports": 7
+      },
+      {
         "name": "agent_dna.decision_store",
         "path": "agent_dna/decision_store.py",
         "testFileImports": 6
@@ -901,11 +906,6 @@ footer {
       {
         "name": "agent_dna.shell_guard",
         "path": "agent_dna/shell_guard.py",
-        "testFileImports": 6
-      },
-      {
-        "name": "agent_dna.workload.job",
-        "path": "agent_dna/workload/job.py",
         "testFileImports": 6
       },
       {
@@ -1239,6 +1239,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.workload.enforcement",
+        "path": "agent_dna/workload/enforcement.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.workload.network",
         "path": "agent_dna/workload/network.py",
         "testFileImports": 2
@@ -1439,6 +1444,11 @@ footer {
         "testFileImports": 1
       },
       {
+        "name": "agent_dna.workload.server",
+        "path": "agent_dna/workload/server.py",
+        "testFileImports": 1
+      },
+      {
         "name": "api.enterprise",
         "path": "api/enterprise.py",
         "testFileImports": 1
@@ -1602,15 +1612,10 @@ footer {
         "name": "agent_dna.workload",
         "path": "agent_dna/workload/__init__.py",
         "testFileImports": 0
-      },
-      {
-        "name": "agent_dna.workload.server",
-        "path": "agent_dna/workload/server.py",
-        "testFileImports": 0
       }
     ],
-    "moduleCount": 166,
-    "zeroImportCount": 33
+    "moduleCount": 167,
+    "zeroImportCount": 32
   },
   "loadBearing": [
     {
@@ -1794,6 +1799,11 @@ footer {
       "testFileImports": 7
     },
     {
+      "name": "agent_dna.workload.job",
+      "path": "agent_dna/workload/job.py",
+      "testFileImports": 7
+    },
+    {
       "name": "agent_dna.action_v01",
       "path": "agent_dna/action_v01.py",
       "testFileImports": 6
@@ -1841,11 +1851,6 @@ footer {
     {
       "name": "agent_dna.shell_guard",
       "path": "agent_dna/shell_guard.py",
-      "testFileImports": 6
-    },
-    {
-      "name": "agent_dna.workload.job",
-      "path": "agent_dna/workload/job.py",
       "testFileImports": 6
     },
     {
@@ -2294,6 +2299,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.workload.enforcement",
+      "path": "agent_dna/workload/enforcement.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.workload.network",
       "path": "agent_dna/workload/network.py",
       "testFileImports": 2
@@ -2609,6 +2619,11 @@ footer {
       "testFileImports": 1
     },
     {
+      "name": "agent_dna.workload.server",
+      "path": "agent_dna/workload/server.py",
+      "testFileImports": 1
+    },
+    {
       "name": "api.enterprise",
       "path": "api/enterprise.py",
       "testFileImports": 1
@@ -2893,11 +2908,6 @@ footer {
     {
       "name": "agent_dna.workload",
       "path": "agent_dna/workload/__init__.py",
-      "testFileImports": 0
-    },
-    {
-      "name": "agent_dna.workload.server",
-      "path": "agent_dna/workload/server.py",
       "testFileImports": 0
     }
   ],
@@ -6204,6 +6214,7 @@ footer {
         "agent_dna.revocation_list",
         "agent_dna.wire_serialization_v01",
         "agent_dna.workload.admission",
+        "agent_dna.workload.enforcement",
         "agent_dna.workload.job",
         "agent_dna.workload.kube",
         "agent_dna.workload.network",
@@ -8400,13 +8411,30 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.workload.enforcement",
+        "agent_dna.workload.job",
+        "agent_dna.workload.server"
+      ],
+      "files": [
+        {
+          "path": "tests/workload/test_enforcement.py",
+          "doc": "The gate notices when a network opens under a running program, and when the",
+          "collected": 23,
+          "astNames": 17
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.workload.job"
       ],
       "files": [
         {
           "path": "tests/workload/test_job.py",
           "doc": "A permit covers one exact Job. Every other field in it is refused.",
-          "collected": 70,
+          "collected": 73,
           "astNames": 6
         }
       ]

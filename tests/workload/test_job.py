@@ -76,7 +76,7 @@ def _set(path: str, value):
         *parents, last = [part.replace("~", "/") for part in path.split("/")]
         for part in parents:
             job = job[int(part)] if isinstance(job, list) else job.setdefault(part, {})
-        job[last] = value
+        job[int(last) if isinstance(job, list) else last] = value
 
     return change
 
@@ -114,6 +114,11 @@ UNCOVERED = {
     "a number as text": _set("spec/parallelism", "2"),
     "no guard": _set(f"{POD}/initContainers", []),
     "a guard that does nothing": _set(f"{POD}/initContainers/0/command", ["true"]),
+    "no watch": _set(f"{POD}/initContainers/1", None),
+    "a watch that sees nothing": _set(f"{POD}/initContainers/1/command", ["true"]),
+    "a watch that ends for good": _set(
+        f"{POD}/initContainers/1/restartPolicy", "Never"
+    ),
     "another guard image": _set(f"{POD}/initContainers/0/image", "x"),
     "ping": _set(f"{POD}/securityContext/sysctls", []),
     "a name for an address": _set(
