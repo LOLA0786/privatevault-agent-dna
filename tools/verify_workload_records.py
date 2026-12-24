@@ -12,11 +12,13 @@ It checks that
 - every admitted launch has one end, or is listed as still open;
 - no workload was still there after its last permit expired, beyond the
   tolerance (the gate looks every few seconds). When the gate looked too late to
-  see that, and the cluster itself says the work ended in time, it says so.
+  see that, and the cluster itself says the work ended in time, it says so;
+- an end that no node confirmed is named as such.
 
 Work that ran with no permit and was stopped, and network policies that the gate
-put back, are counted and are not failures of the evidence. The end of a chain can be cut off without a trace: compare the
-last sequence and digest printed here with a copy that somebody else kept.
+put back, are counted and are not failures of the evidence. The end of a chain can
+be cut off without a trace: compare the last sequence and digest printed here with
+a copy that somebody else kept.
 
 Usage:
   verify_workload_records.py --receipts receipts.db --records workloads.db \\
@@ -121,6 +123,11 @@ def verify_chain(records: list[dict], receiver_id: str, keys: dict) -> list[str]
     return failures
 
 
+def _seconds_after(expires: str, moment: str) -> float:
+    after = datetime.fromisoformat(moment) - datetime.fromisoformat(expires)
+    return after.total_seconds()
+
+
 def compare(  # noqa: C901 - one pass over the records, then the launches
     receipts: list[dict], records: list[dict], tolerance: float
 ) -> tuple[list[str], list[dict]]:
@@ -167,23 +174,21 @@ def compare(  # noqa: C901 - one pass over the records, then the launches
         by_uid[record["job_uid"]] = workload
         workload["name"] = f"{record['namespace']}/{record['name']}"
         workload["expires"] = workload["expires"] or record["permit_expires_at"]
+        if record["event"] == "NODE_SILENT":
+            workload["note"] = "no node confirmed the end"
         if record["event"] != "STOPPED":
             continue
         if workload["end"] is not None:
             failures.append(f"{where}: this workload already ended")
         workload["end"] = record["reason"]
         workload["ended_at"] = record["recorded_at"]
-        late = (
-            datetime.fromisoformat(record["recorded_at"])
-            - datetime.fromisoformat(workload["expires"])
-        ).total_seconds()
+        late = _seconds_after(workload["expires"], record["recorded_at"])
         if late <= tolerance or record["reason"] == "NOT_SEEN":
             continue
         said = record["cluster_ended_at"]
-        if said and datetime.fromisoformat(said) <= datetime.fromisoformat(
-            workload["expires"]
-        ):
-            workload["note"] = f"in time by the cluster's word, seen {late:.0f}s later"
+        if said and _seconds_after(workload["expires"], said) <= tolerance:
+            word = f"in time by the cluster's word, seen {late:.0f}s later"
+            workload["note"] = workload.get("note") or word
             continue
         failures.append(f"{where}: still there {late:.1f}s after its permit expired")
     return failures, list(workloads.values())

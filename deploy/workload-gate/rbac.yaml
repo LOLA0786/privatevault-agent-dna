@@ -1,4 +1,4 @@
-# What the gate itself may do in one governed namespace: see and stop work, and
+# What the gate itself may do. In one governed namespace: see and stop work, and
 # keep the network policies. It can start nothing. Bind it to the user or service
 # account the gate runs as.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -27,6 +27,32 @@ kind: RoleBinding
 metadata:
   name: privatevault-workload-gate
   namespace: GOVERNED_NAMESPACE
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: privatevault-workload-gate
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: privatevault-workload-gate
+---
+# When a Pod disappears, the gate asks whether its node is still in touch before
+# it records an end.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: privatevault-workload-gate
+  namespace: kube-node-lease
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: privatevault-workload-gate
+  namespace: kube-node-lease
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role

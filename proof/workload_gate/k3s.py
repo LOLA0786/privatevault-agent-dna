@@ -1,4 +1,4 @@
-"""One real Kubernetes node (k3s) for the proof. Needs Linux and root.
+"""A real Kubernetes node (k3s) for the proof, or two. Needs Linux and root.
 
 The binary and its images come from the k3s release on GitHub and are checked
 against the digests below. Nothing is installed: everything is in one folder.
@@ -16,11 +16,13 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
 from . import calico
+from .second_node import SecondNode
 
 VERSION = "v1.33.4+k3s1"
 RELEASE = "https://github.com/k3s-io/k3s/releases/download/v1.33.4%2Bk3s1/"
@@ -65,6 +67,7 @@ class K3s:
     def __init__(self, binary: Path, folder: Path) -> None:
         self.binary, self.folder = binary, folder
         self.kubeconfig = folder / "admin.yaml"
+        self.second: SecondNode | None = None
 
     def ctl(self, *args: str, stdin: Any = None, ok: bool = True) -> str:
         """kubectl as the cluster administrator."""
@@ -85,6 +88,11 @@ class K3s:
         if ok and done.returncode:
             raise RuntimeError(f"kubectl {args}: {done.stderr}")
         return done.stdout + done.stderr
+
+    def ready_nodes(self) -> int:
+        if not self.kubeconfig.exists():
+            return 0
+        return self.ctl("get", "nodes", ok=False).count(" Ready ")
 
     def namespace(self, name: str) -> None:
         self.ctl("create", "namespace", name)
@@ -133,34 +141,32 @@ def _may_lower_oom_score() -> bool:
     return True
 
 
-def _configure_containerd(binary: Path, folder: Path, network: Network) -> None:
+def _configure_containerd(data: Path, node: Any, extra: str = "") -> None:
     """k3s writes containerd's configuration, and takes changes as a template."""
-    config = folder / "data/agent/etc/containerd/config.toml"
+    config = data / "agent/etc/containerd/config.toml"
     config.parent.mkdir(parents=True, exist_ok=True)
     text = '{{ template "base" . }}\n'
     if not _may_lower_oom_score():
         # The setting for such hosts belongs in a section that the base has.
         section = "[plugins.'io.containerd.cri.v1.runtime']\n"
-        with _process(binary, folder, network):
+        with node():
             _wait(config.exists, 90, "containerd was not configured")
         text = config.read_text()
         if text.count(section) != 1:
             raise RuntimeError("unexpected containerd configuration")
         text = text.replace(section, section + "  restrict_oom_score_adj = true\n")
-    if network == "calico":
-        text += calico.containerd(folder)
-    config.with_name("config-v3.toml.tmpl").write_text(text)
+    config.with_name("config-v3.toml.tmpl").write_text(text + extra)
 
 
 @contextmanager
-def _process(binary: Path, folder: Path, network: Network) -> Iterator[None]:
+def _process(binary: Path, folder: Path, flags: list[str]) -> Iterator[None]:
     with (folder / "k3s.log").open("ab") as log:
         server = subprocess.Popen(
             [str(binary), "server", "--data-dir", str(folder / "data")]
             + ["--write-kubeconfig", str(folder / "admin.yaml")]
             + ["--write-kubeconfig-mode", "600", "--disable", _OFF]
             + ["--disable-helm-controller", "--disable-cloud-controller"]
-            + _FLAGS[network],
+            + flags,
             stdout=log,
             stderr=log,
             env=_plain_env(),
@@ -182,51 +188,84 @@ def _wait(done: Any, seconds: float, problem: str) -> None:
 
 
 @contextmanager
-def cluster(downloads: Path, folder: Path, network: Network) -> Iterator[K3s]:
+def cluster(
+    downloads: Path, folder: Path, network: Network, *, nodes: int = 1
+) -> Iterator[K3s]:
     binary = downloads / "k3s"
-    images = folder / "data/agent/images"
-    images.mkdir(parents=True, exist_ok=True)
     archives = [downloads / "k3s-airgap-images-amd64.tar.zst"]
+    extra = ""
     if network == "calico":
         archives += calico.images(downloads)
+        extra = calico.containerd(folder)
+    _link_images(folder / "data", archives)
+    second = SecondNode(binary, folder, _plain_env()) if nodes == 2 else None
+    flags = _FLAGS[network] + (second.server_flags if second else [])
+    with second.wired() if second else nullcontext():
+        first = partial(_process, binary, folder, flags)
+        _configure_containerd(folder / "data", first, extra)
+        with first():
+            k3s = K3s(binary, folder)
+            k3s.second = second
+            try:
+                _get_ready(k3s, downloads, network)
+            except RuntimeError:
+                _explain(k3s)
+                raise
+            with _joined(k3s, second, archives) if second else nullcontext():
+                try:
+                    yield k3s
+                finally:
+                    _empty(k3s, network)
+
+
+def _link_images(data: Path, archives: list[Path]) -> None:
+    images = data / "agent/images"
+    images.mkdir(parents=True, exist_ok=True)
     for archive in archives:
         (images / archive.name).symlink_to(archive)
-    _configure_containerd(binary, folder, network)
-    with _process(binary, folder, network):
-        k3s = K3s(binary, folder)
+
+
+@contextmanager
+def _joined(k3s: K3s, second: SecondNode, archives: list[Path]) -> Iterator[None]:
+    _link_images(second.data, archives)
+    _configure_containerd(second.data, second.running)
+    with second.running():
         try:
-            _get_ready(k3s, downloads, network)
+            _wait(lambda: k3s.ready_nodes() == 2, 180, "the second node did not join")
+            _name_image([*second.inside(), str(k3s.binary)])
         except RuntimeError:
+            print("\n".join(second.log.read_text().splitlines()[-40:]), flush=True)
             _explain(k3s)
             raise
-        try:
-            yield k3s
-        finally:
-            hooks = "validatingwebhookconfigurations"
-            k3s.ctl("delete", hooks, "--all", ok=False)
-            for namespace in ("research", "agents", "outside"):
-                k3s.ctl("delete", "jobs,pods", "--all", "-n", namespace, ok=False)
-            if network == "calico":
-                _stop_calico(k3s)
+        yield
+
+
+def _empty(k3s: K3s, network: Network) -> None:
+    if k3s.second:
+        k3s.second.reconnect()
+    k3s.ctl("delete", "validatingwebhookconfigurations", "--all", ok=False)
+    for namespace in ("research", "agents", "outside"):
+        k3s.ctl("delete", "jobs,pods", "--all", "-n", namespace, ok=False)
+    if network == "calico":
+        _stop_calico(k3s)
+
+
+def _name_image(k3s: list[str]) -> None:
+    """The Job names the image by digest, so a node must know it by that."""
+    tag = [*k3s, "ctr", "images", "tag", f"{_BUSYBOX}:1.36.1", IMAGE]
+
+    def tagged() -> bool:
+        return subprocess.run(tag, capture_output=True).returncode == 0
+
+    _wait(tagged, 120, "a node did not load its images")
 
 
 def _get_ready(k3s: K3s, downloads: Path, network: Network) -> None:
     if network == "calico":
         _start_calico(k3s, downloads)
 
-    def ready() -> bool:
-        if not k3s.kubeconfig.exists():
-            return False
-        return " Ready " in k3s.ctl("get", "nodes", ok=False)
-
-    _wait(ready, 180, "Kubernetes did not start")
-    # The Job names the image by digest, so the node must know it by that.
-    tag = [str(k3s.binary), "ctr", "images", "tag", f"{_BUSYBOX}:1.36.1", IMAGE]
-
-    def tagged() -> bool:
-        return subprocess.run(tag, capture_output=True).returncode == 0
-
-    _wait(tagged, 120, "the node did not load its images")
+    _wait(lambda: k3s.ready_nodes() >= 1, 180, "Kubernetes did not start")
+    _name_image([str(k3s.binary)])
 
 
 def _explain(k3s: K3s) -> None:

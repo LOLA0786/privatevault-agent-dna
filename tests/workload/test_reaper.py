@@ -247,7 +247,7 @@ def test_an_end_that_the_gate_was_not_there_to_see(lab, tmp_path, ended):
     """The gate was down when the work ended. The cluster's own time is used,
     and named as the cluster's."""
     job = lab.launch(parameters())
-    lab.later(60 if ended == "in time" else 130)
+    lab.later(60 if ended == "in time" else 135)
     finish(lab, job, "Failed", "DeadlineExceeded")
     tick(lab, 900)
     done = verify(lab, tmp_path)
@@ -294,7 +294,8 @@ def test_the_webhook_file_covers_what_the_gate_refuses():
 def test_the_gate_may_stop_work_and_not_start_it():
     root = Path(__file__).parents[2]
     text = (root / "deploy/workload-gate/rbac.yaml").read_text()
-    role, _ = yaml.safe_load_all(text)
+    role, _, lease, _ = yaml.safe_load_all(text)
+    assert [r["verbs"] for r in lease["rules"]] == [["get"]]
     for rule in role["rules"]:
         if "networkpolicies" not in rule["resources"]:
             assert set(rule["verbs"]) == {"get", "list", "delete"}

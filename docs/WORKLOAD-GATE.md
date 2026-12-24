@@ -29,12 +29,14 @@ inside its own runtime.
 - **End.** The time limit must fit inside the permit, so Kubernetes stops the
   Job before the permit expires, even when this gate is down. A second loop, the
   reaper, stops work whose permit was revoked or has expired, and work that has
-  no permit.
+  no permit. A node that is cut off from the cluster stops the work by itself at
+  the approved maximum.
 - **More time.** PrivateVault's permits last at most 300 seconds. Longer work is
   extended: a new permit for a later `activeDeadlineSeconds`, up to the maximum
   approved at launch. No new permit, no more time.
 - **Evidence.** Every request gets a signed receipt. Every start, extension and
-  end gets a signed record. `tools/verify_workload_records.py` checks both
+  end gets a signed record. An end is recorded when the node has confirmed it, not
+  when the cluster's list is empty. `tools/verify_workload_records.py` checks both
   offline, without this package.
 
 ## The network
@@ -64,9 +66,10 @@ denies everything, and one per Job that opens its approved addresses.
 uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network calico
+sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --nodes 2
 ```
 
-Each starts a real Kubernetes node, the real PrivateVault API and the gate, and
+Each starts real Kubernetes, the real PrivateVault API and the gate, and
 takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md)).
 
 ## Install
@@ -74,7 +77,7 @@ takes about five minutes ([proof/workload_gate](../proof/workload_gate/README.md
 1. Run `python -m agent_dna.workload.server settings.json` on a host that agents
    cannot administer and the API server can reach over TLS.
 2. Give its identity `deploy/workload-gate/rbac.yaml`: it can see and stop work
-   and write network policies, and start nothing.
+   and write network policies, read whether a node is in touch, and start nothing.
 3. Label a namespace that only Jobs use: `privatevault.io/governed=true`. **The
    reaper stops everything in it that has no permit.**
 4. Apply `deploy/workload-gate/webhook.yaml` with the gate's address and CA.
@@ -133,14 +136,20 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
 - **Only the API server may reach the gate.** It does not authenticate its
   caller. Someone who can reach it and holds a permit could use the permit up.
   Nothing would start, and the record would say `NOT_SEEN`.
-- **A node that is cut off** keeps its processes until it is back. The workload
-  stays open in the record until the node confirms.
+- **A node that is cut off runs work past its permit.** Nobody can reach it, so
+  it stops the work only at `max_runtime_seconds`, counted from the Pod's start.
+  Approve a maximum you can live with. The record stays open until the node is
+  heard from, and the verifier reports the overrun. For a node that never comes
+  back, the record says that no node confirmed the end. All this rests on the
+  node's kubelet: when that is not running, nothing stops the work. Work that got
+  in without a permit has no such limit.
 - **Running work survives an old revocation list.** A list that cannot be
   refreshed stops new work. Running work ends with its permit.
 - **One gate, SQLite.** No second replica. While the gate is down nothing starts
   and nothing is extended, and work can still be stopped.
 - **Tested on Kubernetes 1.33** (k3s) with two network plugins: its own
   (kube-router) and Calico 3.32 with iptables. Not with Calico's eBPF mode, its
-  operator or its API server, and not with Cilium. One node and no GPU. GPU amounts are bound
-  and budgeted in unit tests only. A version that adds new default fields to
-  Jobs is refused until `job_manifest` knows them. It needs 1.30 or later.
+  operator or its API server, and not with Cilium. Two nodes on one machine with
+  k3s's own plugin, one with Calico, and no GPU. GPU amounts are bound and budgeted
+  in unit tests only. A version that adds new default fields to Jobs is refused
+  until `job_manifest` knows them. It needs 1.30 or later.

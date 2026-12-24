@@ -118,6 +118,8 @@ class FakeCluster:
         self.pod_list: dict[str, dict[str, Any]] = {}
         self.policy_list: dict[str, dict[str, Any]] = {}
         self.plugin_list: list[PluginPolicy] = []
+        # Each node's last sign of life. The test moves it on.
+        self.heard: dict[str, str] = {}
 
     def jobs(self, namespace: str) -> list[dict[str, Any]]:
         return copy.deepcopy(list(self.job_list.values()))
@@ -130,6 +132,9 @@ class FakeCluster:
 
     def delete_pod(self, namespace: str, name: str, uid: str) -> None:
         self.pod_list[uid]["metadata"]["deletionTimestamp"] = "now"
+
+    def node_heard(self, node: str) -> str:
+        return self.heard.get(node, "")
 
     def policies(self, namespace: str) -> list[dict[str, Any]]:
         return copy.deepcopy(list(self.policy_list.values()))
