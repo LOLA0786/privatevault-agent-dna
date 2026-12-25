@@ -16,7 +16,7 @@ Releases have the gate from v0.6.0 on. Check who signed the image, and give the 
 its digest:
 
 ```bash
-REPO=LOLA0786/privatevault-agent-dna TAG=v0.6.0
+REPO=LOLA0786/privatevault-agent-dna TAG=v0.6.1
 gh release download "$TAG" --repo "$REPO" --pattern image-digest.txt
 cosign verify "$(cat image-digest.txt)" \
   --certificate-identity "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$TAG" \

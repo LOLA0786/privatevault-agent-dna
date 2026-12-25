@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: PrivateVault Campfire evaluation API
-  version: 0.6.0
+  version: 0.6.1
   description: >
     Hosted subset for the Campfire black-box evaluation. HTTP status on
     /v1/decide is the verdict. 403 is BLOCK, not a retryable transport
