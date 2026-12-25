@@ -5,7 +5,18 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-Nothing yet.
+### Smaller things
+
+- `cloud.sh gke` asks for `gke-gcloud-auth-plugin` before it makes a cluster. Without it
+  nothing could have reached the cluster.
+  `tests/workload/test_cloud_check.py::test_what_kubectl_needs_for_gke_is_asked_for_first`.
+- `cloud.py` once could not read the record that it copied out of the cluster, on a slow
+  machine. It now asks again until the copy is whole, and keeps out what `kubectl` says
+  beside it.
+  `tests/workload/test_cloud_check.py::test_a_record_that_arrives_in_part_is_asked_for_again`.
+- CI tries the download of Kubernetes' schemas again when it fails. A manifest that is
+  wrong still fails at once.
+  `tests/test_check_schemas.py::test_only_a_failed_download_is_tried_again`.
 
 ## 0.6.1
 

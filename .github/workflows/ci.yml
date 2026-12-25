@@ -167,9 +167,7 @@ jobs:
           set -euo pipefail
           helm lint --strict "$CHART" -f "$CHART/ci/example-values.yaml"
           helm template pv "$CHART" -n privatevault-gate -f "$CHART/ci/example-values.yaml" > /tmp/gate.yaml
-          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
-            | tar xz -C /tmp kubeconform
-          /tmp/kubeconform -strict -summary -kubernetes-version 1.31.0 /tmp/gate.yaml
+          tools/check_schemas.sh /tmp/gate.yaml
           uv run --no-sync python -m pytest -q tests/workload/test_chart.py
       - name: Build the image
         run: |
@@ -203,11 +201,7 @@ jobs:
           done
 
       - name: Kubernetes schema validation (kubeconform, strict)
-        run: |
-          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
-            | tar xz -C /tmp kubeconform
-          /tmp/kubeconform -strict -summary -kubernetes-version 1.31.0 \
-            /tmp/rendered-*.yaml deploy/helm/privatevault/ci/postgres.yaml
+        run: tools/check_schemas.sh /tmp/rendered-*.yaml deploy/helm/privatevault/ci/postgres.yaml
 
       - name: Unsafe configurations are refused at render time
         env:
