@@ -354,7 +354,10 @@ class Lab:
         )
         template = job["spec"]["template"].setdefault("metadata", {})
         template["creationTimestamp"] = None
-        template["labels"] = labels | template.get("labels", {})
+        own = template.get("labels", {})
+        template["labels"] = labels | own
+        # A Job that brings no labels gets those of its Pods.
+        job["metadata"].setdefault("labels", dict(template["labels"]))
         job["status"] = {}
         return job
 

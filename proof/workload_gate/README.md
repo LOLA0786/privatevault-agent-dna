@@ -7,17 +7,19 @@ own process. The agent is admin of its namespace.
 uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network calico
+sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network cilium
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --nodes 2
 
 docker build -t privatevault-agent-dna:ci . && docker save privatevault-agent-dna:ci -o gate.tar
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --chart gate.tar
 ```
 
-It needs Linux on x86-64, root and about 250 MB from the k3s release on GitHub,
-or 1.4 GB with Calico, checked against pinned digests. Use a machine you can throw
+It needs Linux on x86-64, root and about 250 MB from the k3s release on GitHub, or
+1.4 GB with Calico and 900 MB with Cilium, checked against pinned digests. Cilium also
+needs `helm` and a kernel that lets root load eBPF programs. Use a machine you can throw
 away: Kubernetes changes its network settings. Each run takes about five minutes
 and exits non-zero if any answer differs from the expected one. CI runs all
-four on every pull request.
+five on every pull request.
 
 | Step | What happens |
 |---|---|
@@ -37,6 +39,11 @@ With Calico there is no step 1, and one more after the network step. The agent h
 the right to write Calico's own policies, which come before those of Kubernetes. It
 is refused. With the webhook removed its policy gets in, with a finalizer that
 should keep it there, and the reaper takes it out.
+
+With Cilium it is the same, with Cilium's own policies. Step 7 there switches its
+enforcement off, as an operator can: Cilium goes on and lets everything through. The
+approved address is a server outside the cluster, on a network of its own. One more step
+shows that a Pod's address in a permit opens nothing.
 
 With `--nodes 2` there is no step 1. Jobs run on a second node, with its own
 network, mounts and cgroups on the same machine, and the servers they may or may
@@ -74,7 +81,8 @@ name, the webhook removed, the gate down. One of the addresses is the one where
 clouds give out credentials. It cannot see processes on a node, so "stopped" is what
 Kubernetes says. The report has the versions and results, and names no account.
 
-**Not run on GKE or EKS yet.** CI runs `cloud.py` on k3s. The settings of the two
+**Not run on GKE or EKS yet.** CI runs `cloud.py` on k3s, with its own network plugin
+and with Cilium, which GKE's Dataplane V2 is built on. The settings of the two
 clusters were only checked with `eksctl` and `gcloud`, which made none. GKE Autopilot
 is not covered: it changes Pods on their way in, and the gate refuses changed work.
 

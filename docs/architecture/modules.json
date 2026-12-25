@@ -3360,6 +3360,11 @@
    "top"
   ],
   [
+   "agent_dna.workload.job",
+   "agent_dna.receiver.permit_header",
+   "top"
+  ],
+  [
    "agent_dna.workload.kube",
    "agent_dna.workload.job",
    "top"
@@ -5284,7 +5289,7 @@
   "agent_dna.receiver.asgi": 1,
   "agent_dna.receiver.gate": 6,
   "agent_dna.receiver.ledger": 4,
-  "agent_dna.receiver.permit_header": 5,
+  "agent_dna.receiver.permit_header": 6,
   "agent_dna.receiver.receipts": 3,
   "agent_dna.receiver.tls": 1,
   "agent_dna.receiver.transactions": 3,
@@ -5543,6 +5548,7 @@
   "agent_dna.workload.admission": 8,
   "agent_dna.workload.enforcement": 3,
   "agent_dna.workload.installed": 1,
+  "agent_dna.workload.job": 1,
   "agent_dna.workload.kube": 1,
   "agent_dna.workload.network": 3,
   "agent_dna.workload.reaper": 6,

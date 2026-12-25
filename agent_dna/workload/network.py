@@ -17,8 +17,10 @@ from typing import Any
 from agent_dna.workload.job import (
     CONTROLLER_LABEL,
     IMAGE_PATTERN,
+    WORKLOAD_LABEL,
     Canary,
     Guard,
+    workload_label,
 )
 from agent_dna.workload.kube import Cluster
 from agent_dna.workload.store import PENDING, WorkloadStore
@@ -76,7 +78,13 @@ def deny_policy(namespace: str) -> dict[str, Any]:
 
 
 def allow_policy(
-    namespace: str, job_uid: str, egress: Iterable[Mapping[str, Any]]
+    namespace: str, permit_id: str, egress: Iterable[Mapping[str, Any]]
+) -> dict[str, Any]:
+    return _allow(namespace, WORKLOAD_LABEL, workload_label(permit_id), egress)
+
+
+def _allow(
+    namespace: str, label: str, value: str, egress: Iterable[Mapping[str, Any]]
 ) -> dict[str, Any]:
     rules = [
         {
@@ -87,8 +95,8 @@ def allow_policy(
     ]
     return _policy(
         namespace,
-        ALLOW + job_uid,
-        {"matchLabels": {CONTROLLER_LABEL: job_uid}},
+        ALLOW + value,
+        {"matchLabels": {label: value}},
         {"egress": rules, "policyTypes": ["Egress"]},
     )
 
@@ -111,9 +119,11 @@ def _name(policy: Mapping[str, Any]) -> str:
 def _is_leftover(policy: Mapping[str, Any]) -> bool:
     """Named and aimed like one of ours. Its workload has ended, so it opens
     nothing: no other Pod gets that label."""
-    job_uid = _name(policy).removeprefix(ALLOW)
-    aim = {"matchLabels": {CONTROLLER_LABEL: job_uid}}
-    return _name(policy) != job_uid and policy["spec"].get("podSelector") == aim
+    value, aim = _name(policy).removeprefix(ALLOW), policy["spec"].get("podSelector")
+    return _name(policy) != value and aim in (
+        {"matchLabels": {WORKLOAD_LABEL: value}},
+        {"matchLabels": {CONTROLLER_LABEL: value}},
+    )
 
 
 class NetworkKeeper:
@@ -124,26 +134,31 @@ class NetworkKeeper:
     ) -> None:
         self.store, self.cluster, self.rules = store, cluster, rules
 
-    def _wanted(self, namespace: str) -> dict[str, dict[str, Any]]:
-        wanted = [deny_policy(namespace)]
+    def _wanted(
+        self, namespace: str
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+        """What has to be there, and what v0.6.1 made for work that still runs."""
+        wanted, former = [deny_policy(namespace)], []
         for workload in self.store.open():
             egress = workload["parameters"]["egress"]
             if workload["namespace"] != namespace or not egress:
                 continue
             if workload["state"] != PENDING:
-                wanted.append(allow_policy(namespace, workload["job_uid"], egress))
-        return {_name(policy): policy for policy in wanted}
+                uid = workload["job_uid"]
+                wanted.append(allow_policy(namespace, workload["permit_id"], egress))
+                former.append(_allow(namespace, CONTROLLER_LABEL, uid, egress))
+        return {_name(p): p for p in wanted}, {_name(p): p for p in former}
 
     def problem(self, namespace: str) -> str | None:
         """Why nothing may start in this namespace now."""
         # Read before the store: a policy made for a workload is written after it.
         found = self.cluster.policies(namespace)
-        wanted = self._wanted(namespace)
+        wanted, former = self._wanted(namespace)
         names = {_name(policy) for policy in found}
         if DENY not in names:
             return "the namespace has no rule that closes its network"
         for policy in found:
-            mine = wanted.get(_name(policy))
+            mine = (former | wanted).get(_name(policy))
             if mine is None and not _is_leftover(policy):
                 return f"network policy {_name(policy)} is not from this gate"
             if mine is not None and policy["spec"] != mine["spec"]:
@@ -169,7 +184,7 @@ class NetworkKeeper:
         egress = workload["parameters"]["egress"]
         if not egress:
             return
-        policy = allow_policy(workload["namespace"], workload["job_uid"], egress)
+        policy = allow_policy(workload["namespace"], workload["permit_id"], egress)
         try:
             self.cluster.write_policy(policy, replace=False)
         except Exception as exc:
@@ -177,7 +192,7 @@ class NetworkKeeper:
 
     def tick(self, namespace: str, now: datetime) -> None:
         found = {_name(p): p for p in self.cluster.policies(namespace)}
-        wanted = self._wanted(namespace)
+        wanted, former = self._wanted(namespace)
         for name, mine in wanted.items():
             theirs = found.pop(name, None)
             if theirs is not None and theirs["spec"] == mine["spec"]:
@@ -187,10 +202,13 @@ class NetworkKeeper:
                 self._note("CHANGED", theirs, now)
             elif name == DENY:
                 self._note("MISSING", mine, now)
-        for policy in found.values():
+        for name, policy in found.items():
+            was = former.get(name)
+            if was and policy["spec"] == was["spec"]:
+                continue
             self.cluster.delete_policy(policy)
-            if not _is_leftover(policy):
-                self._note("NOT_FROM_GATE", policy, now)
+            if was or not _is_leftover(policy):
+                self._note("CHANGED" if was else "NOT_FROM_GATE", policy, now)
         for other in self.cluster.plugin_policies(namespace):
             self.cluster.delete_plugin_policy(other)
             uid = other.metadata["uid"]

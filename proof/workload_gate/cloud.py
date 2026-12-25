@@ -915,6 +915,12 @@ def main() -> int:
     where.add_argument(
         "--k3s", type=Path, metavar="IMAGE.tar", help="try it here, on a k3s of its own"
     )
+    parser.add_argument(
+        "--network",
+        choices=("k3s", "calico", "cilium"),
+        default="k3s",
+        help="with --k3s: what enforces network policies",
+    )
     version = yaml.safe_load((CHART / "Chart.yaml").read_text())["appVersion"]
     parser.add_argument(
         "--image", default=f"ghcr.io/lola0786/privatevault-agent-dna:v{version}"
@@ -944,9 +950,15 @@ def main() -> int:
             from .k3s import IMAGE, _plain_env, cluster, download
 
             env, downloads = _plain_env(), Path("/tmp/pv-k3s")  # noqa: S108
-            download(downloads, "k3s")
+            download(downloads, args.network)
             k3s = stack.enter_context(
-                cluster(downloads, folder / "k3s", "k3s", gate_image=args.k3s)
+                cluster(
+                    downloads,
+                    folder / "k3s",
+                    args.network,
+                    gate_image=args.k3s,
+                    helm=args.helm,
+                )
             )
             config = str(k3s.kubeconfig)
             kubectl = [str(k3s.binary), "kubectl", "--kubeconfig", config]

@@ -130,6 +130,31 @@ jobs:
       - name: Prove it on a real node
         run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.prove --network calico
 
+  workload-gate-cilium:
+    # The same proof with Cilium, which enforces policies in the kernel with
+    # eBPF and replaces kube-proxy. Then the gate from its image and chart, with
+    # the check for clusters in the cloud: GKE's Dataplane V2 is built on Cilium.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.16.4
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install locked development environment
+        run: uv sync --locked --extra dev
+      - name: Build the image, before the network of this machine changes
+        run: |
+          docker build -t privatevault-agent-dna:ci .
+          docker save privatevault-agent-dna:ci -o /tmp/gate.tar
+      - name: Prove it on a real node
+        run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.prove --network cilium
+      - name: The check for clusters in the cloud passes with Cilium
+        run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.cloud --k3s /tmp/gate.tar --network cilium
+
   workload-gate-two-nodes:
     # The same proof with Jobs on a second node, which is cut off at the end.
     runs-on: ubuntu-latest

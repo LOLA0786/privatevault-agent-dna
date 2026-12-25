@@ -43,13 +43,14 @@ inside its own runtime.
 
 Kubernetes adds network policies together, so one that allows undoes one that
 denies. The gate therefore owns all of them in a governed namespace: one that
-denies everything, and one per Job that opens its approved addresses.
+denies everything, and one per Job that opens its approved addresses. It finds the
+Job's Pods by a label made from the permit, which no other Job can have.
 
 - **Agents cannot change them**, also as admin of the namespace. If a policy does
   appear or change, nothing starts until the reaper has put it back, and that is
   recorded.
 - **Policies of the network plugin count too.** Calico's own come before those of
-  Kubernetes, so one of them can undo the deny. The gate asks the cluster which
+  Kubernetes and Cilium's add to them, so one of either can undo the deny. The gate asks the cluster which
   kinds it has and keeps a governed namespace free of all of them.
 - **A guard runs before the program.** A network plugin applies policies some time
   after a Pod starts. On the test node a Pod under a deny-all policy got out 2 to
@@ -92,6 +93,7 @@ The verifier lists each gap with its start and length.
 uv sync --locked --extra dev
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network calico
+sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --network cilium
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --nodes 2
 sudo -E env "PATH=$PATH" uv run python -m proof.workload_gate.prove --chart gate.tar
 ```
@@ -141,7 +143,8 @@ By hand:
 | `interval_seconds` | How often the reaper looks |
 
 A client makes the Job with `agent_dna.workload.job.job_manifest(parameters,
-guard=..., permit=...)` and sends it with any Kubernetes client.
+guard=..., permit=...)` and sends it with any Kubernetes client. A Job made without
+the permit, to add it as an annotation later, is refused: the label is missing.
 
 ## Limits
 
@@ -155,6 +158,10 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
 - **Single addresses only.** No names that change, no ranges, no UDP. Put a proxy
   with a fixed address in front of such a service. An address behind a Service
   must be the one the traffic ends at.
+- **With Cilium, no address of a Pod.** Cilium knows Pods by their labels, and an
+  address in a policy means one outside the cluster. A permit that names a Pod's
+  address lets the Job start and opens nothing. Give such a service an address
+  outside the cluster.
 - **Pods of one Job cannot talk to each other**, so training across Pods does not
   work yet.
 - **The network plugin does the blocking**, on the node. Someone who controls the
@@ -187,9 +194,11 @@ guard=..., permit=...)` and sends it with any Kubernetes client.
   refreshed stops new work. Running work ends with its permit.
 - **One gate, SQLite.** No second replica. While the gate is down nothing starts
   and nothing is extended, and work can still be stopped.
-- **Tested on Kubernetes 1.33** (k3s) with two network plugins: its own
-  (kube-router) and Calico 3.32 with iptables. Not with Calico's eBPF mode, its
-  operator or its API server, and not with Cilium. Two nodes on one machine with
-  k3s's own plugin, one with Calico, and no GPU. GPU amounts are bound and budgeted
+- **Tested on Kubernetes 1.33** (k3s) with three network plugins: its own
+  (kube-router), Calico 3.32 with iptables, and Cilium 1.20, which works with eBPF and
+  in place of kube-proxy. Not with Calico's eBPF mode, its operator or its API server.
+  Not on GKE, EKS or AKS: GKE's Dataplane V2 is built on Cilium, but it is Google's
+  build with Google's settings. Two nodes on one machine with k3s's own plugin, one
+  with the others, and no GPU. GPU amounts are bound and budgeted
   in unit tests only. A version that adds new default fields to Jobs is refused
   until `job_manifest` knows them. It needs 1.30 or later.

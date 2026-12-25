@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import io
 import os
+import re
 import subprocess
 import urllib.error
 from pathlib import Path
@@ -14,7 +15,13 @@ import yaml
 
 from agent_dna.receiver.permit_header import encode_permit_header
 from agent_dna.workload.admission import CONTROLLERS, NAMESPACE_CONTROLLER
-from agent_dna.workload.job import CONTROLLER_LABEL, Canary, job_manifest
+from agent_dna.workload.job import (
+    CONTROLLER_LABEL,
+    WORKLOAD_LABEL,
+    Canary,
+    job_manifest,
+    workload_label,
+)
 from agent_dna.workload.kube import KubeCluster, PluginPolicy, plugin_kinds
 from agent_dna.workload.network import (
     ALLOW,
@@ -50,10 +57,10 @@ def plant(lab, name, spec):
 
 def test_only_the_approved_address_is_opened_and_for_these_pods_only(lab):
     job = lab.launch(parameters(egress=[STORE]))
-    uid = job["metadata"]["uid"]
-    assert set(lab.cluster.policy_list) == {DENY, ALLOW + uid}
-    assert lab.cluster.policy_list[ALLOW + uid]["spec"] == {
-        "podSelector": {"matchLabels": {CONTROLLER_LABEL: uid}},
+    label = job["spec"]["template"]["metadata"]["labels"][WORKLOAD_LABEL]
+    assert set(lab.cluster.policy_list) == {DENY, ALLOW + label}
+    assert lab.cluster.policy_list[ALLOW + label]["spec"] == {
+        "podSelector": {"matchLabels": {WORKLOAD_LABEL: label}},
         "policyTypes": ["Egress"],
         "egress": [
             {
@@ -62,6 +69,55 @@ def test_only_the_approved_address_is_opened_and_for_these_pods_only(lab):
             }
         ],
     }
+
+
+# What Cilium 1.20 leaves out when it looks for the Pods of a policy, unless it is
+# set up otherwise. Taken from its log in proof/workload_gate.
+CILIUM_LEAVES_OUT = (
+    r"io\.kubernetes|kubernetes\.io|statefulset\.kubernetes\.io/pod-name"
+    r"|apps\.kubernetes\.io/pod-index|batch\.kubernetes\.io/job-completion-index"
+    r"|batch\.kubernetes\.io/controller-uid|.*beta\.kubernetes\.io|k8s\.io"
+    r"|pod-template-generation|pod-template-hash|controller-revision-hash"
+    r"|controller-uid|annotation.*|etcd_node|topology\.kubernetes\.io"
+)
+
+
+def test_the_opening_reaches_its_pods_on_cilium_too(lab):
+    lab.launch(parameters(egress=[STORE]))
+    (pod, *_) = lab.cluster.pod_list.values()
+    known = {
+        k: v
+        for k, v in pod["metadata"]["labels"].items()
+        if not re.match(CILIUM_LEAVES_OUT, k)
+    }
+    (policy,) = [p for n, p in lab.cluster.policy_list.items() if n != DENY]
+    wanted = policy["spec"]["podSelector"]["matchLabels"]
+    assert wanted.items() <= known.items()
+
+
+def test_work_that_v061_started_keeps_its_address_until_it_ends(lab):
+    """Its Pods have no label of the gate's. The policy it came with stays."""
+    job = lab.launch(parameters(egress=[STORE]))
+    uid = job["metadata"]["uid"]
+    (now,) = [p for n, p in lab.cluster.policy_list.items() if n != DENY]
+    former = now["spec"] | {"podSelector": {"matchLabels": {CONTROLLER_LABEL: uid}}}
+    plant(lab, ALLOW + uid, former)
+    lab.reaper.tick(lab.now)
+    assert lab.cluster.policy_list[ALLOW + uid]["spec"] == former
+    assert refused_now(lab) is None and events(lab) == []
+
+    plant(lab, ALLOW + uid, former | {"egress": [{}]})
+    assert "was changed" in refused_now(lab)
+    lab.reaper.tick(lab.now)
+    assert ALLOW + uid not in lab.cluster.policy_list
+    assert events(lab) == [(f"networkpolicy/{ALLOW}{uid}", "CHANGED")]
+
+    plant(lab, ALLOW + uid, former)
+    lab.cluster.job_list.clear()
+    lab.cluster.pod_list.clear()
+    lab.reaper.tick(lab.now)
+    lab.reaper.tick(lab.now)
+    assert set(lab.cluster.policy_list) == {DENY} and len(events(lab)) == 1
 
 
 def test_no_destination_opens_nothing(lab):
@@ -153,11 +209,14 @@ def test_nothing_starts_while_the_network_is_not_as_it_should_be(lab):
 
 
 def test_a_widened_opening_is_put_back(lab):
-    job = lab.launch(parameters(egress=[STORE]))
-    name = ALLOW + job["metadata"]["uid"]
+    p = parameters(egress=[STORE])
+    permit = lab.permit(p)
+    assert lab.submit(p, permit)[0] is None
+    permit_id = permit["execution_authorization_id"]
+    name = ALLOW + workload_label(permit_id)
     plant(lab, name, OPEN_ALL)
     lab.reaper.tick(lab.now)
-    want = allow_policy("research", job["metadata"]["uid"], [STORE])
+    want = allow_policy("research", permit_id, [STORE])
     assert lab.cluster.policy_list[name]["spec"] == want["spec"]
     assert events(lab) == [(f"networkpolicy/{name}", "CHANGED")]
 
@@ -221,7 +280,15 @@ STORED = (
         "networksets": "Namespaced",
     },
 )
-CILIUM = ("cilium.io", "v2", {"ciliumnetworkpolicies": "Namespaced"})
+CILIUM = (
+    "cilium.io",
+    "v2",
+    {
+        "ciliumnetworkpolicies": "Namespaced",
+        "ciliumclusterwidenetworkpolicies": "Cluster",
+        "ciliumendpoints": "Namespaced",
+    },
+)
 
 
 def test_the_cluster_is_asked_which_kinds_it_has():

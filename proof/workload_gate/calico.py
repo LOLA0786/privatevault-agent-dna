@@ -17,9 +17,14 @@ import yaml
 
 VERSION = "v3.32.2"
 ARCHIVE = f"release-{VERSION}.tgz"
-RELEASE = f"https://github.com/projectcalico/calico/releases/download/{VERSION}/"
-DIGEST = "d88cb7e2f7d56b5a24bd2853300f026bab7b1debd978b0c8a1d560a1707a26fd"
+FILES = {
+    ARCHIVE: (
+        f"https://github.com/projectcalico/calico/releases/download/{VERSION}/",
+        "d88cb7e2f7d56b5a24bd2853300f026bab7b1debd978b0c8a1d560a1707a26fd",
+    )
+}
 FLAGS = ["--disable-network-policy", "--flannel-backend=none"]
+AGENT, CONTROLLER = "calico-node", "calico-kube-controllers"
 _IMAGES = ("calico-node.tar", "calico-cni.tar", "calico-kube-controllers.tar")
 _MANIFEST = "calico-vxlan.yaml"
 _MOVED = {
@@ -56,16 +61,7 @@ def images(downloads: Path) -> list[Path]:
     return [unpack(downloads) / name for name in _IMAGES]
 
 
-def containerd(home: Path) -> str:
-    """Where the node finds Calico's plugin."""
-    return (
-        "\n[plugins.'io.containerd.cri.v1.runtime'.cni]\n"
-        f'  bin_dir = "{home}/cni/bin"\n'
-        f'  conf_dir = "{home}/cni/net.d"\n'
-    )
-
-
-def manifests(downloads: Path, home: Path) -> list[dict[str, Any]]:
+def manifests(downloads: Path, home: Path, helm: str) -> list[dict[str, Any]]:
     text = (unpack(downloads) / _MANIFEST).read_text()
     text = text.replace("quay.io/calico/", "docker.io/calico/")  # as in the archive
     found = [document for document in yaml.safe_load_all(text) if document]
@@ -96,3 +92,7 @@ def _keep_in(home: Path, pod: dict[str, Any]) -> None:
         if container["name"] == "calico-node":
             env.append({"name": "CALICO_IPV4POOL_CIDR", "value": "10.42.0.0/16"})
             env.append({"name": "FELIX_XDPENABLED", "value": "false"})
+
+
+def leave() -> None:
+    """Nothing: its firewall rules do no harm without the Pods they name."""
