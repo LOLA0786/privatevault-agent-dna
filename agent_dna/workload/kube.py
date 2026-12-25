@@ -70,7 +70,9 @@ class KubeCluster:
         token_file: str | None = None,
         cert_file: str | None = None,
         key_file: str | None = None,
-        timeout: float = 5.0,
+        # Longer than the webhook's 5 s: then a gate that cannot be reached shows
+        # as an answer of the API server, which says so.
+        timeout: float = 8.0,
     ) -> None:
         if not server.startswith("https://"):
             raise ValueError("the Kubernetes API must be https")
@@ -101,8 +103,12 @@ class KubeCluster:
             headers=headers,
             method=method,
         )
-        with self._http.open(request, timeout=self.timeout) as answer:
-            return json.loads(answer.read())
+        try:
+            with self._http.open(request, timeout=self.timeout) as answer:
+                return json.loads(answer.read())
+        except urllib.error.HTTPError as exc:
+            exc.msg = _said(exc) or exc.msg
+            raise
 
     def jobs(self, namespace: str) -> list[dict[str, Any]]:
         path = f"/apis/batch/v1/namespaces/{namespace}/jobs"
@@ -215,6 +221,14 @@ class KubeCluster:
 
     def delete_plugin_policy(self, policy: PluginPolicy) -> None:
         self._take_out(policy.path, policy.metadata)
+
+
+def _said(refusal: urllib.error.HTTPError) -> str:
+    """Kubernetes answers with a Status that names the cause."""
+    try:
+        return str(json.loads(refusal.read())["message"])[:500]
+    except (ValueError, KeyError, TypeError, OSError):
+        return ""
 
 
 def plugin_kinds(discovery: Mapping[str, Any]) -> list[tuple[str, str, str]]:

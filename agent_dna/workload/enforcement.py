@@ -14,8 +14,8 @@ import ssl
 import threading
 import urllib.request
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -31,16 +31,20 @@ log = logging.getLogger("privatevault.workload")
 WEBHOOK_MISSING, WEBHOOK_CHANGED = "WEBHOOK_MISSING", "WEBHOOK_CHANGED"
 LABEL_MISSING, CANARY_SILENT = "LABEL_MISSING", "CANARY_SILENT"
 NETWORK_NOT_KEPT, NOT_CHECKED = "NETWORK_NOT_KEPT", "NOT_CHECKED"
+GATE_NOT_REACHED = "GATE_NOT_REACHED"
 
 # One failed look can be a restart of the API server.
 _FAILED_LOOKS = 3
+# The gate writes its first network policy before the cluster can reach it. The
+# cluster asks the gate about that too, gets no answer, and refuses.
+_STARTING = timedelta(seconds=60)
 
 
 @dataclass(frozen=True)
 class Gap:
     reason: str
     namespace: str  # empty for the whole cluster
-    detail: str
+    detail: str = field(compare=False)
 
     def __str__(self) -> str:
         where = f" in {self.namespace}" if self.namespace else ""
@@ -67,12 +71,19 @@ class Enforcement:
     ) -> None:
         self.store, self.cluster, self.network = store, cluster, network
         self.webhook, self.namespaces = webhook, tuple(namespaces)
+        self._hooks = [
+            f'failed calling webhook "{hook["name"]}"' for hook in webhook["webhooks"]
+        ]
         self._failed = 0
+        self._began: datetime | None = None
         # Nothing is known before the first look, so nothing starts before it.
         self.gaps: tuple[Gap, ...] = (Gap(NOT_CHECKED, "", "not looked at yet"),)
+        # What the operator is told and the record gets.
+        self.told: tuple[Gap, ...] = ()
 
     def tick(self, now: datetime, trouble: Mapping[str, str] | None = None) -> None:
         """``trouble`` is why the network of a namespace could not be kept."""
+        self._began = self._began or now
         try:
             gaps = self._look()
             self._failed = 0
@@ -82,11 +93,17 @@ class Enforcement:
             if self._failed < _FAILED_LOOKS:
                 return
             gaps = [Gap(NOT_CHECKED, "", f"{type(exc).__name__}: {exc}")]
-        gaps += [Gap(NETWORK_NOT_KEPT, ns, why) for ns, why in (trouble or {}).items()]
-        if set(gaps) - set(self.gaps):
+        for namespace, why in (trouble or {}).items():
+            unreached = any(hook in why for hook in self._hooks)
+            reason = GATE_NOT_REACHED if unreached else NETWORK_NOT_KEPT
+            gaps.append(Gap(reason, namespace, why))
+        self.gaps = tuple(gaps)
+        if now - self._began < _STARTING:
+            gaps = [gap for gap in gaps if gap.reason != GATE_NOT_REACHED]
+        if set(gaps) - set(self.told):
             log.error("enforcement is off: %s", "; ".join(map(str, gaps)))
         self.store.enforcement(((gap.reason, gap.namespace) for gap in gaps), now)
-        self.gaps = tuple(gaps)
+        self.told = tuple(gaps)
 
     def _look(self) -> list[Gap]:
         gaps = []
@@ -132,12 +149,12 @@ class Alarm:
             raise ValueError("the alarm goes to https, or to this host")
         self.enforcement, self.url, self.key_file = enforcement, url, key_file
         self._tls = ssl.create_default_context(cafile=ca_file)
-        self._told: tuple[Gap, ...] = ()
+        self._sent: tuple[Gap, ...] = ()
 
     def tick(self) -> None:
         """Send what is new. What does not arrive is sent again next time."""
-        gaps = self.enforcement.gaps
-        if set(gaps) == set(self._told):
+        gaps = self.enforcement.told
+        if set(gaps) == set(self._sent):
             return
         state = "off: " + "; ".join(map(str, gaps)) if gaps else "on again"
         body = {
@@ -156,7 +173,7 @@ class Alarm:
         with urllib.request.urlopen(  # noqa: S310 - checked above
             request, timeout=5, context=self._tls
         ):
-            self._told = gaps
+            self._sent = gaps
 
     def run(self, stop: threading.Event, seconds: float) -> None:
         while not stop.wait(seconds):
