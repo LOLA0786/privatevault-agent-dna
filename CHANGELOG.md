@@ -5,7 +5,17 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-Nothing yet.
+### An install of the workload gate raises no false alarm
+
+- The gate writes its first network policy before the cluster can reach it. The
+  refusal it got was told to the operator as `NETWORK_NOT_KEPT`, on every install.
+  It now has its own name, `GATE_NOT_REACHED`, and is told only when it lasts longer
+  than the first minute. Nothing can start meanwhile.
+  `tests/workload/test_enforcement.py::test_the_first_seconds_of_an_install_are_no_alarm`,
+  `tests/workload/test_enforcement.py::test_a_gate_that_stays_out_of_reach_is`.
+- The gate's log and alarms carry the cause that Kubernetes names, not only the
+  HTTP status.
+  `tests/workload/test_network.py::test_the_cause_that_kubernetes_names_is_kept`.
 
 ## 0.6.0
 

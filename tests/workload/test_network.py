@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import os
 import subprocess
 import urllib.error
@@ -255,6 +256,31 @@ def api(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cluster, "_call", call)
     return cluster, calls, answers
+
+
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        (b'{"kind":"Status","message":"failed calling webhook"}', "failed calling"),
+        (b"<html>bad gateway</html>", "Internal"),
+        (b"[]", "Internal"),
+    ],
+)
+def test_the_cause_that_kubernetes_names_is_kept(tmp_path, monkeypatch, body, said):
+    monkeypatch.setattr("ssl.create_default_context", lambda **_: None)
+    (tmp_path / "token").write_text("t")
+    cluster = KubeCluster(
+        "https://k8s.example", ca_file="ca", token_file=str(tmp_path / "token")
+    )
+
+    def refuse(request, timeout):
+        answer = io.BytesIO(body)
+        raise urllib.error.HTTPError(request.full_url, 500, "Internal", {}, answer)
+
+    monkeypatch.setattr(cluster._http, "open", refuse)
+    with pytest.raises(urllib.error.HTTPError, match=said) as refused:
+        cluster.policies("research")
+    assert refused.value.code == 500
 
 
 def test_a_finalizer_does_not_keep_a_policy(api):

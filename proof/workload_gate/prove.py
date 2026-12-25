@@ -53,6 +53,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFESTS = ROOT / "deploy/workload-gate"
 JOBS = "/apis/batch/v1/namespaces/research/jobs"
 PODS = "/api/v1/namespaces/research/pods"
+GOVERNED = "privatevault.io/governed=true"
 ACCOUNTS = {AGENT: "research", OTHER: "other"}
 
 
@@ -115,6 +116,8 @@ class Proof:
     ) -> ChartGate:
         node = self.outside.node
         self.k3s.namespace(chart.NAMESPACE)
+        # Before the gate, as its README says. Otherwise it rightly raises an alarm.
+        self.k3s.ctl("label", "namespace", "research", GOVERNED)
         network = ChartGate.network(never)
         self.guard = NetworkRules.from_settings(network).guard
         self.alarms = Alarms(node, folder / "alarms")
@@ -187,7 +190,7 @@ class Proof:
             "label",
             "namespace",
             "research",
-            "privatevault.io/governed=true",
+            GOVERNED,
             "--overwrite",
         )
         time.sleep(3)  # the API server picks the webhook up
@@ -306,6 +309,9 @@ def installed(proof: Proof, gate: ChartGate, took: float) -> None:
     proof.title("The gate is installed with Helm, as its README says.")
     good, said = gate.test()
     proof.check("helm test finds it in place", good, f"{took:.0f} s, {said}")
+    time.sleep(5)
+    alarms = proof.alarms.got
+    proof.check("installing it raised no alarm", not alarms, f"{alarms or 'none'}")
     proof.k3s.ctl("label", "namespace", "research", "privatevault.io/governed-")
     time.sleep(3)
     good, said = gate.test()

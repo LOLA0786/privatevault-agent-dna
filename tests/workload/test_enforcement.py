@@ -11,6 +11,7 @@ import signal
 import subprocess
 import threading
 import time
+import urllib.error
 from datetime import timedelta
 from pathlib import Path
 
@@ -226,6 +227,38 @@ def test_a_network_that_cannot_be_kept_is_a_gap(lab, monkeypatch):
     lab.reaper.tick(lab.now)
     look(lab)
     assert gaps(lab)[-1] == ("ENFORCEMENT_ON", "NETWORK_NOT_KEPT", "research")
+
+
+def unreached(policy, *, replace):
+    """What the API server says while the gate's own webhook does not answer."""
+    name = WEBHOOK["webhooks"][0]["name"]
+    said = f'Internal error occurred: failed calling webhook "{name}": refused'
+    raise urllib.error.HTTPError("https://k8s.example", 500, said, {}, None)
+
+
+def test_the_first_seconds_of_an_install_are_no_alarm(lab, monkeypatch):
+    lab.cluster.policy_list.clear()
+    monkeypatch.setattr(lab.cluster, "write_policy", unreached)
+    lab.reaper.tick(lab.now)
+    look(lab)
+    assert "GATE_NOT_REACHED" in refused_now(lab)
+    assert lab.enforcement.told == () and gaps(lab) == []
+    monkeypatch.undo()
+    lab.reaper.tick(lab.now)
+    look(lab)
+    assert refused_now(lab) is None and gaps(lab) == []
+
+
+def test_a_gate_that_stays_out_of_reach_is(lab, monkeypatch):
+    lab.cluster.policy_list.clear()
+    monkeypatch.setattr(lab.cluster, "write_policy", unreached)
+    lab.reaper.tick(lab.now)
+    look(lab, 59)
+    assert lab.enforcement.told == ()
+    look(lab)
+    assert gaps(lab) == [("ENFORCEMENT_OFF", "GATE_NOT_REACHED", "research")]
+    (told,) = lab.enforcement.told
+    assert "failed calling webhook" in told.detail
 
 
 def test_one_failed_look_is_no_alarm_and_three_are(lab, monkeypatch):

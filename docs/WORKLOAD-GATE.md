@@ -81,6 +81,7 @@ it starts nothing, records the gap and says so in two ways:
 | `LABEL_MISSING` | A governed namespace has lost its label |
 | `CANARY_SILENT` | A canary does not answer, so nobody can tell an open network from a closed one |
 | `NETWORK_NOT_KEPT` | The gate could not read or write network policies |
+| `GATE_NOT_REACHED` | The cluster asks the gate and gets no answer, so it starts nothing. Told from a minute after the gate's start on. Often a firewall between the control plane and the nodes |
 | `NOT_CHECKED` | Three looks in a row failed, or the gate has not looked lately |
 
 The verifier lists each gap with its start and length.

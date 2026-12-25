@@ -41,5 +41,9 @@ nobody had anything to launch, and the record showed nothing.
   canary is not noticed.
 - The kill needs the gate and a connection to the node.
 - Each Pod has one more small container.
+- A gate that has just started cannot be reached yet, so the cluster refuses even the
+  gate's own first network policy. For one minute that is no alarm. Nothing can start
+  meanwhile, because the webhook fails closed. (Changed 2026-12-25: every install
+  used to raise a false alarm.)
 - The record lists the gaps the gate saw. It has nothing about the time in which
   the gate itself was down.
