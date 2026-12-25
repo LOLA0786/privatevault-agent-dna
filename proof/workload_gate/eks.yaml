@@ -1,0 +1,21 @@
+# For cloud.sh, which puts the region in. Nodes have public addresses, so that no
+# NAT gateway has to be paid for.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: pv-gate-check
+  region: REGION
+vpc:
+  nat: {gateway: Disable}
+addonsConfig:
+  autoApplyPodIdentityAssociations: true
+addons:
+  - name: eks-pod-identity-agent
+  - name: coredns
+  - name: kube-proxy
+  - name: vpc-cni
+    # Off by default: without it nothing enforces a network policy.
+    configurationValues: '{"enableNetworkPolicy": "true"}'
+  - name: aws-ebs-csi-driver
+managedNodeGroups:
+  - {name: nodes, instanceType: t3.large, desiredCapacity: 2, volumeSize: 30}

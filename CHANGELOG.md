@@ -5,6 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### A check of the workload gate for clusters in the cloud
+
+- `proof/workload_gate/cloud.sh gke` and `eks` make a small cluster, install the
+  released image and the chart, attack them, write a report and delete the cluster.
+  `cloud.py` does the same on any cluster that may be broken. **Not run on GKE or EKS
+  yet**: CI runs it on k3s, and the scripts around it with stand-ins for the clouds'
+  tools. `tests/workload/test_cloud_check.py::test_the_cluster_is_deleted_whatever_the_result`.
+
 ### An install of the workload gate raises no false alarm
 
 - The gate writes its first network policy before the cluster can reach it. The

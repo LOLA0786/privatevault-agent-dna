@@ -177,6 +177,8 @@ jobs:
           docker save privatevault-agent-dna:ci -o /tmp/gate.tar
       - name: Install it on a real node and attack it
         run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.prove --chart /tmp/gate.tar
+      - name: The check for clusters in the cloud works
+        run: sudo -E env "PATH=$PATH" uv run --no-sync python -m proof.workload_gate.cloud --k3s /tmp/gate.tar
 
   helm:
     # deploy/helm/privatevault: lint and render every CI values file, strict

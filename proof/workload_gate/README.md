@@ -54,6 +54,32 @@ nobody governs makes the same attempts and gets through, so the addresses do
 answer. "Killed" is checked on the node, by looking for the process. The workload
 ignores a polite stop on purpose.
 
+## On GKE and EKS
+
+```bash
+proof/workload_gate/cloud.sh gke
+proof/workload_gate/cloud.sh eks
+```
+
+Each makes a small cluster in the account that `gcloud` or `aws` is signed in to,
+runs `cloud.py` on it, and deletes it. **It costs money**: a control plane, two
+machines and small disks, for about an hour. It asks first. When a run is cut off,
+add `delete` to the same command. On another cluster that you may break, run
+`uv run python -m proof.workload_gate.cloud --context CONTEXT`.
+
+It installs the released image with the chart, runs PrivateVault in the cluster as
+well, and makes the main attempts of the table above: no permit, a changed Job, a
+used permit, a shell, a revoked permit, five addresses that the permit does not
+name, the webhook removed, the gate down. One of the addresses is the one where
+clouds give out credentials. It cannot see processes on a node, so "stopped" is what
+Kubernetes says. The report has the versions and results, and names no account.
+
+**Not run on GKE or EKS yet.** CI runs `cloud.py` on k3s. The settings of the two
+clusters were only checked with `eksctl` and `gcloud`, which made none. GKE Autopilot
+is not covered: it changes Pods on their way in, and the gate refuses changed work.
+
+## What is real
+
 **Real:** Kubernetes, its processes, the API's decisions, permits and revocation
 list, the gate, the receipts. **Stand-ins:** the approver's key is held by the
 script, the script receives the alarms, and the workload is a shell loop. Limits are in
