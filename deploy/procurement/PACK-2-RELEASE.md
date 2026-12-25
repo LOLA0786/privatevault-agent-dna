@@ -50,9 +50,25 @@ The files were also downloaded again after publication. Their hashes matched, an
 
 The [tag workflow](../../.github/workflows/release.yml) refuses a commit without a passing master CI run and keeps the release a draft until the downloaded wheel and image have run. The [Dockerfile](../../Dockerfile) uses a digest-pinned base and hashed requirements for the default build. A custom image needs fresh evidence. The approval desk runs from a source checkout and is not in the wheel or the image.
 
-## v0.6.0 · prepared, not published
+## Published v0.6.0 · 24 December 2026
 
-The source reads version `0.6.0`. That does not identify a published image. The [release notes](../../docs/releases/v0.6.0.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.6.0 artefact is approved for a buyer.
+| Evidence | Recorded value |
+|---|---|
+| Source, with a passing master CI run | [9389b6546adadb0e1774c76eeb7ecdfba48dd4c0](https://github.com/LOLA0786/privatevault-agent-dna/commit/9389b6546adadb0e1774c76eeb7ecdfba48dd4c0) |
+| Changes and limits | [GitHub release](https://github.com/LOLA0786/privatevault-agent-dna/releases/tag/v0.6.0) · [release notes](../../docs/releases/v0.6.0.md) |
+| [Release job](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/release.yml?query=branch%3Av0.6.0), including `published`, which installed and ran the downloaded files | The release is public, which only this job makes it, at its end |
+| Image, from [image-digest.txt](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.0/image-digest.txt) | `ghcr.io/lola0786/privatevault-agent-dna@sha256:ab6ed3f485a16dc62b7cdd01263602d3b1068da5de9f993a526291969871c0e5` |
+| [Wheel](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.0/privatevault_agent_dna-0.6.0-py3-none-any.whl) · SHA-256 | `fd18d4bd5d46654d2740e45cac0b2a9cee5d3094be51c762416a99624035940f` |
+| [Source distribution](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.0/privatevault_agent_dna-0.6.0.tar.gz) · SHA-256 | `d82147e7c6fc636bbc47d1b13c66ea8cc06cca912ed9f90a6767e5e0332a7a4d` |
+| [Wheel inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.0/sbom.cdx.json) · SHA-256 | `aa6cdacf11ca9fcf06a9cba2c1c22952f65f7747440609edbdaf0765a3aba772` |
+| [Image inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.0/sbom-image.spdx.json) · SHA-256 | `f1d486801359a18518159e036561a78180d1f497f70b4fbe3299af041e020d05` |
+| [SHA256SUMS](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.0/SHA256SUMS) · SHA-256 | `d01d65d13c888fc25d8540e351397241fa5d3d38f5a79f8f7da372c9c10bb6a7` |
+
+The files were also downloaded again after publication. Their hashes matched, and the wheel passed `tools/release_smoke.py`. The image was not pulled again. Every install of the workload gate from this release raises one false alarm, which v0.6.1 mends. Buyer acceptance and an independent review are not recorded yet.
+
+## v0.6.1 · prepared, not published
+
+The source reads version `0.6.1`. That does not identify a published image. The [release notes](../../docs/releases/v0.6.1.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.6.1 artefact is approved for a buyer.
 
 | Evidence | Recorded value |
 |---|---|
@@ -75,4 +91,4 @@ Copy this record to a page named for that tag. Fill every row using the actual r
 | Known limits, exceptions and patch window | Engineering and support sign which profiles and versions are actually covered. |
 | Buyer acceptance | Record timed clean install, restore, backwards compatibility, independent reviewer, outstanding exceptions and approval date. |
 
-**No release after v0.5.0 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.
+**No release after v0.6.0 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.

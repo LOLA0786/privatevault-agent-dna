@@ -1,4 +1,4 @@
-# SOC 2 Type II — Control Mapping to PrivateVault Agent DNA (v0.6.0)
+# SOC 2 Type II — Control Mapping to PrivateVault Agent DNA (v0.6.1)
 
 **Audit Reference:** Commit 4cc19b3 (Byzantine PBFT + Adapter Layer). Paths re-checked 2026-10-19; every path below must exist (`tests/test_compliance_paths.py`). For ISO 27001, RBI and CERT-In see `docs/ENTERPRISE-READINESS.md`.
 

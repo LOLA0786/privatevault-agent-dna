@@ -36,7 +36,7 @@ from agent_dna.sqlite_store import SQLiteDecisionStore
 
 from .workload_gate.privatevault import AGENT, OTHER, PrivateVault, free_port
 
-LAST_RELEASE = "v0.5.0"
+LAST_RELEASE = "v0.6.0"
 ROOT = Path(__file__).resolve().parents[1]
 PERMITS, RACES = 10, 10
 

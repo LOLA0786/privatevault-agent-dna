@@ -5,6 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.6.1
+
+- Release metadata advanced to v0.6.1. The published v0.6.0 is recorded with its
+  digests in `deploy/procurement/PACK-2-RELEASE.md`. The upgrade is proved from
+  v0.6.0. `tests/test_procurement_packs.py::test_no_unpublished_release_is_presented_as_evidence`.
+
 ### A check of the workload gate for clusters in the cloud
 
 - `proof/workload_gate/cloud.sh gke` and `eks` make a small cluster, install the
