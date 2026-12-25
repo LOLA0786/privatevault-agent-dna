@@ -131,4 +131,5 @@ the namespace.
 - The certificate ends after five years. When it does, nothing starts. Run the tool of
   step 2 again before that.
 - Installed and attacked on k3s with its own plugin and with Calico. Not yet on EKS,
-  GKE or AKS.
+  GKE or AKS. [cloud.sh](../../../proof/workload_gate/cloud.sh) is there to do it on
+  the first two.
