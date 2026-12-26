@@ -133,6 +133,7 @@ def test_it_serves_tls_and_an_open_line_does_not_hold_it_up(
         stderr=subprocess.DEVNULL,
     )
     context = ssl.create_default_context(cafile=str(pki.ca_cert))
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         for _ in range(150):
             assert running.poll() is None

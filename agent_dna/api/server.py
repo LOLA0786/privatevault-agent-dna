@@ -299,8 +299,11 @@ def require_api_key(
     name = reg.verify_scope(x_api_key, required_scope="full")
     if name is None:
         raise HTTPException(status_code=401, detail="invalid or missing API key")
-    fingerprint = hashlib.sha256((x_api_key or "").encode("utf-8")).hexdigest()
-    return Principal(agent_id=name, scope="full", credential_fingerprint=fingerprint)
+    return Principal(
+        agent_id=name,
+        scope="full",
+        credential_fingerprint=reg.fingerprint(x_api_key or ""),
+    )
 
 
 def require_audit_or_full_key(
