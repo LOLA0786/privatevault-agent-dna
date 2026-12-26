@@ -36,6 +36,10 @@ release as a pending one:
 | Workflow name | `release.yml` |
 | Environment name | `pypi` |
 
+Do fill in the environment. PyPI also takes the form without one, and then any job of
+`release.yml` can upload. After a release, the publisher that PyPI shows for a file names
+the environment: `https://pypi.org/integrity/privatevault/<version>/<file>/provenance`.
+
 A pending publisher does not hold the name: whoever publishes first has it. In GitHub,
 Settings, Environments, `pypi`, allow only tags `v*`, and add a reviewer if a person
 should say yes before each upload.

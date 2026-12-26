@@ -9,6 +9,8 @@ Claims -> tests:
     -> test_server_environment_drops_inherited_settings
   - It runs without authentication, so it refuses any non-loopback
     address, a bad folder and a taken port, with exit 2 -> test_refuses_*
+  - The port of a server that just stopped is not taken
+    -> test_the_port_of_a_server_that_just_stopped_is_free
   - The real command, as a process, serves the starter policy: a
     destructive command is blocked, ls is allowed, the chain verifies
     -> test_pv_up_end_to_end
@@ -38,7 +40,13 @@ from pathlib import Path
 import pytest
 
 from agent_dna.cli import main as pv
-from agent_dna.quickstart import STARTER_FILES, prepare_home, server_environment
+from agent_dna.quickstart import (
+    STARTER_FILES,
+    QuickstartError,
+    check_port_free,
+    prepare_home,
+    server_environment,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "integrations" / "claude-code" / "privatevault"
@@ -143,6 +151,29 @@ def test_refuses_a_taken_port(tmp_path, capsys):
     assert rc == 2 and "is in use" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(("host", "listens"), [("0.0.0.0", True), ("127.0.0.1", False)])
+def test_refuses_a_port_that_another_program_holds(host, listens):
+    with socket.socket() as busy:
+        busy.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, int(listens))
+        busy.bind((host, 0))
+        if listens:
+            busy.listen()
+        with pytest.raises(QuickstartError, match="is in use"):
+            check_port_free("127.0.0.1", busy.getsockname()[1])
+
+
+def test_the_port_of_a_server_that_just_stopped_is_free():
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port)) as client:
+            server.accept()[0].close()  # the side that closes first keeps the port
+            assert client.recv(1) == b""
+    with socket.socket() as plain, pytest.raises(OSError):
+        plain.bind(("127.0.0.1", port))
+
+    check_port_free("127.0.0.1", port)
+
+
 def _http(method: str, url: str, body: dict | None = None) -> tuple[int, dict]:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     data = json.dumps(body).encode() if body is not None else None
@@ -215,7 +246,7 @@ def test_pv_up_end_to_end(tmp_path):
         proc.terminate()
         out, _ = proc.communicate(timeout=20)
     assert "ignored    PV_SECURE_PROFILE" in out
-    assert "/plugin install privatevault@privatevault" in out
+    assert "claude plugin install privatevault@privatevault" in out
     assert (tmp_path / "home" / "ledger.db").is_file()
 
 

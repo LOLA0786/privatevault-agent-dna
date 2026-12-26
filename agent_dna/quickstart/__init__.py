@@ -300,15 +300,30 @@ def check_port_free(host: str, port: int) -> None:
     with socket.socket(family, socket.SOCK_STREAM) as probe:
         try:
             probe.bind((host, port))
+            return
         except OSError as exc:
-            if exc.errno == errno.EADDRINUSE:
-                raise QuickstartError(
-                    f"port {port} on {host} is in use. If PrivateVault is already "
-                    f"running, check it with: curl -s http://{host}:{port}/health\n"
-                    f"Otherwise pick another port (pv up --port 8001) and start "
-                    f"Claude Code with PV_ENFORCE_URL=http://{host}:8001"
-                ) from exc
-            raise QuickstartError(f"cannot listen on {host}:{port}: {exc}") from exc
+            if exc.errno != errno.EADDRINUSE:
+                raise QuickstartError(f"cannot listen on {host}:{port}: {exc}") from exc
+    # For up to a minute, the closed connections of a server that just stopped keep a
+    # plain bind out. They do not keep the next server out: it sets SO_REUSEADDR. On
+    # macOS that option also gets past a server on 0.0.0.0, so first ask who answers.
+    with socket.socket(family, socket.SOCK_STREAM) as caller:
+        caller.settimeout(1)
+        taken = caller.connect_ex((host, port)) == 0
+    if not taken:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind((host, port))
+            except OSError:
+                taken = True
+    if taken:
+        raise QuickstartError(
+            f"port {port} on {host} is in use. If PrivateVault is already "
+            f"running, check it with: curl -s http://{host}:{port}/health\n"
+            f"Otherwise pick another port (pv up --port 8001) and start "
+            f"Claude Code with PV_ENFORCE_URL=http://{host}:8001"
+        )
 
 
 def _banner(host: str, port: int, home: Path, workdir: Path, dropped: list[str]) -> str:
@@ -345,9 +360,9 @@ def _banner(host: str, port: int, home: Path, workdir: Path, dropped: list[str])
 
     lines += [
         "",
-        "In Claude Code, once:",
-        "  /plugin marketplace add LOLA0786/privatevault-agent-dna",
-        "  /plugin install privatevault@privatevault",
+        "The Claude Code plugin, once, in another terminal:",
+        "  claude plugin marketplace add LOLA0786/privatevault-agent-dna",
+        "  claude plugin install privatevault@privatevault",
         "",
         "Start Claude Code with Bash in the OS sandbox (recommended):",
         f"  pv claude          (= claude --settings {home / SETTINGS_NAME})",
@@ -363,7 +378,7 @@ def _banner(host: str, port: int, home: Path, workdir: Path, dropped: list[str])
         "",
         f"Review decisions:  curl -s {url}/v1/records/claude-code",
         f"Verify the chain:  curl -s {url}/v1/verify",
-        "Check the log as an auditor would:  pv verify"
+        "Check the log as an auditor would, in another terminal:  pv verify"
         + ("" if port == 8000 else f" --url {url}"),
         "Stop: Ctrl-C",
         "",

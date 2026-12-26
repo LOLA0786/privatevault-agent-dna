@@ -81,6 +81,28 @@ A bound execution request follows this path. The [full sequence](docs/architectu
 
 ---
 
+## Claude Code: `pv up`
+
+Every shell command, file read or write, web fetch, MCP call and hand-off to a subagent is decided before Claude Code runs it. In the project's folder:
+
+```bash
+uv tool install privatevault
+pv up                      # leave it running
+```
+
+In a second terminal, in the same folder:
+
+```bash
+claude plugin marketplace add LOLA0786/privatevault-agent-dna
+claude plugin install privatevault@privatevault
+pv claude                  # Claude Code, with its shell commands in the OS sandbox
+pv verify                  # afterwards: check the signed log
+```
+
+Ask Claude to write a file outside the project. In the default mode you are asked; in auto mode, where nobody would see the question, it is refused. What it covers and what it does not: [the plugin's page](integrations/claude-code/privatevault/README.md).
+
+***
+
 ## 2-Minute Developer Quickstart: `pv wrap`
 
 Wrap any Model Context Protocol (MCP) server with zero code changes. `pv wrap` checks the launch files against approved fingerprints, keeps the server's credentials out of the agent's environment, and decides each tool call sent through it before the server sees it. A server the agent can also reach another way is not covered.
