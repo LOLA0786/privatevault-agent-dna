@@ -15,8 +15,30 @@
    signs and drafts the release, then installs and runs the downloaded files
    and image before it makes the release public. If that last job fails, the
    release stays a draft.
-5. Record the published digest and hashes in
+5. The last two jobs send the wheel and the source archive of that release to PyPI,
+   install them from there and run them. A version on PyPI cannot be replaced. If the
+   job `pypi` fails, rerun it: the release is already public and stays as it is. A tag
+   with a pre-release part does not go to PyPI.
+6. Record the published digest and hashes in
    [the release record](../deploy/procurement/PACK-2-RELEASE.md).
+
+### Once: tell PyPI to trust this workflow
+
+There is no PyPI token, in GitHub or anywhere else. The owner of the PyPI account adds
+a trusted publisher at <https://pypi.org/manage/account/publishing/>, before the first
+release as a pending one:
+
+| Field | Value |
+|---|---|
+| PyPI project name | `privatevault` |
+| Owner | `LOLA0786` |
+| Repository name | `privatevault-agent-dna` |
+| Workflow name | `release.yml` |
+| Environment name | `pypi` |
+
+A pending publisher does not hold the name: whoever publishes first has it. In GitHub,
+Settings, Environments, `pypi`, allow only tags `v*`, and add a reviewer if a person
+should say yes before each upload.
 
 ## Integrity
 
