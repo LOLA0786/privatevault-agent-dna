@@ -28,7 +28,9 @@ name: release
 # Two gates stand between a tag and a public release. Every master push
 # workflow must have passed on the tagged commit itself. The release is then
 # made as a draft, and "published" installs and runs the files and the image
-# it downloads from that draft before it makes the release public.
+# it downloads from that draft before it makes the release public. The same two
+# Python files then go to PyPI. No token is stored anywhere: PyPI trusts this
+# workflow in the environment "pypi" (docs/RELEASE-CHECKLIST.md).
 
 on:
   push:
@@ -302,3 +304,65 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: gh release edit "$TAG" --repo "$REPOSITORY" --draft=false
+
+  pypi:
+    # A version on PyPI can be withdrawn but never replaced, so this comes last.
+    needs: published
+    if: github.event_name == 'push' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/privatevault/
+    permissions:
+      contents: read         # download the release
+      attestations: read
+      id-token: write        # say to PyPI which workflow this is
+    steps:
+      - name: Take the two Python files of the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "$TAG" --repo "$REPOSITORY" --dir release
+          (cd release && sha256sum --check --strict SHA256SUMS)
+          mkdir dist
+          cp release/privatevault-"${TAG#v}"-py3-none-any.whl release/privatevault-"${TAG#v}".tar.gz dist/
+          for f in dist/*; do
+            gh attestation verify "$f" --repo "$REPOSITORY" \
+              --signer-workflow "$REPOSITORY/.github/workflows/release.yml"
+          done
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+          skip-existing: true  # a second try goes on where the first one stopped
+
+  pip:
+    # What people get, on a fresh machine.
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: pip install it from PyPI, compare it with the release and run it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd "$RUNNER_TEMP"
+          python -m venv venv
+          for _ in $(seq 20); do  # a new version takes a moment to show
+            venv/bin/pip download --quiet --no-deps --dest got "privatevault==${TAG#v}" && break
+            sleep 15
+          done
+          gh release download "$TAG" --repo "$REPOSITORY" --pattern SHA256SUMS
+          (cd got && grep -F "$(ls)" ../SHA256SUMS | sha256sum --check --strict)
+          venv/bin/pip install --quiet "privatevault==${TAG#v}"
+          python "$GITHUB_WORKSPACE/tools/release_smoke.py" --version "${TAG#v}" --python "$PWD/venv/bin/python"
