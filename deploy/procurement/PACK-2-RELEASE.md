@@ -66,9 +66,25 @@ The [tag workflow](../../.github/workflows/release.yml) refuses a commit without
 
 The files were also downloaded again after publication. Their hashes matched, and the wheel passed `tools/release_smoke.py`. The image was not pulled again. Every install of the workload gate from this release raises one false alarm, which v0.6.1 mends. Buyer acceptance and an independent review are not recorded yet.
 
-## v0.6.1 · prepared, not published
+## Published v0.6.1 · 25 December 2026
 
-The source reads version `0.6.1`. That does not identify a published image. The [release notes](../../docs/releases/v0.6.1.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.6.1 artefact is approved for a buyer.
+| Evidence | Recorded value |
+|---|---|
+| Source, with a passing master CI run | [c02a6945298b26a4ea90fb671620375beb676397](https://github.com/LOLA0786/privatevault-agent-dna/commit/c02a6945298b26a4ea90fb671620375beb676397) |
+| Changes and limits | [GitHub release](https://github.com/LOLA0786/privatevault-agent-dna/releases/tag/v0.6.1) · [release notes](../../docs/releases/v0.6.1.md) |
+| [Release job](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/release.yml?query=branch%3Av0.6.1), including `published`, which installed and ran the downloaded files | The release is public, which only this job makes it, at its end |
+| Image, from [image-digest.txt](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.1/image-digest.txt) | `ghcr.io/lola0786/privatevault-agent-dna@sha256:c7c04545f426557ff1fb363e4cc8db34aebe911e33057958c4213d41185067b5` |
+| [Wheel](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.1/privatevault_agent_dna-0.6.1-py3-none-any.whl) · SHA-256 | `4d6514d38016c59bb8f1871c04796df42cc2794454c28041d668a276416ca0a7` |
+| [Source distribution](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.1/privatevault_agent_dna-0.6.1.tar.gz) · SHA-256 | `72f8be374f238f8373c95d966d1b9d51b04e72d4fdf84773b5c75dae2a4ca477` |
+| [Wheel inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.1/sbom.cdx.json) · SHA-256 | `154340b182bf21fa5993ea8f0f9ab515f866cc482db3019adb3dd6c621e9c8fb` |
+| [Image inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.1/sbom-image.spdx.json) · SHA-256 | `cc167064b758a8a65891fe7e6a63e3e8c21438ba79c76cf5b72fd26a46918e20` |
+| [SHA256SUMS](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.1/SHA256SUMS) · SHA-256 | `c04b3f458328e21a061855a9bcc3e34b7af1774c06d8641c927859a1cb45d75e` |
+
+The files were also downloaded again after publication. Their hashes matched, and the wheel passed `tools/release_smoke.py`. The image was not pulled again. **Not for a cluster with Cilium:** the workload gate of this release never opens an approved address there. v0.6.2 mends that. Buyer acceptance and an independent review are not recorded yet.
+
+## v0.6.2 · prepared, not published
+
+The source reads version `0.6.2`. That does not identify a published image. The [release notes](../../docs/releases/v0.6.2.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.6.2 artefact is approved for a buyer.
 
 | Evidence | Recorded value |
 |---|---|
@@ -91,4 +107,4 @@ Copy this record to a page named for that tag. Fill every row using the actual r
 | Known limits, exceptions and patch window | Engineering and support sign which profiles and versions are actually covered. |
 | Buyer acceptance | Record timed clean install, restore, backwards compatibility, independent reviewer, outstanding exceptions and approval date. |
 
-**No release after v0.6.0 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.
+**No release after v0.6.1 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.
