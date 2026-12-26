@@ -16,6 +16,7 @@ says. ``prove.py`` looks at the processes themselves, on a cluster of its own.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import ipaddress
 import json
 import os
@@ -85,10 +86,11 @@ store.suspend(sys.argv[1], sys.argv[2], reason="check", suspended_by="operator",
               suspended_at=sys.argv[3])"""
 
 EXPORT = """\
-import json, sqlite3, sys
+import hashlib, json, sqlite3, sys
 db = sqlite3.connect(f"file:/data/{sys.argv[1]}.db?mode=ro", uri=True)
-for (text,) in db.execute(f"SELECT {sys.argv[3]} FROM {sys.argv[2]} ORDER BY sequence"):
-    print(json.dumps(json.loads(text)))"""
+rows = db.execute(f"SELECT {sys.argv[3]} FROM {sys.argv[2]} ORDER BY sequence")
+text = "".join(json.dumps(json.loads(row[0])) + "\\n" for row in rows)
+print(text + hashlib.sha256(text.encode()).hexdigest())"""
 
 
 # ---------------------------------------------------------------- the cluster
@@ -139,8 +141,10 @@ class Kube:
     def __init__(self, command: list[str], env: dict[str, str]) -> None:
         self.command, self.env = command, env
 
-    def run(self, *args: str, stdin: Any = None, timeout: int = 240) -> tuple[int, str]:
-        done = subprocess.run(
+    def _run(
+        self, args: tuple[str, ...], stdin: Any, timeout: int
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
             [*self.command, *args],
             input=None if stdin is None else json.dumps(stdin),
             capture_output=True,
@@ -148,13 +152,17 @@ class Kube:
             env=self.env,
             timeout=timeout,
         )
+
+    def run(self, *args: str, stdin: Any = None, timeout: int = 240) -> tuple[int, str]:
+        done = self._run(args, stdin, timeout)
         return done.returncode, (done.stdout + done.stderr).strip()
 
     def __call__(self, *args: str, stdin: Any = None) -> str:
-        code, text = self.run(*args, stdin=stdin)
-        if code:
-            raise RuntimeError(f"kubectl {' '.join(args)}: {text}")
-        return text
+        """What was asked for, without the remarks that kubectl makes beside it."""
+        done = self._run(args, stdin, 240)
+        if done.returncode:
+            raise RuntimeError(f"kubectl {' '.join(args)}: {done.stdout}{done.stderr}")
+        return done.stdout.strip()
 
     def get(self, *args: str) -> dict[str, Any]:
         return dict(json.loads(self("get", *args, "-o", "json")))
@@ -822,8 +830,13 @@ echo finished"""
         }[name]
         inside = ("exec", "-n", GATE, f"deployment/{NAME}", "--", "python", "-c")
         path = self.folder / f"{name}.jsonl"
-        path.write_text(self.kube(*inside, EXPORT, name, table, column) + "\n")
-        return path
+        for _ in range(5):  # a part of a long answer can get lost
+            text = self.kube(*inside, EXPORT, name, table, column)
+            rows = text[: text.rfind("\n") + 1]
+            if text.endswith(hashlib.sha256(rows.encode()).hexdigest()):
+                path.write_text(rows)
+                return path
+        raise RuntimeError(f"the gate's {name} do not arrive in one piece")
 
     def ends(self) -> dict[str, str]:
         """Which workloads ended, and why."""
@@ -902,6 +915,12 @@ def main() -> int:
     where.add_argument(
         "--k3s", type=Path, metavar="IMAGE.tar", help="try it here, on a k3s of its own"
     )
+    parser.add_argument(
+        "--network",
+        choices=("k3s", "calico", "cilium"),
+        default="k3s",
+        help="with --k3s: what enforces network policies",
+    )
     version = yaml.safe_load((CHART / "Chart.yaml").read_text())["appVersion"]
     parser.add_argument(
         "--image", default=f"ghcr.io/lola0786/privatevault-agent-dna:v{version}"
@@ -931,9 +950,15 @@ def main() -> int:
             from .k3s import IMAGE, _plain_env, cluster, download
 
             env, downloads = _plain_env(), Path("/tmp/pv-k3s")  # noqa: S108
-            download(downloads, "k3s")
+            download(downloads, args.network)
             k3s = stack.enter_context(
-                cluster(downloads, folder / "k3s", "k3s", gate_image=args.k3s)
+                cluster(
+                    downloads,
+                    folder / "k3s",
+                    args.network,
+                    gate_image=args.k3s,
+                    helm=args.helm,
+                )
             )
             config = str(k3s.kubeconfig)
             kubectl = [str(k3s.binary), "kubectl", "--kubeconfig", config]

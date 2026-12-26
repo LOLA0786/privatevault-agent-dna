@@ -9,6 +9,7 @@ it and gives the parameters back, or refuses: a field that is not the one
 from __future__ import annotations
 
 import copy
+import hashlib
 import ipaddress
 import json
 import re
@@ -16,10 +17,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from agent_dna.receiver.permit_header import decode_permit_header
+
 PERMIT_ANNOTATION = "privatevault.io/permit"
 MAX_RUNTIME_ANNOTATION = "privatevault.io/max-runtime-seconds"
 EGRESS_ANNOTATION = "privatevault.io/egress"
 CONTROLLER_LABEL = "batch.kubernetes.io/controller-uid"
+WORKLOAD_LABEL = "privatevault.io/workload"
 _LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
 GPU = "nvidia.com/gpu"
 GRACE_SECONDS = 5
@@ -200,6 +204,21 @@ def _host_aliases(egress: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"ip": ip, "hostnames": hosts} for ip, hosts in names.items() if hosts]
 
 
+def workload_label(permit_id: str) -> str:
+    """What the network policy of a workload finds its Pods by. A permit is used
+    once, so no other Pod gets it. Kubernetes marks Pods with their Job's uid too,
+    but Cilium leaves that label out, and a policy that names it opens nothing."""
+    return hashlib.sha256(permit_id.encode()).hexdigest()[:40]
+
+
+def _labels(permit: str | None) -> dict[str, str]:
+    try:
+        permit_id = decode_permit_header(permit)["execution_authorization_id"]
+        return {WORKLOAD_LABEL: workload_label(permit_id)}
+    except (ValueError, KeyError, AttributeError):
+        return {}  # no permit, and the gate says so
+
+
 def job_manifest(
     parameters: Mapping[str, Any], *, guard: Guard, permit: str | None = None
 ) -> dict[str, Any]:
@@ -244,14 +263,15 @@ def job_manifest(
     }
     if aliases := _host_aliases(p["egress"]):
         pod["hostAliases"] = aliases
+    template: dict[str, Any] = {"spec": pod}
+    about = {"name": p["name"], "namespace": p["namespace"], "annotations": annotations}
+    if labels := _labels(permit):
+        template["metadata"] = {"labels": labels}
+        about["labels"] = dict(labels)
     return {
         "apiVersion": "batch/v1",
         "kind": "Job",
-        "metadata": {
-            "name": p["name"],
-            "namespace": p["namespace"],
-            "annotations": annotations,
-        },
+        "metadata": about,
         "spec": {
             "parallelism": p["parallelism"],
             "completions": p["parallelism"],
@@ -261,7 +281,7 @@ def job_manifest(
             "manualSelector": False,
             "podReplacementPolicy": "TerminatingOrFailed",
             "suspend": False,
-            "template": {"spec": pod},
+            "template": template,
         },
     }
 
@@ -281,15 +301,21 @@ def _without_server_fields(received: Mapping[str, Any]) -> dict[str, Any]:
     spec = job.get("spec", {})
     template = spec.get("template", {})
     for holder in (metadata, template.get("metadata", {})):
-        if holder.get("labels") == generated:
+        labels = holder.get("labels") or {}
+        if labels == generated:
             del holder["labels"]
+        elif generated.items() <= labels.items():
+            holder["labels"] = dict(labels.items() - generated.items())
     selector = {"matchLabels": {CONTROLLER_LABEL: uid}}
     if spec.get("selector") == selector:
         del spec["selector"]
     for field in _SERVER_METADATA:
         metadata.pop(field, None)
-    if template.get("metadata") in ({}, {"creationTimestamp": None}):
-        del template["metadata"]
+    about = template.get("metadata", {})
+    if about.get("creationTimestamp", "") is None:
+        del about["creationTimestamp"]
+    if about == {}:
+        template.pop("metadata", None)
     if not job.get("status"):
         job.pop("status", None)
     annotations = metadata.get("annotations", {})
@@ -354,7 +380,10 @@ def read_job(job: Mapping[str, Any], *, guard: Guard) -> dict[str, Any]:
         raise UnboundFieldError(f"metadata.annotations.{EGRESS_ANNOTATION}") from None
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
         raise UnboundFieldError(f"the Job has no {exc}") from None
-    found = _difference(sent, job_manifest(parameters, guard=guard))
+    permit = job["metadata"].get("annotations", {}).get(PERMIT_ANNOTATION)
+    want = job_manifest(parameters, guard=guard, permit=permit)
+    want["metadata"]["annotations"].pop(PERMIT_ANNOTATION, None)
+    found = _difference(sent, want)
     if found:
         raise UnboundFieldError(f"{found} is not covered by the permit")
     return parameters

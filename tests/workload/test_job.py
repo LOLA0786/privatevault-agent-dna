@@ -6,7 +6,10 @@ import copy
 
 import pytest
 
+from agent_dna.receiver.permit_header import encode_permit_header
 from agent_dna.workload.job import (
+    PERMIT_ANNOTATION,
+    WORKLOAD_LABEL,
     UnboundFieldError,
     job_manifest,
     read_extension,
@@ -138,6 +141,41 @@ def test_a_field_outside_the_permit_is_refused(lab, what):
     UNCOVERED[what](job)
     with pytest.raises(UnboundFieldError):
         read_job(job, guard=GUARD)
+
+
+@pytest.mark.parametrize("what", UNCOVERED)
+def test_nor_is_it_with_a_permit(lab, what):
+    p = parameters(egress=[STORE])
+    permit = encode_permit_header(lab.permit(p))
+    job = lab.received(job_manifest(p, guard=GUARD, permit=permit))
+    assert read_job(job, guard=GUARD) == p
+    UNCOVERED[what](job)
+    with pytest.raises(UnboundFieldError):
+        read_job(job, guard=GUARD)
+
+
+def test_the_label_of_the_pods_is_that_of_the_permit(lab):
+    """The network is opened by this label. With that of other work a Job would
+    get the other's addresses."""
+    p = parameters(egress=[STORE])
+    mine, other = (encode_permit_header(lab.permit(p)) for _ in range(2))
+    for made_with, sent_with in (
+        (other, mine),
+        (None, mine),
+        (mine, None),
+        (mine, "x"),
+    ):
+        job = lab.received(job_manifest(p, guard=GUARD, permit=made_with))
+        job["metadata"]["annotations"].pop(PERMIT_ANNOTATION, None)
+        if sent_with:
+            job["metadata"]["annotations"][PERMIT_ANNOTATION] = sent_with
+        with pytest.raises(UnboundFieldError, match="metadata.labels"):
+            read_job(job, guard=GUARD)
+    labels = [
+        job_manifest(p, guard=GUARD, permit=permit)["spec"]["template"]["metadata"]
+        for permit in (mine, other)
+    ]
+    assert labels[0] != labels[1] and set(labels[0]["labels"]) == {WORKLOAD_LABEL}
 
 
 def test_a_second_container_is_refused(lab):

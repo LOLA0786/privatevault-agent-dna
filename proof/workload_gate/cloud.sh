@@ -24,7 +24,7 @@ need() {
 
 case "$cloud" in
   gke)
-    need gcloud kubectl helm uv
+    need gcloud kubectl gke-gcloud-auth-plugin helm uv
     project=$(gcloud config get-value project 2>/dev/null)
     [ -n "$project" ] || stop "Choose a project first: gcloud config set project PROJECT"
     where="Google Cloud project $project, $zone"

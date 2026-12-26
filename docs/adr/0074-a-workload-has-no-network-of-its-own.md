@@ -69,3 +69,24 @@ busy, and new Pods got their network 2 to 6 seconds late. The guard then found a
 closed network before there was one. Nothing got out, then or later, because Calico
 did enforce the policies. The guard would not notice a plugin that connects late
 and ignores them.
+
+## Added on 2026-12-25: Cilium
+
+The same proof on Cilium 1.20 found that **an approved address was never opened**.
+Nothing got out that should not, but no Job with a destination could do its work.
+
+The policy of a Job found its Pods by `batch.kubernetes.io/controller-uid`, which
+Kubernetes puts on them. Cilium leaves that label out by default, since every value
+would be a new identity to it, and then the policy matches no Pod. The gate now uses a
+label of its own, `privatevault.io/workload`, made from the number of the permit.
+
+- **It cannot be borrowed.** The label is part of the exact Job, and the gate compares
+  it with the permit in the same request. A permit is used once.
+- **Not the Job's name.** Cilium counts it, but a name can come back. The next Job of
+  that name could get the addresses of the last one until its policy is gone.
+- **Jobs have to be made with this version.** One without the label is refused. Work
+  that v0.6.1 started keeps its policy until it ends.
+
+Two more things are different with Cilium. An address inside the cluster cannot be
+opened, because its policies know Pods by label only. And a Service cannot take over an
+address outside the cluster, which the proof tries: Cilium ignores it.

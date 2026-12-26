@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4898">
+<body data-pytest-collected="4951">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-25T03:48:55Z",
-  "generatorSeconds": 5.57,
+  "generatedAt": "2026-12-26T04:32:45Z",
+  "generatorSeconds": 4.84,
   "pytest": {
-    "collected": 4898,
+    "collected": 4951,
     "ok": true,
-    "lastLine": "4898 tests collected in 3.46s",
-    "collectSeconds": 3.46
+    "lastLine": "4951 tests collected in 2.98s",
+    "collectSeconds": 2.98
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3164,
-  "testFiles": 394,
+  "astTestNames": 3176,
+  "testFiles": 396,
   "modules": 260,
   "zeroImportModules": 56,
   "spineCoverage": {
@@ -775,7 +775,7 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3993,
+    "tests": 4033,
     "files": 260,
     "modules": [
       {
@@ -811,7 +811,7 @@ footer {
       {
         "name": "agent_dna.receiver.permit_header",
         "path": "agent_dna/receiver/permit_header.py",
-        "testFileImports": 20
+        "testFileImports": 21
       },
       {
         "name": "agent_dna.composition",
@@ -1696,7 +1696,7 @@ footer {
     {
       "name": "agent_dna.receiver.permit_header",
       "path": "agent_dna/receiver/permit_header.py",
-      "testFileImports": 20
+      "testFileImports": 21
     },
     {
       "name": "agent_dna.circuit_breaker",
@@ -3244,6 +3244,12 @@ footer {
           "astNames": 5
         },
         {
+          "path": "tests/test_check_schemas.py",
+          "doc": "tools/check_schemas.sh tries a failed download again, and nothing else.",
+          "collected": 6,
+          "astNames": 1
+        },
+        {
           "path": "tests/test_claim_counts.py",
           "doc": "Documented test counts must equal the real one.",
           "collected": 7,
@@ -3534,8 +3540,14 @@ footer {
         {
           "path": "tests/workload/test_cloud_check.py",
           "doc": "The check for clusters that somebody else runs. CI runs it whole, on k3s.",
-          "collected": 16,
-          "astNames": 12
+          "collected": 19,
+          "astNames": 15
+        },
+        {
+          "path": "tests/workload/test_downloads.py",
+          "doc": "How the cluster proofs fetch what they need: again if the server is busy, and",
+          "collected": 4,
+          "astNames": 4
         }
       ]
     },
@@ -8266,8 +8278,24 @@ footer {
         {
           "path": "tests/workload/test_network.py",
           "doc": "Work has no network but what its permit names, and nobody else changes that.",
-          "collected": 37,
-          "astNames": 23
+          "collected": 39,
+          "astNames": 25
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.receiver.permit_header",
+        "agent_dna.workload.job"
+      ],
+      "files": [
+        {
+          "path": "tests/workload/test_job.py",
+          "doc": "A permit covers one exact Job. Every other field in it is refused.",
+          "collected": 111,
+          "astNames": 8
         }
       ]
     },
@@ -8466,21 +8494,6 @@ footer {
           "doc": "The gate notices when a network opens under a running program, and when the",
           "collected": 25,
           "astNames": 19
-        }
-      ]
-    },
-    {
-      "label": "",
-      "isolated": false,
-      "imports": [
-        "agent_dna.workload.job"
-      ],
-      "files": [
-        {
-          "path": "tests/workload/test_job.py",
-          "doc": "A permit covers one exact Job. Every other field in it is refused.",
-          "collected": 73,
-          "astNames": 6
         }
       ]
     }

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
+import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -55,6 +58,37 @@ def test_an_image_goes_to_the_chart_by_tag_or_digest():
         cloud.image_values("host:5000/y")
 
 
+def test_a_remark_of_kubectl_does_not_get_into_the_record():
+    kube = cloud.Kube(["sh", "-c", """echo '{"a": 1}'; echo 'E1 EOF' >&2"""], {})
+    assert kube("exec") == '{"a": 1}'
+    assert kube.run("exec") == (0, '{"a": 1}\nE1 EOF')
+
+
+def test_a_record_that_arrives_in_part_is_asked_for_again(tmp_path):
+    with sqlite3.connect(tmp_path / "workloads.db") as db:
+        db.execute("CREATE TABLE workload_records (sequence, record)")
+        rows = [{"event": "STOPPED", "name": n, "reason": "X"} for n in ("a", "b")]
+        for number, row in enumerate(rows):
+            db.execute(
+                "INSERT INTO workload_records VALUES (?,?)", (number, json.dumps(row))
+            )
+    script = cloud.EXPORT.replace("/data/", f"{tmp_path}/")
+    asked = ["workloads", "workload_records", "record"]
+    whole = subprocess.run(
+        [sys.executable, "-c", script, *asked], capture_output=True, text=True
+    ).stdout.strip()
+
+    def check(*answers):
+        left = list(answers)
+        found = cloud.Check.__new__(cloud.Check)
+        found.folder, found.kube = tmp_path, lambda *args: left.pop(0)
+        return found
+
+    assert check(whole[9:], whole[:-9], "", whole).ends() == {"a": "X", "b": "X"}
+    with pytest.raises(RuntimeError, match="do not arrive in one piece"):
+        check(*[whole[9:]] * 5).ends()
+
+
 def test_the_report_names_the_network_plugin():
     def daemonset(name, image):
         spec = {"containers": [{"image": image}]}
@@ -96,11 +130,14 @@ esac
 """
 
 
+TOOLS = ("gcloud", "gke-gcloud-auth-plugin", "aws", "eksctl", "kubectl", "helm", "uv")
+
+
 @pytest.fixture
 def shell(tmp_path):
     folder = tmp_path / "bin"
     folder.mkdir()
-    for tool in ("gcloud", "aws", "eksctl", "kubectl", "helm", "uv"):
+    for tool in TOOLS:
         (folder / tool).write_text(FAKE)
         (folder / tool).chmod(0o755)
 
@@ -148,6 +185,13 @@ def test_nothing_is_made_without_a_yes(shell):
     code, said, calls = shell("gke", answer="y\n")
     assert code == 1 and "Nothing was made" in said
     assert not [c for c in calls if "create" in c or "enable" in c]
+
+
+def test_what_kubectl_needs_for_gke_is_asked_for_first(shell):
+    """Without it the cluster is made, and paid for, and nobody can reach it."""
+    (shell.state.parent / "bin/gke-gcloud-auth-plugin").unlink()
+    code, said, calls = shell("gke")
+    assert code == 1 and "gke-gcloud-auth-plugin" in said and not calls
 
 
 def test_a_cluster_that_came_up_broken_is_deleted_too(shell):

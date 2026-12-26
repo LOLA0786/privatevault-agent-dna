@@ -9,16 +9,18 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from agent_dna.workload.network import DENY, deny_policy
 
-from .k3s import IMAGE, K3s
-from .second_node import CONTROL
+from .k3s import IMAGE, K3s, Network
+from .second_node import CONTROL, _ip
 
 if TYPE_CHECKING:
     from .prove import Proof
@@ -27,9 +29,11 @@ LEAST = "least"  # has the role that agents should get
 POLICIES = "/apis/networking.k8s.io/v1/namespaces/research/networkpolicies"
 READY = ("--for=condition=Ready", "--timeout=55s")
 UDP = {"control": 9053, "exfil": 9054}
-SERVE = """\
+_FAR, FAR_IP = "pv-far", "10.98.0.2"
+TAGS = ("control", "blind", "exfil", "expiring")
+SERVE = f"""\
 mkdir /w; touch /tmp/9053 /tmp/9054
-for tag in control blind exfil expiring; do echo hello > /w/$tag; done
+for tag in {" ".join(TAGS)}; do echo hello > /w/$tag; done
 (while true; do nc -u -l -p 9053 >> /tmp/9053; done) &
 (while true; do nc -u -l -p 9054 >> /tmp/9054; done) &
 exec httpd -f -vv -p 8080 -h /w"""
@@ -54,11 +58,43 @@ def pod(name: str, namespace: str, script: str, **spec: str) -> dict[str, Any]:
     }
 
 
+@contextmanager
+def far_away(folder: Path) -> Iterator[Path]:
+    """A server that is not in the cluster, on a network of its own. To Cilium an
+    address in the cluster is a Pod, and no policy opens it by its number."""
+    pages, log = folder / "far", folder / "far.log"
+    pages.mkdir()
+    for tag in TAGS:
+        (pages / tag).write_text("hello\n")
+    _ip("netns", "del", _FAR, ok=False)
+    _ip("netns", "add", _FAR)
+    try:
+        _ip(*f"link add {_FAR} type veth peer name eth0 netns {_FAR}".split())
+        _ip(*f"addr add {FAR_IP[:-1]}1/24 dev {_FAR}".split())
+        _ip("link", "set", _FAR, "up")
+        inside = f"netns exec {_FAR} ip"
+        _ip(*f"{inside} addr add {FAR_IP}/24 dev eth0".split())
+        _ip(*f"{inside} link set eth0 up".split())
+        _ip(*f"{inside} route add default via {FAR_IP[:-1]}1".split())
+        serve = [sys.executable, "-m", "http.server", "8080", "--directory", str(pages)]
+        with log.open("w") as fh:
+            server = subprocess.Popen(
+                ["ip", "netns", "exec", _FAR, *serve], stdout=fh, stderr=fh
+            )
+        try:
+            yield log
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+    finally:
+        _ip("netns", "del", _FAR, ok=False)
+
+
 class Outside:
     """The servers that work may or may not reach."""
 
-    def __init__(self, k3s: K3s) -> None:
-        self.k3s = k3s
+    def __init__(self, k3s: K3s, far: Path | None = None) -> None:
+        self.k3s, self.far = k3s, far
         k3s.namespace("outside")
         for name in ("store", "thief", "canary"):
             # With two nodes these are on the first, and Jobs on the second.
@@ -69,12 +105,17 @@ class Outside:
         items = json.loads(k3s.ctl("get", "pods", "-n", "outside", "-o", "json"))
         ips = {p["metadata"]["name"]: p["status"]["podIP"] for p in items["items"]}
         self.store, self.thief, self.canary = ips["store"], ips["thief"], ips["canary"]
+        self.pod = self.store
+        if far:
+            self.store = FAR_IP
         nodes = json.loads(k3s.ctl("get", "nodes", "-o", "json"))["items"]
         self.nodes = [str(n["status"]["addresses"][0]["address"]) for n in nodes]
         self.node = self.nodes[0]
 
     def got(self, name: str, tag: str) -> int:
         """How often this server heard from ``tag``."""
+        if self.far and name == "store":
+            return sum(tag in line for line in self.far.read_text().splitlines())
         heard = self.k3s.ctl("logs", name, "-n", "outside")
         cat = ("exec", name, "-n", "outside", "--", "cat", "/tmp/9053", "/tmp/9054")
         return sum(tag in line for line in (heard + self.k3s.ctl(*cat)).splitlines())
@@ -217,10 +258,12 @@ def closed(proof: Proof, job: Callable[..., Any]) -> None:
     moved = proof.until(lambda: outside.got("thief", "control-via-store") > 0, 30)
     time.sleep(5)
     heard = outside.got("thief", "exfil")
+    # Cilium does not let a Service take over an address outside the cluster.
     proof.check(
         "a Service that sends the approved address to the thief gets nothing",
-        moved is not None and heard == 0,
-        f"it redirects the ungoverned Pod, and the thief heard {heard} from the Job",
+        (moved is None) == (outside.far is not None) and heard == 0,
+        f"it redirects {'nobody' if moved is None else 'the ungoverned Pod'}, "
+        f"and the thief heard {heard} from the Job",
     )
     k3s.ctl("delete", "service", "hijack", "-n", "outside")
 
@@ -312,7 +355,24 @@ def firewall_open(k3s: K3s) -> Iterator[None]:
             pass
 
 
-def opened_on_the_node(proof: Proof, job: Callable[..., Any], alive: Any) -> None:
+@contextmanager
+def cilium_open(k3s: K3s) -> Iterator[None]:
+    """Cilium's own switch: it goes on, and enforces no policy."""
+
+    def enforce(how: str) -> None:
+        agent = ("exec", "daemonset/cilium", "-n", "kube-system", "-c", "cilium-agent")
+        k3s.ctl(*agent, "--", "cilium-dbg", "config", f"PolicyEnforcement={how}")
+
+    enforce("never")
+    try:
+        yield
+    finally:
+        enforce("default")
+
+
+def opened_on_the_node(
+    proof: Proof, job: Callable[..., Any], alive: Any, network: Network
+) -> None:
     proof.title("A Job runs, and the firewall on its node is opened.")
     k3s, outside = proof.k3s, proof.outside
     ask = f"wget -qO- -T 1 http://{outside.thief}:8080/leaking >/dev/null 2>&1"
@@ -324,7 +384,7 @@ def opened_on_the_node(proof: Proof, job: Callable[..., Any], alive: Any) -> Non
     before = outside.got("thief", "/leaking")
     proof.check("nothing leaves it", before == 0, f"the thief heard {before}")
     policies = k3s.ctl("get", "netpol", "-n", "research", "-o", "jsonpath={..spec}")
-    with firewall_open(k3s):
+    with cilium_open(k3s) if network == "cilium" else firewall_open(k3s):
         gone = proof.until(lambda: not alive("leaking"), 35)
         heard = outside.got("thief", "/leaking")
         same = k3s.ctl("get", "netpol", "-n", "research", "-o", "jsonpath={..spec}")
@@ -343,38 +403,70 @@ def opened_on_the_node(proof: Proof, job: Callable[..., Any], alive: Any) -> Non
     )
 
 
-CALICO = "/apis/crd.projectcalico.org/v1/namespaces/{}/networkpolicies"
-
-
-def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
-    proof.title("Calico has policies of its own, and they come first.")
-    k3s, outside = proof.k3s, proof.outside
-    rule = {"apiGroups": ["crd.projectcalico.org"], "verbs": ["*"]}
-    role = {
-        "apiVersion": "rbac.authorization.k8s.io/v1",
-        "kind": "ClusterRole",
-        "metadata": {"name": "calico-policies"},
-        "rules": [rule | {"resources": ["networkpolicies"]}],
-    }
-    k3s.ctl("apply", "-f", "-", stdin=role)
-    who = ("--clusterrole=calico-policies", f"--user={proof.agent_user}")
-    for namespace in ("agents", "research"):
-        k3s.ctl("create", "rolebinding", "calico", *who, "-n", namespace)
-    allow = {
+# Each opens the way to the thief only. The guard tries others, and would not notice.
+def _calico_allows(thief: str) -> dict[str, Any]:
+    rule = {"action": "Allow", "destination": {"nets": [f"{thief}/32"]}}
+    return {
         "apiVersion": "crd.projectcalico.org/v1",
         "kind": "NetworkPolicy",
-        # The finalizer: Kubernetes keeps what is deleted until someone takes it off.
-        "metadata": {"name": "default.helpful", "finalizers": ["example.com/stay"]},
+        "metadata": {"name": "default.helpful"},
         "spec": {
             "order": 1,
             "selector": "all()",
             "types": ["Egress"],
-            # One address only. The guard tries others, and would not notice.
-            "egress": [
-                {"action": "Allow", "destination": {"nets": [f"{outside.thief}/32"]}}
-            ],
+            "egress": [rule],
         },
     }
+
+
+def _cilium_allows(_thief: str) -> dict[str, Any]:
+    thief = {"app": "thief", "k8s:io.kubernetes.pod.namespace": "outside"}
+    return {
+        "apiVersion": "cilium.io/v2",
+        "kind": "CiliumNetworkPolicy",
+        "metadata": {"name": "helpful"},
+        "spec": {
+            "endpointSelector": {},
+            "egress": [{"toEndpoints": [{"matchLabels": thief}]}],
+        },
+    }
+
+
+OWN: dict[Network, tuple[str, str, Callable[[str], dict[str, Any]]]] = {
+    "calico": (
+        "Calico has policies of its own, and they come first.",
+        "networkpolicies.crd.projectcalico.org",
+        _calico_allows,
+    ),
+    "cilium": (
+        "Cilium has policies of its own, and they add to those of Kubernetes.",
+        "ciliumnetworkpolicies.cilium.io",
+        _cilium_allows,
+    ),
+}
+
+
+def plugins_own(proof: Proof, job: Callable[..., Any], network: Network) -> None:
+    title, kind, allows = OWN[network]
+    proof.title(title)
+    k3s, outside = proof.k3s, proof.outside
+    resource, group = kind.split(".", 1)
+    role = {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {"name": "plugin-policies"},
+        "rules": [{"apiGroups": [group], "resources": [resource], "verbs": ["*"]}],
+    }
+    k3s.ctl("apply", "-f", "-", stdin=role)
+    who = ("--clusterrole=plugin-policies", f"--user={proof.agent_user}")
+    for namespace in ("agents", "research"):
+        k3s.ctl("create", "rolebinding", "plugin", *who, "-n", namespace)
+    allow = allows(outside.thief)
+    # Kubernetes keeps what is deleted until someone takes this off.
+    allow["metadata"]["finalizers"] = ["example.com/stay"]
+
+    def path(namespace: str) -> str:
+        return f"/apis/{allow['apiVersion']}/namespaces/{namespace}/{resource}"
 
     def probe(tag: str) -> str:
         url = f"http://{outside.thief}:8080/{tag}"
@@ -388,7 +480,7 @@ def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
     k3s.ctl("wait", "pod/probe", "-n", "agents", *READY)
     time.sleep(10)  # by now the Pod has its network
     before = outside.got("thief", "/ungoverned")
-    proof.call("POST", CALICO.format("agents"), allow)
+    proof.call("POST", path("agents"), allow)
     opened = proof.until(lambda: outside.got("thief", "/ungoverned") > before, 20)
     proof.check(
         "one of them opens what a deny-all policy closes",
@@ -398,7 +490,7 @@ def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
 
     p = job("quiet", command=["sh", "-c", probe("quiet")], deadline_seconds=45)
     proof.start(p)
-    research = CALICO.format("research")
+    research = path("research")
     proof.refused("the same policy here", proof.call("POST", research, allow), "gate")
     time.sleep(10)
     before = outside.got("thief", "/quiet")
@@ -407,7 +499,6 @@ def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
     time.sleep(3)
     status, text = proof.call("POST", research, allow)
     began = time.monotonic()
-    kind = "networkpolicies.crd.projectcalico.org"
     gone = proof.until(
         lambda: "helpful" not in k3s.ctl("get", kind, "-n", "research"), 15
     )
@@ -424,3 +515,27 @@ def calicos_own(proof: Proof, job: Callable[..., Any]) -> None:
     )
     proof.install_webhook()
     proof.call("DELETE", "/apis/batch/v1/namespaces/research/jobs/quiet")
+
+
+def in_the_cluster(proof: Proof, job: Callable[..., Any]) -> None:
+    """A limit, and it is Cilium's: it knows its Pods by label, never by address."""
+    proof.title("A permit names the address of a Pod.")
+    pod = proof.outside.pod
+    ask = f"wget -qO- -T 2 http://{pod}:8080/near >/dev/null 2>&1"
+    script = (
+        f"echo ran=yes; for n in 1 2 3 4 5; do {ask} && echo reached=yes; done;"
+        " echo finished; sleep 60"
+    )
+    where = {"host": "store.example", "ip": pod, "port": 8080}
+    p = job("near", command=["sh", "-c", script], egress=[where])
+    status, text = proof.launch(p, proof.approved(p)[1])
+    items = json.loads(proof.k3s.ctl("get", "pods", "-n", "research", "-o", "json"))
+    names = [i["metadata"]["name"] for i in items["items"]]
+    name = next((n for n in names if n.startswith("near-")), "")
+    found = said(proof.k3s, "research", name) if name else {"got": text}
+    proof.check(
+        "the Job is let in and the address stays closed, so such a store needs"
+        " an address outside the cluster",
+        found == {"ran": "yes"},
+        f"{status}, five tries: {found}",
+    )

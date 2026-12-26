@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4898+ automated tests, run in CI on every commit
+- 4951+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1661,7 +1661,8 @@ Not claimed:
   data and reading weights are covered only inside the local WebAssembly lab, and
   deleting logs is covered nowhere.
 - Its network isolation is enforced by the cluster's network plugin. It is tested
-  with k3s and with Calico, and with no other plugin. Policies for the whole
+  with k3s, Calico and Cilium, each on a cluster of our own, and with no other plugin.
+  It has not run on GKE, EKS or AKS. Policies for the whole
   cluster are the operator's, and it does not look at them. What a Job sends to an
   approved address, or leaves in its log or its Pod's status, is not seen.
 - On a node that is cut off from the cluster, work can outlive its permit, up to

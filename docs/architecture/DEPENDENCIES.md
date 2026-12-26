@@ -24,7 +24,7 @@ flowchart BT
   L4 -->|2| L2
   L4 -->|6| L3
   L5 -->|62| L1
-  L5 -->|35| L2
+  L5 -->|36| L2
   L5 -->|17| L3
   L5 -->|15| L4
   L6 -->|40| L1
@@ -156,7 +156,7 @@ flowchart BT
 | `agent_dna.workload.canary` | An address that answers. A governed Pod that reaches it has an open network | nothing in the core | 1: `agent_dna.workload.server` |
 | `agent_dna.workload.enforcement` | Is the cluster still asking the gate? Looked at every round | `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.store` | 3: `agent_dna.workload.admission`, `agent_dna.workload.installed`, `agent_dna.workload.server` |
 | `agent_dna.workload.installed` | Is an installed gate in place? What ``helm test`` runs, from an ungoverned Pod | `agent_dna.workload.enforcement` | none |
-| `agent_dna.workload.job` | A Kubernetes Job as signed parameters, and back | nothing in the core | 4: `agent_dna.workload.admission`, `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.reaper` |
+| `agent_dna.workload.job` | A Kubernetes Job as signed parameters, and back | `agent_dna.receiver.permit_header` | 4: `agent_dna.workload.admission`, `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.reaper` |
 | `agent_dna.workload.kube` | The calls the gate makes to the Kubernetes API | `agent_dna.workload.job` | 4: `agent_dna.workload.enforcement`, `agent_dna.workload.network`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
 | `agent_dna.workload.network` | A governed namespace has no network, except what a permit names | `agent_dna.workload.job`, `agent_dna.workload.kube`, `agent_dna.workload.store` | 4: `agent_dna.workload.admission`, `agent_dna.workload.enforcement`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
 | `agent_dna.workload.reaper` | Stops work whose permission has ended, and work that never had any | `agent_dna.receiver.gate`, `agent_dna.revocation_list`, `agent_dna.workload.job`, `agent_dna.workload.kube`, `agent_dna.workload.network`, `agent_dna.workload.store` | 1: `agent_dna.workload.server` |
@@ -291,7 +291,7 @@ flowchart BT
 | `agent_dna.log_tree` | The audit log's Merkle tree, kept as records arrive (ADR 0056) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.merkle` | 4: `agent_dna.checkpoint`, `agent_dna.checkpointer`, `agent_dna.mcp_control.fingerprint_log`, `api.server` |
 | `agent_dna.multi_org_policy` | Multi-organisation policy intersection (ADR 0070) | `agent_dna.authority_v01` | 1: `agent_dna.multi_org_admission` |
 | `agent_dna.multi_org_revocation` | Cross-organisation revocation cache and delegation revocation store | `agent_dna.revocation_list` | 1: `agent_dna.multi_org_admission` |
-| `agent_dna.receiver.permit_header` | Strict wire codec for carrying an execution authorization to the receiver | `agent_dna.authority_v01` | 5: `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.workload.admission` |
+| `agent_dna.receiver.permit_header` | Strict wire codec for carrying an execution authorization to the receiver | `agent_dna.authority_v01` | 6: `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.workload.admission`, ... |
 | `agent_dna.receiver.receipts` | Receiver receipts: signed, hash-chained evidence written by the system of record | `agent_dna.authority_v01`, `agent_dna.key_custody` | 3: `agent_dna.receiver`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger` |
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 5: `agent_dna.multi_org_revocation`, `agent_dna.receiver.gate`, `agent_dna.workload.reaper`, `agent_dna.workload.server`, `api.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 4: `agent_dna.checkpoint`, `agent_dna.key_lifecycle`, `agent_dna.quickstart`, `api.server` |

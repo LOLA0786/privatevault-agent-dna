@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from pathlib import Path
 from typing import Any
 
@@ -29,12 +29,15 @@ from .chart import ChartGate
 from .k3s import IMAGE, K3s, Network, api_call, cluster, download
 from .network import (
     LEAST,
+    OWN,
     POLICIES,
     Outside,
-    calicos_own,
     closed,
+    far_away,
+    in_the_cluster,
     not_enforced,
     opened_on_the_node,
+    plugins_own,
 )
 from .privatevault import (
     AGENT,
@@ -65,7 +68,12 @@ class Proof:
     step = 0  # counts on across clusters
 
     def __init__(
-        self, k3s: K3s, vault: PrivateVault, folder: Path, helm: str | None = None
+        self,
+        k3s: K3s,
+        vault: PrivateVault,
+        folder: Path,
+        helm: str | None = None,
+        far: Path | None = None,
     ) -> None:
         self.k3s, self.vault = k3s, vault
         self.failed = 0
@@ -102,7 +110,7 @@ class Proof:
         self.tokens = {a: k3s.token("agents", s) for a, s in ACCOUNTS.items()}
         self.tokens[LEAST] = k3s.token("agents", LEAST)
         self.agent_user = user(ACCOUNTS[AGENT])
-        self.outside = Outside(k3s)
+        self.outside = Outside(k3s, far)
         agents = {user(s): a for a, s in ACCOUNTS.items()} | {user(LEAST): AGENT}
         never = ["10.43.0.0/16", *(f"{ip}/32" for ip in self.outside.nodes)]
         self.gate = (
@@ -769,7 +777,7 @@ def main() -> int:
     parser.add_argument("--downloads", type=Path, default=Path("/tmp/pv-k3s"))  # noqa: S108
     parser.add_argument(
         "--network",
-        choices=("k3s", "calico"),
+        choices=("k3s", "calico", "cilium"),
         default="k3s",
         help="what enforces network policies",
     )
@@ -786,7 +794,9 @@ def main() -> int:
         metavar="IMAGE.tar",
         help=f"install the gate with Helm, from this archive of {chart.GATE_IMAGE}:ci",
     )
-    parser.add_argument("--helm", default="helm", help="the helm to use with --chart")
+    parser.add_argument(
+        "--helm", default="helm", help="the helm for --chart and for Cilium"
+    )
     args = parser.parse_args()
     if args.nodes == 2 and args.network != "k3s":
         parser.error("two nodes are set up for the k3s network only")
@@ -802,10 +812,10 @@ def main() -> int:
         with vault.running():
             # First, while the machine has no policy rules from the other one.
             networks: dict[str, list[Network]]
-            networks = {"k3s": ["nothing", "k3s"], "calico": ["calico"]}
+            networks = {"k3s": ["nothing", "k3s"]}
             if args.nodes == 2 or args.chart:
                 networks["k3s"] = ["k3s"]
-            for network in networks[args.network]:
+            for network in networks.get(args.network, [args.network]):
                 print("\nStarting Kubernetes, about a minute", flush=True)
                 home = folder / f"cluster-{network}"
                 home.mkdir()
@@ -815,17 +825,26 @@ def main() -> int:
                     network,
                     nodes=args.nodes,
                     gate_image=args.chart,
+                    helm=args.helm,
                 ) as k3s:
                     helm = args.helm if args.chart else None
-                    failed += prove(k3s, vault, home, network, helm)
+                    # To Cilium a Pod has no address that a policy can open.
+                    outside = network == "cilium"
+                    with far_away(home) if outside else nullcontext() as far:
+                        failed += prove(k3s, vault, home, network, helm, far)
     print(f"\n{'PROVED' if not failed else f'{failed} FAILED'}")
     return 1 if failed else 0
 
 
 def prove(
-    k3s: K3s, vault: PrivateVault, folder: Path, network: Network, helm: str | None
+    k3s: K3s,
+    vault: PrivateVault,
+    folder: Path,
+    network: Network,
+    helm: str | None = None,
+    far: Path | None = None,
 ) -> int:
-    proof = Proof(k3s, vault, folder, helm)
+    proof = Proof(k3s, vault, folder, helm, far)
     began = time.monotonic()
     proof.gate.start()
     try:
@@ -838,9 +857,11 @@ def prove(
         ways_in(proof)
         while_running(proof)
         closed(proof, job)
-        opened_on_the_node(proof, job, alive)
-        if network == "calico":
-            calicos_own(proof, job)
+        opened_on_the_node(proof, job, alive, network)
+        if network in OWN:
+            plugins_own(proof, job, network)
+        if network == "cilium":
+            in_the_cluster(proof, job)
         expiry(proof)
         without_asking(proof)
         evidence(proof, folder)

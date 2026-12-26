@@ -5,7 +5,36 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-Nothing yet.
+### The workload gate opens approved addresses on Cilium too
+
+- **Jobs have to be made with this version's `job_manifest`, with the permit.** Their
+  Pods carry a new label, `privatevault.io/workload`, made from the permit. The gate
+  refuses a Job without it, or with that of another permit.
+  `tests/workload/test_job.py::test_the_label_of_the_pods_is_that_of_the_permit`.
+- Up to v0.6.1 the policy of a Job found its Pods by a label that Cilium leaves out. On
+  such a cluster an approved address stayed closed, and so did all others.
+  `tests/workload/test_network.py::test_the_opening_reaches_its_pods_on_cilium_too`.
+- Work that v0.6.1 started keeps its addresses until it ends.
+  `tests/workload/test_network.py::test_work_that_v061_started_keeps_its_address_until_it_ends`.
+- `proof/workload_gate` runs with Cilium 1.20 as well, in CI job `workload-gate-cilium`:
+  the same attacks, Cilium's own policies, and its enforcement switched off while a Job
+  runs. **Not run on GKE**, whose Dataplane V2 is built on Cilium. An address inside the
+  cluster cannot be opened with Cilium.
+
+### Smaller things
+
+- `cloud.sh gke` asks for `gke-gcloud-auth-plugin` before it makes a cluster. Without it
+  nothing could have reached the cluster.
+  `tests/workload/test_cloud_check.py::test_what_kubectl_needs_for_gke_is_asked_for_first`.
+- `cloud.py` once could not read the record that it copied out of the cluster, on a slow
+  machine. It now asks again until the copy is whole, and keeps out what `kubectl` says
+  beside it.
+  `tests/workload/test_cloud_check.py::test_a_record_that_arrives_in_part_is_asked_for_again`.
+- The cluster proofs try a download again when GitHub is too busy to answer.
+  `tests/workload/test_downloads.py::test_a_busy_server_is_asked_again`.
+- CI tries the download of Kubernetes' schemas again when it fails. A manifest that is
+  wrong still fails at once.
+  `tests/test_check_schemas.py::test_only_a_failed_download_is_tried_again`.
 
 ## 0.6.1
 

@@ -21,7 +21,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
-from . import calico
+from . import calico, cilium
 from .second_node import SecondNode
 
 VERSION = "v1.33.4+k3s1"
@@ -39,25 +39,37 @@ _OFF = "traefik,servicelb,metrics-server"
 _ADDONS = ("coredns", "local-path-provisioner")
 _ALSO_OFF = "local-storage,coredns"  # a gate inside the cluster needs these two
 
-# What enforces network policies: nothing, k3s itself (kube-router), or Calico.
-Network = Literal["nothing", "k3s", "calico"]
-_FLAGS: dict[Network, list[str]] = {
-    "nothing": ["--disable-network-policy"],
-    "k3s": [],
-    "calico": calico.FLAGS,
-}
+# What enforces network policies: nothing, k3s itself (kube-router), or a plugin.
+Network = Literal["nothing", "k3s", "calico", "cilium"]
+_PLUGINS = {"calico": calico, "cilium": cilium}
+
+
+def _fetch(url: str, path: Path) -> None:
+    """GitHub is sometimes too busy to answer. A missing file stays missing."""
+    part = path.with_name(path.name + ".part")
+    for wait in (5, 15, 45, 90, None):
+        try:
+            urllib.request.urlretrieve(url, part)  # noqa: S310 - https
+            part.rename(path)
+            return
+        except OSError as error:  # an answer such as 503, or a lost connection
+            code = getattr(error, "code", 503)
+            if wait is None or (code < 500 and code != 429):
+                raise
+            print(f"{path.name}: {error}. Again in {wait} s", flush=True)
+            time.sleep(wait)
 
 
 def download(folder: Path, network: Network) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     files = {name: (RELEASE, digest) for name, digest in DIGESTS.items()}
-    if network == "calico":
-        files[calico.ARCHIVE] = (calico.RELEASE, calico.DIGEST)
+    if plugin := _PLUGINS.get(network):
+        files |= plugin.FILES
     for name, (release, digest) in files.items():
         path = folder / name
         if not path.exists():
             print(f"Downloading {name}", flush=True)
-            urllib.request.urlretrieve(release + name, path)  # noqa: S310 - https
+            _fetch(release + name, path)
         with path.open("rb") as fh:
             found = hashlib.file_digest(fh, "sha256").hexdigest()
         if found != digest:
@@ -197,18 +209,25 @@ def cluster(
     *,
     nodes: int = 1,
     gate_image: Path | None = None,
+    helm: str = "helm",
 ) -> Iterator[K3s]:
     binary = downloads / "k3s"
     archives = [downloads / "k3s-airgap-images-amd64.tar.zst"]
+    flags = ["--disable-network-policy"] if network == "nothing" else []
     extra = ""
-    if network == "calico":
-        archives += calico.images(downloads)
-        extra = calico.containerd(folder)
+    if plugin := _PLUGINS.get(network):
+        archives += plugin.images(downloads)
+        flags += plugin.FLAGS
+        extra = (
+            "\n[plugins.'io.containerd.cri.v1.runtime'.cni]\n"
+            f'  bin_dir = "{folder}/cni/bin"\n'
+            f'  conf_dir = "{folder}/cni/net.d"\n'
+        )
     if gate_image:
         archives.append(gate_image.resolve())
     _link_images(folder / "data", archives)
     second = SecondNode(binary, folder, _plain_env()) if nodes == 2 else None
-    flags = _FLAGS[network] + (second.server_flags if second else [])
+    flags += second.server_flags if second else []
     flags += [] if gate_image else ["--disable", _ALSO_OFF]
     with second.wired() if second else nullcontext():
         first = partial(_process, binary, folder, flags)
@@ -217,7 +236,7 @@ def cluster(
             k3s = K3s(binary, folder)
             k3s.second = second
             try:
-                _get_ready(k3s, downloads, network)
+                _get_ready(k3s, downloads, network, helm)
             except RuntimeError:
                 _explain(k3s)
                 raise
@@ -259,11 +278,12 @@ def _empty(k3s: K3s, network: Network, *, inside: bool) -> None:
     if inside:
         for namespace in ("privatevault-gate", "kube-system"):
             which = ("deployments,pods", "--all", "-n", namespace)
-            if network != "calico" or namespace != "kube-system":
+            if network not in _PLUGINS or namespace != "kube-system":
                 k3s.ctl("delete", *which, ok=False)
-    if network == "calico":
+    if plugin := _PLUGINS.get(network):
         k3s.ctl("delete", "deployment", *_ADDONS, "-n", "kube-system", ok=False)
-        _stop_calico(k3s)
+        _stop_plugin(k3s, plugin.CONTROLLER, plugin.AGENT)
+        plugin.leave()
 
 
 def _name_image(k3s: list[str]) -> None:
@@ -276,9 +296,10 @@ def _name_image(k3s: list[str]) -> None:
     _wait(tagged, 120, "a node did not load its images")
 
 
-def _get_ready(k3s: K3s, downloads: Path, network: Network) -> None:
-    if network == "calico":
-        _start_calico(k3s, downloads)
+def _get_ready(k3s: K3s, downloads: Path, network: Network, helm: str) -> None:
+    if plugin := _PLUGINS.get(network):
+        items = plugin.manifests(downloads, k3s.folder, helm)
+        _start_plugin(k3s, plugin.AGENT, items)
 
     _wait(lambda: k3s.ready_nodes() >= 1, 180, "Kubernetes did not start")
     _name_image([str(k3s.binary)])
@@ -291,25 +312,25 @@ def _explain(k3s: K3s) -> None:
         system = ("-n", "kube-system")
         print(k3s.ctl("get", "pods", "-A", "-o", "wide", ok=False))
         print(k3s.ctl("get", "events", *system, ok=False)[-4000:])
-        node = ("logs", "daemonset/calico-node", *system, "--tail=60")
-        print(k3s.ctl(*node, ok=False), flush=True)
+        for plugin in _PLUGINS.values():
+            node = ("logs", f"daemonset/{plugin.AGENT}", *system, "--tail=60")
+            print(k3s.ctl(*node, ok=False), flush=True)
 
 
-def _start_calico(k3s: K3s, downloads: Path) -> None:
+def _start_plugin(k3s: K3s, agent: str, items: list[dict[str, Any]]) -> None:
     def answers() -> bool:
         up = k3s.kubeconfig.exists()
         return up and k3s.ctl("get", "--raw", "/readyz", ok=False) == "ok"
 
     _wait(answers, 90, "the API server did not start")
-    items = calico.manifests(downloads, k3s.folder)
     everything = {"apiVersion": "v1", "kind": "List", "items": items}
     k3s.ctl("apply", "--server-side", "-f", "-", stdin=everything)
-    node = ("get", "daemonset", "calico-node", "-n", "kube-system")
+    node = ("get", "daemonset", agent, "-n", "kube-system")
     count = (*node, "-o", "jsonpath={.status.numberReady}")
-    _wait(lambda: k3s.ctl(*count) == "1", 180, "Calico did not start")
+    _wait(lambda: k3s.ctl(*count) == "1", 300, f"{agent} did not start")
 
 
-def _stop_calico(k3s: K3s) -> None:
+def _stop_plugin(k3s: K3s, controller: str, agent: str) -> None:
     """Containers outlive k3s, and this one would go on writing firewall rules.
     Its own network plugin takes the other Pod down, so it goes last."""
 
@@ -321,10 +342,7 @@ def _stop_calico(k3s: K3s) -> None:
         return subprocess.run(tasks, capture_output=True).stdout
 
     with suppress(RuntimeError):  # the proof is over, so this decides nothing
-        for kind, name in (
-            ("deployment", "calico-kube-controllers"),
-            ("daemonset", "calico-node"),
-        ):
+        for kind, name in (("deployment", controller), ("daemonset", agent)):
             k3s.ctl("delete", kind, name, "-n", "kube-system", ok=False)
             _wait(lambda name=name: not running(name), 60, f"{name} did not stop")
         _wait(lambda: not containers(), 30, "containers are left")
