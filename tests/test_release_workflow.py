@@ -11,6 +11,7 @@ workflow's own signature step against real SSH-signed tags.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -293,3 +294,75 @@ def test_the_image_digest_and_both_inventories_are_release_files():
     text = "\n".join(step.get("run", "") for step in _job()["steps"])
     assert text.index("dist/image-digest.txt") < text.index("sha256sum *")
     assert "dist/sbom.cdx.json" in text and "dist/sbom-image.spdx.json" in text
+
+
+# ---- PyPI --------------------------------------------------------------------
+
+
+def test_pypi_gets_what_ran_and_only_from_a_release_tag():
+    job = _jobs()["pypi"]
+    assert job["needs"] == "published"
+    assert job["if"] == "github.event_name == 'push' && !contains(github.ref_name, '-')"
+    take, publish = job["steps"]
+    assert "uv build" not in take["run"] and "--signer-workflow" in take["run"]
+    assert publish["uses"].startswith("pypa/gh-action-pypi-publish@")
+    assert publish["with"] == {"packages-dir": "dist", "skip-existing": True}
+
+
+def test_pypi_needs_no_secret_and_only_two_jobs_can_say_who_they_are():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"GITHUB_TOKEN"}
+    jobs = _jobs()
+    named = {n for n, job in jobs.items() if "id-token" in job["permissions"]}
+    assert named == {"build", "pypi"}
+    assert jobs["pypi"]["permissions"] == {
+        "contents": "read",
+        "attestations": "read",
+        "id-token": "write",
+    }
+    assert jobs["pypi"]["environment"]["name"] == "pypi"
+    guide = (ROOT / "docs" / "RELEASE-CHECKLIST.md").read_text(encoding="utf-8")
+    owner, repository = "LOLA0786/privatevault-agent-dna".split("/")
+    for value in ("privatevault", owner, repository, WORKFLOW.name, "pypi"):
+        assert f"| `{value}` |" in guide
+
+
+@pytest.mark.parametrize("changed", ["", "wheel", "attestation"])
+def test_only_the_two_python_files_go_and_only_unchanged(tmp_path: Path, changed: str):
+    """The workflow's own step, with a `gh` that hands out a release."""
+    release = tmp_path / "published"
+    release.mkdir()
+    names = ["privatevault-1.2.3-py3-none-any.whl", "privatevault-1.2.3.tar.gz"]
+    for name in [*names, "sbom.cdx.json", "image-digest.txt", "other-9.whl"]:
+        (release / name).write_text(name)
+    sums = subprocess.run(
+        ["sha256sum", *sorted(p.name for p in release.iterdir())],
+        cwd=release,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    (release / "SHA256SUMS").write_text(sums)
+    if changed == "wheel":
+        (release / names[0]).write_text("something else")
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text(
+        "#!/bin/sh\n"
+        f'[ "$1" = release ] && exec cp -r {release} release\n'
+        f'[ "$1" = attestation ] && exit {int(changed == "attestation")}\n'
+        "exit 9\n"
+    )
+    gh.chmod(0o755)
+    env = os.environ | {
+        "PATH": f"{gh.parent}:{os.environ['PATH']}",
+        "TAG": "v1.2.3",
+        "REPOSITORY": "o/r",
+    }
+    script = _jobs()["pypi"]["steps"][0]["run"]
+    done = subprocess.run(
+        ["bash", "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True
+    )
+    assert (done.returncode == 0) is (changed == ""), done.stderr
+    if not changed:
+        assert sorted(p.name for p in (tmp_path / "dist").iterdir()) == names
