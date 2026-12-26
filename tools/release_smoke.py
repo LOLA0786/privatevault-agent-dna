@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run an installed PrivateVault release and check that it works.
 
-    python tools/release_smoke.py --version 0.6.1 --python /tmp/venv/bin/python
-    python tools/release_smoke.py --version 0.6.1 --image ghcr.io/...@sha256:...
+    python tools/release_smoke.py --version 0.6.2 --python /tmp/venv/bin/python
+    python tools/release_smoke.py --version 0.6.2 --image ghcr.io/...@sha256:...
 
 Standard library only. With ``--python`` the server runs from an empty
 directory with that interpreter, so the code under test is the installed

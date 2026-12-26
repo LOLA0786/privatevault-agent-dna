@@ -9,7 +9,7 @@
    tag. The tagger email must be the listed one. Nobody else can do this step.
 
    ```bash
-   git fetch origin && git tag -s v0.6.1 -m v0.6.1 <commit> && git push origin v0.6.1
+   git fetch origin && git tag -s v0.6.2 -m v0.6.2 <commit> && git push origin v0.6.2
    ```
 4. The release workflow refuses a commit whose CI has not passed. It builds,
    signs and drafts the release, then installs and runs the downloaded files

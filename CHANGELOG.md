@@ -5,6 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.6.2
+
+- Release metadata advanced to v0.6.2. The published v0.6.1 is recorded with its
+  digests in `deploy/procurement/PACK-2-RELEASE.md`. The upgrade is proved from
+  v0.6.1. `tests/test_procurement_packs.py::test_no_unpublished_release_is_presented_as_evidence`.
+
 ### The workload gate opens approved addresses on Cilium too
 
 - **Jobs have to be made with this version's `job_manifest`, with the permit.** Their
@@ -23,6 +31,10 @@ and a named test that runs in CI.
 
 ### Smaller things
 
+- An upgrade of the workload gate raises no false alarm. It restarts the canaries too,
+  and one look at them in between was told as `CANARY_SILENT`. Nothing can start
+  meanwhile, and a canary that stays silent is told a minute after the gate's start.
+  `tests/workload/test_enforcement.py::test_a_canary_that_restarts_with_the_gate_is_no_alarm`.
 - `cloud.sh gke` asks for `gke-gcloud-auth-plugin` before it makes a cluster. Without it
   nothing could have reached the cluster.
   `tests/workload/test_cloud_check.py::test_what_kubectl_needs_for_gke_is_asked_for_first`.

@@ -80,7 +80,7 @@ it starts nothing, records the gap and says so in two ways:
 |---|---|
 | `WEBHOOK_MISSING`, `WEBHOOK_CHANGED` | The cluster does not ask the gate, or not as it was set up to |
 | `LABEL_MISSING` | A governed namespace has lost its label |
-| `CANARY_SILENT` | A canary does not answer, so nobody can tell an open network from a closed one |
+| `CANARY_SILENT` | A canary does not answer, so nobody can tell an open network from a closed one. Told from a minute after the gate's start on: an upgrade restarts both |
 | `NETWORK_NOT_KEPT` | The gate could not read or write network policies |
 | `GATE_NOT_REACHED` | The cluster asks the gate and gets no answer, so it starts nothing. Told from a minute after the gate's start on. Often a firewall between the control plane and the nodes |
 | `NOT_CHECKED` | Three looks in a row failed, or the gate has not looked lately |
