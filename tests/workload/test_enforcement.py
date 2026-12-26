@@ -210,8 +210,19 @@ def test_a_gap_is_recorded_once_and_survives_a_restart(lab, tmp_path):
 
 
 def test_a_canary_that_went_silent_is_a_gap(lab, monkeypatch):
+    look(lab)
+    monkeypatch.setattr("agent_dna.workload.network._answers", lambda _: False)
+    look(lab, 60)
+    assert gaps(lab) == [("ENFORCEMENT_OFF", "CANARY_SILENT", "")]
+
+
+def test_a_canary_that_restarts_with_the_gate_is_no_alarm(lab, monkeypatch):
+    """An upgrade gives both a new image. Nothing starts meanwhile."""
     monkeypatch.setattr("agent_dna.workload.network._answers", lambda _: False)
     look(lab)
+    assert "CANARY_SILENT" in refused_now(lab)
+    assert lab.enforcement.told == () and gaps(lab) == []
+    look(lab, 60)
     assert gaps(lab) == [("ENFORCEMENT_OFF", "CANARY_SILENT", "")]
 
 

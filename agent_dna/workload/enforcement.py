@@ -36,8 +36,9 @@ GATE_NOT_REACHED = "GATE_NOT_REACHED"
 # One failed look can be a restart of the API server.
 _FAILED_LOOKS = 3
 # The gate writes its first network policy before the cluster can reach it. The
-# cluster asks the gate about that too, gets no answer, and refuses.
-_STARTING = timedelta(seconds=60)
+# cluster asks the gate about that too, gets no answer, and refuses. And an upgrade
+# restarts the canaries along with the gate.
+_STARTING, _AT_START = timedelta(seconds=60), (GATE_NOT_REACHED, CANARY_SILENT)
 
 
 @dataclass(frozen=True)
@@ -99,7 +100,7 @@ class Enforcement:
             gaps.append(Gap(reason, namespace, why))
         self.gaps = tuple(gaps)
         if now - self._began < _STARTING:
-            gaps = [gap for gap in gaps if gap.reason != GATE_NOT_REACHED]
+            gaps = [gap for gap in gaps if gap.reason not in _AT_START]
         if set(gaps) - set(self.told):
             log.error("enforcement is off: %s", "; ".join(map(str, gaps)))
         self.store.enforcement(((gap.reason, gap.namespace) for gap in gaps), now)
