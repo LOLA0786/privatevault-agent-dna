@@ -30,6 +30,8 @@ and a named test that runs in CI.
   machine. It now asks again until the copy is whole, and keeps out what `kubectl` says
   beside it.
   `tests/workload/test_cloud_check.py::test_a_record_that_arrives_in_part_is_asked_for_again`.
+- The cluster proofs try a download again when GitHub is too busy to answer.
+  `tests/workload/test_downloads.py::test_a_busy_server_is_asked_again`.
 - CI tries the download of Kubernetes' schemas again when it fails. A manifest that is
   wrong still fails at once.
   `tests/test_check_schemas.py::test_only_a_failed_download_is_tried_again`.

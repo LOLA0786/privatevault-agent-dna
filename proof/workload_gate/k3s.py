@@ -44,6 +44,22 @@ Network = Literal["nothing", "k3s", "calico", "cilium"]
 _PLUGINS = {"calico": calico, "cilium": cilium}
 
 
+def _fetch(url: str, path: Path) -> None:
+    """GitHub is sometimes too busy to answer. A missing file stays missing."""
+    part = path.with_name(path.name + ".part")
+    for wait in (5, 15, 45, 90, None):
+        try:
+            urllib.request.urlretrieve(url, part)  # noqa: S310 - https
+            part.rename(path)
+            return
+        except OSError as error:  # an answer such as 503, or a lost connection
+            code = getattr(error, "code", 503)
+            if wait is None or (code < 500 and code != 429):
+                raise
+            print(f"{path.name}: {error}. Again in {wait} s", flush=True)
+            time.sleep(wait)
+
+
 def download(folder: Path, network: Network) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     files = {name: (RELEASE, digest) for name, digest in DIGESTS.items()}
@@ -53,7 +69,7 @@ def download(folder: Path, network: Network) -> None:
         path = folder / name
         if not path.exists():
             print(f"Downloading {name}", flush=True)
-            urllib.request.urlretrieve(release + name, path)  # noqa: S310 - https
+            _fetch(release + name, path)
         with path.open("rb") as fh:
             found = hashlib.file_digest(fh, "sha256").hexdigest()
         if found != digest:
