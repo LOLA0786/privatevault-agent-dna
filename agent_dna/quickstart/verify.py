@@ -17,10 +17,9 @@ auditor would.
 Each run therefore checks that the log only grew since the one before:
 a week of Claude Code sessions becomes a week-long test of the log.
 
-The verifier ships in the repository, not in the package: run from a clone,
-``pv verify`` finds it; installed with ``uvx``, pass ``--verifier PATH`` to a
-copy of ``tools/verify_records.py`` (it needs PyNaCl and ``cryptography``),
-or run the command it prints.
+From a clone the verifier is ``tools/verify_records.py``. An installed package
+has a copy of that file, and says so: it came with the program it checks, so an
+auditor takes their own copy and passes it with ``--verifier PATH``.
 """
 
 from __future__ import annotations
@@ -41,6 +40,8 @@ from typing import Any
 
 VERIFIED_CHECKPOINT = "verified-checkpoint.json"
 AUDIT_DIR = "audit"
+# In an installed package only (setup.py): a copy of tools/verify_records.py.
+PACKAGED = Path(__file__).resolve().with_name("verify_records.py")
 
 
 class VerifyError(RuntimeError):
@@ -106,12 +107,11 @@ def fetch(
 def find_verifier(explicit: str | None) -> Path | None:
     if explicit:
         return Path(explicit).expanduser()
-    import agent_dna
-
-    clone = (
-        Path(agent_dna.__file__).resolve().parents[1] / "tools" / "verify_records.py"
-    )
-    return clone if clone.is_file() else None
+    here = Path(__file__).resolve()
+    for path in (here.parents[2] / "tools" / PACKAGED.name, PACKAGED):
+        if path.is_file():
+            return path
+    return None
 
 
 def verifier_args(
@@ -210,6 +210,11 @@ def cmd_verify(args: argparse.Namespace) -> int:  # noqa: C901 - one message per
         )
         print("  python3 verify_records.py " + " ".join(args_list))
         return 2
+    if verifier == PACKAGED:
+        print(
+            "  checked with the verifier that came with this package; an auditor "
+            "uses their own copy"
+        )
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     done = subprocess.run(
         [sys.executable, "-I", str(verifier), *args_list],
@@ -257,9 +262,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
         default=Path.home() / ".privatevault",
         help="state folder with the keys (default ~/.privatevault)",
     )
-    verify.add_argument(
-        "--verifier", help="path to tools/verify_records.py (found in a clone)"
-    )
+    verify.add_argument("--verifier", help="your own copy of tools/verify_records.py")
     verify.add_argument(
         "--api-key-env",
         default="PV_API_KEY",

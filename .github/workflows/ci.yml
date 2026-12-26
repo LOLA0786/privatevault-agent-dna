@@ -397,7 +397,7 @@ jobs:
       - name: Start the enforcement engine
         run: |
           PV_ALLOW_NO_AUTH=1 PV_BASELINE_CAPABILITIES=fs.write PV_DB_PATH=/tmp/pv-ci.db \
-            uv run python -m uvicorn api.server:app --host 127.0.0.1 --port 8000 \
+            uv run python -m uvicorn agent_dna.api.server:app --host 127.0.0.1 --port 8000 \
             > /tmp/pv-engine.log 2>&1 &
           for _ in $(seq 1 40); do
             curl -sf http://127.0.0.1:8000/ready >/dev/null && break

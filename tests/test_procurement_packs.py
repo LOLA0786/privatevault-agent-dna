@@ -76,7 +76,7 @@ def test_links_files_and_settings_exist(name):
 def test_named_routes_are_served():
     served = {
         route.split(" ", 1)[1]
-        for route in served_routes((ROOT / "api/server.py").read_text())
+        for route in served_routes((ROOT / "agent_dna/api/server.py").read_text())
     }
     desk = {"/people/", "/scim/v2/", "/people/callback"}
     for name, page in PAGES.items():

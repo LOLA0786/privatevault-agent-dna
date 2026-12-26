@@ -1,8 +1,8 @@
-"""A plain install, with no extras, can start pv up and pv wrap.
+"""What `pip install privatevault` gives, with no extras and no checkout near.
 
-uvx --from the repository runs `pv up` without extras. The runtime imports
-mcp while it builds, so mcp is a core dependency. This installs that tree
-into a clean venv and starts both commands far enough to import it.
+This installs the tree into a clean venv and does what a new user does there: `pv up`,
+`pv wrap`, `pv verify`, then `pv init` and `pv serve`. The runtime imports mcp while it
+builds, so mcp is a core dependency.
 
 The venv is the standard library's (``python -m venv`` plus ``pip install``
 of this repo, no extras). That is what the Rust conformance job can run:
@@ -13,16 +13,23 @@ A missing installer is a failure, not a skip.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+
+from agent_dna import __version__
+from agent_dna.quickstart.serve import read_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 _VENV_TIMEOUT = 60
@@ -159,26 +166,44 @@ def _assert_wrap_starts(pv: Path, home: Path, work: Path, env: dict[str, str]) -
         _stop(wrap)
 
 
-def test_pv_up_and_pv_wrap_start_without_extras(tmp_path: Path):
-    pv = _install(tmp_path)
-    home = tmp_path / "home"
-    work = tmp_path / "work"
-    work.mkdir()
-    port = _free_port()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PV_")}
-    env["PATH"] = str(pv.parent)
-    env["PYTHONUNBUFFERED"] = "1"
-    up = subprocess.Popen(
-        [
-            str(pv),
-            "up",
-            "--home",
-            str(home),
-            "--workdir",
-            str(work),
-            "--port",
-            str(port),
-        ],
+@pytest.fixture(scope="module")
+def pv(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    # What an earlier build left in the checkout must not reach the package.
+    leftover = ROOT / "build" / "lib" / "leftover" / "__init__.py"
+    leftover.parent.mkdir(parents=True, exist_ok=True)
+    leftover.touch()
+    return _install(tmp_path_factory.mktemp("installed"))
+
+
+@pytest.fixture
+def work(tmp_path: Path) -> Path:
+    """A project with folders called like ours. Its code must not run in our place."""
+    for name in ("api", "agent_dna"):
+        folder = tmp_path / "work" / name
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").write_text("raise SystemExit('the wrong code')\n")
+    return tmp_path / "work"
+
+
+@pytest.fixture
+def env(pv: Path, tmp_path: Path) -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PV_", "PYTHON"))}
+    return env | {
+        "PATH": str(pv.parent),
+        "HOME": str(tmp_path / "user"),
+        # A Terminal that has seen PrivateVault before.
+        "PV_ENFORCE_URL": "http://127.0.0.1:1",
+        "PV_API_KEY": "left from before",
+        "PYTHONUNBUFFERED": "1",
+    }
+
+
+@contextmanager
+def _running(
+    command: list[str], port: int, work: Path, env: dict[str, str]
+) -> Iterator[None]:
+    running = subprocess.Popen(
+        [*command, "--port", str(port)],
         cwd=work,
         env=env,
         stdout=subprocess.PIPE,
@@ -186,7 +211,107 @@ def test_pv_up_and_pv_wrap_start_without_extras(tmp_path: Path):
         text=True,
     )
     try:
-        _wait_until_healthy(up, port)
+        _wait_until_healthy(running, port)
+        yield
     finally:
-        _stop(up)
+        _stop(running)
+
+
+def _decide(port: int, body: dict[str, object], key: str = "") -> tuple[int, str]:
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/v1/decide",
+        data=json.dumps({"timestamp": time.time(), **body}).encode(),
+        headers={"Content-Type": "application/json", "X-API-Key": key},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.load(response)["decision"]
+    except urllib.error.HTTPError as refused:
+        with refused:
+            return refused.code, json.load(refused).get("decision", "")
+
+
+def test_the_package_brings_one_folder_and_two_commands(
+    pv: Path, work: Path, env: dict[str, str]
+):
+    (site,) = (pv.parents[1] / "lib").glob("python*/site-packages")
+    (info,) = site.glob("privatevault-*.dist-info")
+    ours = {
+        line.split(",")[0].split("/")[0]
+        for line in (info / "RECORD").read_text().splitlines()
+    }
+    assert ours - {"..", info.name} == {"agent_dna"}
+    said = {
+        subprocess.run(
+            [str(pv.with_name(name)), "--version"],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout
+        for name in ("pv", "privatevault")
+    }
+    assert said == {f"PrivateVault {__version__}\n"}
+
+
+def test_pv_up_and_pv_wrap_start_without_extras(
+    pv: Path, tmp_path: Path, work: Path, env: dict[str, str]
+):
+    home, port = tmp_path / "home", _free_port()
+    with _running([str(pv), "up", "--home", str(home)], port, work, env):
+        pass
     _assert_wrap_starts(pv, home, work, env)
+
+
+def test_pv_verify_has_its_verifier(pv: Path, work: Path, env: dict[str, str]):
+    (copy,) = pv.parents[1].glob("lib/python*/site-packages/agent_dna/*/verify_re*.py")
+    assert copy.read_bytes() == (ROOT / "tools" / "verify_records.py").read_bytes()
+    port = _free_port()
+    with _running([str(pv), "up"], port, work, env):
+        _decide(port, {"agent_id": "claude-code", "capability": "fs.read"})
+        done = subprocess.run(
+            [str(pv), "verify", "--url", f"http://127.0.0.1:{port}"],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "pv verify: PASS" in done.stdout
+    assert "an auditor uses their own copy" in done.stdout
+
+
+def test_a_company_server_from_the_package_alone(
+    pv: Path, work: Path, env: dict[str, str]
+):
+    grant = "treasury-agent=payments.pay_invoice"
+    done = subprocess.run(
+        [str(pv), "init", "--org", "acme.example", "--grant", grant]
+        + ["--baseline-from-grants"],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    folder = Path(env["HOME"], ".privatevault", "server")
+    settings = read_settings(folder)
+    secrets = [v for k, v in settings.items() if "KEY" in k and "/" not in v]
+    assert len(secrets) >= 4
+    assert not [
+        s
+        for s in secrets
+        if s != settings["PV_TRUSTED_PUBLIC_KEYS"] and s in done.stdout + done.stderr
+    ]
+    key, port = settings["PV_KEY_TREASURY_AGENT"], _free_port()
+    ask = {
+        "agent_id": "treasury-agent",
+        "capability": "payments.pay_invoice",
+        "arguments": {"amount": 100},
+        "execution_id": "run-1",
+    }
+    with _running([str(pv), "serve"], port, work, env):
+        assert _decide(port, ask, key) == (200, "allow")
+        assert _decide(port, ask | {"capability": "payments.refund"}, key)[0] == 403
+        assert _decide(port, ask, "wrong")[0] == 401
+        assert _decide(port, ask | {"agent_id": "operator"}, key)[0] == 403

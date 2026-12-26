@@ -4,7 +4,7 @@
     python tools/archmap.py          # regenerate docs/architecture/*
     python tools/archmap.py --check  # exit 1 if committed map is stale
 
-Nodes are directories (agent_dna/<subpkg>, agent_dna core modules, api,
+Nodes are directories (agent_dna/<subpkg>, agent_dna core modules,
 tools, experimental, examples). Edges are Python imports resolved from the
 AST. Solid edge: at least one import runs at import time. Dashed edge:
 only lazy imports (inside a function). Cycles are computed on import-time
@@ -21,13 +21,13 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCAN = ("agent_dna", "api", "tools", "experimental", "examples")
+SCAN = ("agent_dna", "tools", "experimental", "examples")
 SKIP = {"__pycache__", ".venv", "node_modules", "target", "build", "dist"}
 OUT_DIR = ROOT / "docs" / "architecture"
 OUT_JSON = OUT_DIR / "modules.json"
 OUT_MD = OUT_DIR / "MAP.md"
 RUST = "rust/pv_runtime (PyO3)"
-CORE_ROOTS = ("agent_dna", "api")
+CORE_ROOTS = ("agent_dna",)
 
 
 def _files(root: Path):

@@ -63,7 +63,7 @@ unset PV_OPERATOR_KEY PV_AUDITOR_KEY
   --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
 ```
 
-4. Terminate TLS at the buyer-controlled reverse proxy. Forward the original Host and Origin. Suppress callback query strings, authorization, cookies and bodies in logs. Limit access, request size and rates at ingress. Expose `/people/` to users and `/scim/v2/` only to the provisioning service. Route authenticated machine API traffic privately to this **same launcher**. Do not route any protected decision to `api.server:app` on its own. Reject direct access to the original server and disallow alternate unguarded writers. Test router policy in the target environment.
+4. Terminate TLS at the buyer-controlled reverse proxy. Forward the original Host and Origin. Suppress callback query strings, authorization, cookies and bodies in logs. Limit access, request size and rates at ingress. Expose `/people/` to users and `/scim/v2/` only to the provisioning service. Route authenticated machine API traffic privately to this **same launcher**. Do not route any protected decision to `agent_dna.api.server:app` on its own. Reject direct access to the original server and disallow alternate unguarded writers. Test router policy in the target environment.
 5. Set the provisioning base to `https://approvals.example.org/scim/v2` and configure the dedicated bearer secret. Disable password sync. Initially leave `groups` and `bindings` empty. Push users and role groups. Obtain generated resource IDs from provisioning responses or authenticated GETs on `/scim/v2/Users` and `/scim/v2/Groups`. Match subjects through the IdP administrator's controlled record, never by email alone. Review and replace the two maps in the configuration. Example fragments follow.
 
 ```json

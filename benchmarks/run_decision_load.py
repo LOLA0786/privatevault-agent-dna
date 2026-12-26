@@ -117,7 +117,7 @@ def _run_once(name: str, hybrid: bool, keys: dict[str, str], work: Path) -> dict
                 sys.executable,
                 "-m",
                 "uvicorn",
-                "api.server:app",
+                "agent_dna.api.server:app",
                 "--host",
                 "127.0.0.1",
                 "--port",

@@ -66,7 +66,7 @@ def main() -> int:
 
     import importlib
 
-    import api.server as server
+    import agent_dna.api.server as server
 
     importlib.reload(server)
 

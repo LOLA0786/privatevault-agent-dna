@@ -149,6 +149,7 @@ class PrivateVault:
         env |= settings or {}
         if code:
             env["PYTHONPATH"] = str(code)
+        # The old name: `code` can be a release before v0.7.
         command = [sys.executable, "-m", "uvicorn", "api.server:app"]
         command += ["--host", self.host, "--port", str(self.port)]
         with _running(command, f / "api.log", env, code) as process:

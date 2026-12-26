@@ -95,7 +95,7 @@ def start_log(work: Path) -> tuple[TestClient, dict, str]:
     # The API prints its configuration banner to stderr at start; the demo
     # says what matters in one line instead.
     with contextlib.redirect_stderr(io.StringIO()):
-        import api.server as server
+        import agent_dna.api.server as server
 
         importlib.reload(server)
         client = TestClient(server.app)

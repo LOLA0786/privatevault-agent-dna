@@ -1,4 +1,4 @@
-// Mock of api/server.py's /v1/decide + /v1/outcome, matching the real
+// Mock of agent_dna/api/server.py's /v1/decide + /v1/outcome, matching the real
 // STATUS_MAP (allow->200, require_approval->202, block->403).
 //
 // It also deliberately misbehaves on demand, so the gate's defensive

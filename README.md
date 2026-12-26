@@ -109,7 +109,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 ```bash
 uv sync --locked --extra dev
 uv run python -m pytest -q             # 4952+ tests
-PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn api.server:app --port 8000
+PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn agent_dna.api.server:app --port 8000
 ```
 
 In a second terminal, request an audit-only decision. This example returns a decision record. See the [bound execution sequence](docs/architecture/FLOWS.md) for permit issuance.

@@ -5,7 +5,24 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-Nothing yet.
+### `pip install privatevault`
+
+- **The Python package is now called `privatevault`.** Before, it was
+  `privatevault-agent-dna` and only on GitHub. Uninstall that one first: both hold the
+  folder `agent_dna`. The module, the repository and the image keep their names.
+- **`api.server` is now `agent_dna.api.server`.** The package brought a second folder
+  called `api`, which got in the way of everybody's own. In a checkout and in the image
+  the old name still works.
+  `tests/test_plain_install.py::test_the_package_brings_one_folder_and_two_commands`.
+- `pv init` writes the keys and strict settings of a company's server, and `pv serve`
+  runs it. Before, that took a script from the repository. `pv serve` refuses an address
+  that other machines reach without TLS, secrets that others can open, and two values for
+  one setting. `tests/test_serve.py`,
+  `tests/test_plain_install.py::test_a_company_server_from_the_package_alone`.
+- `pv verify` works in an installed package. Before, it said that the verifier was not
+  there. `tests/test_plain_install.py::test_pv_verify_has_its_verifier`.
+- The command is `privatevault` as well as `pv`, which is another program on many
+  machines. Both have `--version`.
 
 ## 0.6.2
 

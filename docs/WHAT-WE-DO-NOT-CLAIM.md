@@ -861,9 +861,10 @@ Residual gaps we explicitly do **not** claim closed:
   check; it does not stop someone who can write that folder, who could
   replace the keys and the kept checkpoint together. Checkpoints held by
   someone else do: a witness and the publisher, as the live refund demo
-  runs them. The standalone verifier ships in the repository, not the
-  package: installed with `uvx`, `pv verify` prints the command instead of
-  running it (`tests/test_pv_verify.py`).
+  runs them. An installed package brings its own copy of the standalone
+  verifier, and `pv verify` says so when it uses it: an auditor takes theirs
+  from the repository (`--verifier PATH`,
+  `tests/test_plain_install.py::test_pv_verify_has_its_verifier`).
 - **`pv claude` (ADR 0034) relies on Claude Code's own sandbox.** It covers
   Bash and the processes Bash starts, only when Claude Code is started with
   the settings file, and on Linux only where bubblewrap and socat are
@@ -928,7 +929,7 @@ both with two API processes on one machine). **We do not claim**:
 - instant revocation. A receiver learns of a suspension at its next refresh,
   and refuses everything when an organisation's list expires;
 - a deployed cross-organisation payment service. The opt-in HTTP demo
-  (`api/enterprise.py`, `tests/test_enterprise_receiver.py`) uses a single shared
+  (`agent_dna/api/enterprise.py`, `tests/test_enterprise_receiver.py`) uses a single shared
   transactional authority, synthetic companies and a simulated executor. There is
   no customer sandbox proof, atomic bank settlement, autonomous peer gossip,
   independent verification of human identity ownership or rollback-proof storage.

@@ -19,7 +19,7 @@ MODULES = [
     "agent_dna.adapters_policy",
     "agent_dna.adapters_policy.opa",
     "agent_dna.composition",
-    "api.server",
+    "agent_dna.api.server",
 ]
 
 
@@ -27,7 +27,6 @@ MODULES = [
 def test_core_imports_without_experimental(tmp_path, module):
     ignore = shutil.ignore_patterns("__pycache__")
     shutil.copytree(ROOT / "agent_dna", tmp_path / "agent_dna", ignore=ignore)
-    shutil.copytree(ROOT / "api", tmp_path / "api", ignore=ignore)
     code = f"""
 import os, sys, importlib
 root = {str(ROOT)!r}

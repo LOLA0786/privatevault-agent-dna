@@ -4,7 +4,7 @@ export type Decision = "allow" | "require_approval" | "block";
 
 const VALID_DECISIONS = new Set<string>(["allow", "require_approval", "block"]);
 
-/** api/server.py STATUS_MAP. A response that disagrees with itself is not a decision. */
+/** agent_dna/api/server.py STATUS_MAP. A response that disagrees with itself is not a decision. */
 const STATUS_FOR_DECISION: Record<Decision, number> = {
   allow: 200,
   require_approval: 202,

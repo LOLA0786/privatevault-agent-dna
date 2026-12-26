@@ -240,6 +240,291 @@
    "top"
   ],
   [
+   "agent_dna.api.enterprise",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.api.enterprise",
+   "agent_dna.enterprise.audit",
+   "top"
+  ],
+  [
+   "agent_dna.api.enterprise",
+   "agent_dna.enterprise.decide",
+   "top"
+  ],
+  [
+   "agent_dna.api.enterprise",
+   "agent_dna.enterprise.receiver",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.action_v01",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.advisory",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.amount",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.apikeys",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.approval_bridge",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.authority_deadline",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.authorize_binding",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.channels",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.checkpoint",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.checkpoint_exchange",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.checkpointer",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.composition",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.connector.cross_agent",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.control_posture",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decide_limits",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decide_reservation",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decision",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decision_graph",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decoys",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decoys.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decoys.registry",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decoys.report",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.decoys.values",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.dispatch_context_v01",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.execution_v01",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.export_manifest",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.fact_sources",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.grants",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.key_custody",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.ledger_reads",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.lineage",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.log_tree",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.multi_agent_security.budget_ledger",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.multi_agent_security.delegation",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.multi_agent_security.gate",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.observability.logger",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.observability.metrics",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.observability.prometheus_bridge",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.operation_registry",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.permit_evidence",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.presenter_identity",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.rate_limit",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.request_bounds",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.revocation_list",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.runtime",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.security.loop_discovery",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.signer",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.trace",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.wire_serialization_v01",
+   "lazy"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.witness",
+   "lazy"
+  ],
+  [
    "agent_dna.apikeys",
    "agent_dna.identity",
    "top"
@@ -471,6 +756,11 @@
   ],
   [
    "agent_dna.cli",
+   "agent_dna",
+   "top"
+  ],
+  [
+   "agent_dna.cli",
    "agent_dna.authority_v01",
    "lazy"
   ],
@@ -537,6 +827,11 @@
   [
    "agent_dna.cli",
    "agent_dna.quickstart.sandbox",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
+   "agent_dna.quickstart.serve",
    "lazy"
   ],
   [
@@ -2640,6 +2935,46 @@
    "top"
   ],
   [
+   "agent_dna.quickstart.secure_profile",
+   "agent_dna.apikeys",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.secure_profile",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.secure_profile",
+   "agent_dna.connector.adapters.execution_trust",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.secure_profile",
+   "agent_dna.operation_registry",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.secure_profile",
+   "agent_dna.presenter_identity",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.secure_profile",
+   "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.serve",
+   "agent_dna.quickstart",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.serve",
+   "agent_dna.quickstart.secure_profile",
+   "top"
+  ],
+  [
    "agent_dna.quickstart.stores",
    "agent_dna.channels",
    "top"
@@ -2658,11 +2993,6 @@
    "agent_dna.quickstart.stores",
    "agent_dna.quickstart",
    "top"
-  ],
-  [
-   "agent_dna.quickstart.verify",
-   "agent_dna",
-   "lazy"
   ],
   [
    "agent_dna.quickstart.verify",
@@ -3490,291 +3820,6 @@
    "top"
   ],
   [
-   "api.enterprise",
-   "agent_dna.authority_v01",
-   "top"
-  ],
-  [
-   "api.enterprise",
-   "agent_dna.enterprise.audit",
-   "top"
-  ],
-  [
-   "api.enterprise",
-   "agent_dna.enterprise.decide",
-   "top"
-  ],
-  [
-   "api.enterprise",
-   "agent_dna.enterprise.receiver",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.action_v01",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.advisory",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.amount",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.apikeys",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.approval_bridge",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.authority_deadline",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.authority_v01",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.authorize_binding",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.channels",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.checkpoint",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.checkpoint_exchange",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.checkpointer",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.composition",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.connector.cross_agent",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.control_posture",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decide_limits",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decide_reservation",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decision",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decision_graph",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decoys",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decoys.ledger",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decoys.registry",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decoys.report",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.decoys.values",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.dispatch_context_v01",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.execution_v01",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.export_manifest",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.fact_sources",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.grants",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.key_custody",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.ledger_reads",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.lineage",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.log_tree",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.multi_agent_security.budget_ledger",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.multi_agent_security.delegation",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.multi_agent_security.gate",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.observability.logger",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.observability.metrics",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.observability.prometheus_bridge",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.operation_registry",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.permit_evidence",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.pg_compat",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.presenter_identity",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.rate_limit",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.request_bounds",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.revocation_list",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.runtime",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.security.loop_discovery",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.signer",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.trace",
-   "top"
-  ],
-  [
-   "api.server",
-   "agent_dna.wire_serialization_v01",
-   "lazy"
-  ],
-  [
-   "api.server",
-   "agent_dna.witness",
-   "lazy"
-  ],
-  [
    "examples.amlsim.run_amlsim_sample",
    "agent_dna.advisory",
    "lazy"
@@ -3901,6 +3946,11 @@
   ],
   [
    "examples.cross_org_http_demo",
+   "agent_dna.api.enterprise",
+   "top"
+  ],
+  [
+   "examples.cross_org_http_demo",
    "agent_dna.authority_v01",
    "top"
   ],
@@ -3917,11 +3967,6 @@
   [
    "examples.cross_org_http_demo",
    "agent_dna.enterprise.receiver",
-   "top"
-  ],
-  [
-   "examples.cross_org_http_demo",
-   "api.enterprise",
    "top"
   ],
   [
@@ -3951,6 +3996,11 @@
   ],
   [
    "examples.decoy_lab.lab",
+   "agent_dna.api.server",
+   "lazy"
+  ],
+  [
+   "examples.decoy_lab.lab",
    "agent_dna.apikeys",
    "top"
   ],
@@ -3975,8 +4025,8 @@
    "top"
   ],
   [
-   "examples.decoy_lab.lab",
-   "api.server",
+   "examples.decoy_lab.payout_demo",
+   "agent_dna.api.server",
    "lazy"
   ],
   [
@@ -3993,11 +4043,6 @@
    "examples.decoy_lab.payout_demo",
    "agent_dna.signer_python",
    "top"
-  ],
-  [
-   "examples.decoy_lab.payout_demo",
-   "api.server",
-   "lazy"
   ],
   [
    "examples.demo",
@@ -4446,6 +4491,11 @@
   ],
   [
    "examples.witnessed_log_demo",
+   "agent_dna.api.server",
+   "lazy"
+  ],
+  [
+   "examples.witnessed_log_demo",
    "agent_dna.checkpoint",
    "top"
   ],
@@ -4473,11 +4523,6 @@
    "examples.witnessed_log_demo",
    "agent_dna.witness",
    "top"
-  ],
-  [
-   "examples.witnessed_log_demo",
-   "api.server",
-   "lazy"
   ],
   [
    "experimental.authority_reachability_v01",
@@ -4896,32 +4941,12 @@
   ],
   [
    "tools.init_secure_profile",
-   "agent_dna.apikeys",
+   "agent_dna.quickstart",
    "top"
   ],
   [
    "tools.init_secure_profile",
-   "agent_dna.authority_v01",
-   "top"
-  ],
-  [
-   "tools.init_secure_profile",
-   "agent_dna.connector.adapters.execution_trust",
-   "top"
-  ],
-  [
-   "tools.init_secure_profile",
-   "agent_dna.operation_registry",
-   "top"
-  ],
-  [
-   "tools.init_secure_profile",
-   "agent_dna.presenter_identity",
-   "top"
-  ],
-  [
-   "tools.init_secure_profile",
-   "agent_dna.signer_python",
+   "agent_dna.quickstart.secure_profile",
    "top"
   ],
   [
@@ -4937,6 +4962,11 @@
   [
    "tools.latency_guard",
    "agent_dna",
+   "lazy"
+  ],
+  [
+   "tools.latency_guard",
+   "agent_dna.api.server",
    "lazy"
   ],
   [
@@ -4970,11 +5000,6 @@
    "lazy"
   ],
   [
-   "tools.latency_guard",
-   "api.server",
-   "lazy"
-  ],
-  [
    "tools.make_evidence_bundle",
    "agent_dna.composition",
    "top"
@@ -4986,12 +5011,12 @@
   ],
   [
    "tools.platform_demo",
-   "agent_dna.apikeys",
+   "agent_dna.api.server",
    "lazy"
   ],
   [
    "tools.platform_demo",
-   "api.server",
+   "agent_dna.apikeys",
    "lazy"
   ],
   [
@@ -5066,6 +5091,11 @@
   ],
   [
    "tools.smoke_authorize",
+   "agent_dna.api.server",
+   "lazy"
+  ],
+  [
+   "tools.smoke_authorize",
    "agent_dna.apikeys",
    "top"
   ],
@@ -5080,8 +5110,8 @@
    "top"
   ],
   [
-   "tools.smoke_authorize",
-   "api.server",
+   "tools.smoke_campfire_blackbox",
+   "agent_dna.api.server",
    "lazy"
   ],
   [
@@ -5093,11 +5123,6 @@
    "tools.smoke_campfire_blackbox",
    "agent_dna.signer",
    "top"
-  ],
-  [
-   "tools.smoke_campfire_blackbox",
-   "api.server",
-   "lazy"
   ]
  ],
  "fan_in": {
@@ -5114,6 +5139,8 @@
   "agent_dna.advisory": 21,
   "agent_dna.allowlist": 1,
   "agent_dna.amount": 8,
+  "agent_dna.api.enterprise": 1,
+  "agent_dna.api.server": 7,
   "agent_dna.apikeys": 12,
   "agent_dna.approval_bridge": 6,
   "agent_dna.approval_fallback": 3,
@@ -5278,9 +5305,11 @@
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 2,
   "agent_dna.publisher": 1,
-  "agent_dna.quickstart": 8,
+  "agent_dna.quickstart": 10,
   "agent_dna.quickstart.approvals": 4,
   "agent_dna.quickstart.sandbox": 2,
+  "agent_dna.quickstart.secure_profile": 2,
+  "agent_dna.quickstart.serve": 1,
   "agent_dna.quickstart.stores": 1,
   "agent_dna.quickstart.verify": 2,
   "agent_dna.quickstart.wrap": 1,
@@ -5331,8 +5360,6 @@
   "agent_dna.workload.network": 4,
   "agent_dna.workload.reaper": 1,
   "agent_dna.workload.store": 5,
-  "api.enterprise": 1,
-  "api.server": 7,
   "examples.mcp_refund.server": 1,
   "experimental.adapters.git_bundle": 1,
   "experimental.authority_reachability_v01": 2,
@@ -5365,6 +5392,8 @@
   "agent_dna.adapters_policy.git_bundle": 1,
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
+  "agent_dna.api.enterprise": 4,
+  "agent_dna.api.server": 53,
   "agent_dna.apikeys": 1,
   "agent_dna.approval_bridge": 5,
   "agent_dna.approval_fallback": 1,
@@ -5385,7 +5414,7 @@
   "agent_dna.checkpoint_exchange": 2,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 4,
-  "agent_dna.cli": 18,
+  "agent_dna.cli": 20,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 39,
   "agent_dna.confidence": 1,
@@ -5507,8 +5536,10 @@
   "agent_dna.quickstart": 3,
   "agent_dna.quickstart.approvals": 5,
   "agent_dna.quickstart.sandbox": 1,
+  "agent_dna.quickstart.secure_profile": 6,
+  "agent_dna.quickstart.serve": 2,
   "agent_dna.quickstart.stores": 4,
-  "agent_dna.quickstart.verify": 2,
+  "agent_dna.quickstart.verify": 1,
   "agent_dna.quickstart.wrap": 16,
   "agent_dna.rate": 1,
   "agent_dna.receiver": 5,
@@ -5554,8 +5585,6 @@
   "agent_dna.workload.reaper": 6,
   "agent_dna.workload.server": 12,
   "agent_dna.workload.store": 3,
-  "api.enterprise": 4,
-  "api.server": 53,
   "examples.amlsim.run_amlsim_sample": 6,
   "examples.authority_blast_radius_demo": 1,
   "examples.authority_derivation_demo": 1,
@@ -5628,7 +5657,7 @@
   "tools.init_campfire_blackbox": 5,
   "tools.init_execution_signer": 1,
   "tools.init_platform_keys": 1,
-  "tools.init_secure_profile": 6,
+  "tools.init_secure_profile": 2,
   "tools.init_workload_gate": 1,
   "tools.kms_smoke": 1,
   "tools.latency_guard": 8,
@@ -5715,6 +5744,18 @@
   "agent_dna.amount": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/amount.py"
+  },
+  "agent_dna.api": {
+   "group": "agent_dna/api",
+   "path": "agent_dna/api/__init__.py"
+  },
+  "agent_dna.api.enterprise": {
+   "group": "agent_dna/api",
+   "path": "agent_dna/api/enterprise.py"
+  },
+  "agent_dna.api.server": {
+   "group": "agent_dna/api",
+   "path": "agent_dna/api/server.py"
   },
   "agent_dna.apikeys": {
    "group": "agent_dna (core modules)",
@@ -6448,6 +6489,14 @@
    "group": "agent_dna/quickstart",
    "path": "agent_dna/quickstart/sandbox.py"
   },
+  "agent_dna.quickstart.secure_profile": {
+   "group": "agent_dna/quickstart",
+   "path": "agent_dna/quickstart/secure_profile.py"
+  },
+  "agent_dna.quickstart.serve": {
+   "group": "agent_dna/quickstart",
+   "path": "agent_dna/quickstart/serve.py"
+  },
   "agent_dna.quickstart.stores": {
    "group": "agent_dna/quickstart",
    "path": "agent_dna/quickstart/stores.py"
@@ -6675,14 +6724,6 @@
   "agent_dna.workload.store": {
    "group": "agent_dna/workload",
    "path": "agent_dna/workload/store.py"
-  },
-  "api.enterprise": {
-   "group": "api",
-   "path": "api/enterprise.py"
-  },
-  "api.server": {
-   "group": "api",
-   "path": "api/server.py"
   },
   "examples.amlsim.run_amlsim_sample": {
    "group": "examples",

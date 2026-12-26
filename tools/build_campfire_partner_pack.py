@@ -41,7 +41,7 @@ FORBIDDEN_SUFFIXES = (".py", ".rs", ".pem", ".key", ".p12", ".db")
 FORBIDDEN_SUBSTRINGS = (
     ".git",
     "agent_dna/",
-    "api/server.py",
+    "agent_dna/api/server.py",
     "BEGIN PRIVATE KEY",
     "BEGIN RSA PRIVATE KEY",
     "BEGIN EC PRIVATE KEY",

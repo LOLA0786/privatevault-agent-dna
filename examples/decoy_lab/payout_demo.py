@@ -165,7 +165,7 @@ def _suspension(work: Path, agent: str) -> tuple[float, str]:
 def _clients(bank: dict[str, Any]):
     from fastapi.testclient import TestClient
 
-    import api.server as server
+    import agent_dna.api.server as server
 
     importlib.reload(server)
     simulator = create_simulator(

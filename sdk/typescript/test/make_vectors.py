@@ -71,7 +71,7 @@ def main() -> None:
         PV_TRUSTED_PUBLIC_KEYS=signing["public_key"],
         PV_CHANNELS_FILE=str(tmp / "channels.json"),
     )
-    import api.server as server
+    import agent_dna.api.server as server
 
     importlib.reload(server)
     bodies = [

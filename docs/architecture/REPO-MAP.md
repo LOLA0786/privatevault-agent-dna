@@ -58,7 +58,8 @@ flowchart TB
 | Path | Status | What it is |
 |---|---|---|
 | `agent_dna/` | ships | Runtime core: engine, records, recorder, signers, breaker, ledgers, connector, gateway, receiver gate, audit connector, backup. Module by module: [DEPENDENCIES.md](DEPENDENCIES.md) |
-| `api/` | ships | FastAPI decision service, `api/server.py` |
+| `agent_dna/api/` | ships | FastAPI decision service, `agent_dna/api/server.py` |
+| `api/` | checkout and image | The service's old name, `api.server`, for commands written before v0.7 |
 | `rust/` | ships | `pv_runtime`: Rust mirror of the record format and signer, byte-for-byte equal to Python (ADR 0012) |
 | `spec/` | reference | Wire contracts, JSON schemas and canonical test vectors (DRP records, execution, approval, authority) |
 | `vectors/` | reference | Conformance vectors in other specifications' layouts: `aat02/` holds pv-delegation/2 in the AAT -02 suite's layout and the same scenarios as AAT -02 tokens (`tools/gen_aat02_vectors.py`, `tools/check_aat02_analogues.py`) |

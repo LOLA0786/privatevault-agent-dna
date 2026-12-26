@@ -74,7 +74,7 @@ usages. Verifiers pin a bundle at startup; a caller never supplies one.
 | Execution trust bundle | Sidecar (`PV_EXECUTION_TRUST_BUNDLE_FILE`) | `execution_authorization_signer`, `dispatch_witness_signer`, `closure_signer`; no key may hold both of the first two (ADR 0009) | `agent_dna/connector/adapters/execution_trust.py::validate_execution_trust_bundle` |
 | Issuer bundle | Receiver gate (`PV_TRUST_BUNDLE_FILE`, or derived from `PV_ISSUER_ORGANISATION` and `PV_ISSUER_KEYS`) | an `execution_authorization_signer` | `agent_dna/receiver/gate.py::ReceiverGate` |
 | Approver bundle | Decision API (`PV_APPROVER_TRUST_BUNDLE`) | an `approval_signer` | `agent_dna/approval_bridge.py::ApprovalBridge` |
-| Presenter bundle | Decision API (`PV_PRESENTER_BUNDLE`) | the SPKI pins an agent may present | `api/server.py::_resolve_presenter` |
+| Presenter bundle | Decision API (`PV_PRESENTER_BUNDLE`) | the SPKI pins an agent may present | `agent_dna/api/server.py::_resolve_presenter` |
 
 Each permit names the digest of the trust bundle it was signed under, so a
 verifier holding a different bundle refuses it.

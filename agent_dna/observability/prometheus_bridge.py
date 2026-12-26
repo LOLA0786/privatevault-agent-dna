@@ -1,7 +1,7 @@
 """Optional Prometheus instrumentation for the decide path.
 
 prometheus_client is a soft dependency: when absent, record() is a no-op and
-the HTTP fallback in api.server still emits text exposition from in-process
+the HTTP fallback in agent_dna.api.server still emits text exposition from in-process
 counters. Metrics never authorize.
 """
 

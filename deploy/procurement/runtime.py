@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from nacl.signing import SigningKey
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from api import server
+from agent_dna.api import server
 
 from .portal import create
 from .store import Directory, Gate

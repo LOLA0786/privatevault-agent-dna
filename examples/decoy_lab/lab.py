@@ -547,7 +547,7 @@ def _attack(  # noqa: C901 - one scripted attack, step by step
 ) -> LabResult:
     from fastapi.testclient import TestClient
 
-    import api.server as server
+    import agent_dna.api.server as server
 
     importlib.reload(server)
     result = LabResult()

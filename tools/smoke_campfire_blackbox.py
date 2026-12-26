@@ -157,7 +157,7 @@ def run_smoke() -> int:  # noqa: C901 - ordered protocol checklist
         secrets = _secrets(runtime / "keys.secrets.txt")
         _apply_env(runtime, secrets, root / "pv.db")
 
-        import api.server as server
+        import agent_dna.api.server as server
 
         server._pv_signer_cache.clear()
         importlib.reload(server)

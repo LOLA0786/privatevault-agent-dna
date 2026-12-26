@@ -5,7 +5,7 @@ Contains the actual logic — testable directly, no MCP transport
 needed. agent_dna/mcp_server.py wraps these methods as MCP tools via
 FastMCP; it decorates, it does not duplicate.
 
-One RuntimeMonitor per agent_id (same pattern as api/server.py),
+One RuntimeMonitor per agent_id (same pattern as agent_dna/api/server.py),
 so behavioral baselines and precedence state stay isolated per agent.
 """
 

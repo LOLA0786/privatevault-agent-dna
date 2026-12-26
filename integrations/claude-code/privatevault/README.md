@@ -126,9 +126,8 @@ verified last, so each run shows the log only grew since the one before; a
 record dropped or changed in between fails. Exit 0 is a pass, 1 a failure,
 2 nothing to check (PrivateVault not running, an empty log).
 
-The verifier (`tools/verify_records.py`) ships in the repository, not the
-package. Installed with `uvx`, `pv verify --verifier PATH` takes a copy of
-it; without one, `pv verify` fetches the files and prints the command. The
+An installed package brings a copy of the verifier
+(`tools/verify_records.py`); `--verifier PATH` takes another one. The
 keys it pins live beside the seeds in `~/.privatevault`, so this checks the
 log against this machine, not against someone outside it.
 

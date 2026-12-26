@@ -175,7 +175,7 @@ permit, receipt and bank reference, and the verifier results.
 | Part | Status |
 |---|---|
 | Models | Real Claude over the Anthropic API (`claude-sonnet-5-5` default); `--model scripted` for CI |
-| PrivateVault API, policy, approval bridge, permits | Real, `api.server` with the merged policy and replay retention on |
+| PrivateVault API, policy, approval bridge, permits | Real, `agent_dna.api.server` with the merged policy and replay retention on |
 | Approver | Real `approval_v01` signatures from `approve.py` with its own key |
 | Sidecars | The real `ExactByteHttpDispatcher`, one per agent; plain HTTP on loopback with a fixed peer label |
 | Receiver gate, receipts, verifiers, audit export, policy replay | Real, unchanged |

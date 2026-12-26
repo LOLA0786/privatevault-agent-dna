@@ -283,7 +283,7 @@ class AwsKmsEnvelope:
             except ImportError as exc:
                 raise CustodyError(
                     "awskms envelope keys need boto3: "
-                    "pip install 'privatevault-agent-dna[kms-aws]'"
+                    "pip install 'privatevault[kms-aws]'"
                 ) from exc
             client = boto3.client("kms")
         self._client = client

@@ -48,7 +48,7 @@ from .ledger_reads import (
 )
 from .sqlite_store import MINT_COLUMNS, _check_scopes, classify_mint_row
 
-try:  # optional dependency: pip install 'privatevault-agent-dna[postgres]'
+try:  # optional dependency: pip install 'privatevault[postgres]'
     import psycopg
     from psycopg import errors as pg_errors
     from psycopg_pool import ConnectionPool
@@ -295,7 +295,7 @@ class PostgresDecisionStore:
         if psycopg is None:
             raise RuntimeError(
                 "PV_DATABASE_URL needs the postgres extra: "
-                "pip install 'privatevault-agent-dna[postgres]'"
+                "pip install 'privatevault[postgres]'"
             )
         if not dsn.startswith(("postgresql://", "postgres://")):
             raise ValueError("PV_DATABASE_URL must be a postgresql:// URL")

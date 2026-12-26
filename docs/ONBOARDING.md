@@ -49,7 +49,7 @@ The code where a mistake can move money or forge evidence:
 
 | Area | Code |
 |---|---|
-| Decide, authorize, the seal | `api/server.py` |
+| Decide, authorize, the seal | `agent_dna/api/server.py` |
 | The ladder, breaker, grants and their spend | `agent_dna/decision.py`, `agent_dna/circuit_breaker.py`, `agent_dna/grants.py`, `agent_dna/grant_spend.py` |
 | Records and signatures | `agent_dna/decision_record.py`, `agent_dna/decision_recorder.py`, `agent_dna/signer_bridge.py` |
 | The exact-byte sidecar | `agent_dna/connector/adapters/exact_byte_http.py` |
