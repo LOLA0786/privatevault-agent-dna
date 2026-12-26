@@ -243,6 +243,7 @@ class Vault(PrivateVault):
             "PV_GRANTS_FILE": "/keys/grants.json",
             "PV_AUTHORIZATION_TTL_SECONDS": str(PERMIT_SECONDS),
         }
+        # The old name: this image can be a release before v0.7.
         command = ["uvicorn", "api.server:app", "--host", "0.0.0.0", "--port", "8000"]  # noqa: S104
         self.kube.apply(
             secret("privatevault", VAULT, files),

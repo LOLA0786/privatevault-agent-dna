@@ -20,11 +20,11 @@ import httpx
 import uvicorn
 from nacl.signing import SigningKey
 
+from agent_dna.api.enterprise import PREFIX, SCOPES, create_app, token_hash
 from agent_dna.authority_v01 import canonicalize, encode_public_key, sign_document
 from agent_dna.enterprise.audit import verify_export
 from agent_dna.enterprise.protocol import Doc, Policy, digest
 from agent_dna.enterprise.receiver import Receiver
-from api.enterprise import PREFIX, SCOPES, create_app, token_hash
 
 
 class World:

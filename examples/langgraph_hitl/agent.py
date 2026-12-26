@@ -17,7 +17,7 @@ Flow:  propose -> approve (interrupt) -> execute
 No network and no LLM: ``send_payment`` appends to ``SENT``.
 
 PrivateVault has no in-process mint/verify API and no REQUIRE_APPROVAL -> ALLOW
-transition; this file re-implements the mint sequence from api/server.py and
+transition; this file re-implements the mint sequence from agent_dna/api/server.py and
 uses a throwaway L4 grant as the approval-to-ALLOW bridge (see the design notes).
 """
 

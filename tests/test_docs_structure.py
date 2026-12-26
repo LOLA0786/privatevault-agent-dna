@@ -187,7 +187,7 @@ def undocumented_routes(source: str, doc: str) -> list[str]:
 
 
 def test_every_route_is_documented():
-    source = _read(ROOT / "api" / "server.py")
+    source = _read(ROOT / "agent_dna" / "api" / "server.py")
     assert len(served_routes(source)) >= 15
     assert undocumented_routes(source, _read(ARCH / "FLOWS.md")) == []
 

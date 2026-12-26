@@ -442,5 +442,7 @@ def cmd_up(args: argparse.Namespace) -> int:
     os.environ.update(env)
     import uvicorn
 
-    uvicorn.run("api.server:app", host=args.host, port=args.port, log_level="info")
+    uvicorn.run(
+        "agent_dna.api.server:app", host=args.host, port=args.port, log_level="info"
+    )
     return 0

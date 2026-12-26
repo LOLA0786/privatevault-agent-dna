@@ -46,7 +46,10 @@ from .similarity import SimilarityEngine, SimilarityResult
 from .timeline import BehaviorTimeline, TimelineEntry
 from .trace import AgentAction, ExecutionTrace
 
+__version__ = "0.6.2"
+
 __all__ = [
+    "__version__",
     "AdvisorySignal",
     "AgentAction",
     "AgentFingerprint",

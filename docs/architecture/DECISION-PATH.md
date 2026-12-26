@@ -24,7 +24,7 @@ deployment, module dependencies) is in `docs/architecture/README.md`.
 sequenceDiagram
     autonumber
     participant C as Client
-    participant A as api/server.py
+    participant A as agent_dna/api/server.py
     participant M as RuntimeMonitor
     participant G as GuardedEngine
     participant B as CircuitBreaker
@@ -65,22 +65,22 @@ sequenceDiagram
 
 | Step | Code |
 |---|---|
-| HTTP entry | `api/server.py::decide` |
-| API key to principal | `api/server.py::require_api_key` |
-| Key must own the agent | `api/server.py::_enforce_identity` |
-| DRP 0.2 binding checks | `api/server.py::_validate_decide_binding` |
-| Per-agent monitor | `api/server.py::_monitor_for`, `agent_dna/runtime.py::RuntimeMonitor.process` |
+| HTTP entry | `agent_dna/api/server.py::decide` |
+| API key to principal | `agent_dna/api/server.py::require_api_key` |
+| Key must own the agent | `agent_dna/api/server.py::_enforce_identity` |
+| DRP 0.2 binding checks | `agent_dna/api/server.py::_validate_decide_binding` |
+| Per-agent monitor | `agent_dna/api/server.py::_monitor_for`, `agent_dna/runtime.py::RuntimeMonitor.process` |
 | Breaker preflight | `agent_dna/circuit_breaker.py::GuardedEngine.decide`, `agent_dna/circuit_breaker.py::CircuitBreaker.reserve` |
 | Fail-closed wrapper | `agent_dna/decision.py::DecisionEngine.decide` |
 | L0 and authorization lookup | `agent_dna/decision.py::DecisionEngine._decide_unsafe` |
 | Precedence ladder | `agent_dna/decision.py::DecisionEngine.decide_from` |
 | Cross-agent escalation | `agent_dna/connector/cross_agent.py::escalate_with_cross_agent` |
 | Grant spend for an ALLOW | `agent_dna/circuit_breaker.py::GuardedEngine._commit_spend`, `agent_dna/grants.py::GrantRegistry.record_spend` |
-| Facts against the system of record (ADR 0045) | `api/server.py::_verify_facts` |
-| One live ALLOW per business transaction (ADR 0041) | `api/server.py::_reserve_transaction` |
-| Daily count and amount limits (ADR 0043) | `api/server.py::_claim_decide_limit` |
-| Delegation chain budgets (ADR 0042) | `api/server.py::_charge_delegation_budget` |
-| Keep every claim only for a sealed ALLOW (ADR 0046) | `api/server.py::_seal_decision`, `api/server.py::_release_claims` (ADR 0047: also on a fault before the seal) |
+| Facts against the system of record (ADR 0045) | `agent_dna/api/server.py::_verify_facts` |
+| One live ALLOW per business transaction (ADR 0041) | `agent_dna/api/server.py::_reserve_transaction` |
+| Daily count and amount limits (ADR 0043) | `agent_dna/api/server.py::_claim_decide_limit` |
+| Delegation chain budgets (ADR 0042) | `agent_dna/api/server.py::_charge_delegation_budget` |
+| Keep every claim only for a sealed ALLOW (ADR 0046) | `agent_dna/api/server.py::_seal_decision`, `agent_dna/api/server.py::_release_claims` (ADR 0047: also on a fault before the seal) |
 | Seal, sign, persist | `agent_dna/decision_recorder.py::DecisionRecorder.record` |
 | Record formats | `agent_dna/decision_record.py::build_record` (drp/0.1, audit-only), `agent_dna/decision_record.py::build_record_v02` (drp/0.2, bound) |
 | Signature | `agent_dna/signer_bridge.py::ReceiptSigner.sign_record` |
@@ -123,13 +123,13 @@ settings (`no_approver_fallback`, `url_guard`).
 
 | Boundary | Enforced by | Failure mode |
 |---|---|---|
-| Caller identity | `api/server.py::require_api_key`, `api/server.py::_enforce_identity` | 401 / 403, nothing recorded |
+| Caller identity | `agent_dna/api/server.py::require_api_key`, `agent_dna/api/server.py::_enforce_identity` | 401 / 403, nothing recorded |
 | Budget and swarm limits | `agent_dna/circuit_breaker.py::CircuitBreaker.reserve`; groups loaded by `agent_dna/composition.py::_load_breaker_groups` | BLOCK `circuit_breaker`; malformed config refuses startup |
 | Engine faults | `agent_dna/decision.py::DecisionEngine.decide` | BLOCK `engine_fault`, never ALLOW |
 | Capability grants | `agent_dna/grants.py::GrantRegistry` | require_approval |
-| Facts the rules read (ADR 0045) | `api/server.py::_verify_facts` | BLOCK; every claim made while deciding is released (ADR 0046) |
+| Facts the rules read (ADR 0045) | `agent_dna/api/server.py::_verify_facts` | BLOCK; every claim made while deciding is released (ADR 0046) |
 | Maker is not checker | `agent_dna/multi_agent/dual_control.py::is_initiate_intent`, `agent_dna/connector/cross_agent.py::escalate_with_cross_agent` | escalate only |
-| Execution permit | `api/server.py::authorize` (POST /v1/authorize) | refuses mint without a stored, bound ALLOW |
+| Execution permit | `agent_dna/api/server.py::authorize` (POST /v1/authorize) | refuses mint without a stored, bound ALLOW |
 | Suspension at dispatch | `agent_dna/sqlite_store.py::SQLiteDecisionStore.try_consume_unless_suspended`, `agent_dna/connector/adapters/exact_byte_http.py::ExactByteHttpDispatcher._consume` | DISPATCH_SUSPENDED; nothing sent, permit not burned |
 | Evidence integrity | `agent_dna/decision_recorder.py::DecisionRecorder.record` | record and envelope commit together or not at all |
 | Independent verification | `tools/verify_records.py` (stdlib; never imports `agent_dna`) | tamper, deletion, divergence reported |
@@ -139,7 +139,7 @@ settings (`no_approver_fallback`, `url_guard`).
 
 | Path | Responsibility |
 |---|---|
-| `api/` | FastAPI decision service |
+| `agent_dna/api/` | FastAPI decision service |
 | `agent_dna/` | Runtime core: engine, records, recorder, signer, breaker, composition |
 | `agent_dna/gateway/` | Inline MCP gateway: framing, protocol, upstream, egress |
 | `agent_dna/connector/` | Connector middleware, MCP and exact-byte HTTP adapters, cross-agent enforcement |

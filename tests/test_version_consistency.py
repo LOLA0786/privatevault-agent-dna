@@ -5,6 +5,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from agent_dna import __version__
 from api.server import app
 from proof.upgrade import LAST_RELEASE
 
@@ -22,6 +23,7 @@ def test_product_versions_match():
     assert package_version == "0.6.2"
     found = {
         "api": app.version,
+        "package": __version__,
         "dashboard": json.loads(_read("dashboard/package.json"))["version"],
         "dashboard lock": lock["version"],
         "dashboard lock root": lock["packages"][""]["version"],
@@ -33,7 +35,7 @@ def test_product_versions_match():
         "deploy/helm/privatevault-workload-gate/Chart.yaml": r'^appVersion: "(.+)"$',
         "deploy/helm/privatevault-workload-gate/README.md": r"TAG=v(\S+)$",
         "deploy/partners/campfire-blackbox/partner-pack/API.yaml": r"^  version: (\S+)$",
-        "uv.lock": r'name = "privatevault-agent-dna"\nversion = "(.+)"',
+        "uv.lock": r'name = "privatevault"\nversion = "(.+)"',
     }.items():
         match = re.search(pattern, _read(path), re.MULTILINE)
         found[path] = match[1] if match else None

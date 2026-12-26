@@ -62,7 +62,7 @@ flowchart TB
     sidecar["Exact-byte egress sidecar<br/>agent_dna/connector/adapters"]
   end
   subgraph pvside["PrivateVault"]
-    api["Decision API<br/>api/server.py"]
+    api["Decision API<br/>agent_dna/api/server.py"]
     core["Runtime core<br/>engine · breaker · recorder · signer"]
     ledgers[("Ledgers<br/>SQLite or PostgreSQL")]
     audit["Audit connector (MCP, OAuth)<br/>agent_dna/audit_connector"]
@@ -89,7 +89,7 @@ flowchart TB
 
 | Part | Code | Ships in |
 |---|---|---|
-| Decision API | `api/server.py` | Docker image, Helm chart (`deploy/helm/privatevault`) |
+| Decision API | `agent_dna/api/server.py` | Docker image, Helm chart (`deploy/helm/privatevault`) |
 | Runtime core, assembled once | `agent_dna/composition.py::build_production_runtime` | Python package |
 | Connector middleware | `agent_dna/connector/middleware.py::ConnectorMiddleware` | Python package |
 | MCP adapter | `agent_dna/connector/adapters/mcp.py` | Python package |

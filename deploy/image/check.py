@@ -141,7 +141,6 @@ def verify_dist(dist: Path) -> None:
     assets = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
     for pattern in (
         "agent_dna/**/*.py",
-        "api/**/*.py",
         "agent_dna/quickstart/*.json",
         "agent_dna/mcp_control/browser/*.js",
         "agent_dna/mcp_control/browser/*.html",

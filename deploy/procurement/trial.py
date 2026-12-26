@@ -148,7 +148,7 @@ def run(out):
                     sys.executable,
                     "-m",
                     "uvicorn",
-                    "api.server:app",
+                    "api.server:app",  # an image before v0.7 has only this name
                     "--fd",
                     str(listener.fileno()),
                     "--no-access-log",

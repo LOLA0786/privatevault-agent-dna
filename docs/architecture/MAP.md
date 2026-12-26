@@ -10,104 +10,105 @@ flowchart LR
   n1["agent_dna/a2a<br/>5 modules"]
   n2["agent_dna/adapters_framework<br/>2 modules"]
   n3["agent_dna/adapters_policy<br/>5 modules"]
-  n4["agent_dna/audit_connector<br/>5 modules"]
-  n5["agent_dna/connector<br/>10 modules"]
-  n6["agent_dna/consensus<br/>6 modules"]
-  n7["agent_dna/decoys<br/>8 modules"]
-  n8["agent_dna/eav<br/>2 modules"]
-  n9["agent_dna/economics<br/>2 modules"]
-  n10["agent_dna/enterprise<br/>5 modules"]
-  n11["agent_dna/gateway<br/>16 modules"]
-  n12["agent_dna/governance<br/>3 modules"]
-  n13["agent_dna/mcp_control<br/>12 modules"]
-  n14["agent_dna/multi_agent<br/>16 modules"]
-  n15["agent_dna/multi_agent_security<br/>8 modules"]
-  n16["agent_dna/observability<br/>3 modules"]
-  n17["agent_dna/policy<br/>4 modules"]
-  n18["agent_dna/quickstart<br/>6 modules"]
-  n19["agent_dna/receiver<br/>8 modules"]
-  n20["agent_dna/scan<br/>5 modules"]
-  n21["agent_dna/security<br/>2 modules"]
-  n22["agent_dna/store<br/>1 modules"]
-  n23["agent_dna/validation<br/>5 modules"]
-  n24["agent_dna/workload<br/>11 modules"]
-  n25["api<br/>2 modules"]
+  n4["agent_dna/api<br/>3 modules"]
+  n5["agent_dna/audit_connector<br/>5 modules"]
+  n6["agent_dna/connector<br/>10 modules"]
+  n7["agent_dna/consensus<br/>6 modules"]
+  n8["agent_dna/decoys<br/>8 modules"]
+  n9["agent_dna/eav<br/>2 modules"]
+  n10["agent_dna/economics<br/>2 modules"]
+  n11["agent_dna/enterprise<br/>5 modules"]
+  n12["agent_dna/gateway<br/>16 modules"]
+  n13["agent_dna/governance<br/>3 modules"]
+  n14["agent_dna/mcp_control<br/>12 modules"]
+  n15["agent_dna/multi_agent<br/>16 modules"]
+  n16["agent_dna/multi_agent_security<br/>8 modules"]
+  n17["agent_dna/observability<br/>3 modules"]
+  n18["agent_dna/policy<br/>4 modules"]
+  n19["agent_dna/quickstart<br/>8 modules"]
+  n20["agent_dna/receiver<br/>8 modules"]
+  n21["agent_dna/scan<br/>5 modules"]
+  n22["agent_dna/security<br/>2 modules"]
+  n23["agent_dna/store<br/>1 modules"]
+  n24["agent_dna/validation<br/>5 modules"]
+  n25["agent_dna/workload<br/>11 modules"]
   n26["examples<br/>38 modules"]
   n27["experimental<br/>62 modules"]
   n28["rust/pv_runtime (PyO3)"]
   n29["tools<br/>54 modules"]
   n0 -.->|1| n3
-  n0 -->|5| n5
-  n0 -->|1| n6
-  n0 -.->|1| n7
-  n0 -->|1| n8
+  n0 -->|5| n6
+  n0 -->|1| n7
+  n0 -.->|1| n8
   n0 -->|1| n9
-  n0 -.->|2| n13
-  n0 -->|2| n14
-  n0 -->|3| n15
-  n0 -->|1| n16
-  n0 -->|7| n17
-  n0 -.->|5| n18
-  n0 -.->|1| n20
-  n0 -->|3| n21
-  n0 -->|1| n22
+  n0 -->|1| n10
+  n0 -.->|2| n14
+  n0 -->|2| n15
+  n0 -->|3| n16
+  n0 -->|1| n17
+  n0 -->|7| n18
+  n0 -.->|6| n19
+  n0 -.->|1| n21
+  n0 -->|3| n22
   n0 -->|1| n23
+  n0 -->|1| n24
   n0 -->|2| n28
   n1 -->|6| n0
   n2 -->|4| n0
-  n3 -->|3| n17
+  n3 -->|3| n18
   n3 -->|1| n27
-  n5 -->|22| n0
-  n5 -->|5| n14
-  n5 -->|1| n19
-  n6 -->|1| n0
-  n6 -->|2| n15
-  n7 -->|4| n0
-  n8 -->|1| n0
-  n10 -->|9| n0
-  n11 -->|7| n0
-  n11 -->|5| n5
-  n13 -->|15| n0
-  n13 -.->|1| n18
-  n15 -->|3| n0
-  n18 -->|11| n0
-  n18 -->|2| n5
-  n18 -->|6| n11
-  n18 -.->|4| n13
-  n19 -->|14| n0
-  n20 -->|15| n0
-  n21 -->|2| n0
-  n24 -->|9| n0
-  n24 -->|6| n19
-  n25 -->|41| n0
-  n25 -->|1| n5
-  n25 -->|5| n7
-  n25 -->|3| n10
-  n25 -->|3| n15
-  n25 -->|3| n16
-  n25 -->|1| n21
+  n4 -->|41| n0
+  n4 -->|1| n6
+  n4 -->|5| n8
+  n4 -->|3| n11
+  n4 -->|3| n16
+  n4 -->|3| n17
+  n4 -->|1| n22
+  n6 -->|22| n0
+  n6 -->|5| n15
+  n6 -->|1| n20
+  n7 -->|1| n0
+  n7 -->|2| n16
+  n8 -->|4| n0
+  n9 -->|1| n0
+  n11 -->|9| n0
+  n12 -->|7| n0
+  n12 -->|5| n6
+  n14 -->|15| n0
+  n14 -.->|1| n19
+  n16 -->|3| n0
+  n19 -->|15| n0
+  n19 -->|3| n6
+  n19 -->|6| n12
+  n19 -.->|4| n14
+  n20 -->|14| n0
+  n21 -->|15| n0
+  n22 -->|2| n0
+  n25 -->|9| n0
+  n25 -->|6| n20
   n26 -->|108| n0
-  n26 -->|1| n5
-  n26 -->|7| n6
-  n26 -->|4| n7
-  n26 -->|2| n9
-  n26 -->|3| n10
-  n26 -->|2| n12
-  n26 -->|2| n14
-  n26 -->|1| n15
+  n26 -->|4| n4
+  n26 -->|1| n6
+  n26 -->|7| n7
+  n26 -->|4| n8
+  n26 -->|2| n10
+  n26 -->|3| n11
+  n26 -->|2| n13
+  n26 -->|2| n15
   n26 -->|1| n16
-  n26 -->|4| n18
-  n26 -->|4| n25
+  n26 -->|1| n17
+  n26 -->|4| n19
   n26 -->|1| n27
   n27 -->|15| n0
-  n27 -->|1| n6
-  n29 -->|69| n0
-  n29 -->|3| n5
-  n29 -->|3| n15
-  n29 -->|1| n17
-  n29 -->|3| n19
+  n27 -->|1| n7
+  n29 -->|64| n0
+  n29 -.->|4| n4
+  n29 -->|2| n6
+  n29 -->|3| n16
+  n29 -->|1| n18
+  n29 -->|2| n19
   n29 -->|3| n20
-  n29 -.->|4| n25
+  n29 -->|3| n21
   n29 -->|1| n27
   n29 -->|1| n28
 ```
@@ -127,9 +128,9 @@ flowchart LR
 | `agent_dna/connector` | 10 |
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
+| `agent_dna/quickstart` | 8 |
 | `agent_dna/receiver` | 8 |
 | `agent_dna/consensus` | 6 |
-| `agent_dna/quickstart` | 6 |
 | `agent_dna/a2a` | 5 |
 | `agent_dna/adapters_policy` | 5 |
 | `agent_dna/audit_connector` | 5 |
@@ -137,13 +138,13 @@ flowchart LR
 | `agent_dna/scan` | 5 |
 | `agent_dna/validation` | 5 |
 | `agent_dna/policy` | 4 |
+| `agent_dna/api` | 3 |
 | `agent_dna/governance` | 3 |
 | `agent_dna/observability` | 3 |
 | `agent_dna/adapters_framework` | 2 |
 | `agent_dna/eav` | 2 |
 | `agent_dna/economics` | 2 |
 | `agent_dna/security` | 2 |
-| `api` | 2 |
 | `agent_dna/store` | 1 |
 
 ## Hubs (highest fan-in: changes here ripple furthest)

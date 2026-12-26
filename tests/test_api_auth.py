@@ -1,11 +1,12 @@
 """P1: API key auth — hashed at rest, /v1 protected, /health open,
 auth-disabled mode explicit."""
 
+import hashlib
 import json
 
 from fastapi.testclient import TestClient
 
-from agent_dna.apikeys import generate_key
+from agent_dna.apikeys import ApiKeyRegistry, generate_key
 from tests.decide_binding import decide_json
 
 
@@ -71,3 +72,10 @@ def test_disabled_mode_is_open_and_explicit(tmp_path, monkeypatch):
     with_client, _ = _client(tmp_path, monkeypatch, with_keys=False)
     with with_client as c:
         assert _decide(c).status_code == 200  # pilot dev-mode, loudly warned
+
+
+def test_records_and_permits_know_a_key_by_the_hash_they_always_did():
+    """A permit is given again only to the key it was made for, also after an upgrade."""
+    made = generate_key("agent")
+    known_by = hashlib.sha256(made["key"].encode()).hexdigest()
+    assert ApiKeyRegistry.fingerprint(made["key"]) == known_by == made["hash"]

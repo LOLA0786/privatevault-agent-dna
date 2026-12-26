@@ -125,7 +125,7 @@ class AwsKmsSigner:
                 import boto3
             except ImportError as exc:
                 raise SignerError(
-                    "awskms: keys need boto3: pip install 'privatevault-agent-dna[kms-aws]'"
+                    "awskms: keys need boto3: pip install 'privatevault[kms-aws]'"
                 ) from exc
             client = boto3.client("kms")
         self._client = client

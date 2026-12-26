@@ -5,7 +5,7 @@ Never hand-maintain the map. Source of truth is:
 
   * import statements under tests/ (ast, not grep)
   * functions and methods named test_* (including async def)
-  * the module inventory under agent_dna/ and api/
+  * the module inventory under agent_dna/
 
 The headline test count is pytest's collected count (parametrize
 expands). AST test_* names are shown separately so the map does not
@@ -39,10 +39,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TESTS_DIR = ROOT / "tests"
 AGENT_DNA_DIR = ROOT / "agent_dna"
-API_DIR = ROOT / "api"
 OUTPUT = ROOT / "docs" / "generated" / "architecture.html"
 
-INTERESTING_ROOTS = ("agent_dna", "api")
+INTERESTING_ROOTS = ("agent_dna",)
 COLLECT_TIMEOUT_SEC = 8
 COLLECTED_RE = re.compile(r"(\d+)\+? tests? collected")
 COLLECT_TIME_RE = re.compile(r"in ([0-9.]+)s")
@@ -288,7 +287,7 @@ def parse_python(path: Path) -> tuple[ast.Module | None, str | None]:
 def inventory_modules() -> tuple[dict[str, ModuleInfo], list[tuple[str, str]]]:
     modules: dict[str, ModuleInfo] = {}
     unparsed: list[tuple[str, str]] = []
-    packages = ((AGENT_DNA_DIR, "agent_dna"), (API_DIR, "api"))
+    packages = ((AGENT_DNA_DIR, "agent_dna"),)
     for directory, name in packages:
         if not directory.is_dir():
             raise SystemExit(f"missing package directory: {directory}")
@@ -404,9 +403,9 @@ def collect_duration_seconds(raw_last_line: str) -> float | None:
 
 
 _CLUSTER_BY_IMPORTS: dict[tuple[str, ...], str] = {
-    ("agent_dna.apikeys", "api.server"): "API identity",
+    ("agent_dna.apikeys", "agent_dna.api.server"): "API identity",
     ("agent_dna.authority_v01",): "Authority",
-    ("api.server",): "API server",
+    ("agent_dna.api.server",): "API server",
 }
 
 

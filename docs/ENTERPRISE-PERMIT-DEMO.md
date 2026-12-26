@@ -87,7 +87,7 @@ two distinct human identities remain an external identity risk.
 
 ## Dedicated HTTP routes
 
-Construct `api.enterprise.create_app(receiver, token_hashes)`. Provision
+Construct `agent_dna.api.enterprise.create_app(receiver, token_hashes)`. Provision
 distinct random 256-bit secrets and supply their SHA-256 hex digests keyed
 by the five scope names. Only the exact matching X-API-Key is accepted.
 The default quota is 60 authenticated requests per scope per UTC minute

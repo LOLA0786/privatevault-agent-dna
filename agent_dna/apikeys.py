@@ -130,6 +130,12 @@ class ApiKeyRegistry:
                 )
             self.enabled = True
 
+    @staticmethod
+    def fingerprint(key: str) -> str:
+        """What the key file and the records know a key by. A plain hash is enough:
+        generate_key makes keys of 32 random bytes, which nobody can guess."""
+        return _hash(key)
+
     def verify(self, key: str | None) -> str | None:
         """Returns the key's name if valid, None otherwise. Unchanged
         behavior from before scope existed -- callers that only care

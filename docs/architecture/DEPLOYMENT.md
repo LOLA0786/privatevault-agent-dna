@@ -10,6 +10,7 @@ running deployment actually enforces.
 |---|---|---|---|
 | Single container | Evaluation, one host | `docker-compose.yml` | SQLite volume |
 | Platform | Demo with console and metrics | `docker-compose.platform.yml` (API, operator console, Prometheus; `deploy/platform`) | SQLite volume |
+| Python package | One host, no container | `pv init`, then `pv serve` (`agent_dna/quickstart/serve.py`) | SQLite |
 | Kubernetes | Production, several replicas | Helm chart `deploy/helm/privatevault` | PostgreSQL |
 | Receiver side | Owner of the system of record | `network/receiver_kit` (Docker image, compose file) | Receiver's own SQLite ledger |
 | Workload gate | Owner of the cluster | `python -m agent_dna.workload.server`, `deploy/workload-gate` ([WORKLOAD-GATE.md](../WORKLOAD-GATE.md)) | SQLite on the gate's host |
@@ -41,7 +42,8 @@ flowchart TB
 ```
 
 - The chart creates no secrets and generates no keys; you create them once
-  (`tools/init_secure_profile.py`) and the chart references them.
+  (`pv init`, or `tools/init_secure_profile.py` in a checkout) and the chart
+  references them.
 - Mintable operations are declared per capability in an operations file
   (ADR 0025) in the ConfigMap (`config.operationsKey`). With the secure
   profile and no file, every mint is refused.

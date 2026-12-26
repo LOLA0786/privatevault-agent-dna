@@ -9,8 +9,9 @@ with a contract:
     1  gate failed (assertions or divergence budget) / verification failed
     2  usage or configuration error
 
-`pv up` runs a local, single-developer PrivateVault for the Claude Code
-plugin, and `pv wrap` runs an MCP server behind the gateway with its
+`pv init` and `pv serve` set up and run a company's server
+(agent_dna/quickstart/serve.py). `pv up` runs a local, single-developer
+PrivateVault for the Claude Code plugin, and `pv wrap` runs an MCP server behind the gateway with its
 credentials kept out of Claude's reach (agent_dna/quickstart). `pv mcp`
 approves MCP servers by their exact files, and `pv wrap --allowlist` starts
 only what a signed list approves (agent_dna/mcp_control, ADR 0059). `pv pin`
@@ -29,6 +30,8 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+
+from agent_dna import __version__
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
@@ -698,6 +701,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="pv", description="PrivateVault decision-security runtime"
     )
+    p.add_argument("--version", action="version", version=f"PrivateVault {__version__}")
     sub = p.add_subparsers(dest="group", required=True)
 
     policy = sub.add_parser("policy", help="policy tooling")
@@ -906,6 +910,9 @@ def build_parser() -> argparse.ArgumentParser:
     from agent_dna.quickstart import add_parser as add_up_parser
 
     add_up_parser(sub)
+    from agent_dna.quickstart.serve import add_parsers as add_server_parsers
+
+    add_server_parsers(sub)
     from agent_dna.quickstart.verify import add_parser as add_verify_parser
 
     add_verify_parser(sub)

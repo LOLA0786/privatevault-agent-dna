@@ -73,7 +73,7 @@ def main() -> None:
 
         from fastapi.testclient import TestClient
 
-        import api.server as server
+        import agent_dna.api.server as server
 
         server._pv_signer_cache.clear()
         importlib.reload(server)

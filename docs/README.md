@@ -48,6 +48,7 @@ verified.
 | Document | Status | What it covers |
 |---|---|---|
 | [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md) | current | The limits of every claim |
+| [PYPI.md](PYPI.md) | current, checked | The page of the `privatevault` package on PyPI |
 | [AAT02-VECTORS.md](AAT02-VECTORS.md) | current | pv-delegation/2 as AAT -02 conformance vectors: coverage, the depth-counting difference, what is not covered |
 | [SECURITY.md](SECURITY.md) | current | Security model |
 | [THREAT-MODEL.md](THREAT-MODEL.md) | reference | Threats indexed by attack, with the test for each |

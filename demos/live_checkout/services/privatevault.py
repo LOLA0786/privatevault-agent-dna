@@ -4,7 +4,7 @@
 
 Configuration comes from ``services.env`` in the run directory (written by
 ``bootstrap.py``) or from the process environment under Docker. The app is
-``api.server.app`` unchanged; the wrapper only reads what goes by on
+``agent_dna.api.server.app`` unchanged; the wrapper only reads what goes by on
 ``/v1/decide`` and ``/v1/authorize`` and prints one line per call.
 
 The decision log's two signing seeds come from ``decision.key`` and
@@ -124,7 +124,7 @@ def build_app() -> Any:
     with (
         contextlib.redirect_stderr(io.StringIO()) if quiet else contextlib.nullcontext()
     ):
-        import api.server as server
+        import agent_dna.api.server as server
     if quiet:
         logging.getLogger("pv.api").setLevel(logging.WARNING)
     return EventLog(server.app, observed)

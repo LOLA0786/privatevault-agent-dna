@@ -13,7 +13,7 @@ Tools:
   pv_divergent       - enforcement divergences (BLOCK that executed anyway)
 
 Calibration note: the default scorer here is trained on synthetic
-traces, same as api/server.py — stated explicitly, not hidden.
+traces, same as agent_dna/api/server.py — stated explicitly, not hidden.
 """
 
 from __future__ import annotations

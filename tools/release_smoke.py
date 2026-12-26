@@ -86,7 +86,7 @@ def installed(
     env["PV_DB_PATH"] = str(folder / f"smoke-{port}.db")
     env["PV_ALLOW_NO_AUTH"] = "1" if no_auth else "0"
     process = subprocess.Popen(
-        [python, "-m", "uvicorn", "api.server:app", "--port", str(port)],
+        [python, "-m", "uvicorn", "agent_dna.api.server:app", "--port", str(port)],
         cwd=folder,
         env=env,
         stdout=subprocess.DEVNULL,
@@ -182,8 +182,8 @@ def check(version: str, run, folder: Path) -> list[str]:
 def installed_version(python: str, folder: Path) -> str:
     """The version, from a directory that cannot shadow the package."""
     code = (
-        "import importlib.metadata as m, agent_dna, api.server as s;"
-        "print(m.version('privatevault-agent-dna'), agent_dna.__file__, s.__file__)"
+        "import importlib.metadata as m, agent_dna, agent_dna.api.server as s;"
+        "print(m.version('privatevault'), agent_dna.__file__, s.__file__)"
     )
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PV_", "PYTHON"))}
     done = subprocess.run(

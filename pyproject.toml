@@ -3,19 +3,23 @@ requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "privatevault-agent-dna"
+name = "privatevault"
 version = "0.6.2"
-description = "Fail-closed decision security and evidence-driven control discovery for autonomous agents"
-readme = "README.md"
+description = "Decides what an AI agent may do before it does it, and signs a record of every decision"
+readme = "docs/PYPI.md"  # README.md links to files that PyPI does not have
 requires-python = ">=3.12"
 license = "Apache-2.0"
 # THIRD_PARTY_NOTICES.md travels with the package: the wheel ships
 # agent_dna/mcp_control/browser/crypto.js, which bundles MIT code.
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
-keywords = ["agent-governance", "ai-safety", "audit", "decision-runtime"]
+keywords = ["ai-agents", "mcp", "claude-code", "agent-security", "authorization", "audit"]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -28,7 +32,7 @@ dependencies = [
     "jsonschema>=4.21",
     "pynacl>=1.5",
     "PyYAML>=6.0",
-    # Imported while api.server and pv wrap build the runtime
+    # Imported while agent_dna.api.server and pv wrap build the runtime
     # (agent_dna.connector.adapters). Not optional.
     "mcp>=2.2,<3",
     # The HTTP client of the A2A gateway, the message SDK and the coverage
@@ -86,9 +90,13 @@ live = [
 
 [project.urls]
 Homepage = "https://privatevault.ai"
+Source = "https://github.com/LOLA0786/privatevault-agent-dna"
+Documentation = "https://github.com/LOLA0786/privatevault-agent-dna/tree/master/docs"
+Changelog = "https://github.com/LOLA0786/privatevault-agent-dna/blob/master/CHANGELOG.md"
+Limits = "https://github.com/LOLA0786/privatevault-agent-dna/blob/master/docs/WHAT-WE-DO-NOT-CLAIM.md"
 
 [tool.setuptools.packages.find]
-include = ["agent_dna*", "api*"]
+include = ["agent_dna*"]
 exclude = ["tests*", "examples*", "docs*"]
 
 [tool.setuptools.package-data]
@@ -153,6 +161,9 @@ dev = [
 
 [project.scripts]
 pv = "agent_dna.cli:main"
+# So that `uvx privatevault up` works. Also, pv is another program on many Unix
+# machines (pipe viewer).
+privatevault = "agent_dna.cli:main"
 
 # Report rendering, multi-source merging and line classification are
 # legitimately branchy. Splitting them to satisfy a complexity counter

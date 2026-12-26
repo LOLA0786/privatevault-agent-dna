@@ -231,7 +231,7 @@ def measure(args: argparse.Namespace, workdir: Path) -> dict[str, Any]:  # noqa:
     logging.disable(logging.WARNING)
     from fastapi.testclient import TestClient
 
-    import api.server as server
+    import agent_dna.api.server as server
     from agent_dna import log_tree
     from agent_dna.checkpoint import build_checkpoint
     from agent_dna.checkpointer import Checkpointer, Schedule

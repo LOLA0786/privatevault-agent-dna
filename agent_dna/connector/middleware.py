@@ -106,7 +106,7 @@ class ConnectorMiddleware:
         self._locks: dict[str, threading.Lock] = {}
         self._registry_lock = threading.Lock()
 
-    # -- per-agent monitor: mirrors api/server.py _monitor_for --------
+    # -- per-agent monitor: mirrors agent_dna/api/server.py _monitor_for --------
 
     def _monitor_for(self, agent_id: str) -> tuple:
         with self._registry_lock:

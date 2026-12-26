@@ -15,7 +15,7 @@ PV_HOME="$HOME/pv-review"
 set -a
 . "$PV_HOME/secure.env"
 set +a
-.venv/bin/python -m uvicorn api.server:app --host 127.0.0.1 --port 8000 \
+.venv/bin/python -m uvicorn agent_dna.api.server:app --host 127.0.0.1 --port 8000 \
   --workers 1 --no-access-log
 ```
 

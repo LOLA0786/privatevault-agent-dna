@@ -145,7 +145,7 @@ def create(store, bridge, secret, scim_token, signer, audit_key):
 
 
 async def export_evidence(store, s, cookie, signer, audit_key):
-    from api import server
+    from agent_dna.api import server
 
     check(server.state["apikeys"].verify_exact_scope(audit_key, "audit"))
     file = await run_in_threadpool(

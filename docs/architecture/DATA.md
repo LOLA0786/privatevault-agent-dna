@@ -88,7 +88,7 @@ Written once and never changed, except the single state row.
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `grant_spend` | `agent_dna/grant_spend.py::GrantSpendLedger`, `agent_dna/pg_store.py::PostgresGrantSpendLedger` | the authorization level of the ladder | Cumulative spend per grant against its budget; a decide refused after the engine charged it gives the spend back (ADR 0046, `api/server.py::_seal_decision`) |
+| `grant_spend` | `agent_dna/grant_spend.py::GrantSpendLedger`, `agent_dna/pg_store.py::PostgresGrantSpendLedger` | the authorization level of the ladder | Cumulative spend per grant against its budget; a decide refused after the engine charged it gives the spend back (ADR 0046, `agent_dna/api/server.py::_seal_decision`) |
 | `grant_revocations` | `pv grants revoke` (`agent_dna/cli.py::cmd_grants_revoke`) | decide, `/v1/authorize`, `/v1/revocations` | Durable revocations with who and why |
 
 ## Enforcement state
@@ -138,19 +138,19 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `decide_reservations` | `agent_dna/decide_reservation.py::DecideReservations.claim` (when `PV_DECIDE_TRANSACTION_KEYS` is set) | `/v1/decide` (`api/server.py::_reserve_transaction`) | At most one live ALLOW per declared business transaction (ADR 0041) |
+| `decide_reservations` | `agent_dna/decide_reservation.py::DecideReservations.claim` (when `PV_DECIDE_TRANSACTION_KEYS` is set) | `/v1/decide` (`agent_dna/api/server.py::_reserve_transaction`) | At most one live ALLOW per declared business transaction (ADR 0041) |
 
 ## Decide-time daily limits (opt-in)
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `decide_limits` | `agent_dna/decide_limits.py::DecideLimits.claim` (when `PV_DECIDE_LIMITS` is set) | `/v1/decide` (`api/server.py::_claim_decide_limit`) | Per-key daily count and amount of allowed decisions (ADR 0043) |
+| `decide_limits` | `agent_dna/decide_limits.py::DecideLimits.claim` (when `PV_DECIDE_LIMITS` is set) | `/v1/decide` (`agent_dna/api/server.py::_claim_decide_limit`) | Per-key daily count and amount of allowed decisions (ADR 0043) |
 
 ## Delegation budgets (with `PV_DELEGATION_FILE`)
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `delegation_spend` | `agent_dna/multi_agent_security/budget_ledger.py::DelegationBudgets.charge` | `/v1/decide` (`api/server.py::_charge_delegation_budget`) | Cumulative spend per budgeted pv-delegation/2 link (ADR 0042) |
+| `delegation_spend` | `agent_dna/multi_agent_security/budget_ledger.py::DelegationBudgets.charge` | `/v1/decide` (`agent_dna/api/server.py::_charge_delegation_budget`) | Cumulative spend per budgeted pv-delegation/2 link (ADR 0042) |
 
 ## Policy replay (opt-in)
 

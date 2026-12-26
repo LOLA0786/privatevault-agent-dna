@@ -24,3 +24,5 @@ sign-off.
    and hand off only with no failing verdicts.
 9. Say what you wrote: commits you helped write carry a `Co-authored-by:`
    trailer naming you, so a reviewer knows which lines to read most closely.
+10. Write in English: code, comments, documentation, tests and what the program
+    says. Another language appears only as test data.
