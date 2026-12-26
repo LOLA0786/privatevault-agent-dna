@@ -28,10 +28,11 @@ def test_links_are_whole_and_lead_to_files_that_exist():
 
 
 COMMANDS = [
-    words[words.index("pv") + 1 :]
+    words[1:]
     for block in re.findall(r"```bash\n(.*?)```", PAGE, re.DOTALL)
     for line in block.splitlines()
-    if "pv" in (words := shlex.split(line, comments=True))
+    for start in re.findall(r"(?:^|-- )((?:pv|uvx privatevault) .*)", line)
+    if (words := shlex.split(start.replace("uvx privatevault", "pv"), comments=True))
 ]
 
 

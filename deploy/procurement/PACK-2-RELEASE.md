@@ -82,9 +82,25 @@ The files were also downloaded again after publication. Their hashes matched, an
 
 The files were also downloaded again after publication. Their hashes matched, and the wheel passed `tools/release_smoke.py`. The image was not pulled again. **Not for a cluster with Cilium:** the workload gate of this release never opens an approved address there. v0.6.2 mends that. Buyer acceptance and an independent review are not recorded yet.
 
-## v0.6.2 · prepared, not published
+## Published v0.6.2 · 26 December 2026
 
-The source reads version `0.6.2`. That does not identify a published image. The [release notes](../../docs/releases/v0.6.2.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.6.2 artefact is approved for a buyer.
+| Evidence | Recorded value |
+|---|---|
+| Source, with a passing master CI run | [b65b33d764c4876bb795002ae760ad946cee4da5](https://github.com/LOLA0786/privatevault-agent-dna/commit/b65b33d764c4876bb795002ae760ad946cee4da5) |
+| Changes and limits | [GitHub release](https://github.com/LOLA0786/privatevault-agent-dna/releases/tag/v0.6.2) · [release notes](../../docs/releases/v0.6.2.md) |
+| [Release job](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/release.yml?query=branch%3Av0.6.2), including `published`, which installed and ran the downloaded files | The release is public, which only this job makes it, at its end |
+| Image, from [image-digest.txt](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.2/image-digest.txt) | `ghcr.io/lola0786/privatevault-agent-dna@sha256:715a8e1e84e39aad8e86056ac5fcb42bc22db97db30f05bd3cb2816bbc5668ae` |
+| [Wheel](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.2/privatevault_agent_dna-0.6.2-py3-none-any.whl) · SHA-256 | `a69980b75a4167535b394f5c34960559f1f6c5c1effb9073dcf3b97390606823` |
+| [Source distribution](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.2/privatevault_agent_dna-0.6.2.tar.gz) · SHA-256 | `7e9d4ba6baff91accf4f93eb7ce9c27b2cefeddc8737f00be2e122a17b2d6d7b` |
+| [Wheel inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.2/sbom.cdx.json) · SHA-256 | `e6ed720f064b29923faf49cf556b46ec9e81c4eaad3fc8987b2112cbca54ac9d` |
+| [Image inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.2/sbom-image.spdx.json) · SHA-256 | `fb7512b9773421215f635f1b4e888b177af7df7462c7b0fa76e31942cfe58f69` |
+| [SHA256SUMS](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.6.2/SHA256SUMS) · SHA-256 | `f0b026ed8d2c66259b8cffd5dfec5e3f326c95e809cab57028c439027ce72a19` |
+
+The files were also downloaded again after publication. Their hashes matched, and the wheel passed `tools/release_smoke.py`. The image was not pulled again. Buyer acceptance and an independent review are not recorded yet.
+
+## v0.7.0 · prepared, not published
+
+The source reads version `0.7.0`. That does not identify a published image. The [release notes](../../docs/releases/v0.7.0.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.7.0 artefact is approved for a buyer.
 
 | Evidence | Recorded value |
 |---|---|
@@ -93,6 +109,7 @@ The source reads version `0.6.2`. That does not identify a published image. The 
 | Wheel, source distribution and `SHA256SUMS` hashes | Pending |
 | Wheel inventory `sbom.cdx.json` and image inventory `sbom-image.spdx.json` | Pending |
 | Release job, including the `published` job that installed and ran the downloaded files | Pending |
+| The wheel on PyPI, with the hash of the one here | Pending |
 
 ## For each future tag
 
@@ -107,4 +124,4 @@ Copy this record to a page named for that tag. Fill every row using the actual r
 | Known limits, exceptions and patch window | Engineering and support sign which profiles and versions are actually covered. |
 | Buyer acceptance | Record timed clean install, restore, backwards compatibility, independent reviewer, outstanding exceptions and approval date. |
 
-**No release after v0.6.1 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.
+**No release after v0.6.2 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.

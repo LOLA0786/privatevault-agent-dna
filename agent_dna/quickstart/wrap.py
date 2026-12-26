@@ -1,8 +1,7 @@
 """``pv wrap``: run an MCP server behind the PrivateVault gateway.
 
     pv secret set stripe STRIPE_SECRET_KEY          # once; prompts, stores 0600
-    claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna \\
-        pv wrap --name stripe -- npx -y @stripe/mcp
+    claude mcp add stripe -- uvx privatevault wrap --name stripe -- npx -y @stripe/mcp
 
 Claude Code starts ``pv wrap`` as the MCP server. ``pv wrap`` starts the real
 server as its child and sits between them (``agent_dna.gateway``):

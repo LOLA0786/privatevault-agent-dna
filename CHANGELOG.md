@@ -5,6 +5,16 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.7.0
+
+- Release metadata advanced to v0.7.0. The published v0.6.2 is recorded with its
+  digests in `deploy/procurement/PACK-2-RELEASE.md`. The upgrade is proved from
+  v0.6.2. `tests/test_procurement_packs.py::test_no_unpublished_release_is_presented_as_evidence`.
+- Claude Code plugin 0.9.1: it says `uvx privatevault up` where it asked for an install
+  from GitHub. `tests/test_quickstart.py`.
+
 ### `pip install privatevault`
 
 - **The Python package is now called `privatevault`.** Before, it was
@@ -21,6 +31,8 @@ and a named test that runs in CI.
   `tests/test_plain_install.py::test_a_company_server_from_the_package_alone`.
 - `pv verify` works in an installed package. Before, it said that the verifier was not
   there. `tests/test_plain_install.py::test_pv_verify_has_its_verifier`.
+- A release goes to PyPI from its signed tag, without a stored token.
+  `tests/test_release_workflow.py::test_pypi_gets_what_ran_and_only_from_a_release_tag`.
 - The command is `privatevault` as well as `pv`, which is another program on many
   machines. Both have `--version`.
 

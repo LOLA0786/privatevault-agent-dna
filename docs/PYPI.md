@@ -4,8 +4,11 @@ An AI agent asks before it acts. PrivateVault answers yes, no, or "ask a person"
 by fixed rules and without a model, and signs a record of every answer.
 
 ```bash
-pip install privatevault        # Python 3.12 or later, macOS or Linux
+uv tool install privatevault    # the commands for yourself; brings a Python if needed
+pip install privatevault        # or in a virtual environment, Python 3.12 or later
 ```
+
+macOS or Linux.
 
 The commands are `privatevault` and, shorter, `pv`. The Python module is
 `agent_dna`. The PyPI project `agent-dna` is not ours.
@@ -22,7 +25,7 @@ An MCP server behind PrivateVault, with its credentials out of the agent's reach
 
 ```bash
 pv secret set stripe STRIPE_SECRET_KEY
-claude mcp add stripe -- pv wrap --name stripe --pin -- npx -y @stripe/mcp
+claude mcp add stripe -- uvx privatevault wrap --name stripe --pin -- npx -y @stripe/mcp
 ```
 
 ## A server for your company

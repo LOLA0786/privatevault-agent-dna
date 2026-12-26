@@ -1,6 +1,6 @@
 """``pv up``: a local PrivateVault for one developer, in one command.
 
-    uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv up
+    uvx privatevault up
 
 starts the decision API on 127.0.0.1:8000 with the starter policy and grants
 the Claude Code plugin is written against (``integrations/claude-code``).
