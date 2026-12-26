@@ -20,7 +20,7 @@ def test_product_versions_match():
     package_version = tomllib.loads(_read("pyproject.toml"))["project"]["version"]
     lock = json.loads(_read("dashboard/package-lock.json"))
 
-    assert package_version == "0.6.2"
+    assert package_version == "0.7.0"
     found = {
         "api": app.version,
         "package": __version__,

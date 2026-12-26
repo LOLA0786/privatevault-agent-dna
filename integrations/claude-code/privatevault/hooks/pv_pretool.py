@@ -128,7 +128,7 @@ METADATA_HOSTS = {
 }
 METADATA_IPS = {"169.254.169.254", "169.254.170.2", "100.100.100.200", "fd00:ec2::254"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-START = "uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv up"
+START = "uvx privatevault up"
 
 
 def base_url() -> str:

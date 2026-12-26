@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-START = "uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv up"
+START = "uvx privatevault up"
 TIMEOUT_S = 2.0
 
 

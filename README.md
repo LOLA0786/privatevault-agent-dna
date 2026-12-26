@@ -86,12 +86,13 @@ A bound execution request follows this path. The [full sequence](docs/architectu
 Wrap any Model Context Protocol (MCP) server with zero code changes. `pv wrap` checks the launch files against approved fingerprints, keeps the server's credentials out of the agent's environment, and decides each tool call sent through it before the server sees it. A server the agent can also reach another way is not covered.
 
 ```bash
+pip install privatevault   # Python 3.12 or later; uvx, below, comes with uv
+
 # 1. Store server credentials with owner-only (0600) isolation
 pv secret set stripe STRIPE_SECRET_KEY
 
 # 2. Pin and run the MCP server behind PrivateVault
-claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna \
-  pv wrap --name stripe --pin -- npx -y @stripe/mcp
+claude mcp add stripe -- uvx privatevault wrap --name stripe --pin -- npx -y @stripe/mcp
 ```
 
 - **Decided first:** Each `tools/call`, resource read and prompt sent through the wrapper is decided before it reaches the child process.

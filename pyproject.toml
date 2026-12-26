@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "privatevault"
-version = "0.6.2"
+version = "0.7.0"
 description = "Decides what an AI agent may do before it does it, and signs a record of every decision"
 readme = "docs/PYPI.md"  # README.md links to files that PyPI does not have
 requires-python = ">=3.12"

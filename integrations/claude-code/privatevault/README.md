@@ -63,7 +63,7 @@ in. You need [uv](https://docs.astral.sh/uv/) (`brew install uv`, or
 `curl -LsSf https://astral.sh/uv/install.sh | sh`):
 
 ```bash
-uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv up
+uvx privatevault up
 ```
 
 This runs the API on `127.0.0.1:8000` with the starter policy and keeps its
@@ -95,7 +95,7 @@ Restart Claude Code. Try asking Claude to run `rm -rf build`.
 `~/.privatevault/claude-settings.json`; start Claude Code with it:
 
 ```bash
-uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv claude
+uvx privatevault claude
 # the same as: claude --settings ~/.privatevault/claude-settings.json
 ```
 
@@ -137,11 +137,9 @@ Run an MCP server behind the PrivateVault gateway, so its API key is held by
 PrivateVault and never sits in Claude Code's configuration:
 
 ```bash
-uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna \
-    pv secret set stripe STRIPE_SECRET_KEY          # prompts; stored owner-only
+uvx privatevault secret set stripe STRIPE_SECRET_KEY   # prompts; stored owner-only
 
-claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna \
-    pv wrap --name stripe -- npx -y @stripe/mcp
+claude mcp add stripe -- uvx privatevault wrap --name stripe -- npx -y @stripe/mcp
 ```
 
 What changes for that server:
@@ -168,8 +166,7 @@ recorded until you accept it with `pv pin update stripe`, which shows what
 changed first (ADR 0060):
 
 ```bash
-claude mcp add stripe -- uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna \
-    pv wrap --name stripe --pin -- npx -y @stripe/mcp
+claude mcp add stripe -- uvx privatevault wrap --name stripe --pin -- npx -y @stripe/mcp
 ```
 
 To keep the first start from waiting on the install, pin it beforehand with
@@ -180,7 +177,7 @@ rule that sends it for approval (`"outcome": "require_approval"`, for example
 when `arguments.amount >= 0`). Set up an approver once:
 
 ```bash
-uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv approvers init --principal you@your-company.example
+uvx privatevault approvers init --principal you@your-company.example
 ```
 
 When Claude makes the call, it is refused with an id. Run `pv approve <id>`

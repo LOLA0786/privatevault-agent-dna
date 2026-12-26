@@ -42,7 +42,7 @@ from agent_dna.quickstart import STARTER_FILES, prepare_home, server_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "integrations" / "claude-code" / "privatevault"
-START = "uvx --from git+https://github.com/LOLA0786/privatevault-agent-dna pv up"
+START = "uvx privatevault up"
 
 
 def _load(name: str):

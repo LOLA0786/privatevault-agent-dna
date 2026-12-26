@@ -52,6 +52,7 @@ verified.
 | [AAT02-VECTORS.md](AAT02-VECTORS.md) | current | pv-delegation/2 as AAT -02 conformance vectors: coverage, the depth-counting difference, what is not covered |
 | [SECURITY.md](SECURITY.md) | current | Security model |
 | [THREAT-MODEL.md](THREAT-MODEL.md) | reference | Threats indexed by attack, with the test for each |
+| [releases/v0.7.0.md](releases/v0.7.0.md) | reference | Release notes for v0.7.0: `pip install privatevault`, and a server from the package alone |
 | [releases/v0.6.2.md](releases/v0.6.2.md) | reference | Release notes for v0.6.2: approved addresses open on Cilium, and Jobs are made with the new version |
 | [releases/v0.6.1.md](releases/v0.6.1.md) | reference | Release notes for v0.6.1: no false alarm at the gate's install, and a check for cloud clusters |
 | [releases/v0.6.0.md](releases/v0.6.0.md) | reference | Release notes for v0.6.0: the workload gate, upgrade steps and limits |
