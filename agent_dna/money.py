@@ -129,7 +129,7 @@ def sealed_money(evidence: Any) -> Money | Literal[False] | None:
     return False if money is False else None
 
 
-def _field(parameters: Any, path: str) -> Any:
+def field_at(parameters: Any, path: str) -> Any:
     value = parameters
     for part in path.split("."):
         if not isinstance(value, Mapping) or part not in value:
@@ -138,7 +138,7 @@ def _field(parameters: Any, path: str) -> Any:
     return value
 
 
-def _receiver(value: Any, path: str) -> str:
+def plain_id(value: Any, path: str) -> str:
     if isinstance(value, int) and not isinstance(value, bool):
         value = str(value)
     if isinstance(value, str):
@@ -163,13 +163,13 @@ class MovesRule:
         currency = (
             self.currencies[0]
             if self.currency is None
-            else _field(parameters, self.currency)
+            else field_at(parameters, self.currency)
         )
         if currency not in self.currencies:
             raise MoneyUnreadableError(
                 f"the currency is not one of {', '.join(self.currencies)}"
             )
-        raw = _field(parameters, self.amount)
+        raw = field_at(parameters, self.amount)
         minor: int | None = None
         if (isinstance(raw, int) and not isinstance(raw, bool)) or (
             isinstance(raw, str) and _DECIMAL.fullmatch(raw)
@@ -186,7 +186,7 @@ class MovesRule:
                 f"{'minor' if self.unit == 'minor' else 'major'} units, at most the "
                 "ceiling"
             )
-        receiver = "|".join(_receiver(_field(parameters, f), f) for f in self.to)
+        receiver = "|".join(plain_id(field_at(parameters, f), f) for f in self.to)
         # With no field for it, everything the operation pays counts as one receiver.
         return Moves(
             Money(minor, currency),
@@ -195,7 +195,7 @@ class MovesRule:
         )
 
 
-def _closed(schema: Any, where: str) -> None:
+def every_field_named(schema: Any, where: str) -> None:
     """Every field is named, at every depth, so that a second amount next to the
     real one is refused by the schema and never merely left uncounted."""
     kinds = schema.get("type") if isinstance(schema, Mapping) else None
@@ -207,17 +207,17 @@ def _closed(schema: Any, where: str) -> None:
             "patternProperties"
         ):
             raise MoneyError(
-                f"{where}: an operation that moves money names every field it takes "
-                '("additionalProperties": false)'
+                f"{where}: an operation that moves money or names somebody lists every "
+                'field it takes ("additionalProperties": false)'
             )
         for name, child in schema.get("properties", {}).items():
-            _closed(child, f"{where}.{name}")
+            every_field_named(child, f"{where}.{name}")
     if "array" in kinds:
         for child in (schema.get("items"), *schema.get("prefixItems", [])):
-            _closed(child, f"{where}[]")
+            every_field_named(child, f"{where}[]")
 
 
-def _declared(schema: Mapping[str, Any], path: str, where: str) -> None:
+def has_field(schema: Mapping[str, Any], path: str, where: str) -> None:
     node: Any = schema
     for part in path.split("."):
         node = (node.get("properties") or {}).get(part)
@@ -263,9 +263,9 @@ def parse_moves(
         raise MoneyError(
             f"{where}: with more than one currency, moves.currency names its field"
         )
-    _closed(schema, f"{where}: parameters_schema")
+    every_field_named(schema, f"{where}: parameters_schema")
     for field in fields:
-        _declared(schema, field, where)
+        has_field(schema, field, where)
     return MovesRule(
         value["amount"], value["unit"], currency, tuple(currencies), tuple(to), kind
     )

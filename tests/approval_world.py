@@ -153,6 +153,7 @@ class ApproverWorld:
         approver_key_id: str | None = None,
         artifact_ttl_s: int = 300,
         decision: str = "APPROVE",
+        findings: str = ZERO,
     ) -> dict[str, Any]:
         """Return ``{"request", "artifact", "approver_authority_receipt"}``.
 
@@ -160,6 +161,7 @@ class ApproverWorld:
         to forge an approval from a key the bundle does not pin. ``now`` is
         the moment the approval is minted; by default a few tens of seconds
         before the wall clock so the artifact is valid when presented.
+        ``findings`` is the digest of the guards' findings it is signed for.
         """
         moment = (now or datetime.now(UTC)).replace(microsecond=0)
         principal = approver_principal or self.approver_principal
@@ -174,7 +176,7 @@ class ApproverWorld:
             "created_at": rfc3339(moment - timedelta(seconds=60)),
             "expires_at": rfc3339(moment + timedelta(seconds=600)),
             "nonce": uuid.uuid4().hex,
-            "decision_input_digest": ZERO,
+            "decision_input_digest": findings,
             "action": dict(execution_action),
             "action_digest": sha256_digest(execution_action),
             "evidence_manifest_digest": ZERO,
@@ -225,7 +227,7 @@ class ApproverWorld:
                 "approval_request_digest": request_digest,
                 "organisation_id": self.organisation_id,
                 "request_id": request_id,
-                "decision_input_digest": ZERO,
+                "decision_input_digest": findings,
                 "action_digest": request["action_digest"],
                 "evidence_manifest_digest": ZERO,
                 "presentation_digest": ZERO,

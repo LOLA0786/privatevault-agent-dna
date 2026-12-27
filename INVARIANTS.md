@@ -105,3 +105,13 @@ artifact; what cannot be shown goes in `docs/WHAT-WE-DO-NOT-CLAIM.md`.
 
 - Enforced by: `tests/test_docs_structure.py::test_claim_pages_cite_real_files_and_tests`,
   `tests/test_claim_counts.py`, `tests/test_invariants_doc.py`
+
+## 10. A guard can only tighten
+
+With any reports from guards, in any order, no request gets a wider answer than
+the rules alone would give. A guard holds one key, which reports; what it
+reported ends only by a person's signature (ADR 0078).
+
+- Enforced by: `tests/test_guard_attacks.py::test_reports_only_tighten`,
+  `tests/test_guard_attacks.py::test_a_guard_can_do_nothing_but_report`,
+  `tests/test_guard_attacks.py::test_only_a_persons_signature_ends_a_finding`

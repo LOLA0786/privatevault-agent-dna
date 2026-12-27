@@ -35,6 +35,11 @@ says so in the file.
 amount, the currency and the receiver (``agent_dna/money.py``). An operation that moves
 money names every field it takes. The secure profile wants ``moves`` on each entry.
 
+``names`` (ADR 0078) says whom a request is about where ``moves`` does not, so that a
+guard's finding can be held against it: ``{"bank account": ["account_number"]}``. Give the
+account number alone: with the IFSC next to it, the code of another branch would make it
+another account. The receiver of ``moves`` counts too, under its ``to_kind``.
+
 A bound request matches an entry when every declared field is equal (the
 operation is ``METHOD path``, compared exactly) and its parameters validate.
 No entry for the capability, or no entry that matches, is a refusal. The
@@ -48,7 +53,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -57,13 +62,23 @@ from jsonschema.exceptions import SchemaError  # type: ignore[import-untyped]
 
 from agent_dna.advisory import Severity
 from agent_dna.decision import Decision, DecisionResult
-from agent_dna.money import MoneyError, MovesRule, parse_moves
+from agent_dna.money import (
+    MoneyError,
+    MovesRule,
+    every_field_named,
+    field_at,
+    has_field,
+    parse_moves,
+    plain_id,
+)
 
 OPERATIONS_SPEC = "pv-operations/0.1"
 
 OPERATION_NOT_DECLARED = "OPERATION_NOT_DECLARED"
 OPERATION_MISMATCH = "OPERATION_MISMATCH"
 OPERATION_AMBIGUOUS = "OPERATION_AMBIGUOUS"
+NAMES_UNREADABLE = "NAMES_UNREADABLE"
+AGENT_KIND = "agent"  # a finding about the agent itself needs no field
 
 _REQUIRED = ("operation_id", "capability", "transport", "destination", "operation")
 _OPTIONAL = (
@@ -75,6 +90,7 @@ _OPTIONAL = (
     "parameters_schema",
     "description",
     "moves",
+    "names",
 )
 _OPERATION = re.compile(r"^[A-Z]+ /\S*$")
 
@@ -97,6 +113,8 @@ class OperationRule:
     resources: frozenset[str] | None
     validator: Draft202012Validator
     moves: MovesRule | Literal[False] | None = None  # None: the file does not say
+    # Whom a request is about: a kind of ID, and the fields that hold it.
+    names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def mismatch(
         self,
@@ -157,6 +175,16 @@ class OperationMatch:
     detail: str = ""
     operation_id: str | None = None
     moves: MovesRule | Literal[False] | None = None
+    operation_ids: tuple[str, ...] = ()  # every operation that covers the request
+    names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def named(self, parameters: Any) -> dict[str, str]:
+        """Whom this request is about, one ID of each kind the operation names,
+        written the one way ``moves`` writes a receiver (ADR 0077)."""
+        return {
+            kind: "|".join(plain_id(field_at(parameters, f), f) for f in fields)
+            for kind, fields in self.names.items()
+        }
 
 
 TRIGGERED_BY_OPERATION = "operation_registry"
@@ -186,6 +214,7 @@ class OperationRegistry:
         self.size = len(rules)
         self.moving = [r.operation_id for r in rules if r.moves]
         self.silent = [r.operation_id for r in rules if r.moves is None]
+        self.names = {r.operation_id: r.names for r in rules}
 
     def to_kind(self, operation_id: str) -> str | None:
         """What an operation says its receivers are named by."""
@@ -228,6 +257,7 @@ class OperationRegistry:
                 reasons.append(f"{rule.operation_id}: {why}")
         if matches:
             first = matches[0]
+            covering = tuple(rule.operation_id for rule in matches)
             # One answer to what it moves, and for money one name: limits list names.
             if any(rule.moves != first.moves for rule in matches) or (
                 first.moves and len(matches) > 1
@@ -235,12 +265,22 @@ class OperationRegistry:
                 return OperationMatch(
                     False,
                     OPERATION_AMBIGUOUS,
-                    "the operations "
-                    + ", ".join(rule.operation_id for rule in matches)
-                    + " all cover this request, and it moves money by one of them",
+                    f"the operations {', '.join(covering)} all cover this request, and "
+                    "it moves money by one of them",
+                )
+            if any(rule.names != first.names for rule in matches):
+                return OperationMatch(
+                    False,
+                    OPERATION_AMBIGUOUS,
+                    f"the operations {', '.join(covering)} all cover this request, and "
+                    "they do not agree whom it names",
                 )
             return OperationMatch(
-                True, operation_id=first.operation_id, moves=first.moves
+                True,
+                operation_id=first.operation_id,
+                moves=first.moves,
+                operation_ids=covering,
+                names=first.names,
             )
         return OperationMatch(
             False,
@@ -267,6 +307,47 @@ def _moves(
         return parse_moves(entry["moves"], schema, where)
     except MoneyError as exc:
         raise OperationRegistryError(str(exc)) from exc
+
+
+def _names(
+    entry: Mapping[str, Any],
+    moves: MovesRule | Literal[False] | None,
+    schema: Mapping[str, Any],
+    where: str,
+) -> dict[str, tuple[str, ...]]:
+    """The fields that say whom a request is about, with the receiver of ``moves``."""
+    named: dict[str, tuple[str, ...]] = {}
+    if moves and moves.to_kind is not None:
+        named[moves.to_kind] = moves.to
+    if "names" not in entry:
+        return named
+    said = entry["names"]
+    if not isinstance(said, Mapping) or not said:
+        raise OperationRegistryError(
+            f"{where}: names is an object of a kind and its fields, such as "
+            '{"bank account": ["account_number"]}'
+        )
+    for kind, fields in said.items():
+        if not kind.strip() or kind == AGENT_KIND or kind in named:
+            raise OperationRegistryError(
+                f"{where}: names: {kind!r} is empty, taken, or said by moves.to_kind"
+            )
+        if (
+            not isinstance(fields, list)
+            or not fields
+            or not all(isinstance(f, str) and f and all(f.split(".")) for f in fields)
+        ):
+            raise OperationRegistryError(
+                f"{where}: names.{kind} lists its fields as dotted text"
+            )
+        named[kind] = tuple(fields)
+    try:
+        every_field_named(schema, f"{where}: parameters_schema")
+        for path in (f for fields in named.values() for f in fields):
+            has_field(schema, path, where)
+    except MoneyError as exc:
+        raise OperationRegistryError(str(exc)) from exc
+    return named
 
 
 def _rule(entry: Any, where: str) -> OperationRule:
@@ -314,6 +395,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
         )
         if key in entry
     }
+    moves = _moves(entry, schema, where)
     return OperationRule(
         operation_id=fields["operation_id"],
         capability=fields["capability"],
@@ -326,7 +408,8 @@ def _rule(entry: Any, where: str) -> OperationRule:
         resource_prefix=optional.get("resource_prefix"),
         resources=frozenset(resources) if resources is not None else None,
         validator=Draft202012Validator(dict(schema)),
-        moves=_moves(entry, schema, where),
+        moves=moves,
+        names=_names(entry, moves, schema, where),
     )
 
 

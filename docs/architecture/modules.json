@@ -411,6 +411,26 @@
   ],
   [
    "agent_dna.api.server",
+   "agent_dna.guards",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.guards.config",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.guards.gate",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.guards.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
    "agent_dna.key_custody",
    "top"
   ],
@@ -2082,6 +2102,61 @@
   [
    "agent_dna.grants",
    "agent_dna.grant_spend",
+   "top"
+  ],
+  [
+   "agent_dna.guards.config",
+   "agent_dna.apikeys",
+   "top"
+  ],
+  [
+   "agent_dna.guards.config",
+   "agent_dna.identity",
+   "top"
+  ],
+  [
+   "agent_dna.guards.config",
+   "agent_dna.operation_registry",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.guards.config",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.guards.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.identity",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.money",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.operation_registry",
+   "top"
+  ],
+  [
+   "agent_dna.guards.ledger",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.guards.ledger",
+   "agent_dna.signer_python",
    "top"
   ],
   [
@@ -5201,7 +5276,7 @@
   "agent_dna.amount": 9,
   "agent_dna.api.enterprise": 1,
   "agent_dna.api.server": 7,
-  "agent_dna.apikeys": 12,
+  "agent_dna.apikeys": 13,
   "agent_dna.approval_bridge": 6,
   "agent_dna.approval_fallback": 3,
   "agent_dna.approval_policy": 2,
@@ -5210,7 +5285,7 @@
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 57,
+  "agent_dna.authority_v01": 58,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
@@ -5293,7 +5368,11 @@
   "agent_dna.grant_revocation": 3,
   "agent_dna.grant_spend": 4,
   "agent_dna.grants": 11,
-  "agent_dna.identity": 8,
+  "agent_dna.guards": 1,
+  "agent_dna.guards.config": 2,
+  "agent_dna.guards.gate": 1,
+  "agent_dna.guards.ledger": 2,
+  "agent_dna.identity": 10,
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
   "agent_dna.invariants": 2,
@@ -5317,7 +5396,7 @@
   "agent_dna.merkle": 7,
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 6,
-  "agent_dna.money": 5,
+  "agent_dna.money": 6,
   "agent_dna.money_limits": 1,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
@@ -5350,9 +5429,9 @@
   "agent_dna.observability.metrics": 2,
   "agent_dna.observability.prometheus_bridge": 2,
   "agent_dna.open_authorizer": 3,
-  "agent_dna.operation_registry": 3,
+  "agent_dna.operation_registry": 5,
   "agent_dna.permit_evidence": 1,
-  "agent_dna.pg_compat": 12,
+  "agent_dna.pg_compat": 13,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 3,
   "agent_dna.policy.checker": 6,
@@ -5400,7 +5479,7 @@
   "agent_dna.shell_guard": 3,
   "agent_dna.signer": 9,
   "agent_dna.signer_bridge": 1,
-  "agent_dna.signer_python": 19,
+  "agent_dna.signer_python": 20,
   "agent_dna.similarity": 3,
   "agent_dna.sqlite_store": 14,
   "agent_dna.store.grants": 1,
@@ -5456,7 +5535,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
   "agent_dna.api.enterprise": 4,
-  "agent_dna.api.server": 55,
+  "agent_dna.api.server": 59,
   "agent_dna.apikeys": 1,
   "agent_dna.approval_bridge": 5,
   "agent_dna.approval_fallback": 1,
@@ -5539,6 +5618,9 @@
   "agent_dna.governance.evaluate": 1,
   "agent_dna.grant_spend": 1,
   "agent_dna.grants": 2,
+  "agent_dna.guards.config": 3,
+  "agent_dna.guards.gate": 6,
+  "agent_dna.guards.ledger": 2,
   "agent_dna.handoffs": 1,
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 1,
@@ -6226,6 +6308,22 @@
   "agent_dna.grants": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/grants.py"
+  },
+  "agent_dna.guards": {
+   "group": "agent_dna/guards",
+   "path": "agent_dna/guards/__init__.py"
+  },
+  "agent_dna.guards.config": {
+   "group": "agent_dna/guards",
+   "path": "agent_dna/guards/config.py"
+  },
+  "agent_dna.guards.gate": {
+   "group": "agent_dna/guards",
+   "path": "agent_dna/guards/gate.py"
+  },
+  "agent_dna.guards.ledger": {
+   "group": "agent_dna/guards",
+   "path": "agent_dna/guards/ledger.py"
   },
   "agent_dna.handoffs": {
    "group": "agent_dna (core modules)",

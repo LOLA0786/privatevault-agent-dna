@@ -125,6 +125,10 @@ class GrantRegistry:
 
     # ---- evaluation ------------------------------------------------------
 
+    def agents(self) -> set[str]:
+        """Everyone who holds a grant."""
+        return {g.agent_id for g in self._grants.values()}
+
     def expires_at_of(self, grant_id: str) -> float | None:
         """A configured grant's expiry (epoch seconds; None: no expiry).
         Raises KeyError for a grant id this registry does not hold."""

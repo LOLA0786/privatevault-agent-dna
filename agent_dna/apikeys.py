@@ -34,6 +34,10 @@ SCOPE (added for third-party audit access):
   the security team's key. A "full" key includes neither: an agent that
   could ask whether a value is planted could test what it stole before
   using it.
+* scope="guards:report" (ADR 0078) is valid ONLY for a guard's reports; the
+  key's name is the guard's id. scope="guards:read" is valid ONLY for listing
+  open findings and handing in a person's signed approval to clear them. A
+  "full" key includes neither: an agent does not learn whom a guard reported.
 * scope="peers:exchange" (ADR 0072) is valid ONLY for exchanging signed
   checkpoints: the key another organisation holds. It reads no record.
 """
@@ -46,12 +50,14 @@ import os
 import secrets
 from pathlib import Path
 
-from agent_dna.identity import identity_collisions
+from agent_dna.identity import fold_agent_id, identity_collisions
 
 KEYS_ENV = "PV_API_KEYS_FILE"
 DECOYS_REPORT_SCOPE = "decoys:report"
 DECOYS_READ_SCOPE = "decoys:read"
 PEERS_SCOPE = "peers:exchange"
+GUARDS_REPORT_SCOPE = "guards:report"
+GUARDS_READ_SCOPE = "guards:read"
 VALID_SCOPES = {
     "full",
     "audit",
@@ -59,6 +65,8 @@ VALID_SCOPES = {
     DECOYS_REPORT_SCOPE,
     DECOYS_READ_SCOPE,
     PEERS_SCOPE,
+    GUARDS_REPORT_SCOPE,
+    GUARDS_READ_SCOPE,
 }
 # PR 295 had one "decoys" scope; it answered whether a reported value was
 # planted, so it is refused rather than mapped to either half.
@@ -80,7 +88,9 @@ def generate_key(name: str, scope: str = "full") -> dict[str, str]:
     scope="decoys:report" / "decoys:read": report decoy sightings / read
     decoy incidents, and nothing else (ADR 0068).
     scope="peers:exchange": exchange checkpoints with this organisation, and
-    nothing else (ADR 0072)."""
+    nothing else (ADR 0072).
+    scope="guards:report" / "guards:read": a guard's reports / open findings and
+    clearing them with a person's approval, and nothing else (ADR 0078)."""
     if scope in _RETIRED_SCOPES:
         raise ValueError(_RETIRED_SCOPES[scope])
     if scope not in VALID_SCOPES:
@@ -129,6 +139,13 @@ class ApiKeyRegistry:
                     f"normalization: {collisions}"
                 )
             self.enabled = True
+
+    def scopes_by_name(self) -> dict[str, set[str]]:
+        """What each key's holder may do, by folded name."""
+        held: dict[str, set[str]] = {}
+        for entry in self._entries.values():
+            held.setdefault(fold_agent_id(entry["name"]), set()).add(entry["scope"])
+        return held
 
     @staticmethod
     def fingerprint(key: str) -> str:

@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 5142+ automated tests, run in CI on every commit
+- 5290+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1360,6 +1360,15 @@ number, whatever it counts. **We do not claim** that the declaration is right, t
 receiver under two IDs counts once, or that money sent another way is seen. An
 operation that declares nothing is judged as before, except that `evidence.amount` is
 never the amount.
+
+Since ADR 0078 a server with `PV_GUARDS_FILE` set takes reports from guards and
+holds or stops what they are about (`tests/test_guard_attacks.py`). **We do not claim**
+to have a guard: this repository has none that reads mail, payments, sign-ins or data.
+**We do not claim** that a guard sees everything, or that one which was taken over is
+noticed while it keeps reporting. A finding does not call back a permit that is already
+issued. `pv wrap` takes no reports. Of what an approver saw, the server checks the
+findings only: `evidence_manifest_digest` and `presentation_digest` are signed, and
+compared with nothing.
 
 Since ADR 0045 a server with `PV_FACT_SOURCES` set checks the facts a refund
 is decided on against the system of record before allowing it or asking a

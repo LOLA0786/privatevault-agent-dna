@@ -31,7 +31,7 @@ import time as _time
 import uuid as _uuid
 import zipfile
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC
 from datetime import datetime as _datetime
 from datetime import timedelta as _timedelta
@@ -49,6 +49,8 @@ from agent_dna.amount import InvalidAmountError, coerce_amount
 from agent_dna.apikeys import (
     DECOYS_READ_SCOPE,
     DECOYS_REPORT_SCOPE,
+    GUARDS_READ_SCOPE,
+    GUARDS_REPORT_SCOPE,
     PEERS_SCOPE,
     ApiKeyRegistry,
 )
@@ -82,6 +84,7 @@ from agent_dna.authorize_binding import (
     AUTHORIZE_EVIDENCE_REQUIRED,
     AUTHORIZE_EVIDENCE_UNKNOWN,
     AUTHORIZE_GRANT_REVOKED,
+    AUTHORIZE_GUARD_FINDING,
     AUTHORIZE_OPERATION_MISMATCH,
     AUTHORIZE_OPERATION_NOT_DECLARED,
     AUTHORIZE_OPERATIONS_REQUIRED,
@@ -120,6 +123,7 @@ from agent_dna.control_posture import (
     AUTHORIZE_LOOP_EVENTS_REQUIRED,
     attach_control_posture,
     authorization_mode_of,
+    posture_from_evidence,
 )
 from agent_dna.decide_limits import (
     TRIGGERED_BY_LIMIT,
@@ -169,6 +173,16 @@ from agent_dna.fact_sources import (
     sources_manifest,
 )
 from agent_dna.grants import Releasable, collect_spend, release_spend
+from agent_dna.guards import GUARDS_CLEAR, TRIGGERED_BY_GUARD
+from agent_dna.guards.config import (
+    GUARDS_ENV,
+    GUARDS_SPEC,
+    Guard,
+    guards_from_env,
+    require_only_reports,
+)
+from agent_dna.guards.gate import GuardGate, Look, approved_findings, in_words
+from agent_dna.guards.ledger import GuardLedger
 from agent_dna.key_custody import SignerError, is_kms_ref, signer_from_seed_file
 from agent_dna.ledger_reads import (
     CursorError,
@@ -215,6 +229,7 @@ from agent_dna.observability.prometheus_bridge import (
 )
 from agent_dna.observability.prometheus_bridge import observe_decide_latency, set_ready
 from agent_dna.operation_registry import (
+    NAMES_UNREADABLE,
     OPERATION_NOT_DECLARED,
     OperationMatch,
     OperationRegistry,
@@ -357,12 +372,13 @@ def require_messages_key(
 MessagesPrincipal = Annotated[Principal, Depends(require_messages_key)]
 
 
-def _decoys_key(scope: str, x_api_key: str | None) -> Principal:
+def _exact_key(scope: str, x_api_key: str | None) -> Principal:
+    """A key of this one scope. A full key does not include it."""
     reg = state.get("apikeys")
     if not isinstance(reg, ApiKeyRegistry) or not reg.enabled:
         raise HTTPException(
             status_code=403,
-            detail=f"decoy endpoints need a {scope} key, and API keys are off",
+            detail=f"this endpoint needs a {scope} key, and API keys are off",
         )
     name = reg.verify_exact_scope(x_api_key, scope)
     if name is None:
@@ -377,7 +393,7 @@ def require_decoys_report_key(
 ) -> Principal:
     """ADR 0068: report a sighting, and learn nothing back. The key the
     payout simulator and the bank's mail, SMS and payment systems hold."""
-    return _decoys_key(DECOYS_REPORT_SCOPE, x_api_key)
+    return _exact_key(DECOYS_REPORT_SCOPE, x_api_key)
 
 
 def require_decoys_read_key(
@@ -385,11 +401,30 @@ def require_decoys_read_key(
 ) -> Principal:
     """ADR 0068: read incidents. The security team's key; a full key does
     not include it, so no agent can ask what is planted."""
-    return _decoys_key(DECOYS_READ_SCOPE, x_api_key)
+    return _exact_key(DECOYS_READ_SCOPE, x_api_key)
 
 
 DecoysReportPrincipal = Annotated[Principal, Depends(require_decoys_report_key)]
 DecoysReadPrincipal = Annotated[Principal, Depends(require_decoys_read_key)]
+
+
+def require_guards_report_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0078: the one key a guard holds. It reports and learns nothing."""
+    return _exact_key(GUARDS_REPORT_SCOPE, x_api_key)
+
+
+def require_guards_read_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0078: for the approval desk or the security team: list open findings,
+    and hand in a person's signed approval to clear them."""
+    return _exact_key(GUARDS_READ_SCOPE, x_api_key)
+
+
+GuardsReportPrincipal = Annotated[Principal, Depends(require_guards_report_key)]
+GuardsReadPrincipal = Annotated[Principal, Depends(require_guards_read_key)]
 
 
 def require_peers_key(
@@ -794,6 +829,42 @@ def _start_channels(runtime: Any) -> None:
     _attach_parties(runtime)
 
 
+def _start_guards(runtime: Any) -> None:
+    """ADR 0078: who may report, and what a report does. A file that would leave
+    a guard without effect, or give one more than a report, refuses start-up."""
+    state["guards"] = None
+    config = guards_from_env(os.environ, state["operation_registry"])
+    if config is None:
+        runtime.composition["guards"] = {
+            "status": "not_configured",
+            "detail": f"set {GUARDS_ENV} to take reports from guards",
+        }
+        return
+    core = getattr(runtime.engine, "engine", runtime.engine)
+    grants = getattr(runtime.engine, "authorizer", None)
+    approvals = getattr(core, "approvals", None)
+    approvers: set[str] = set()
+    for key in approvals.trust_bundle["keys"] if approvals is not None else ():
+        approvers |= {key["key_id"], key["principal"], key["principal"].split("@")[0]}
+    require_only_reports(
+        config,
+        runtime.apikeys.scopes_by_name(),
+        {
+            "an agent with a grant": getattr(grants, "agents", set)(),
+            "in the approvers' trust bundle": approvers,
+        },
+    )
+    location = _durable_location(runtime, "guards")
+    if location is None:
+        raise RuntimeError(
+            f"{GUARDS_ENV} is set but the decision store has no durable location for "
+            "findings"
+        )
+    state["guard_ledger"] = GuardLedger(location, signer=runtime.signer)
+    state["guards"] = GuardGate(config, state["guard_ledger"])
+    runtime.composition["guards"] = state["guards"].describe()
+
+
 def _start_decoys(runtime: Any) -> None:
     """ADR 0068: decoys on the agent's path. A registry or key that does
     not load refuses start-up, as does an unsealed registry, a decoy key
@@ -946,6 +1017,7 @@ async def lifespan(app: FastAPI):
     )
     _start_channels(runtime)
     _start_decoys(runtime)
+    _start_guards(runtime)
     _start_checkpoint_exchange(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
@@ -1001,7 +1073,12 @@ async def lifespan(app: FastAPI):
     if state.get("lineage") is not None:
         state["lineage"].close()
     _stop_channels()
-    for decide_ledger in ("reservations", "delegation_budgets", "decide_limits"):
+    for decide_ledger in (
+        "reservations",
+        "delegation_budgets",
+        "decide_limits",
+        "guard_ledger",
+    ):
         if state.get(decide_ledger) is not None:
             state[decide_ledger].close()
     state["store"].close()
@@ -1449,15 +1526,18 @@ def _decide_or_block_undeclared(
     monitor: RuntimeMonitor,
     action: AgentAction,
     evidence: dict[str, Any],
-    approval_context: Any,
+    approval_context: ApprovalContext | None,
     execution_action: dict[str, Any] | None,
     dispatch_context: dict[str, Any] | None,
-) -> DecisionResult:
+) -> tuple[DecisionResult, Look | None]:
     """ADR 0025: a bound request its capability does not declare is a sealed
     BLOCK, decided before the engine runs, so it spends no grant budget and
-    consumes no approval. So is one whose money cannot be read (ADR 0077). The
-    credential audience is checked again at mint."""
+    consumes no approval. So is one whose money cannot be read (ADR 0077), or
+    that a guard's finding stops (ADR 0078). The credential audience is checked
+    again at mint."""
     registry: OperationRegistry | None = state.get("operation_registry")
+    match: OperationMatch | None = None
+    names: dict[str, str] = {}
     if (
         registry is not None
         and execution_action is not None
@@ -1465,7 +1545,7 @@ def _decide_or_block_undeclared(
     ):
         match = registry.check(req.capability, execution_action, dispatch_context)
         if not match.ok:
-            return operation_block(req.capability, req.agent_id, match)
+            return operation_block(req.capability, req.agent_id, match), None
         # ADR 0077: read once, here; every control uses this reading.
         if match.moves is False:
             evidence["bound"]["money"] = False
@@ -1476,13 +1556,79 @@ def _decide_or_block_undeclared(
                 )
             except MoneyUnreadableError as exc:
                 unreadable = OperationMatch(False, MONEY_UNREADABLE, str(exc))
-                return operation_block(req.capability, req.agent_id, unreadable)
+                return operation_block(req.capability, req.agent_id, unreadable), None
             evidence["bound"]["money"] = read.sealed()
-    return monitor.process(
+        try:
+            names = match.named(execution_action["parameters"])
+        except MoneyUnreadableError as exc:
+            unreadable = OperationMatch(False, NAMES_UNREADABLE, str(exc))
+            return operation_block(req.capability, req.agent_id, unreadable), None
+    look = _guards_look(req.agent_id, match, names, count=True)
+    if look is not None and look.stops:
+        return _guard_stop(req, look), look
+    result = monitor.process(
         action,
         evidence=evidence or None,
         approval=req.approval,
-        approval_context=approval_context,
+        approval_context=_covering(approval_context, look),
+    )
+    return result, look
+
+
+def _guards_look(
+    agent_id: str,
+    match: OperationMatch | None,
+    names: dict[str, str],
+    *,
+    count: bool = False,
+) -> Look | None:
+    """ADR 0078: what guards reported about this request. The server asks; an
+    agent cannot leave a finding out. A store that does not answer fails the
+    request, as everywhere on this path."""
+    gate: GuardGate | None = state.get("guards")
+    if gate is None:
+        return None
+    operations = match.operation_ids if match is not None else ()
+    return gate.look(agent_id, operations, names, now=_time.time(), count=count)
+
+
+def _covering(
+    approval_context: ApprovalContext | None, look: Look | None
+) -> ApprovalContext | None:
+    """ADR 0078, rule 4: an approval has to be signed for the findings that hold
+    the request. One signed before them is refused, and not used up."""
+    if approval_context is None or look is None:
+        return approval_context
+    return replace(approval_context, findings_digest=look.digest)
+
+
+def _guard_stop(req: DecideRequest, look: Look) -> DecisionResult:
+    return DecisionResult(
+        decision=Decision.BLOCK,
+        triggered_by=TRIGGERED_BY_GUARD,
+        reason=in_words(look.stops),
+        capability=req.capability,
+        agent_id=req.agent_id,
+        drift_score=0.0,
+        severity=Severity.CRITICAL,
+    )
+
+
+def _apply_guards(
+    result: DecisionResult,
+    look: Look | None,
+    req: DecideRequest,
+    approval_context: ApprovalContext | None,
+) -> DecisionResult:
+    """ADR 0078: after the engine, and only ever stricter."""
+    if look is None or not look.holds or result.decision is Decision.BLOCK:
+        return result
+    return _hold(
+        TRIGGERED_BY_GUARD,
+        result,
+        req,
+        _covering(approval_context, look),
+        in_words(look.holds),
     )
 
 
@@ -2029,12 +2175,16 @@ def _prepare_channel_write(
     return req.model_copy(update=update), prepared
 
 
-def _channel_result(
-    result: DecisionResult, decision: Decision, reason: str, severity: Severity
+def _escalated(
+    trigger: str,
+    result: DecisionResult,
+    decision: Decision,
+    reason: str,
+    severity: Severity,
 ) -> DecisionResult:
     return DecisionResult(
         decision=decision,
-        triggered_by=TRIGGERED_BY_CHANNEL,
+        triggered_by=trigger,
         reason=reason,
         capability=result.capability,
         agent_id=result.agent_id,
@@ -2058,17 +2208,20 @@ def _with_note(result: DecisionResult, note: str) -> DecisionResult:
     return result
 
 
-def _approve_channel_hold(
+def _approve_hold(
+    trigger: str,
     result: DecisionResult,
     req: DecideRequest,
     approval_context: ApprovalContext | None,
     held: str,
 ) -> DecisionResult:
-    """A signed approval for exactly this write lifts a channel hold, as
-    ADR 0020 lifts a policy hold; refused, the hold stands and says why."""
+    """A signed approval for exactly this action lifts the hold, as ADR 0020
+    lifts a policy hold; refused, the hold stands and says why."""
     engine = state.get("engine")
     approvals = getattr(getattr(engine, "engine", engine), "approvals", None)
-    hold = _channel_result(result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED)
+    hold = _escalated(
+        trigger, result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED
+    )
     if approvals is None or approval_context is None:
         return hold
     verdict = approvals.consider(
@@ -2084,8 +2237,7 @@ def _approve_channel_hold(
     return DecisionResult(
         decision=Decision.ALLOW,
         triggered_by=TRIGGERED_BY_APPROVAL,
-        reason=f"{verdict.detail}; satisfied: {TRIGGERED_BY_CHANNEL}: {held}; "
-        f"{result.reason}",
+        reason=f"{verdict.detail}; satisfied: {trigger}: {held}; {result.reason}",
         capability=result.capability,
         agent_id=result.agent_id,
         drift_score=result.drift_score,
@@ -2100,13 +2252,34 @@ def _approve_channel_hold(
     )
 
 
+def _hold(
+    trigger: str,
+    result: DecisionResult,
+    req: DecideRequest,
+    approval_context: ApprovalContext | None,
+    held: str,
+) -> DecisionResult:
+    """Hold what the engine did not block. An approval that has already lifted
+    another hold lifts this one: it is for exactly this action."""
+    if result.decision is Decision.REQUIRE_APPROVAL:
+        result.reason += f"; also held by {trigger}: {held}"
+        return result
+    if result.triggered_by == TRIGGERED_BY_APPROVAL:
+        return _with_note(result, f"; {trigger} held, satisfied by it too: {held}")
+    if req.approval is not None:
+        return _approve_hold(trigger, result, req, approval_context, held)
+    return _escalated(
+        trigger, result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED
+    )
+
+
 def _approval_needed(result: DecisionResult) -> dict[str, Any] | None:
     """ADR 0067: a hold that an approval may lift, made under a chain whose
     rule asks for the approval of the person the chain acts for, says who
     may give it. Not sealed: the record's reason says why it is held."""
     if result.decision is not Decision.REQUIRE_APPROVAL or not result.delegation_seal:
         return None
-    approvable = (*APPROVABLE_TRIGGERS, TRIGGERED_BY_CHANNEL)
+    approvable = (*APPROVABLE_TRIGGERS, TRIGGERED_BY_CHANNEL, TRIGGERED_BY_GUARD)
     if any(t not in approvable for t in (result.triggered_by, *result.also_fired)):
         return None
     engine = state.get("engine")
@@ -2132,24 +2305,14 @@ def _apply_channel_check(
     if not check.findings or result.decision is Decision.BLOCK:
         return result
     if check.blocking:
-        return _channel_result(
+        return _escalated(
+            TRIGGERED_BY_CHANNEL,
             result,
             Decision.BLOCK,
             check.reason(check.blocking),
             Severity.CRITICAL,
         )
-    held = check.reason()
-    if result.decision is Decision.REQUIRE_APPROVAL:
-        result.reason += f"; also held by {TRIGGERED_BY_CHANNEL}: {held}"
-        return result
-    if result.triggered_by == TRIGGERED_BY_APPROVAL:
-        # The signed approval for exactly this write already lifted a hold.
-        return _with_note(
-            result, f"; {TRIGGERED_BY_CHANNEL} held, satisfied by it too: {held}"
-        )
-    if req.approval is not None:
-        return _approve_channel_hold(result, req, approval_context, held)
-    return _channel_result(result, Decision.REQUIRE_APPROVAL, held, Severity.ELEVATED)
+    return _hold(TRIGGERED_BY_CHANNEL, result, req, approval_context, check.reason())
 
 
 def _stage_channel_write(
@@ -2215,13 +2378,14 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     channel_staging: str | None = None
     reservation_holder = f"hold-{_uuid.uuid4().hex}"
     tripped: _Tripped | None = None
+    guards: Look | None = None
     try:
         with collect_spend() as grant_spend:
             early, tripped = _suspended_or_tripped(req, principal)
-            result = (
-                early
-                if early is not None
-                else _decide_or_block_undeclared(
+            if early is not None:
+                result = early
+            else:
+                result, guards = _decide_or_block_undeclared(
                     req,
                     monitor,
                     action,
@@ -2230,7 +2394,6 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                     execution_action,
                     dispatch_context,
                 )
-            )
         result = escalate_with_cross_agent(
             state.get("cross_agent"),
             execution_id=execution_id,
@@ -2245,6 +2408,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         # ALLOW or the record is not sealed.
         # ADR 0045: facts first, so nothing is reserved or counted on stale ones.
         result = _verify_facts(result, req, dispatch_context)
+        # ADR 0078: before the claims below, so a held request reserves nothing.
+        result = _apply_guards(result, guards, req, approval_context)
         result, reserved_key = _reserve_transaction(
             result, execution_action, dispatch_context, reservation_holder
         )
@@ -2315,6 +2480,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 "lineage_mode": mode,
                 # ADR 0026: what a permit for this decision may cite.
                 PERMIT_EVIDENCE_KEY: _decided_permit_evidence(result),
+                **({"guards": guards.sealed()} if guards is not None else {}),
             },
         )
         channel_staging = _stage_channel_write(channel_check, result)
@@ -2349,6 +2515,17 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     approval_needed = _approval_needed(result)
     if approval_needed is not None:
         content["approval_needed"] = approval_needed
+    if (
+        result.decision is Decision.REQUIRE_APPROVAL
+        and guards is not None
+        and guards.holds
+    ):
+        # What the person reads, and what an approval has to name as its
+        # decision_input_digest (agent_dna.guards.gate.findings_digest).
+        content["guard_findings"] = {
+            "digest": guards.digest,
+            "findings": [m.shown() for m in guards.holds],
+        }
     if channel_check is not None and channel_check.reading:
         content["channel"] = state["channel_ledger"].record_read(
             channel_check,
@@ -2810,6 +2987,135 @@ def decoy_incident(
             else None
         ),
     }
+
+
+class GuardFinding(BaseModel):
+    """ADR 0078: a code and whom it is about. No words: the operator's file has
+    them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(max_length=63)
+    # The values of one ID, in the order the operations name its fields.
+    about: list[Annotated[str, Field(min_length=1, max_length=256)]] = Field(
+        min_length=1, max_length=8
+    )
+    # What the guard saw, for the people who look into it: it stays with the guard.
+    source_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
+
+
+class GuardReport(BaseModel):
+    """An empty list says that the guard looked and has nothing new."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    findings: list[GuardFinding] = Field(max_length=100)
+
+
+class ClearFindings(BaseModel):
+    """ADR 0078, rule 6: end findings, by a person's signed approval of the action
+    that ``_clearing`` spells out."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    guard: str = Field(max_length=63)
+    findings: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        min_length=1, max_length=1000
+    )
+    # "wrong" is a false alarm; the overview counts them.
+    because: Literal["wrong", "settled"]
+    approval: dict[str, Any]
+
+
+def _guards() -> GuardGate:
+    gate: GuardGate | None = state.get("guards")
+    if gate is None:
+        raise HTTPException(
+            status_code=404, detail=f"{GUARDS_ENV} is not set; there are no guards"
+        )
+    return gate
+
+
+@app.post("/v1/guards/findings", status_code=202)
+def guard_report(req: GuardReport, principal: GuardsReportPrincipal):
+    """ADR 0078: a guard reports what it found, or that it looked. The answer to a
+    report that is taken is the same whatever it says. All of a report is taken or
+    none of it, and one that is refused does not count as a sign of life."""
+    gate = _guards()
+    guard: Guard | None = gate.config.guards.get(str(principal.agent_id))
+    if guard is None:
+        raise HTTPException(status_code=403, detail="no guard has this key's name")
+    try:
+        found = gate.read_report(guard, req.findings)
+    except ValueError as exc:
+        _log.warning("report by %s refused: %s", guard.guard_id, exc)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    gate.ledger.report(guard.guard_id, found, _time.time())
+    return {}
+
+
+@app.get("/v1/guards/findings")
+def guard_findings(principal: GuardsReadPrincipal, limit: int = 100):
+    """ADR 0078: how each guard is doing, its open findings, and the head of the
+    signed log, to keep elsewhere."""
+    if not 1 <= limit <= 1000:
+        raise HTTPException(status_code=422, detail="limit must be 1 to 1000")
+    return {"spec": GUARDS_SPEC, **_guards().overview(limit=limit)}
+
+
+def _clearing(req: ClearFindings, reader: str, organisation: str) -> dict[str, Any]:
+    """The action a person signs to clear findings."""
+    return {
+        "subject_principal": f"{reader}@{organisation}",
+        "subject_key_id": reader,
+        "action": GUARDS_CLEAR,
+        "resource": f"guard:{req.guard}",
+        "parameters": {"because": req.because, "findings": sorted(set(req.findings))},
+    }
+
+
+@app.post("/v1/guards/clear")
+def clear_guard_findings(req: ClearFindings, principal: GuardsReadPrincipal):
+    """ADR 0078, rule 6. The key only hands the approval in: what counts is the
+    signature, checked like any other, under the approval policy's rule for
+    ``guards.clear``."""
+    gate = _guards()
+    core = getattr(state.get("engine"), "engine", state.get("engine"))
+    approvals = getattr(core, "approvals", None)
+    if approvals is None:
+        raise HTTPException(
+            status_code=422,
+            detail="findings are cleared by an approver, and no approver trust bundle "
+            "is pinned (PV_APPROVER_TRUST_BUNDLE)",
+        )
+    from agent_dna.action_v01 import execution_action_digest
+
+    reader = str(principal.agent_id)
+    wanted = set(req.findings)
+    if gate.ledger.open_ids(req.guard, wanted) != wanted:
+        raise HTTPException(status_code=409, detail="not all of these are open")
+    action = _clearing(req, reader, approvals.organisation_id)
+    verdict = approvals.consider(
+        req.approval,
+        context=ApprovalContext(
+            expected_action_digest=execution_action_digest(action),
+            requester_identities=frozenset({reader}),
+        ),
+        agent_id=reader,
+        capability=GUARDS_CLEAR,
+    )
+    if not verdict.ok:
+        raise HTTPException(status_code=403, detail=verdict.refusal)
+    if not gate.ledger.clear(
+        req.guard,
+        wanted,
+        because=req.because,
+        approval=str(verdict.artifact_digest),
+        approvers=verdict.approver_principals,
+        now=_time.time(),
+    ):
+        raise HTTPException(status_code=409, detail="not all of these are open")
+    return {"cleared": sorted(wanted)}
 
 
 @app.get("/v1/channels/messages/{record_hash}")
@@ -3982,6 +4288,28 @@ def _permit_evidence_for(
     return sealed, []
 
 
+def _new_finding(record: dict[str, Any], req: AuthorizeRequest) -> str | None:
+    """ADR 0078: what a guard reported since this ALLOW was sealed, in words. An
+    approval sealed with the record covers the findings it was signed for."""
+    if state.get("guards") is None:
+        return None
+    match: OperationMatch | None = None
+    names: dict[str, str] = {}
+    registry: OperationRegistry | None = state.get("operation_registry")
+    if registry is not None:
+        match = registry.check(str(record.get("capability")), req.action, req.dispatch)
+        try:
+            names = match.named(req.action.get("parameters"))
+        except MoneyUnreadableError as exc:
+            return f"{NAMES_UNREADABLE}: {exc}"
+    look = _guards_look(req.agent_id, match, names)
+    if look is None:
+        return None
+    # Findings that hold are sealed in an ALLOW only when an approval covered them.
+    approved = approved_findings(posture_from_evidence(record.get("evidence")))
+    return in_words(look.uncovered(approved)) or None
+
+
 @app.post("/v1/authorize")
 def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
     """Issue execution authority bound to a sealed ALLOW and exact bytes."""
@@ -4084,6 +4412,9 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
             f"{_pv_rfc3339(authority_end)} ({deadline.basis}); decide again",
         )
     operation = _require_declared_operation(record, req)
+    finding = _new_finding(record, req)
+    if finding is not None:
+        _authorize_refusal(403, AUTHORIZE_GUARD_FINDING, f"decide again: {finding}")
     evidence, caller_asserted = _permit_evidence_for(record, req)
     # A permit never outlives the approval, grant or decision behind it.
     expires_at = _pv_rfc3339(
@@ -4205,6 +4536,19 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
             403,
             AUTHORIZE_GRANT_REVOKED,
             f"the grant behind this decision was revoked ({late_revocation})",
+        )
+    # So with a finding reported while this mint was being claimed.
+    late_finding = _new_finding(record, req)
+    if late_finding is not None and isinstance(authorization, dict):
+        store.suspend(
+            "authorization",
+            str(authorization.get("execution_authorization_id")),
+            reason="a guard's finding during mint",
+            suspended_by="authorize",
+            suspended_at=minted_at,
+        )
+        _authorize_refusal(
+            403, AUTHORIZE_GUARD_FINDING, f"decide again: {late_finding}"
         )
 
     if mint_status == "conflict":
