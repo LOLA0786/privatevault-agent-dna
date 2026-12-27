@@ -44,6 +44,9 @@ esac
 # The TLS server key and the API key that fetches the revocation list.
 hand_over PV_RECEIVER_TLS_KEY tls.key
 hand_over PV_REVOCATION_API_KEY_FILE revocation-api.key
+# ADR 0080: the key that people's numbers are made with, and the guard's API key.
+hand_over PV_DATA_PERSON_KEY_FILE person.key
+hand_over PV_DATA_GUARD_KEY_FILE data-guard.key
 
 # The ledger volume is created by Docker; make sure the gate user owns it.
 if [ -d /data ]; then

@@ -318,6 +318,7 @@ flowchart TD
 | HTTP server around the gate (mTLS; the image's command) | `network/receiver_kit/serve.py` |
 | Plain-HTTP demo entry point | `network/receiver_kit/app.py` |
 | Revocation list refresh, fail closed (ADR 0027) | `network/receiver_kit/revocations.py` |
+| With `PV_DATA_FILE`: hand out the named fields, count, and answer every request at one moment (ADR 0080) | `agent_dna/data_gate/gate.py::DataGate.hand_out`, `agent_dna/data_gate/asgi.py::DataGateApp` |
 
 A wrong presenter is refused before the ledger, so the permit is not burned.
 Every evaluated request, admitted or refused, gets a signed, hash-chained

@@ -940,6 +940,9 @@ def build_parser() -> argparse.ArgumentParser:
     from agent_dna.memory.cli import add_parser as add_memory_parser
 
     add_memory_parser(sub)
+    from agent_dna.data_gate.cli import add_parser as add_data_parser
+
+    add_data_parser(sub)
     from agent_dna.decoys.cli import add_parser as add_decoys_parser
 
     add_decoys_parser(sub)

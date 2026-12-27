@@ -5,7 +5,28 @@ Date:       2026-12-27
 Pinned by:  tests/test_guard_text.py::test_after_reading_data_only_its_words_are_held;
             tests/test_guard_text.py::test_the_person_signs_for_these_words;
             tests/test_guard_text.py::test_it_cannot_tell_another_agent_or_remember_it;
-            tests/test_guard_text.py::test_a_permit_for_words_allowed_before_is_refused_after
+            tests/test_guard_text.py::test_a_permit_for_words_allowed_before_is_refused_after;
+            tests/test_data_attacks.py::test_only_what_was_named_goes_out;
+            tests/test_data_attacks.py::test_one_wrong_field_and_nothing_goes_out;
+            tests/test_data_attacks.py::test_one_field_more_each_time;
+            tests/test_data_attacks.py::test_half_for_each_of_its_agents;
+            tests/test_data_attacks.py::test_eight_at_the_same_moment;
+            tests/test_data_attacks.py::test_fields_that_never_go_together;
+            tests/test_data_attacks.py::test_the_honest_company_that_takes_everybody;
+            tests/test_data_attacks.py::test_no_new_day_begins_at_midnight;
+            tests/test_data_attacks.py::test_trying_numbers_until_one_is_somebody;
+            tests/test_data_attacks.py::test_what_all_outside_have_together;
+            tests/test_data_attacks.py::test_the_provider_of_the_model_is_outside;
+            tests/test_data_attacks.py::test_the_same_person_under_a_new_number;
+            tests/test_data_attacks.py::test_every_no_is_the_same_no_at_the_same_moment;
+            tests/test_data_attacks.py::test_another_company_without_a_signature;
+            tests/test_data_attacks.py::test_a_permit_shown_by_another_company;
+            tests/test_data_attacks.py::test_nothing_to_our_agent_while_its_words_are_free;
+            tests/test_data_attacks.py::test_no_value_and_no_number_is_in_the_log;
+            tests/test_data_attacks.py::test_somebody_lowers_the_count_in_the_database;
+            tests/test_data_attacks.py::test_a_key_or_a_name_with_which_the_count_would_start_again;
+            tests/test_data_gate.py::test_two_companies_with_their_certificates;
+            tests/test_data_gate.py::test_privatevault_and_the_data_gate_as_two_programs
 
 The maintainer signed off on 27 December 2026, with rules 2, 4 and 7 by name, and had ten
 more attacks added: rules 10 to 13, the limit for a year, and groups of three.
@@ -74,6 +95,8 @@ The gate checked the question. Nobody looked at the answer, and nobody added up.
     has, such as a PAN, two numbers with the same one count together, also what went out
     before. A person can say so too. This only joins, and never separates.
 
+The form of the file, and what the receiver kit needs, is in [DATA-GATE.md](../DATA-GATE.md).
+
 ## The two hard questions
 **A date of birth inside a message, or in the field "address".**
 - For another company the values never pass our agent. Its agent shows its permit at the gate
@@ -89,10 +112,10 @@ put together.
 ## Steps
 Each is a small pull request with its attacks as tests.
 
-1. The gate beside the data: named fields, its own count, the signed log, the one no, and
-   `pv data who`, which says who has got what about one person. Other companies get data under
-   one signature for each request. **In:** rule 10, a guard that covers every request that can
-   carry text.
+1. **In.** The gate beside the data: named fields, its own count, the signed log, the one no, and
+   `pv data who`, which says who has got what about one person. Our own agent's words are held.
+   Other companies get data under one signature for each request. Finding a person by
+   something else than the number is not in it.
 2. Other companies: agreements, on cbrain's phone page, and what the others already have next
    to it. One no at PrivateVault too, whose answers to a decide still give reasons.
 3. One count over several databases, and our own agents that have talked.

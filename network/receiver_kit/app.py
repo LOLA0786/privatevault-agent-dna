@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import sys
 
-from agent_dna.receiver.asgi import ReceiverGateProxy
 from network.receiver_kit.config import (
     ConfigError,
+    build_app,
     build_gate,
     describe,
     settings_from_env,
@@ -27,8 +27,6 @@ if settings.mtls:
         "`python -m network.receiver_kit.serve` for mutual TLS"
     )
 gate = build_gate(settings)
-app = ReceiverGateProxy(
-    gate, settings.upstream, allow_http_upstream=settings.allow_http_upstream
-)
+app = build_app(settings, gate)
 print(describe(settings, gate), file=sys.stderr, flush=True)
 refresher = start_refresher(gate, settings)

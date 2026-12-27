@@ -63,7 +63,7 @@ _HOP_BY_HOP = frozenset(
 )
 
 
-def _target(scope: Scope) -> str:
+def request_target(scope: Scope) -> str:
     raw = scope.get("raw_path")
     path = raw.decode("latin-1") if isinstance(raw, bytes) else scope.get("path", "/")
     # raw_path excludes the query string in ASGI; reattach it verbatim.
@@ -73,13 +73,13 @@ def _target(scope: Scope) -> str:
     return str(path)
 
 
-def _headers(scope: Scope) -> list[tuple[str, str]]:
+def request_headers(scope: Scope) -> list[tuple[str, str]]:
     return [
         (k.decode("latin-1"), v.decode("latin-1")) for k, v in scope.get("headers", [])
     ]
 
 
-async def _read_body(receive: Receive, limit: int) -> bytes | None:
+async def read_body(receive: Receive, limit: int) -> bytes | None:
     """Read the whole body; ``None`` if it exceeds ``limit``."""
     chunks: list[bytes] = []
     size = 0
@@ -137,20 +137,22 @@ def _receipt_headers(decision: ReceiverDecision) -> list[tuple[bytes, bytes]]:
 async def _evaluate(
     gate: ReceiverGate, scope: Scope, receive: Receive
 ) -> tuple[ReceiverDecision, bytes]:
-    body = await _read_body(receive, gate.max_body_bytes)
+    body = await read_body(receive, gate.max_body_bytes)
     if body is None:
         # Bound exceeded; the body was not retained, so the refusal receipt
         # records the empty digest with reason RECEIVER_BODY_TOO_LARGE.
         oversize = await anyio.to_thread.run_sync(
-            lambda: gate.refuse_unread_body(method=scope["method"], path=_target(scope))
+            lambda: gate.refuse_unread_body(
+                method=scope["method"], path=request_target(scope)
+            )
         )
         return oversize, b""
     presenter = client_certificate(scope)
     decision = await anyio.to_thread.run_sync(
         lambda: gate.check(
             method=scope["method"],
-            path=_target(scope),
-            headers=_headers(scope),
+            path=request_target(scope),
+            headers=request_headers(scope),
             body=body,
             presenter_certificate=presenter,
         )
@@ -323,7 +325,7 @@ class ReceiverGateProxy:
         if not decision.admitted:
             await _respond_json(send, decision.http_status, _refusal_payload(decision))
             return
-        upstream_headers = _headers(scope)
+        upstream_headers = request_headers(scope)
         reference = decision.transaction_reference
         if self.idempotency_header and reference is not None:
             name = self.idempotency_header.lower()
@@ -332,7 +334,11 @@ class ReceiverGateProxy:
             ] + [(self.idempotency_header, reference)]
         try:
             status, headers, data = await anyio.to_thread.run_sync(
-                self._forward, scope["method"], _target(scope), upstream_headers, body
+                self._forward,
+                scope["method"],
+                request_target(scope),
+                upstream_headers,
+                body,
             )
         except Exception as exc:
             # The permit is consumed; the upstream outcome is unknown. Say so,

@@ -33,6 +33,12 @@ the gate admits both. ``PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY=1`` starts the
 gate with none, for a local demo or an upstream that deduplicates itself. ``PV_RECEIVER_IDEMPOTENCY_HEADER`` (for
 example ``Idempotency-Key``) also sends the transaction's opaque reference
 upstream.
+
+With ``PV_DATA_FILE`` the gate hands out personal data field by field (ADR 0080)
+instead of passing requests on. It then needs ``PV_DATA_PERSON_KEY_FILE`` (``pv data
+key`` makes one), and ``PV_DATA_GUARD_URL`` with ``PV_DATA_GUARD_KEY_FILE`` when an
+agent of ours may read something after which its words are held. The file says where the
+records are, so ``PV_UPSTREAM`` and the settings of a passing gate are refused.
 """
 
 from __future__ import annotations
@@ -42,11 +48,13 @@ import binascii
 import json
 import os
 import stat
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from nacl.signing import SigningKey
 
@@ -58,6 +66,12 @@ from agent_dna.authority_v01 import (
     sha256_digest,
     validate_trust_bundle,
 )
+from agent_dna.data_gate.asgi import DataGateApp
+from agent_dna.data_gate.calls import Records, TextHold
+from agent_dna.data_gate.gate import DataGate, tally_for
+from agent_dna.data_gate.ledger import DataLedger
+from agent_dna.data_gate.people import PersonKeyError, load_people
+from agent_dna.data_gate.rules import DataFileError, DataRules, load_data_rules
 from agent_dna.key_custody import Ed25519Signer, SignerError, is_kms_ref, kms_signer
 from agent_dna.receiver.asgi import ReceiverGateProxy
 from agent_dna.receiver.gate import ReceiverGate
@@ -80,6 +94,14 @@ REQUIRED_VARS = (
 )
 # Only needed when PV_TRUST_BUNDLE_FILE is not set (the bundle is derived).
 DERIVED_BUNDLE_VARS = ("PV_ISSUER_ORGANISATION", "PV_ISSUER_KEYS")
+# Of a gate that passes requests on. With PV_DATA_FILE nothing is passed on.
+PASSING_VARS = (
+    "PV_UPSTREAM",
+    "PV_UNPROTECTED_OPERATIONS",
+    "PV_RECEIVER_TRANSACTION_KEYS",
+    "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY",
+    "PV_RECEIVER_IDEMPOTENCY_HEADER",
+)
 
 
 class ConfigError(ValueError):
@@ -259,6 +281,18 @@ def load_signing_key(path: Path, name: str = "PV_RECEIPT_KEY_FILE") -> SigningKe
 
 
 @dataclass(frozen=True)
+class DataSettings:
+    """ADR 0080: a gate that hands out personal data."""
+
+    rules: DataRules
+    file: Path
+    person_key_file: Path
+    guard_url: str | None = None
+    guard_key_file: Path | None = None
+    guard_ca_file: Path | None = None
+
+
+@dataclass(frozen=True)
 class GateSettings:
     receiver_id: str
     destinations: tuple[str, ...]
@@ -296,6 +330,8 @@ class GateSettings:
     clock_skew_seconds: int = 0
     # ADR 0055: refuse to start unless the gate's TLS negotiates ML-KEM.
     require_pq_tls: bool = False
+    # ADR 0080: set with PV_DATA_FILE; ``upstream`` is empty then.
+    data: DataSettings | None = None
 
     @property
     def mtls(self) -> bool:
@@ -515,11 +551,54 @@ def _ledger_path(env: Mapping[str, str]) -> Path:
     return Path(raw)
 
 
+def _file_of(env: Mapping[str, str], name: str) -> Path:
+    path = Path(_require(env, name))
+    if not path.is_file():
+        raise ConfigError(f"{name}: {path} is not a file")
+    return path
+
+
+def _data_settings(env: Mapping[str, str]) -> DataSettings | None:
+    if not env.get("PV_DATA_FILE", "").strip():
+        return None
+    passing = [name for name in PASSING_VARS if env.get(name, "").strip()]
+    if passing:
+        raise ConfigError(
+            f"PV_DATA_FILE hands out data and passes no request on; unset "
+            f"{', '.join(passing)}"
+        )
+    path = _file_of(env, "PV_DATA_FILE")
+    try:
+        rules = load_data_rules(path)
+    except DataFileError as exc:
+        raise ConfigError(f"PV_DATA_FILE: {exc}") from exc
+    key_file = _file_of(env, "PV_DATA_PERSON_KEY_FILE")
+    url = env.get("PV_DATA_GUARD_URL", "").strip()
+    if not url:
+        return DataSettings(rules, path, key_file)
+    parts = urlsplit(url)
+    nearby = parts.hostname in ("127.0.0.1", "localhost", "::1")
+    if parts.scheme not in (("https", "http") if nearby else ("https",)):
+        raise ConfigError("PV_DATA_GUARD_URL is https:// (http only to this computer)")
+    ca_file = env.get("PV_DATA_GUARD_CA_FILE", "").strip()
+    return DataSettings(
+        rules,
+        path,
+        key_file,
+        guard_url=url,
+        guard_key_file=_file_of(env, "PV_DATA_GUARD_KEY_FILE"),
+        guard_ca_file=_file_of(env, "PV_DATA_GUARD_CA_FILE") if ca_file else None,
+    )
+
+
 def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
     source = os.environ if env is None else env
     bundle_file = source.get("PV_TRUST_BUNDLE_FILE", "").strip()
+    data = _data_settings(source)
     for name in REQUIRED_VARS:
         if bundle_file and name in DERIVED_BUNDLE_VARS:
+            continue
+        if data and name in PASSING_VARS:
             continue
         _require(source, name)
     organisation_id = source.get("PV_ISSUER_ORGANISATION", "").strip()
@@ -535,7 +614,8 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         trust_bundle_file=Path(bundle_file) if bundle_file else None,
         receipt_key_file=_key_ref(_require(source, "PV_RECEIPT_KEY_FILE")),
         receipt_key_id=_require(source, "PV_RECEIPT_KEY_ID"),
-        upstream=_require(source, "PV_UPSTREAM"),
+        upstream="" if data else _require(source, "PV_UPSTREAM"),
+        data=data,
         ledger_path=_ledger_path(source),
         allow_http_upstream=_flag(source, "PV_ALLOW_HTTP_UPSTREAM"),
         unprotected_operations=tuple(
@@ -549,7 +629,7 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         pinned_at=source.get("PV_TRUST_BUNDLE_PINNED_AT", "").strip()
         or DEFAULT_PINNED_AT,
         max_body_bytes=_int(source, "PV_MAX_BODY_BYTES", 1_048_576, 0),
-        transaction_keys=_transaction_keys(source),
+        transaction_keys=() if data else _transaction_keys(source),
         idempotency_header=source.get("PV_RECEIVER_IDEMPOTENCY_HEADER", "").strip()
         or None,
         allow_no_transaction_key=_flag(source, "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY"),
@@ -625,13 +705,72 @@ def build_gate(settings: GateSettings) -> ReceiverGate:
     )
 
 
-def build_app(settings: GateSettings) -> ReceiverGateProxy:
+def build_data_gate(settings: GateSettings, gate: ReceiverGate) -> DataGateApp:
+    data = settings.data
+    assert data is not None
+    try:
+        people = load_people(data.person_key_file)
+    except PersonKeyError as exc:
+        raise ConfigError(f"PV_DATA_PERSON_KEY_FILE: {exc}") from exc
+    holds = None
+    if data.guard_url is not None:
+        assert data.guard_key_file is not None
+        holds = TextHold(data.guard_url, data.guard_key_file, data.guard_ca_file)
+        problem = holds.problem()
+        if problem is not None and data.rules.text_is_held:
+            # Not a refusal: the two may start at the same moment. Until it is true,
+            # nothing goes to an agent of ours.
+            print(f"data gate: {problem}", file=sys.stderr, flush=True)
+        holds.start()
+    ledger = DataLedger(
+        settings.ledger_path,
+        public_key=gate.receipt_public_key,
+        signing_key=gate.receipt_signing_key,
+        tally=tally_for(data.rules),
+    )
+    try:
+        handing_out = DataGate(
+            gate, data.rules, ledger, people, Records(data.rules), holds
+        )
+    except DataFileError as exc:
+        raise ConfigError(f"PV_DATA_FILE: {exc}") from exc
+    return DataGateApp(handing_out)
+
+
+def build_app(
+    settings: GateSettings, gate: ReceiverGate | None = None
+) -> ReceiverGateProxy | DataGateApp:
+    gate = gate or build_gate(settings)
+    if settings.data is not None:
+        return build_data_gate(settings, gate)
     return ReceiverGateProxy(
-        build_gate(settings),
+        gate,
         settings.upstream,
         allow_http_upstream=settings.allow_http_upstream,
         idempotency_header=settings.idempotency_header,
     )
+
+
+def describe_data(data: DataSettings) -> list[str]:
+    lines = [
+        f"  data file            {data.file}, every answer after "
+        f"{data.rules.answer_after:g}s",
+        "  agents' words        "
+        + (
+            f"held by {data.guard_url} after they have read data"
+            if data.guard_url
+            else "not held: our agents may read nothing that would ask for it"
+        ),
+    ]
+    for receiver in data.rules.receivers.values():
+        for kind, share in receiver.may_have.items():
+            lines.append(
+                f"  {receiver.name:<20} may have of a {kind}: "
+                f"{', '.join(sorted(share.fields))}; {share.most_fields} of them, "
+                f"{share.most_people_a_day} people a day, "
+                f"{share.most_people_a_year} a year"
+            )
+    return lines
 
 
 def describe(settings: GateSettings, gate: ReceiverGate) -> str:
@@ -647,8 +786,15 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
         f"  receipt key id       {settings.receipt_key_id}",
         f"  receipt public key   {gate.receipt_public_key}",
         f"  ledger               {settings.ledger_path}",
-        f"  upstream             {settings.upstream}",
-        f"  unprotected          {'; '.join(settings.unprotected_operations) or '(none)'}",
+        *(
+            describe_data(settings.data)
+            if settings.data
+            else [
+                f"  upstream             {settings.upstream}",
+                "  unprotected          "
+                f"{'; '.join(settings.unprotected_operations) or '(none)'}",
+            ]
+        ),
         "  client TLS           "
         + (
             f"required, CA {settings.tls_client_ca_file}"
@@ -664,18 +810,7 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
             if settings.revocation_url
             else "off (revoked permits are admitted until they expire)"
         ),
-        "  transaction keys     "
-        + (
-            "; ".join(f"{op} -> {field}" for op, field in settings.transaction_keys)
-            + (
-                f" (sent upstream as {settings.idempotency_header})"
-                if settings.idempotency_header
-                else ""
-            )
-            if settings.transaction_keys
-            else "off: LOCAL DEMO ONLY (a new permit for the same transaction "
-            "is admitted and paid again)"
-        ),
+        *([] if settings.data else [transaction_keys_line(settings)]),
         "  clock skew           "
         + (
             f"{settings.clock_skew_seconds}s tolerated at each end of a permit's window"
@@ -686,3 +821,17 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
         "  ledger scope         this host only (SQLite): run one receiver host",
     ]
     return "\n".join(lines)
+
+
+def transaction_keys_line(settings: GateSettings) -> str:
+    return "  transaction keys     " + (
+        "; ".join(f"{op} -> {field}" for op, field in settings.transaction_keys)
+        + (
+            f" (sent upstream as {settings.idempotency_header})"
+            if settings.idempotency_header
+            else ""
+        )
+        if settings.transaction_keys
+        else "off: LOCAL DEMO ONLY (a new permit for the same transaction "
+        "is admitted and paid again)"
+    )

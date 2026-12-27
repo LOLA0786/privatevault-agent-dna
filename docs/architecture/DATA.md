@@ -151,6 +151,14 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 | `guard_reports` | `agent_dna/guards/ledger.py::GuardLedger.report` | `agent_dna/guards/gate.py::GuardGate.look` | When each guard last reported |
 | `guard_events` | `agent_dna/guards/ledger.py::GuardLedger.report`, `GuardLedger.clear` | `agent_dna/guards/ledger.py::GuardLedger.verify`, `GuardLedger.head` | One signed hash chain of every finding and every clearing |
 
+## The data gate (receiver kit with `PV_DATA_FILE`, ADR 0080)
+
+In the receiver's own database, next to `receiver_receipts`.
+
+| Table | Written by | Read by | Purpose |
+|---|---|---|---|
+| `data_events` | `agent_dna/data_gate/ledger.py::DataLedger.add` | `agent_dna/data_gate/ledger.py::DataLedger.catch_up`, `pv data who`, `pv data log` | One signed chain of every field that went out and every refusal after a good permit: receiver, field names, a keyed number for the person, no values. It is the count: there is no table of totals |
+
 ## Decide-time reservation (opt-in)
 
 | Table | Written by | Read by | Purpose |

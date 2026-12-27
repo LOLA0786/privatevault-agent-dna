@@ -12,6 +12,9 @@ This demo runs the gate in its two explicit demo relaxations (plain HTTP, no
 revocation list). Without them the gate does not start. For a real
 deployment see [Run it for real](#run-it-for-real).
 
+The kit can also stand beside a customer database and hand out single fields instead of
+passing requests on: see [the data gate](../../docs/DATA-GATE.md).
+
 ## 0. Prerequisites
 
 - Docker with Compose v2

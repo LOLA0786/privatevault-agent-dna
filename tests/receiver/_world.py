@@ -86,6 +86,7 @@ def mint(
     presenter: str | None = None,
     decision_receipt_digest: str | None = None,
     approval_artifact_digest: str | None | object = ...,
+    agent: str = "servicing-agent",
 ) -> dict[str, Any]:
     """``presenter``: bind a presenter identity digest (spec 0.2).
 
@@ -95,8 +96,8 @@ def mint(
     params = dict(PARAMETERS if parameters is None else parameters)
     body = wire_for(params) if wire is None else wire
     action = {
-        "subject_principal": f"servicing-agent@{ORG}",
-        "subject_key_id": "servicing-agent",
+        "subject_principal": f"{agent}@{ORG}",
+        "subject_key_id": agent,
         "action": "loan.disburse_transfer",
         "resource": f"account:{params.get('fromAccountId', 'x')}",
         "parameters": params,
