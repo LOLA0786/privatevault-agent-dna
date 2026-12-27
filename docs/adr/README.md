@@ -79,6 +79,12 @@ explicit statement that no such test exists.
 | [0070](0070-multi-org-policy-intersection.md) | Multi-organisation policy intersection and trust store | proposed | `tests/test_multi_org_policy.py::test_intersection_allows_and_narrows_bounds` |
 | [0071](0071-cross-org-swarm-architecture.md) | Cross-organisation admission and swarm containment architecture | accepted | `tests/test_cross_org_swarm_e2e.py::test_full_cross_org_and_swarm_lifecycle` |
 | [0072](0072-checkpoint-exchange-is-pairwise.md) | Checkpoint exchange is between two organisations with pinned log keys; a split view is kept as two signed checkpoints anyone can check; automatic peer gossip is a non-goal | accepted | `tests/test_cross_org_exchange.py::test_a_log_restarted_with_another_history_is_caught` |
+| [0073](0073-the-cluster-checks-the-permit.md) | The cluster checks the permit, and work ends with it | accepted | `tests/workload/test_admission.py::test_one_permit_starts_one_job_under_a_race` |
+| [0074](0074-a-workload-has-no-network-of-its-own.md) | A workload has no network but what its permit names | accepted | `tests/workload/test_network.py::test_only_the_approved_address_is_opened_and_for_these_pods_only` |
+| [0075](0075-the-node-ends-work-too.md) | The node ends work too, and an end is what the node confirms | accepted | `tests/workload/test_cut_off_node.py::test_a_pod_that_disappears_from_a_silent_node_is_not_called_stopped` |
+| [0076](0076-the-gate-notices-when-it-is-bypassed.md) | The gate notices when it is no longer obeyed | accepted | `tests/workload/test_enforcement.py::test_a_changed_webhook_is_noticed_and_stops_new_work` |
+| [0077](0077-money-has-one-meaning.md) | Money has one meaning, declared per operation | accepted | `tests/test_money_attacks.py::test_a_cap_means_the_same_in_rupees_and_paise` |
+| [0078](0078-a-guard-can-only-tighten.md) | A guard reports, and its report can only make an answer stricter | accepted | `tests/test_guard_attacks.py::test_reports_only_tighten` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

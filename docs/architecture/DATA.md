@@ -134,6 +134,14 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 
 `decoy_placements` (PR 295) is no longer written or read, and can be dropped.
 
+## Guards (with `PV_GUARDS_FILE`, ADR 0078)
+
+| Table | Written by | Read by | Purpose |
+|---|---|---|---|
+| `guard_findings` | `agent_dna/guards/ledger.py::GuardLedger.report`, `GuardLedger.clear`, `GuardLedger.count_request` | `/v1/decide`, `/v1/authorize` (`agent_dna/guards/gate.py::GuardGate.look`), `/v1/guards/findings` | One row per finding, open or cleared: guard, code, a hash of the account or agent, the last four digits, times and counts |
+| `guard_reports` | `agent_dna/guards/ledger.py::GuardLedger.report` | `agent_dna/guards/gate.py::GuardGate.look` | When each guard last reported |
+| `guard_events` | `agent_dna/guards/ledger.py::GuardLedger.report`, `GuardLedger.clear` | `agent_dna/guards/ledger.py::GuardLedger.verify`, `GuardLedger.head` | One signed hash chain of every finding and every clearing |
+
 ## Decide-time reservation (opt-in)
 
 | Table | Written by | Read by | Purpose |

@@ -283,6 +283,16 @@ the scope `peers:exchange`, which opens nothing else. A refused checkpoint is a
 409 with `held_tree_size`, the size to ask from. A split view is a 409 with a
 `dispute_id`. See [ADR 0072](adr/0072-checkpoint-exchange-is-pairwise.md).
 
+## Guards
+
+Off until `PV_GUARDS_FILE` lists them ([GUARDS.md](GUARDS.md)). A guard sends its codes to
+`POST /v1/guards/findings` with a key of the scope `guards:report`, which opens nothing
+else. People read findings at `GET /v1/guards/findings` and end them at `POST
+/v1/guards/clear`, with a `guards:read` key and, to end one, an approver's signature. A
+decide that a finding holds answers 202 with `guard_findings`: the list a person has to
+read, and the digest that the approval has to name. `POST /v1/authorize` refuses with
+`AUTHORIZE_GUARD_FINDING` when a finding came after the decision.
+
 ## Operational
 
 `GET /` returns service metadata including a `calibration` field.

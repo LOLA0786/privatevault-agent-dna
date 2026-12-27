@@ -48,8 +48,7 @@ Each operation in `PV_OPERATIONS_FILE` says what it moves:
     "moves": {
       "amount": "amount", "unit": "minor",
       "currency": "currency", "currencies": ["INR"],
-      "to": ["fund_account.bank_account.account_number",
-             "fund_account.bank_account.ifsc"],
+      "to": ["fund_account.bank_account.account_number"],
       "to_kind": "bank account"
     }
 
@@ -102,7 +101,8 @@ of ID `to` is.
 ## What this does not do
 - It does not see money that takes another way.
 - Two IDs of one bank account (two vendor records, or an account number with and
-  without leading zeros) are two receivers.
+  without leading zeros) are two receivers. So are one number and two IFSCs, if `to`
+  names both: name the number alone.
 - One request that pays many receivers cannot be declared, so the secure profile
   refuses it.
 - It converts no currency.

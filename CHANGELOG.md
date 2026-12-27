@@ -5,6 +5,24 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### A guard can only tighten (ADR 0078, step 1)
+
+- Programs that watch and report have a way in: `PV_GUARDS_FILE` lists them and what each
+  of their codes does, and they report to `POST /v1/guards/findings` with a key that can do
+  nothing else. The server looks findings up on every decide and before a permit: `hold`
+  asks a person, `stop` blocks. No report widens an answer.
+  `tests/test_guard_attacks.py::test_reports_only_tighten`, `docs/GUARDS.md`.
+- **Security:** the server did not check what an approver had been shown. An approval signed
+  before a guard's finding, or for others, is now refused and not used up
+  (`APPROVAL_FINDINGS_MISMATCH`). Without findings nothing changes.
+  `tests/test_guard_attacks.py::test_an_approval_covers_only_the_findings_it_was_signed_for`.
+- A guard that goes silent, or has more open findings than `most_open`, holds what it covers.
+  A finding ends only by a person's signed approval of `guards.clear`.
+- An operation can say whom it is about without moving money: `names`, for adding a bank
+  account to a vendor. `tests/test_guards.py`.
+- ADR 0077's example named the account number and the IFSC as one receiver, so another
+  branch's code made another receiver for a daily limit. It names the number alone now.
+
 ### Three commands for several agents
 
 - `pv multi-agent`, `pv swarm` and `pv cross-org` ask a running server which controls over

@@ -1,0 +1,92 @@
+# Guards
+
+A guard is a separate program that watches something, such as the mailbox for vendors'
+mail, and reports. PrivateVault looks up its findings on every decide and again before a
+permit. They can hold or stop a payment and never let one through.
+The decision is [ADR 0078](adr/0078-a-guard-can-only-tighten.md).
+
+This repository has the door for guards, and no guard yet. Any program that can send JSON
+over HTTPS can be one.
+
+## Setting one up
+
+1. **Say whom each operation is about**, in `PV_OPERATIONS_FILE`. For a payment that is
+   `moves.to` and `moves.to_kind`. Adding a bank account to a vendor moves no money and
+   needs `names`:
+
+       "moves": false, "names": {"bank account": ["account_number"]}
+
+   Name the account number alone. With the IFSC beside it, the code of another branch
+   would make it another account.
+2. **Write `PV_GUARDS_FILE`** and start with `"mode": "observe"`:
+
+       {"spec": "pv-guards/0.1", "guards": [{
+         "id": "mail-guard",
+         "mode": "observe",
+         "covers": ["bank-transfer", "add-account"],
+         "silent_after_seconds": 900,
+         "most_open": 200,
+         "codes": {
+           "ACCOUNT_CAME_BY_MAIL": {"about": "bank account", "then": "hold",
+             "says": "This account came by mail. It is not in the vendor book."}
+         }}]}
+
+3. **Make its key**: an entry `{"name": "mail-guard", "scope": "guards:report"}` in
+   `PV_API_KEYS_FILE`. The name is the guard's id. A second key with that name, a grant for
+   it, or an approver called so stops start-up.
+4. **Let it report**, at least once in `silent_after_seconds`, also when it found nothing:
+
+       POST /v1/guards/findings
+       {"findings": [{"code": "ACCOUNT_CAME_BY_MAIL", "about": ["50100012345678"]}]}
+       {"findings": []}
+
+   `about` has the values of one ID, in the order the operation names its fields. The answer
+   is `202 {}`. A report with a mistake in it is refused whole (422), and does not count as
+   a sign of life.
+5. **Look at the results** with a `guards:read` key at `GET /v1/guards/findings`: for each
+   guard its last report, how many findings a person cleared as `wrong`, and how many
+   requests met one. Set `"mode": "enforce"` when the false alarms are few enough for the
+   people who will be asked.
+
+## What a request meets
+
+| The guard | Result |
+|---|---|
+| reported a code with `"then": "hold"` | held for a person (202) |
+| reported a code with `"then": "stop"` | blocked (403); no approval lifts it |
+| has not reported for `silent_after_seconds` | everything it covers is held |
+| has more than `most_open` open findings | everything it covers is held |
+| only observes | nothing changes; the record says what it would have met |
+
+After an ALLOW, `/v1/authorize` looks again and refuses with `AUTHORIZE_GUARD_FINDING`. A
+permit that is already issued is not called back; it is good for 60 seconds by default.
+
+## Approving, and ending a finding
+
+A held answer has `guard_findings`: the list a person has to read, and its `digest`. The
+approval names that digest as its `decision_input_digest`. One that was signed before the
+finding, or for another list, is refused (`APPROVAL_FINDINGS_MISMATCH`) and not used up. A
+program that shows the list works out the digest itself, with
+`agent_dna.guards.gate.findings_digest`, so nobody on the way can change a sentence.
+
+Such an approval is for one payment. The finding stays until a person signs an approval of
+this action, sent with a `guards:read` key to `POST /v1/guards/clear`:
+
+    {"subject_principal": "<key name>@<organisation>", "subject_key_id": "<key name>",
+     "action": "guards.clear", "resource": "guard:mail-guard",
+     "parameters": {"because": "wrong", "findings": ["gf-..."]}}
+
+`because` is `wrong` or `settled`. With an approval policy, `guards.clear` needs a rule of
+its own. No tool in this repository signs this yet.
+
+## Limits
+
+- A guard that was taken over can keep quiet and go on saying that it looked.
+- Read access can be a secret too. A mailbox shows one-time codes and password links: give
+  the guard the one for vendors' mail and never one that receives those.
+- `pv wrap` decides in its own process and takes no reports. A request without a declared
+  operation meets only guards that cover `"*"`.
+- Two servers on one database see the same findings. Each reads `PV_GUARDS_FILE` once, at
+  start-up.
+- A finding keeps a hash of the account and its last four digits, in the decision
+  database. A hash of an account number can be guessed by trying all of them.

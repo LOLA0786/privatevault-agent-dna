@@ -19,7 +19,9 @@ them only if every one of these holds:
 3. the approval names this agent as the subject;
 4. separation of duties: the approver is not the requesting agent and not
    the authenticated caller;
-5. the artifact has not been used before (durable single-use claim, the
+5. where guards' findings hold the request, the approval was signed for
+   exactly those (ADR 0078);
+6. the artifact has not been used before (durable single-use claim, the
    same construction as permits).
 
 Quorums (ADR 0031): the block may instead be ``{"approvals": [...]}``, up to
@@ -81,6 +83,8 @@ APPROVAL_QUORUM_NOT_MET = "APPROVAL_QUORUM_NOT_MET"
 APPROVAL_SET_SPEC = "pv-approval-set/0.1"
 # ADR 0067: none of the approvals is from the person the chain acts for.
 APPROVAL_ROOT_REQUIRED = "APPROVAL_ROOT_REQUIRED"
+# ADR 0078: signed before a guard's finding, or for other findings.
+APPROVAL_FINDINGS_MISMATCH = "APPROVAL_FINDINGS_MISMATCH"
 
 TRIGGERED_BY_APPROVAL = "approval"
 # Only these verdict sources may be satisfied by a human approval.
@@ -103,10 +107,13 @@ class ApprovalContext:
     decided (None for an audit-only decide, which cannot use an approval).
     ``requester_identities`` are every identity string the request runs
     under: the agent id, its principal, and the authenticated caller.
+    ``findings_digest`` names the guards' findings that hold the request (ADR
+    0078), None without any; the approver must have signed for exactly those.
     """
 
     expected_action_digest: str | None
     requester_identities: frozenset[str]
+    findings_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -347,6 +354,13 @@ class ApprovalBridge:
             return refuse(
                 APPROVAL_ACTION_MISMATCH,
                 "approval binds a different action than the one being decided",
+            )
+        # The artifact repeats this field; verified above to be the same.
+        if context.findings_digest not in (None, request["decision_input_digest"]):
+            return refuse(
+                APPROVAL_FINDINGS_MISMATCH,
+                "the approver did not sign for the guards' findings that hold this "
+                f"request ({context.findings_digest})",
             )
         subject = request["action"]
         if subject["subject_key_id"] != agent_id:
