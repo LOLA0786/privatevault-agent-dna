@@ -134,6 +134,14 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 
 `decoy_placements` (PR 295) is no longer written or read, and can be dropped.
 
+## Memory (channels with `entries`, ADR 0079)
+
+| Table | Written by | Read by | What it is |
+|---|---|---|---|
+| `memory_events` | `agent_dna/memory/ledger.py::MemoryLedger.write`, `MemoryLedger.erase`, `MemoryLedger.sweep` | `agent_dna/memory/ledger.py::MemoryLedger.catch_up`, `/v1/memory/events` | One signed hash chain of every write, deletion and erasure; names and digests, no texts. The truth about each entry |
+| `memory_texts` | the same, in the same transaction | `agent_dna/memory/ledger.py::MemoryLedger.current` | The texts; one that does not match the log is given to nobody |
+| `memory_claims` | `agent_dna/memory/ledger.py::MemoryLedger.claim` (before the seal) | the same | Which write may follow the text that is there; good for 30 seconds |
+
 ## Guards (with `PV_GUARDS_FILE`, ADR 0078)
 
 | Table | Written by | Read by | Purpose |

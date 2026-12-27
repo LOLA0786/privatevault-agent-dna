@@ -294,6 +294,13 @@ read, and the digest that the approval has to name. A guard with `asks` in the f
 called by the server about each request it covers. `POST /v1/authorize` refuses with
 `AUTHORIZE_GUARD_FINDING` when a finding came after the decision.
 
+## Memory
+
+Off until a channel in `PV_CHANNELS_FILE` has `entries` ([MEMORY.md](MEMORY.md)). Texts are
+written and read through `/v1/decide`; the answer has them in `memory`. `GET
+/v1/memory/events` (audit or full) is the signed log, without texts. `DELETE
+/v1/memory/{channel}/{entry}` (`messages` key only) ends an entry without its owner.
+
 ## Operational
 
 `GET /` returns service metadata including a `calibration` field.
