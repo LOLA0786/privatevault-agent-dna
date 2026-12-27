@@ -112,10 +112,14 @@ this action, sent with a `guards:read` key to `POST /v1/guards/clear`:
 
     {"subject_principal": "<key name>@<organisation>", "subject_key_id": "<key name>",
      "action": "guards.clear", "resource": "guard:mail-guard",
-     "parameters": {"because": "wrong", "findings": ["gf-..."]}}
+     "parameters": {"because": "wrong",
+                    "gf-...": "bank account ...8901: <the sentence of its code>"}}
 
-`because` is `wrong` or `settled`. With an approval policy, `guards.clear` needs a rule of
-its own. No tool in this repository signs this yet.
+`because` is `wrong` or `settled`. The server puts its own sentences there before it looks
+at the signature, so whoever asks the person cannot show them another one.
+`agent_dna.guards.gate.clearing` makes the action from what `GET /v1/guards/findings` lists.
+With an approval policy, `guards.clear` needs a rule of its own. No tool in this repository
+signs this yet.
 
 What a guard that is asked says is not kept, so there is nothing to clear: it ends when the
 guard says something else.

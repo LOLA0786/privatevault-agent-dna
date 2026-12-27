@@ -186,6 +186,7 @@ from agent_dna.guards.gate import (
     Look,
     Request,
     approved_findings,
+    clearing,
     in_words,
     request_of,
     sealed_questions,
@@ -3012,7 +3013,7 @@ class GuardReport(BaseModel):
 
 class ClearFindings(BaseModel):
     """ADR 0078, rule 6: end findings, by a person's signed approval of the action
-    that ``_clearing`` spells out."""
+    that ``guards.gate.clearing`` spells out."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -3061,17 +3062,6 @@ def guard_findings(principal: GuardsReadPrincipal, limit: int = 100):
     return {"spec": GUARDS_SPEC, **_guards().overview(limit=limit)}
 
 
-def _clearing(req: ClearFindings, reader: str, organisation: str) -> dict[str, Any]:
-    """The action a person signs to clear findings."""
-    return {
-        "subject_principal": f"{reader}@{organisation}",
-        "subject_key_id": reader,
-        "action": GUARDS_CLEAR,
-        "resource": f"guard:{req.guard}",
-        "parameters": {"because": req.because, "findings": sorted(set(req.findings))},
-    }
-
-
 @app.post("/v1/guards/clear")
 def clear_guard_findings(req: ClearFindings, principal: GuardsReadPrincipal):
     """ADR 0078, rule 6. The key only hands the approval in: what counts is the
@@ -3090,9 +3080,16 @@ def clear_guard_findings(req: ClearFindings, principal: GuardsReadPrincipal):
 
     reader = str(principal.agent_id)
     wanted = set(req.findings)
-    if gate.ledger.open_ids(req.guard, wanted) != wanted:
+    found = gate.open_among(req.guard, wanted)
+    if len(found) != len(wanted):
         raise HTTPException(status_code=409, detail="not all of these are open")
-    action = _clearing(req, reader, approvals.organisation_id)
+    action = clearing(
+        req.guard,
+        found,
+        because=req.because,
+        reader=reader,
+        organisation=approvals.organisation_id,
+    )
     verdict = approvals.consider(
         req.approval,
         context=ApprovalContext(
