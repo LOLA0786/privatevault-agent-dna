@@ -139,6 +139,7 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
 | `guard_findings` | `agent_dna/guards/ledger.py::GuardLedger.report`, `GuardLedger.clear`, `GuardLedger.count_request` | `/v1/decide`, `/v1/authorize` (`agent_dna/guards/gate.py::GuardGate.look`), `/v1/guards/findings` | One row per finding, open or cleared: guard, code, a hash of the account or agent, the last four digits, times and counts |
+| `guard_answers` | `agent_dna/guards/ledger.py::GuardLedger.count_answers` | `/v1/guards/findings` | For guards that are asked: how often each code, or no answer, met a request |
 | `guard_reports` | `agent_dna/guards/ledger.py::GuardLedger.report` | `agent_dna/guards/gate.py::GuardGate.look` | When each guard last reported |
 | `guard_events` | `agent_dna/guards/ledger.py::GuardLedger.report`, `GuardLedger.clear` | `agent_dna/guards/ledger.py::GuardLedger.verify`, `GuardLedger.head` | One signed hash chain of every finding and every clearing |
 

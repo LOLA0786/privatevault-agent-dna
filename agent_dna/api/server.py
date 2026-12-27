@@ -181,7 +181,15 @@ from agent_dna.guards.config import (
     guards_from_env,
     require_only_reports,
 )
-from agent_dna.guards.gate import GuardGate, Look, approved_findings, in_words
+from agent_dna.guards.gate import (
+    GuardGate,
+    Look,
+    Request,
+    approved_findings,
+    in_words,
+    request_of,
+    sealed_questions,
+)
 from agent_dna.guards.ledger import GuardLedger
 from agent_dna.key_custody import SignerError, is_kms_ref, signer_from_seed_file
 from agent_dna.ledger_reads import (
@@ -1536,8 +1544,7 @@ def _decide_or_block_undeclared(
     that a guard's finding stops (ADR 0078). The credential audience is checked
     again at mint."""
     registry: OperationRegistry | None = state.get("operation_registry")
-    match: OperationMatch | None = None
-    names: dict[str, str] = {}
+    asked = Request(req.agent_id)
     if (
         registry is not None
         and execution_action is not None
@@ -1559,11 +1566,11 @@ def _decide_or_block_undeclared(
                 return operation_block(req.capability, req.agent_id, unreadable), None
             evidence["bound"]["money"] = read.sealed()
         try:
-            names = match.named(execution_action["parameters"])
+            asked = request_of(req.agent_id, match, execution_action["parameters"])
         except MoneyUnreadableError as exc:
             unreadable = OperationMatch(False, NAMES_UNREADABLE, str(exc))
             return operation_block(req.capability, req.agent_id, unreadable), None
-    look = _guards_look(req.agent_id, match, names, count=True)
+    look = _guards_look(asked, count=True)
     if look is not None and look.stops:
         return _guard_stop(req, look), look
     result = monitor.process(
@@ -1575,21 +1582,12 @@ def _decide_or_block_undeclared(
     return result, look
 
 
-def _guards_look(
-    agent_id: str,
-    match: OperationMatch | None,
-    names: dict[str, str],
-    *,
-    count: bool = False,
-) -> Look | None:
-    """ADR 0078: what guards reported about this request. The server asks; an
-    agent cannot leave a finding out. A store that does not answer fails the
-    request, as everywhere on this path."""
+def _guards_look(request: Request, **how: Any) -> Look | None:
+    """ADR 0078: what guards reported about this request, and what those say that
+    are asked. The server does it; an agent cannot leave a finding out. A store that
+    does not answer fails the request, as everywhere on this path."""
     gate: GuardGate | None = state.get("guards")
-    if gate is None:
-        return None
-    operations = match.operation_ids if match is not None else ()
-    return gate.look(agent_id, operations, names, now=_time.time(), count=count)
+    return None if gate is None else gate.look(request, now=_time.time(), **how)
 
 
 def _covering(
@@ -4288,26 +4286,27 @@ def _permit_evidence_for(
     return sealed, []
 
 
-def _new_finding(record: dict[str, Any], req: AuthorizeRequest) -> str | None:
-    """ADR 0078: what a guard reported since this ALLOW was sealed, in words. An
-    approval sealed with the record covers the findings it was signed for."""
+def _new_finding(
+    record: dict[str, Any], req: AuthorizeRequest, *, ask: bool
+) -> str | None:
+    """ADR 0078: what guards say now that this ALLOW was not sealed with, in words.
+    An approval sealed with the record covers the findings it was signed for."""
     if state.get("guards") is None:
         return None
     match: OperationMatch | None = None
-    names: dict[str, str] = {}
     registry: OperationRegistry | None = state.get("operation_registry")
     if registry is not None:
         match = registry.check(str(record.get("capability")), req.action, req.dispatch)
-        try:
-            names = match.named(req.action.get("parameters"))
-        except MoneyUnreadableError as exc:
-            return f"{NAMES_UNREADABLE}: {exc}"
-    look = _guards_look(req.agent_id, match, names)
+    try:
+        request = request_of(req.agent_id, match, req.action.get("parameters"))
+    except MoneyUnreadableError as exc:
+        return f"{NAMES_UNREADABLE}: {exc}"
+    sealed = posture_from_evidence(record.get("evidence"))
+    look = _guards_look(request, questions=sealed_questions(sealed), ask=ask)
     if look is None:
         return None
     # Findings that hold are sealed in an ALLOW only when an approval covered them.
-    approved = approved_findings(posture_from_evidence(record.get("evidence")))
-    return in_words(look.uncovered(approved)) or None
+    return in_words(look.uncovered(approved_findings(sealed))) or None
 
 
 @app.post("/v1/authorize")
@@ -4412,7 +4411,7 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
             f"{_pv_rfc3339(authority_end)} ({deadline.basis}); decide again",
         )
     operation = _require_declared_operation(record, req)
-    finding = _new_finding(record, req)
+    finding = _new_finding(record, req, ask=True)
     if finding is not None:
         _authorize_refusal(403, AUTHORIZE_GUARD_FINDING, f"decide again: {finding}")
     evidence, caller_asserted = _permit_evidence_for(record, req)
@@ -4537,8 +4536,9 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
             AUTHORIZE_GRANT_REVOKED,
             f"the grant behind this decision was revoked ({late_revocation})",
         )
-    # So with a finding reported while this mint was being claimed.
-    late_finding = _new_finding(record, req)
+    # So with a finding reported while this mint was being claimed. Who is asked was
+    # asked a moment ago.
+    late_finding = _new_finding(record, req, ask=False)
     if late_finding is not None and isinstance(authorization, dict):
         store.suspend(
             "authorization",

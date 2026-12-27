@@ -290,7 +290,8 @@ Off until `PV_GUARDS_FILE` lists them ([GUARDS.md](GUARDS.md)). A guard sends it
 else. People read findings at `GET /v1/guards/findings` and end them at `POST
 /v1/guards/clear`, with a `guards:read` key and, to end one, an approver's signature. A
 decide that a finding holds answers 202 with `guard_findings`: the list a person has to
-read, and the digest that the approval has to name. `POST /v1/authorize` refuses with
+read, and the digest that the approval has to name. A guard with `asks` in the file is
+called by the server about each request it covers. `POST /v1/authorize` refuses with
 `AUTHORIZE_GUARD_FINDING` when a finding came after the decision.
 
 ## Operational

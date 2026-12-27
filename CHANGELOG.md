@@ -5,6 +5,16 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### The payment guard: the vendor book is asked (ADR 0078, step 2)
+
+- A guard with `asks` in `PV_GUARDS_FILE` is asked about each payment it covers, at the
+  decide and again before the permit. What it names is held or stopped; no answer, a late
+  or a broken one is a hold. `tests/test_payment_guard.py`, `docs/GUARDS.md`.
+- A guard that keeps a limit can count the payment at once. What is not allowed is taken
+  back, so small payments add up to what the owner signed and refused ones do not.
+  `tests/test_payment_guard.py::test_small_payments_add_up_to_the_limit`,
+  `::test_a_payment_that_is_not_allowed_does_not_count`.
+
 ### A guard can only tighten (ADR 0078, step 1)
 
 - Programs that watch and report have a way in: `PV_GUARDS_FILE` lists them and what each

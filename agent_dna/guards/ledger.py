@@ -55,6 +55,13 @@ CREATE TABLE IF NOT EXISTS guard_reports (
     guard_id    TEXT PRIMARY KEY,
     last_report REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS guard_answers (
+    guard_id TEXT NOT NULL,
+    code     TEXT NOT NULL,
+    requests INTEGER NOT NULL,
+    last_at  REAL NOT NULL,
+    PRIMARY KEY (guard_id, code)
+);
 CREATE TABLE IF NOT EXISTS guard_events (
     seq             INTEGER PRIMARY KEY,
     event_hash      TEXT NOT NULL UNIQUE,
@@ -294,6 +301,23 @@ class GuardLedger:
             conn.rollback()
             raise
 
+    def count_answers(self, met: Collection[tuple[str, str]], now: float) -> None:
+        """The same for guards that are asked: they have no findings to count on."""
+        conn = self._conn
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for guard_id, code in met:
+                conn.execute(
+                    "INSERT INTO guard_answers (guard_id, code, requests, last_at) "
+                    "VALUES (?, ?, 1, ?) ON CONFLICT (guard_id, code) DO UPDATE SET "
+                    "requests = guard_answers.requests + 1, last_at = excluded.last_at",
+                    (guard_id, code, now),
+                )
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+
     # ---- a person's side -------------------------------------------------------
 
     def open_ids(self, guard_id: str, finding_ids: Collection[str]) -> set[str]:
@@ -382,6 +406,15 @@ class GuardLedger:
             "cleared_as_settled": ended.get("settled", 0),
             "requests_met": sum(int(r[2]) for r in rows),
         }
+
+    def answers(self, guard_id: str) -> dict[str, dict[str, Any]]:
+        """How often a guard that is asked gave each code, or no answer."""
+        rows = self._conn.execute(
+            "SELECT code, requests, last_at FROM guard_answers WHERE guard_id = ? "
+            "ORDER BY code",
+            (guard_id,),
+        ).fetchall()
+        return {r[0]: {"requests": int(r[1]), "last": stamp(float(r[2]))} for r in rows}
 
     # ---- the log ---------------------------------------------------------------
 

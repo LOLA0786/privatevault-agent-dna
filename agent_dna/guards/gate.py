@@ -7,15 +7,18 @@ a hold or a block and nothing else: nothing in it says that a request is safe.
 from __future__ import annotations
 
 import re
+import secrets
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from agent_dna.authority_v01 import sha256_digest
+from agent_dna.grants import note_commit
 from agent_dna.identity import fold_agent_id
 from agent_dna.money import plain_id
-from agent_dna.operation_registry import AGENT_KIND
+from agent_dna.operation_registry import AGENT_KIND, OperationMatch
 
+from .asking import QUESTION_SPEC, Asker, Counted
 from .config import (
     GUARD_FLOODED,
     GUARD_SILENT,
@@ -101,6 +104,33 @@ class Look:
         }
 
 
+@dataclass(frozen=True)
+class Request:
+    """What guards are looked up by, read by the server from the sealed request."""
+
+    agent_id: str
+    operation_ids: tuple[str, ...] = ()
+    names: Mapping[str, str] = field(default_factory=dict)
+    money: Mapping[str, Any] | None = None
+
+
+def request_of(agent_id: str, match: OperationMatch | None, parameters: Any) -> Request:
+    """MoneyUnreadableError when the request does not name what it should."""
+    if match is None:
+        return Request(agent_id)
+    money = None
+    if match.moves:
+        sealed = match.moves.read(parameters, str(match.operation_id)).sealed()
+        money = {key: sealed[key] for key in ("minor_units", "currency")}
+    return Request(agent_id, match.operation_ids, match.named(parameters), money)
+
+
+def sealed_questions(posture: Mapping[str, Any] | None) -> dict[str, str]:
+    """What the guards were asked for this record, to ask the same again."""
+    guards = ((posture or {}).get("guards") or {}).get("guards") or {}
+    return {name: g["question"] for name, g in guards.items() if "question" in g}
+
+
 def approved_findings(posture: Mapping[str, Any] | None) -> set[str]:
     """The findings that a record sealed under an approval says were approved."""
     sealed = (posture or {}).get("guards")
@@ -112,6 +142,11 @@ class GuardGate:
     def __init__(self, config: GuardConfig, ledger: GuardLedger) -> None:
         self.config = config
         self.ledger = ledger
+        self._askers = {
+            g.guard_id: Asker(g.guard_id, g.asks, g.codes)
+            for g in config.guards.values()
+            if g.asks is not None
+        }
         for guard_id, name, kind, parts in ledger.shapes():
             guard = config.guards.get(guard_id)
             code = guard.codes.get(name) if guard is not None else None
@@ -147,70 +182,108 @@ class GuardGate:
 
     def look(
         self,
-        agent_id: str,
-        operation_ids: Collection[str],
-        names: Mapping[str, str],
+        request: Request,
         *,
         now: float,
         count: bool = False,
+        questions: Mapping[str, str] | None = None,
+        ask: bool = True,
     ) -> Look | None:
-        """The findings of every guard that covers this request; None when none does."""
+        """The findings of every guard that covers this request; None when none does.
+
+        ``count`` is for a decide: findings count the requests that met them, and a
+        guard that is asked counts the payment. ``questions`` are those of the decide,
+        for a second look; without ``ask``, only reports are looked up."""
         covering = {
             g.guard_id: g
             for g in self.config.guards.values()
-            if g.covers_any(operation_ids)
+            if g.covers_any(request.operation_ids)
         }
         if not covering:
             return None
-        subjects = [subject_of(kind, value.split("|")) for kind, value in names.items()]
-        subjects.append(subject_of(AGENT_KIND, [agent_id]))
-        met: list[tuple[Guard, Met]] = []
-        for found in self.ledger.about(subjects):
-            guard = covering.get(found.guard_id)
-            code = guard.codes.get(found.code) if guard is not None else None
-            if guard is None or code is None:
-                continue
-            since = stamp(found.first_seen)
-            met.append(
-                (
-                    guard,
-                    Met(
-                        found.finding_id,
-                        guard.guard_id,
-                        found.code,
-                        code.then,
-                        code.says,
-                        since,
-                    ),
-                )
-            )
-        if count and met:
-            self.ledger.count_request([m.finding_id for _, m in met])
-        shown = {}
-        for guard in covering.values():
-            state = self.ledger.state_of(guard.guard_id)
-            last = None if state.last_report is None else stamp(state.last_report)
-            shown[guard.guard_id] = {
-                "mode": "enforce" if guard.enforcing else "observe",
-                "last_report": last,
-            }
-            # A report from the future is a clock that jumped, not a sign of life.
-            if (
-                state.last_report is None
-                or abs(now - state.last_report) > guard.silent_after_seconds
-            ):
-                met.append((guard, _silent(guard, last)))
-            if state.open_findings > guard.most_open:
-                met.append((guard, _flooded(guard)))
-        order = sorted(met, key=lambda x: (x[1].guard, x[1].code, x[1].finding_id))
-        enforced = [m for guard, m in order if guard.enforcing]
+        shown: dict[str, Mapping[str, Any]] = {}
+        met = self._reported(request, covering, shown, now, count)
+        if ask:
+            met += self._asked(request, covering, shown, now, count, questions or {})
+        met.sort(key=lambda m: (m.guard, m.code, m.finding_id))
+        enforced = [m for m in met if covering[m.guard].enforcing]
         return Look(
             self.config.digest,
             shown,
             tuple(m for m in enforced if m.then == STOP),
             tuple(m for m in enforced if m.then == HOLD),
-            tuple(m for guard, m in order if not guard.enforcing),
+            tuple(m for m in met if not covering[m.guard].enforcing),
         )
+
+    def _reported(
+        self,
+        request: Request,
+        covering: Mapping[str, Guard],
+        shown: dict[str, Mapping[str, Any]],
+        now: float,
+        count: bool,
+    ) -> list[Met]:
+        subjects = [subject_of(k, v.split("|")) for k, v in request.names.items()]
+        subjects.append(subject_of(AGENT_KIND, [request.agent_id]))
+        met = []
+        for found in self.ledger.about(subjects):
+            guard = covering.get(found.guard_id)
+            if guard is not None and found.code in guard.codes:
+                since = stamp(found.first_seen)
+                met.append(_met(guard, found.code, found.finding_id, since))
+        if count and met:
+            self.ledger.count_request([m.finding_id for m in met])
+        for guard in covering.values():
+            if guard.asks is not None:
+                continue
+            state = self.ledger.state_of(guard.guard_id)
+            last = None if state.last_report is None else stamp(state.last_report)
+            shown[guard.guard_id] = {"mode": _mode(guard), "last_report": last}
+            # A report from the future is a clock that jumped, not a sign of life.
+            if (
+                state.last_report is None
+                or abs(now - state.last_report) > guard.silent_after_seconds
+            ):
+                met.append(_silent(guard, _STOPPED_REPORTING, last))
+            if state.open_findings > guard.most_open:
+                met.append(_flooded(guard))
+        return met
+
+    def _asked(
+        self,
+        request: Request,
+        covering: Mapping[str, Guard],
+        shown: dict[str, Mapping[str, Any]],
+        now: float,
+        count: bool,
+        questions: Mapping[str, str],
+    ) -> list[Met]:
+        met = []
+        for guard_id, asker in self._askers.items():
+            if guard_id not in covering:
+                continue
+            guard = covering[guard_id]
+            question = questions.get(guard_id) or secrets.token_hex(32)
+            codes = asker.ask(
+                {
+                    "spec": QUESTION_SPEC,
+                    "question": question,
+                    "count": count,
+                    "operations": list(request.operation_ids),
+                    "about": {k: v.split("|") for k, v in request.names.items()},
+                    "money": request.money,
+                }
+            )
+            if codes is not None and count:
+                note_commit(Counted(asker, question))
+            shown[guard_id] = {"mode": _mode(guard), "question": question}
+            if codes is None:
+                met.append(_silent(guard, _NO_ANSWER, None))
+            else:
+                met += [_met(guard, c, f"{guard_id}:{c}", None) for c in codes]
+        if count and met:
+            self.ledger.count_answers([(m.guard, m.code) for m in met], now)
+        return met
 
     # ---- for people ------------------------------------------------------------
 
@@ -221,9 +294,13 @@ class GuardGate:
             "file": self.config.digest,
             "guards": {
                 g.guard_id: {
-                    "mode": "enforce" if g.enforcing else "observe",
+                    "mode": _mode(g),
                     "covers": sorted(g.covers) if g.covers is not None else "*",
-                    "silent_after_seconds": g.silent_after_seconds,
+                    **(
+                        {"asked": True}
+                        if g.asks is not None
+                        else {"silent_after_seconds": g.silent_after_seconds}
+                    ),
                     "codes": {
                         name: {"about": c.about, "then": c.then}
                         for name, c in sorted(g.codes.items())
@@ -235,11 +312,15 @@ class GuardGate:
 
     def overview(self, *, limit: int) -> dict[str, Any]:
         """For the people who clear findings."""
-        guards = {}
+        guards: dict[str, dict[str, Any]] = {}
         for guard in self.config.guards.values():
+            if guard.asks is not None:
+                answers = self.ledger.answers(guard.guard_id)
+                guards[guard.guard_id] = {"mode": _mode(guard), "answers": answers}
+                continue
             state = self.ledger.state_of(guard.guard_id)
             guards[guard.guard_id] = {
-                "mode": "enforce" if guard.enforcing else "observe",
+                "mode": _mode(guard),
                 "last_report": (
                     None if state.last_report is None else stamp(state.last_report)
                 ),
@@ -256,15 +337,22 @@ class GuardGate:
         return {"guards": guards, "findings": listed, "head": self.ledger.head()}
 
 
-def _silent(guard: Guard, last: str | None) -> Met:
-    return Met(
-        f"{guard.guard_id}:silent",
-        guard.guard_id,
-        GUARD_SILENT,
-        HOLD,
-        "This guard has stopped reporting. It may have missed something.",
-        last,
-    )
+_STOPPED_REPORTING = "This guard has stopped reporting. It may have missed something."
+_NO_ANSWER = "This guard did not answer. Nobody has checked this request."
+
+
+def _mode(guard: Guard) -> str:
+    return "enforce" if guard.enforcing else "observe"
+
+
+def _met(guard: Guard, code: str, finding_id: str, since: str | None) -> Met:
+    entry = guard.codes[code]
+    return Met(finding_id, guard.guard_id, code, entry.then, entry.says, since)
+
+
+def _silent(guard: Guard, says: str, last: str | None) -> Met:
+    name = f"{guard.guard_id}:silent"
+    return Met(name, guard.guard_id, GUARD_SILENT, HOLD, says, last)
 
 
 def _flooded(guard: Guard) -> Met:
