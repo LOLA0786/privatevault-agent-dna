@@ -8,6 +8,9 @@ A single-agent gate asks whether one agent's action is allowed. This layer
 covers what goes wrong at the handoff between agents. It is deterministic:
 signatures, hashes and operator-pinned configuration, no model.
 
+`pv multi-agent`, `pv swarm` and `pv cross-org` show which of these controls a running
+server has on.
+
 ## What it covers
 
 | Failure at the handoff | Control | Module | On the live decision path? |
