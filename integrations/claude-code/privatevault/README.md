@@ -50,6 +50,9 @@ Code's default and plan modes. In any other mode (auto, bypass permissions,
 accept edits) nobody would see the question, so it is refused; switch back
 with shift+tab to approve it.
 
+A command that you type yourself after `!` is yours, not the agent's: it runs without
+asking PrivateVault.
+
 Destructive programs are blocked by the guard itself under `pv up`, even if
 the policy file is emptied, and `pv up` refuses to start when its policy or
 grants file is a link, someone else's, or writable by others.
@@ -82,14 +85,21 @@ refuses any other address. For a team, run the API with API keys
 
 From a clone instead: `uv run pv up`.
 
-**2. Install the plugin** in Claude Code:
+**2. Install the plugin**, in another terminal:
 
-```
-/plugin marketplace add LOLA0786/privatevault-agent-dna
-/plugin install privatevault@privatevault
+```bash
+claude plugin marketplace add LOLA0786/privatevault-agent-dna
+claude plugin install privatevault@privatevault
 ```
 
 Restart Claude Code. Try asking Claude to run `rm -rf build`.
+
+A later version does not install itself:
+
+```bash
+claude plugin marketplace update privatevault
+claude plugin update privatevault@privatevault
+```
 
 **3. Recommended: start Claude Code with its OS sandbox.** `pv up` writes
 `~/.privatevault/claude-settings.json`; start Claude Code with it:
@@ -105,6 +115,9 @@ bubblewrap on Linux: `sudo apt install bubblewrap socat`), which denies reading
 PrivateVault's state, `.env` files, `~/.ssh`, `~/.aws` and similar in the
 kernel, however the command is spelled. The plugin's checks still run and
 still record every decision. See ADR 0034.
+
+Claude sees these settings and may decline a `.env` file by itself. Then the plugin is
+not asked, and the log has no record of it.
 
 If PrivateVault is not running when a session starts, the plugin says so and
 shows the command above; until it is running, checked tool calls are refused.

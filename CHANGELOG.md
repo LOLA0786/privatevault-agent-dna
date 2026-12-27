@@ -5,7 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
-Nothing yet.
+- `pv up` started again right after it stopped said for up to a minute that its port was
+  in use: closed connections of the first run were taken for a server. A port that
+  another program holds is still refused.
+  `tests/test_quickstart.py::test_the_port_of_a_server_that_just_stopped_is_free`,
+  `::test_refuses_a_port_that_another_program_holds`.
+- The README says how to use PrivateVault with Claude Code. `pv up` and the plugin's page
+  give the plugin's two install commands for the terminal: pasted into Claude Code they
+  became one line, which it refuses. `tests/test_quickstart.py::test_pv_up_end_to_end`.
 
 ## 0.7.0
 
