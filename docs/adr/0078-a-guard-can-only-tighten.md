@@ -16,7 +16,11 @@ Pinned by:  tests/test_guard_attacks.py::test_reports_only_tighten;
             tests/test_guard_attacks.py::test_words_have_no_way_in;
             tests/test_guard_attacks.py::test_only_a_persons_signature_ends_a_finding;
             tests/test_guard_attacks.py::test_a_guard_that_observes_changes_no_answer;
-            tests/test_guards.py::test_bad_files_do_not_start
+            tests/test_guards.py::test_bad_files_do_not_start;
+            tests/test_payment_guard.py::test_only_an_account_the_owner_knows_is_paid;
+            tests/test_payment_guard.py::test_what_is_not_an_answer_holds;
+            tests/test_payment_guard.py::test_small_payments_add_up_to_the_limit;
+            tests/test_payment_guard.py::test_a_payment_that_is_not_allowed_does_not_count
 
 The maintainer signed off on 27 December 2026, with rules 4, 5 and 7 by name.
 
@@ -116,13 +120,33 @@ after it, where the check of agents' messages is. Rule 1 becomes an invariant.
 ## The four guards
 | Guard | Watches | Reports about | Today |
 |---|---|---|---|
-| Payment | Is this account the one the owner knows? | bank account | Works for bank files and Tally (cbrain). Payments through an API are not asked about |
+| Payment | Is this account the one the owner knows? | bank account | Works for bank files, Tally and payments through an API (cbrain's vendor book) |
 | Mail | A mail that brings a new account; a sender that is not the vendor | bank account | A mock-up. Nothing reads a mailbox |
 | Access | New phone, new key, new grant, sign-in at an odd time | agent | The approval desk knows when a phone was added. Nobody watches |
 | Data | An agent that reads far more than its work needs | agent | Decoys catch planted values only |
 
 The payment guard is the one that stops the money, and it is asked, not waited for: the
 server asks the vendor book on every payment, and no answer is a hold.
+
+## A guard that is asked
+It has `asks` (an address, a token, a time limit) instead of a key of its own. The server
+sends what it read from the sealed request: whom it names, how much, and a question
+number. The agent is not mentioned. The answer is a list of the guard's codes; anything
+else is no answer. The rules above hold, with these differences:
+
+- **Here a number is compared strictly.** For a warning, matching too much only holds
+  more. For "the owner knows this account", matching too much would pay.
+- **Nothing is kept.** What the guard says holds while it says so, and there is nothing
+  to clear. A payment that the owner approves all the same names the code in its approval.
+- **A guard may count.** The owner signs for an amount in 30 days. If the book only
+  looked at each payment, ten small ones would pass it. So it counts a question at once;
+  the server takes it back when the payment is not allowed; and before the permit it
+  sends the same question number, so that a payment does not stand in its own way. What
+  gets lost on the way counts too much, never too little.
+- **It is asked twice**, at the decide and before the permit. An account that was taken
+  out in between, or the button that stops everything, still stops the payment.
+- **A guard that hangs** takes at most 16 of the server's threads. Payments beyond that
+  are held after a quarter of a second, and other work goes on.
 
 The mail guard makes the owner's yes a better one. Today he is asked about a new account
 and sees who, how much and the old account. With it he also reads that the account came
@@ -139,7 +163,8 @@ Each is a small pull request with its attacks as tests.
 
 1. **In:** the door in PrivateVault: rules 1 to 8, `names`, the check at decide and before
    a permit, the signed log.
-2. The payment guard: the server asks the vendor book on every payment through an API.
+2. **In:** the payment guard: the server asks the vendor book on every payment through an
+   API (`tests/test_payment_guard.py`; the book is in cbrain).
 3. The mail guard in cbrain, and the phone showing findings and signing their digest.
 4. The access guard.
 5. The data guard.
@@ -171,12 +196,16 @@ Each is a small pull request with its attacks as tests.
   a payment with a finding stays held, and no tool of ours signs `guards.clear`.
 - The held answer shows the findings, because the owner has to read them. So the agent
   learns that its receiver was reported.
-- One more lookup in the database on every decide.
+- One more lookup in the database on every decide. With a guard that is asked, two calls
+  to it for each payment, and its time limit when it does not answer, also in `observe`.
 
 ## What this does not do
 - `pv wrap` decides in its own process and takes no reports. A decide without a declared
   operation, as the Claude Code plugin sends, meets only guards that cover `"*"` and
   findings about the agent.
+- The vendor book knows accounts, not invoices: the right vendor's account for the wrong
+  bill is known to it. An ID of the payment company in place of the account is not, and
+  such a payment is held each time.
 - It does not see what no guard sees. A guard that was taken over can keep quiet and go
   on saying that it looked.
 - A finding does not call back a permit that is already issued. It is good for 60 seconds

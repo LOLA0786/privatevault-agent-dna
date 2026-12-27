@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from agent_dna.guards.config import GuardConfigError, guards_from_env, parse_guards
-from agent_dna.guards.gate import GuardGate, subject_of
+from agent_dna.guards.gate import GuardGate, Request, subject_of
 from agent_dna.guards.ledger import GuardLedger, Reported
 from agent_dna.operation_registry import (
     OperationRegistryError,
@@ -231,15 +231,14 @@ def test_two_servers_see_one_set_of_findings(dsn):
         _same_finding_at_once(ledgers)
         config = parse_guards(guards_file(guard(codes=code())), registry())
         gate = GuardGate(config, ledgers[0])
-        look = gate.look("payer", ["pay"], {"bank account": "0501"}, now=1016.0)
+        pays = Request("payer", ("pay",), {"bank account": "0501"})
+        look = gate.look(pays, now=1016.0)
         assert [m.code for m in look.holds] == ["A_CODE"]
         finding = look.holds[0].finding_id
         ended = {"because": "wrong", "approval": "sha256:0", "approvers": ("cfo",)}
         assert ledgers[1].clear("mail-guard", [finding], now=1017.0, **ended)
         assert not ledgers[0].clear("mail-guard", [finding], now=1018.0, **ended)
-        assert not gate.look(
-            "payer", ["pay"], {"bank account": "501"}, now=1018.0
-        ).holds
+        assert not gate.look(pays, now=1018.0).holds
     finally:
         for store in stores:
             store.close()

@@ -20,7 +20,7 @@ flowchart LR
   n11["agent_dna/enterprise<br/>5 modules"]
   n12["agent_dna/gateway<br/>16 modules"]
   n13["agent_dna/governance<br/>3 modules"]
-  n14["agent_dna/guards<br/>4 modules"]
+  n14["agent_dna/guards<br/>5 modules"]
   n15["agent_dna/mcp_control<br/>12 modules"]
   n16["agent_dna/multi_agent<br/>16 modules"]
   n17["agent_dna/multi_agent_security<br/>8 modules"]
@@ -76,7 +76,8 @@ flowchart LR
   n11 -->|9| n0
   n12 -->|7| n0
   n12 -->|5| n6
-  n14 -->|9| n0
+  n14 -->|10| n0
+  n14 -->|1| n18
   n15 -->|15| n0
   n15 -.->|1| n20
   n17 -->|3| n0
@@ -138,9 +139,9 @@ flowchart LR
 | `agent_dna/adapters_policy` | 5 |
 | `agent_dna/audit_connector` | 5 |
 | `agent_dna/enterprise` | 5 |
+| `agent_dna/guards` | 5 |
 | `agent_dna/scan` | 5 |
 | `agent_dna/validation` | 5 |
-| `agent_dna/guards` | 4 |
 | `agent_dna/policy` | 4 |
 | `agent_dna/api` | 3 |
 | `agent_dna/governance` | 3 |

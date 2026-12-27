@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>19 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>20 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>77 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>78 modules"]
   L6["L6 Composition and entry points<br/>44 modules"]
   L2 -->|33| L1
   L3 -->|13| L1
@@ -23,10 +23,10 @@ flowchart BT
   L4 -->|55| L1
   L4 -->|2| L2
   L4 -->|6| L3
-  L5 -->|67| L1
+  L5 -->|68| L1
   L5 -->|37| L2
   L5 -->|18| L3
-  L5 -->|18| L4
+  L5 -->|19| L4
   L6 -->|44| L1
   L6 -->|19| L2
   L6 -->|25| L3
@@ -143,8 +143,9 @@ flowchart BT
 | `agent_dna.gateway.stdio_proxy` | Stdio MCP proxy loop — client stdin/stdout speak MCP; we mediate | `agent_dna.gateway.errors`, `agent_dna.gateway.framing`, `agent_dna.gateway.runtime` | 2: `agent_dna.gateway.__main__`, `agent_dna.quickstart.wrap` |
 | `agent_dna.gateway.upstream` | Upstream transports — the only place credentials are applied | `agent_dna.gateway.credentials`, `agent_dna.gateway.errors`, `agent_dna.gateway.framing` | 3: `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, `agent_dna.gateway.runtime` |
 | `agent_dna.guards` | Guards: separate programs that watch and report (ADR 0078) | nothing in the core | 1: `agent_dna.api.server` |
-| `agent_dna.guards.config` | ``PV_GUARDS_FILE``: which guards there are, and what their word does (ADR 0078) | `agent_dna.apikeys`, `agent_dna.identity`, `agent_dna.operation_registry` | 2: `agent_dna.api.server`, `agent_dna.guards.gate` |
-| `agent_dna.guards.gate` | Which findings meet a request, and what they do to it (ADR 0078) | `agent_dna.authority_v01`, `agent_dna.guards.config`, `agent_dna.guards.ledger`, `agent_dna.identity`, `agent_dna.money`, `agent_dna.operation_registry` | 1: `agent_dna.api.server` |
+| `agent_dna.guards.asking` | Asking a guard about one request (ADR 0078, step 2) | `agent_dna.observability.logger` | 2: `agent_dna.guards.config`, `agent_dna.guards.gate` |
+| `agent_dna.guards.config` | ``PV_GUARDS_FILE``: which guards there are, and what their word does (ADR 0078) | `agent_dna.apikeys`, `agent_dna.guards.asking`, `agent_dna.identity`, `agent_dna.operation_registry` | 2: `agent_dna.api.server`, `agent_dna.guards.gate` |
+| `agent_dna.guards.gate` | Which findings meet a request, and what they do to it (ADR 0078) | `agent_dna.authority_v01`, `agent_dna.grants`, `agent_dna.guards.asking`, `agent_dna.guards.config`, `agent_dna.guards.ledger`, `agent_dna.identity`, `agent_dna.money`, `agent_dna.operation_registry` | 1: `agent_dna.api.server` |
 | `agent_dna.guards.ledger` | What guards reported, and the signed log of it (ADR 0078) | `agent_dna.pg_compat`, `agent_dna.signer_python` | 2: `agent_dna.api.server`, `agent_dna.guards.gate` |
 | `agent_dna.handoffs` | Hand-offs inside agent frameworks are messages too (ADR 0065) | `agent_dna.messages` | none |
 | `agent_dna.messages` | Send and read agent messages through PrivateVault (ADR 0065) | `agent_dna.channels`, `agent_dna.message_permits` | 6: `agent_dna.a2a.gateway`, `agent_dna.coverage`, `agent_dna.gateway.server_decision`, `agent_dna.handoffs`, `agent_dna.quickstart.stores`, ... |
@@ -205,7 +206,7 @@ flowchart BT
 | `agent_dna.governance` | Governance control packs and evaluation | nothing in the core | none |
 | `agent_dna.governance.evaluate` | Deterministic evaluation of governance controls | `agent_dna.governance.pack` | none |
 | `agent_dna.governance.pack` | Governance control packs | nothing in the core | 1: `agent_dna.governance.evaluate` |
-| `agent_dna.grants` | CapabilityGrant — grants with lifecycle (expiry, revocation, budget) | `agent_dna.amount`, `agent_dna.grant_spend` | 3: `agent_dna.api.server`, `agent_dna.circuit_breaker`, `agent_dna.composition` |
+| `agent_dna.grants` | CapabilityGrant — grants with lifecycle (expiry, revocation, budget) | `agent_dna.amount`, `agent_dna.grant_spend` | 4: `agent_dna.api.server`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.guards.gate` |
 | `agent_dna.intent_adapter` | AgentIntent <-> AgentAction adapter | `agent_dna.trace` | none |
 | `agent_dna.invariant_engine` | Behavioral Invariant Runtime Validator | `agent_dna.invariants` | 2: `agent_dna`, `agent_dna.scorer` |
 | `agent_dna.invariants` | Behavioral Invariants | `agent_dna.trace` | 2: `agent_dna`, `agent_dna.invariant_engine` |
@@ -328,7 +329,7 @@ flowchart BT
 | `agent_dna.multi_agent.base` | Shared base types for Cross-Agent Behavioral Invariants (CABI) | `agent_dna.multi_agent.interaction_graph` | 13: `agent_dna.connector.cross_agent`, `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |
 | `agent_dna.multi_agent.events` | The atomic unit of multi-agent behavior: a directed interaction event | nothing in the core | 4: `agent_dna.multi_agent`, `agent_dna.multi_agent.graph_builder`, `agent_dna.multi_agent.interaction_graph`, `agent_dna.multi_agent.runtime_validator` |
 | `agent_dna.multi_agent.interaction_graph` | One execution = one directed multi-agent interaction graph G = (V, E) | `agent_dna.multi_agent.events` | 14: `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.base`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |
-| `agent_dna.observability.logger` |  | nothing in the core | 1: `agent_dna.api.server` |
+| `agent_dna.observability.logger` |  | nothing in the core | 2: `agent_dna.api.server`, `agent_dna.guards.asking` |
 | `agent_dna.observability.metrics` |  | `agent_dna.observability.prometheus_bridge` | 2: `agent_dna.api.server`, `agent_dna.runtime` |
 | `agent_dna.observability.prometheus_bridge` | Optional Prometheus instrumentation for the decide path | nothing in the core | 2: `agent_dna.api.server`, `agent_dna.observability.metrics` |
 | `agent_dna.pq_custody` | ML-DSA-65 keys that sign but never hand out their seed (ADR 0053) | `agent_dna.envelope_custody`, `agent_dna.pq_signing` | 1: `agent_dna.signer_python` |

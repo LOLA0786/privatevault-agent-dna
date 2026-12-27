@@ -2105,8 +2105,18 @@
    "top"
   ],
   [
+   "agent_dna.guards.asking",
+   "agent_dna.observability.logger",
+   "top"
+  ],
+  [
    "agent_dna.guards.config",
    "agent_dna.apikeys",
+   "top"
+  ],
+  [
+   "agent_dna.guards.config",
+   "agent_dna.guards.asking",
    "top"
   ],
   [
@@ -2122,6 +2132,16 @@
   [
    "agent_dna.guards.gate",
    "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.grants",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
+   "agent_dna.guards.asking",
    "top"
   ],
   [
@@ -5367,8 +5387,9 @@
   "agent_dna.governance.pack": 2,
   "agent_dna.grant_revocation": 3,
   "agent_dna.grant_spend": 4,
-  "agent_dna.grants": 11,
+  "agent_dna.grants": 12,
   "agent_dna.guards": 1,
+  "agent_dna.guards.asking": 2,
   "agent_dna.guards.config": 2,
   "agent_dna.guards.gate": 1,
   "agent_dna.guards.ledger": 2,
@@ -5425,7 +5446,7 @@
   "agent_dna.multi_org_budget": 3,
   "agent_dna.multi_org_policy": 1,
   "agent_dna.multi_org_revocation": 1,
-  "agent_dna.observability.logger": 2,
+  "agent_dna.observability.logger": 3,
   "agent_dna.observability.metrics": 2,
   "agent_dna.observability.prometheus_bridge": 2,
   "agent_dna.open_authorizer": 3,
@@ -5618,8 +5639,9 @@
   "agent_dna.governance.evaluate": 1,
   "agent_dna.grant_spend": 1,
   "agent_dna.grants": 2,
-  "agent_dna.guards.config": 3,
-  "agent_dna.guards.gate": 6,
+  "agent_dna.guards.asking": 1,
+  "agent_dna.guards.config": 4,
+  "agent_dna.guards.gate": 8,
   "agent_dna.guards.ledger": 2,
   "agent_dna.handoffs": 1,
   "agent_dna.intent_adapter": 1,
@@ -6312,6 +6334,10 @@
   "agent_dna.guards": {
    "group": "agent_dna/guards",
    "path": "agent_dna/guards/__init__.py"
+  },
+  "agent_dna.guards.asking": {
+   "group": "agent_dna/guards",
+   "path": "agent_dna/guards/asking.py"
   },
   "agent_dna.guards.config": {
    "group": "agent_dna/guards",

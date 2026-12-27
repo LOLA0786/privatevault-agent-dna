@@ -36,7 +36,7 @@ sequenceDiagram
     C->>A: POST /v1/decide with API key
     A->>A: require_api_key and _enforce_identity (403 if the key does not own agent_id)
     A->>A: _validate_decide_binding (422 on an inconsistent DRP 0.2 binding)
-    A->>A: _guards_look (ADR 0078): a finding that stops is a BLOCK here
+    A->>A: _guards_look (ADR 0078): looks up reports and asks the guards that are asked, a finding that stops is a BLOCK here
     A->>M: process(action, evidence)
     M->>G: decide(action, prev_capability, evidence)
     G->>B: reserve(agent_id, amount)
@@ -79,7 +79,7 @@ sequenceDiagram
 | Cross-agent escalation | `agent_dna/connector/cross_agent.py::escalate_with_cross_agent` |
 | Grant spend for an ALLOW | `agent_dna/circuit_breaker.py::GuardedEngine._commit_spend`, `agent_dna/grants.py::GrantRegistry.record_spend` |
 | Facts against the system of record (ADR 0045) | `agent_dna/api/server.py::_verify_facts` |
-| Guards' findings (ADR 0078) | `agent_dna/api/server.py::_guards_look`, `agent_dna/api/server.py::_apply_guards`; again before a permit in `agent_dna/api/server.py::_new_finding` |
+| Guards' findings (ADR 0078) | `agent_dna/api/server.py::_guards_look`, `agent_dna/guards/asking.py::Asker.ask`, `agent_dna/api/server.py::_apply_guards`; again before a permit in `agent_dna/api/server.py::_new_finding` |
 | One live ALLOW per business transaction (ADR 0041) | `agent_dna/api/server.py::_reserve_transaction` |
 | Daily count and amount limits (ADR 0043) | `agent_dna/api/server.py::_claim_decide_limit` |
 | Delegation chain budgets (ADR 0042) | `agent_dna/api/server.py::_charge_delegation_budget` |

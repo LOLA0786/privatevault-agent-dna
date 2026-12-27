@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="5290">
+<body data-pytest-collected="5370">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-27T09:27:26Z",
-  "generatorSeconds": 5.33,
+  "generatedAt": "2026-12-27T10:34:16Z",
+  "generatorSeconds": 5.0,
   "pytest": {
-    "collected": 5290,
+    "collected": 5370,
     "ok": true,
-    "lastLine": "5290 tests collected in 3.32s",
-    "collectSeconds": 3.32
+    "lastLine": "5370 tests collected in 3.06s",
+    "collectSeconds": 3.06
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3296,
-  "testFiles": 405,
-  "modules": 270,
+  "astTestNames": 3320,
+  "testFiles": 406,
+  "modules": 271,
   "zeroImportModules": 59,
   "spineCoverage": {
     "imported": 67,
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 4237,
-    "files": 249,
+    "tests": 4317,
+    "files": 250,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -1044,6 +1044,11 @@ footer {
         "testFileImports": 3
       },
       {
+        "name": "agent_dna.guards.config",
+        "path": "agent_dna/guards/config.py",
+        "testFileImports": 3
+      },
+      {
         "name": "agent_dna.intent_adapter",
         "path": "agent_dna/intent_adapter.py",
         "testFileImports": 3
@@ -1161,11 +1166,6 @@ footer {
       {
         "name": "agent_dna.export_manifest",
         "path": "agent_dna/export_manifest.py",
-        "testFileImports": 2
-      },
-      {
-        "name": "agent_dna.guards.config",
-        "path": "agent_dna/guards/config.py",
         "testFileImports": 2
       },
       {
@@ -1376,6 +1376,11 @@ footer {
       {
         "name": "agent_dna.guards",
         "path": "agent_dna/guards/__init__.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.guards.asking",
+        "path": "agent_dna/guards/asking.py",
         "testFileImports": 1
       },
       {
@@ -1674,7 +1679,7 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 179,
+    "moduleCount": 180,
     "zeroImportCount": 35
   },
   "loadBearing": [
@@ -2109,6 +2114,11 @@ footer {
       "testFileImports": 3
     },
     {
+      "name": "agent_dna.guards.config",
+      "path": "agent_dna/guards/config.py",
+      "testFileImports": 3
+    },
+    {
       "name": "agent_dna.intent_adapter",
       "path": "agent_dna/intent_adapter.py",
       "testFileImports": 3
@@ -2271,11 +2281,6 @@ footer {
     {
       "name": "agent_dna.gateway.stdio_proxy",
       "path": "agent_dna/gateway/stdio_proxy.py",
-      "testFileImports": 2
-    },
-    {
-      "name": "agent_dna.guards.config",
-      "path": "agent_dna/guards/config.py",
       "testFileImports": 2
     },
     {
@@ -2571,6 +2576,11 @@ footer {
     {
       "name": "agent_dna.guards",
       "path": "agent_dna/guards/__init__.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.guards.asking",
+      "path": "agent_dna/guards/asking.py",
       "testFileImports": 1
     },
     {
@@ -7887,6 +7897,22 @@ footer {
           "doc": "ADR 0047: a decide that fails partway, after the engine allowed it and",
           "collected": 2,
           "astNames": 2
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.guards.asking",
+        "agent_dna.guards.config"
+      ],
+      "files": [
+        {
+          "path": "tests/test_payment_guard.py",
+          "doc": "ADR 0078, step 2: a guard that is asked, on a running server.",
+          "collected": 80,
+          "astNames": 24
         }
       ]
     },

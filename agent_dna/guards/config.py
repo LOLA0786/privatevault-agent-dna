@@ -14,6 +14,13 @@
 - ``says``: what the owner reads. A guard cannot send words of its own.
 - ``model`` (optional): true for a guard that asks a model. It may only hold.
 
+A guard that is asked about each request (``asking.py``) has ``asks`` in place of
+``silent_after_seconds`` and ``most_open``:
+
+    "asks": {"url": "https://book.internal/v1/firms/acme/payments",
+             "token_file": "/run/secrets/book-token", "ca_file": "/etc/pv/book-ca.pem",
+             "timeout_seconds": 2}
+
 Read once at start-up. Anything that would leave a guard without effect, or give it more
 than a report, refuses to start.
 """
@@ -23,14 +30,18 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import ssl
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from agent_dna.apikeys import GUARDS_REPORT_SCOPE
 from agent_dna.identity import fold_agent_id
 from agent_dna.operation_registry import AGENT_KIND, OperationRegistry
+
+from .asking import Asks
 
 GUARDS_ENV = "PV_GUARDS_FILE"
 GUARDS_SPEC = "pv-guards/0.1"
@@ -41,7 +52,8 @@ HOLD, STOP = "hold", "stop"
 
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{1,62}")
 _CODE = re.compile(r"[A-Z][A-Z0-9_]{2,62}")
-_NEEDED = {"id", "mode", "covers", "silent_after_seconds", "most_open", "codes"}
+_NEEDED = {"id", "mode", "covers", "codes"}
+_REPORTING = {"silent_after_seconds", "most_open"}
 _CODE_KEYS = {"about", "then", "says"}
 
 
@@ -62,9 +74,10 @@ class Guard:
     guard_id: str
     enforcing: bool
     covers: frozenset[str] | None  # None: every request
-    silent_after_seconds: int
-    most_open: int
     codes: Mapping[str, Code]
+    silent_after_seconds: int = 0
+    most_open: int = 0
+    asks: Asks | None = None  # asked about each request, and reports nothing
 
     def covers_any(self, operation_ids: Collection[str]) -> bool:
         return self.covers is None or not self.covers.isdisjoint(operation_ids)
@@ -163,26 +176,18 @@ def _code(
     )
 
 
-def _guard(entry: Any, registry: OperationRegistry | None) -> Guard:
-    if not isinstance(entry, dict) or not _NEEDED <= set(entry) <= _NEEDED | {"model"}:
-        raise GuardConfigError(
-            f"{GUARDS_ENV}: a guard has {', '.join(sorted(_NEEDED))} and may have model"
-        )
-    guard_id = entry["id"]
-    if not isinstance(guard_id, str) or not _ID.fullmatch(guard_id):
-        raise GuardConfigError(f"{GUARDS_ENV}: id is written like-this")
-    where = f"{GUARDS_ENV}: {guard_id}"
-    if entry["mode"] not in ("observe", "enforce"):
-        raise GuardConfigError(f"{where}: mode is 'observe' or 'enforce'")
-    model = entry.get("model", False)
-    if type(model) is not bool:
-        raise GuardConfigError(f"{where}: model is true or false")
-    covers = _covers(entry["covers"], registry, where)
-    if not isinstance(entry["codes"], dict) or not entry["codes"]:
+def _codes(
+    value: Any,
+    covers: frozenset[str] | None,
+    registry: OperationRegistry | None,
+    model: bool,
+    where: str,
+) -> dict[str, Code]:
+    if not isinstance(value, dict) or not value:
         raise GuardConfigError(f"{where}: codes is an object with at least one code")
     codes = {
-        name: _code(name, value, covers, registry, model, where)
-        for name, value in entry["codes"].items()
+        name: _code(name, entry, covers, registry, model, where)
+        for name, entry in value.items()
     }
     kinds = {code.about for code in codes.values()}
     if AGENT_KIND not in kinds:
@@ -198,15 +203,79 @@ def _guard(entry: Any, registry: OperationRegistry | None) -> Guard:
             raise GuardConfigError(
                 f"{where}: {', '.join(bare)} names no {' or '.join(sorted(kinds))}"
             )
+    return codes
+
+
+def _asks(value: Any, where: str) -> Asks:
+    where = f"{where}: asks"
+    if not isinstance(value, dict) or not {"url", "token_file"} <= set(value) <= {
+        "url",
+        "token_file",
+        "ca_file",
+        "timeout_seconds",
+    }:
+        raise GuardConfigError(
+            f"{where} has url and token_file, and may have ca_file and timeout_seconds"
+        )
+    url = value["url"] if isinstance(value["url"], str) else ""
+    parts = urlsplit(url)
+    nearby = parts.hostname in ("127.0.0.1", "::1", "localhost")
+    if (
+        parts.scheme not in (("https", "http") if nearby else ("https",))
+        or not parts.hostname
+        or parts.query
+        or parts.fragment
+        or "@" in parts.netloc
+    ):
+        raise GuardConfigError(
+            f"{where}.url is https://host/path (http only to this same computer)"
+        )
+    timeout = value.get("timeout_seconds", 2)
+    if type(timeout) not in (int, float) or not 0.1 <= timeout <= 10:
+        raise GuardConfigError(f"{where}.timeout_seconds is from 0.1 to 10")
+    try:
+        token = Path(value["token_file"]).read_text(encoding="ascii").strip()
+        tls = ssl.create_default_context(cafile=value.get("ca_file"))
+    except (OSError, TypeError, ValueError) as exc:
+        raise GuardConfigError(f"{where}: {type(exc).__name__}: {exc}") from exc
+    if len(token) < 32 or not token.isprintable() or " " in token:
+        raise GuardConfigError(f"{where}.token_file holds 32 characters or more")
+    return Asks(url.rstrip("/"), token, float(timeout), tls)
+
+
+def _guard(entry: Any, registry: OperationRegistry | None) -> Guard:
+    asked = isinstance(entry, dict) and "asks" in entry
+    needed = _NEEDED | ({"asks"} if asked else _REPORTING)
+    if not isinstance(entry, dict) or not needed <= set(entry) <= needed | {"model"}:
+        raise GuardConfigError(
+            f"{GUARDS_ENV}: a guard has {', '.join(sorted(_NEEDED))}, then "
+            f"{' and '.join(sorted(_REPORTING))} or asks, and may have model"
+        )
+    guard_id = entry["id"]
+    if not isinstance(guard_id, str) or not _ID.fullmatch(guard_id):
+        raise GuardConfigError(f"{GUARDS_ENV}: id is written like-this")
+    where = f"{GUARDS_ENV}: {guard_id}"
+    if entry["mode"] not in ("observe", "enforce"):
+        raise GuardConfigError(f"{where}: mode is 'observe' or 'enforce'")
+    model = entry.get("model", False)
+    if type(model) is not bool:
+        raise GuardConfigError(f"{where}: model is true or false")
+    covers = _covers(entry["covers"], registry, where)
+    if asked and covers is None:
+        raise GuardConfigError(f"{where}: a guard that is asked lists what it covers")
+    codes = _codes(entry["codes"], covers, registry, model, where)
+    enforcing = entry["mode"] == "enforce"
+    if asked:
+        asks = _asks(entry["asks"], where)
+        return Guard(guard_id, enforcing, covers, codes, asks=asks)
+    silent = entry["silent_after_seconds"]
     return Guard(
         guard_id,
-        entry["mode"] == "enforce",
+        enforcing,
         covers,
-        _whole(
-            entry["silent_after_seconds"], 60, 86_400, f"{where}: silent_after_seconds"
-        ),
-        _whole(entry["most_open"], 1, 100_000, f"{where}: most_open"),
         codes,
+        _whole(silent, 60, 86_400, f"{where}: silent_after_seconds"),
+        _whole(entry["most_open"], 1, 100_000, f"{where}: most_open"),
     )
 
 
@@ -249,13 +318,20 @@ def require_only_reports(
     keys: Mapping[str, Collection[str]],
     others: Mapping[str, Collection[str]],
 ) -> None:
-    """Rule 2: a guard has one kind of key and no other part. ``keys`` maps a key's
+    """Rule 2: a guard has one kind of key and no other part. One that is asked needs
+    none. ``keys`` maps a key's
     folded name to its scopes; ``others`` maps a part ("an agent with a grant") to the
     names that have it."""
-    for guard_id in config.guards:
+    for guard_id, guard in config.guards.items():
         name = fold_agent_id(guard_id)
         scopes = set(keys.get(name, ()))
-        if scopes != {GUARDS_REPORT_SCOPE}:
+        if guard.asks is not None:
+            if scopes:
+                raise GuardConfigError(
+                    f"{GUARDS_ENV}: {guard_id} is asked and needs no API key; it has "
+                    f"{', '.join(sorted(scopes))}"
+                )
+        elif scopes != {GUARDS_REPORT_SCOPE}:
             raise GuardConfigError(
                 f"{GUARDS_ENV}: {guard_id} needs an API key of this name with the scope "
                 f"{GUARDS_REPORT_SCOPE} and no other; it has "

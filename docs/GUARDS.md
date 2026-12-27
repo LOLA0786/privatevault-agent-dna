@@ -5,10 +5,14 @@ mail, and reports. PrivateVault looks up its findings on every decide and again 
 permit. They can hold or stop a payment and never let one through.
 The decision is [ADR 0078](adr/0078-a-guard-can-only-tighten.md).
 
-This repository has the door for guards, and no guard yet. Any program that can send JSON
-over HTTPS can be one.
+There are two kinds. One **reports** what it happens to see. The other **is asked** about
+each payment, such as a vendor book: does the owner know this account?
 
-## Setting one up
+This repository has the door for both, and no guard of its own. cbrain's vendor book
+answers as a payment guard; its set-up is in cbrain's `docs/payment-check.md`. Any program
+that speaks JSON over HTTPS can be a guard.
+
+## Setting up one that reports
 
 1. **Say whom each operation is about**, in `PV_OPERATIONS_FILE`. For a payment that is
    `moves.to` and `moves.to_kind`. Adding a bank account to a vendor moves no money and
@@ -48,6 +52,38 @@ over HTTPS can be one.
    requests met one. Set `"mode": "enforce"` when the false alarms are few enough for the
    people who will be asked.
 
+## Setting up one that is asked
+
+In place of `silent_after_seconds` and `most_open` it has `asks`, and it has no API key:
+
+    {"id": "payment-guard", "mode": "observe", "covers": ["bank-transfer"],
+     "asks": {"url": "https://vendor-book:8460/v1/firms/acme/payments",
+              "token_file": "/run/secrets/book-ask-token",
+              "ca_file": "/etc/pv/book-ca.pem", "timeout_seconds": 2},
+     "codes": {
+       "ACCOUNT_NOT_KNOWN": {"about": "bank account", "then": "hold",
+         "says": "The owner has not accepted this account."}}}
+
+The server sends each covered request, at the decide and again before the permit:
+
+    POST {url}        Authorization: Bearer <token>
+    {"spec": "pv-guard-question/0.1", "question": "<64 hex digits>", "count": true,
+     "operations": ["bank-transfer"],
+     "about": {"bank account": ["50100012345678"], "IFSC": ["HDFC0000001"]},
+     "money": {"minor_units": 500000, "currency": "INR"}}
+
+    {"spec": "pv-guard-answer/0.1", "question": "<the same>", "codes": []}
+
+`about` has everything the operation names; give the guard what it needs with `names`, for
+example `"IFSC": ["ifsc"]`. `money` is null when none moves.
+
+A guard that keeps a limit counts a question with `"count": true`, leaves that same
+question out when it comes again with `false`, and forgets it on `DELETE {url}/{question}`,
+which the server sends when the payment is not allowed.
+
+Any other status or answer, a redirect, and more than `timeout_seconds` are no answer. The
+server's log says why.
+
 ## What a request meets
 
 | The guard | Result |
@@ -56,6 +92,8 @@ over HTTPS can be one.
 | reported a code with `"then": "stop"` | blocked (403); no approval lifts it |
 | has not reported for `silent_after_seconds` | everything it covers is held |
 | has more than `most_open` open findings | everything it covers is held |
+| was asked and named a code | held or blocked, as the code says |
+| was asked and gave no answer | held |
 | only observes | nothing changes; the record says what it would have met |
 
 After an ALLOW, `/v1/authorize` looks again and refuses with `AUTHORIZE_GUARD_FINDING`. A
@@ -79,8 +117,16 @@ this action, sent with a `guards:read` key to `POST /v1/guards/clear`:
 `because` is `wrong` or `settled`. With an approval policy, `guards.clear` needs a rule of
 its own. No tool in this repository signs this yet.
 
+What a guard that is asked says is not kept, so there is nothing to clear: it ends when the
+guard says something else.
+
 ## Limits
 
+- Counts that get lost on the way (the server stops, the guard does not hear the `DELETE`)
+  count too much. A payment that was allowed and never made counts too.
+- The Helm chart does not mount a `token_file` yet, so on Kubernetes a guard that is asked
+  needs a manifest of your own.
+- In `observe`, a guard that is asked still costs its time: up to `timeout_seconds`, twice.
 - A guard that was taken over can keep quiet and go on saying that it looked.
 - Read access can be a secret too. A mailbox shows one-time codes and password links: give
   the guard the one for vendors' mail and never one that receives those.
