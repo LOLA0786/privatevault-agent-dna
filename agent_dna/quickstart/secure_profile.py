@@ -279,7 +279,8 @@ def provision(
         "spec": OPERATIONS_SPEC,
         "operations": list(operations or []),
     }
-    parse_operation_registry(operations_registry)  # refuse a bad declaration now
+    # Refuse a bad declaration now, not when the server starts.
+    parse_operation_registry(operations_registry).require_moves()
     _write(
         out / "operations.json", json.dumps(operations_registry, indent=2) + "\n", 0o644
     )

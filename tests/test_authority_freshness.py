@@ -75,7 +75,20 @@ PAY_INVOICE_OPERATION = {
     "resource_prefix": "vendor:",
     "parameters_schema": {
         "type": "object",
+        "properties": {
+            "amount": {"type": "integer"},
+            "currency": {"type": "string"},
+            "payee_id": {"type": "string"},
+        },
         "required": ["amount", "currency", "payee_id"],
+        "additionalProperties": False,
+    },
+    "moves": {
+        "amount": "amount",
+        "unit": "major",
+        "currency": "currency",
+        "currencies": ["INR"],
+        "to": ["payee_id"],
     },
 }
 UNKNOWN = "AUTHORIZE_AUTHORITY_UNKNOWN"

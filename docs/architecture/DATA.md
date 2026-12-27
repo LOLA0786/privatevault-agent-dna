@@ -95,7 +95,7 @@ Written once and never changed, except the single state row.
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `breaker_events` | `agent_dna/circuit_breaker.py::CircuitBreaker.reserve`, `agent_dna/circuit_breaker.py::CircuitBreaker.finalize` | the breaker | Decisions and amounts in the sliding window |
+| `breaker_events` | `agent_dna/circuit_breaker.py::CircuitBreaker.reserve`, `agent_dna/circuit_breaker.py::CircuitBreaker.finalize` | the breaker | Decisions in the sliding window; the amounts allowed, in the major unit, with their currency if a cap names one (ADR 0077) |
 | `breaker_state` | the breaker | `agent_dna/circuit_breaker.py::CircuitBreaker.is_tripped` | Tripped or not |
 | `breaker_log` | trips and `agent_dna/circuit_breaker.py::CircuitBreaker.reset` | `agent_dna/circuit_breaker.py::CircuitBreaker.verify_log` | Hash-linked trip and reset history |
 | `agent_baselines` | `agent_dna/pg_shared_state.py::PostgresAgentBaselines` (PostgreSQL only) | drift scoring | Last ALLOWed capability per agent |

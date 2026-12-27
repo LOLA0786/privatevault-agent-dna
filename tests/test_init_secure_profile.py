@@ -96,6 +96,7 @@ def test_secure_profile_starts_and_deployment_verifier_passes(provisioned, monke
             "destination": "example.test",
             "operation": "GET /v1/resource",
             "parameters_schema": {"type": "object"},
+            "moves": False,
         }
     )
     (out / "operations.json").write_text(json.dumps(registry), encoding="utf-8")

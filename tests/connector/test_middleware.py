@@ -108,6 +108,21 @@ def test_tripped_breaker_blocks_via_connector(middleware):
     assert v.record_hash is not None  # the refusal itself is chained
 
 
+def test_a_caller_cannot_say_what_a_server_reads(tmp_path, keys_file):
+    """ADR 0077: ``evidence.bound`` is the server's. Taken from the caller, "this
+    moves no money" would lift a cap."""
+    path, agent_key, _ = keys_file
+    config = BreakerConfig(max_cumulative_amount="INR 5")
+    mw = ConnectorMiddleware(
+        engine=GuardedEngine(_engine(), CircuitBreaker(tmp_path / "b.db", config)),
+        recorder=DecisionRecorder(),
+        keys=ApiKeyRegistry(str(path)),
+    )
+    verdict = mw.handle(_req(agent_key, evidence={"bound": {"money": False}}))
+    assert verdict.decision == "block"
+    assert "MONEY_UNDECLARED" in verdict.reason
+
+
 def test_connector_fault_is_block(middleware):
     mw, agent_key, _, _ = middleware
 

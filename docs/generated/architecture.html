@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="4994">
+<body data-pytest-collected="5096">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-26T17:09:11Z",
-  "generatorSeconds": 4.98,
+  "generatedAt": "2026-12-27T05:24:49Z",
+  "generatorSeconds": 5.02,
   "pytest": {
-    "collected": 4994,
+    "collected": 5096,
     "ok": true,
-    "lastLine": "4994 tests collected in 3.04s",
-    "collectSeconds": 3.04
+    "lastLine": "5096 tests collected in 3.08s",
+    "collectSeconds": 3.08
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3199,
-  "testFiles": 398,
-  "modules": 263,
+  "astTestNames": 3226,
+  "testFiles": 400,
+  "modules": 264,
   "zeroImportModules": 59,
   "spineCoverage": {
     "imported": 67,
@@ -238,7 +238,7 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1346,
+      "tests": 1348,
       "files": 92,
       "modules": [
         {
@@ -336,7 +336,7 @@ footer {
     },
     {
       "id": "policy",
-      "tests": 396,
+      "tests": 397,
       "files": 24,
       "modules": [
         {
@@ -430,7 +430,7 @@ footer {
     },
     {
       "id": "approval",
-      "tests": 279,
+      "tests": 280,
       "files": 13,
       "modules": [
         {
@@ -478,13 +478,13 @@ footer {
     },
     {
       "id": "limits",
-      "tests": 170,
-      "files": 19,
+      "tests": 256,
+      "files": 20,
       "modules": [
         {
           "name": "agent_dna.circuit_breaker",
           "path": "agent_dna/circuit_breaker.py",
-          "testFileImports": 19
+          "testFileImports": 20
         }
       ],
       "moduleCount": 1,
@@ -625,7 +625,7 @@ footer {
     },
     {
       "id": "dispatch",
-      "tests": 459,
+      "tests": 460,
       "files": 38,
       "modules": [
         {
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 3959,
-    "files": 243,
+    "tests": 4049,
+    "files": 244,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -1079,6 +1079,11 @@ footer {
         "testFileImports": 3
       },
       {
+        "name": "agent_dna.operation_registry",
+        "path": "agent_dna/operation_registry.py",
+        "testFileImports": 3
+      },
+      {
         "name": "agent_dna.scan.inventory",
         "path": "agent_dna/scan/inventory.py",
         "testFileImports": 3
@@ -1186,6 +1191,11 @@ footer {
       {
         "name": "agent_dna.mcp_control.report",
         "path": "agent_dna/mcp_control/report.py",
+        "testFileImports": 2
+      },
+      {
+        "name": "agent_dna.money",
+        "path": "agent_dna/money.py",
         "testFileImports": 2
       },
       {
@@ -1396,11 +1406,6 @@ footer {
       {
         "name": "agent_dna.observability.logger",
         "path": "agent_dna/observability/logger.py",
-        "testFileImports": 1
-      },
-      {
-        "name": "agent_dna.operation_registry",
-        "path": "agent_dna/operation_registry.py",
         "testFileImports": 1
       },
       {
@@ -1639,7 +1644,7 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 172,
+    "moduleCount": 173,
     "zeroImportCount": 35
   },
   "loadBearing": [
@@ -1711,7 +1716,7 @@ footer {
     {
       "name": "agent_dna.circuit_breaker",
       "path": "agent_dna/circuit_breaker.py",
-      "testFileImports": 19
+      "testFileImports": 20
     },
     {
       "name": "agent_dna.composition",
@@ -2114,6 +2119,11 @@ footer {
       "testFileImports": 3
     },
     {
+      "name": "agent_dna.operation_registry",
+      "path": "agent_dna/operation_registry.py",
+      "testFileImports": 3
+    },
+    {
       "name": "agent_dna.scan.inventory",
       "path": "agent_dna/scan/inventory.py",
       "testFileImports": 3
@@ -2266,6 +2276,11 @@ footer {
     {
       "name": "agent_dna.mcp_control.report",
       "path": "agent_dna/mcp_control/report.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.money",
+      "path": "agent_dna/money.py",
       "testFileImports": 2
     },
     {
@@ -2566,11 +2581,6 @@ footer {
     {
       "name": "agent_dna.observability.logger",
       "path": "agent_dna/observability/logger.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.operation_registry",
-      "path": "agent_dna/operation_registry.py",
       "testFileImports": 1
     },
     {
@@ -3436,6 +3446,12 @@ footer {
           "astNames": 1
         },
         {
+          "path": "tests/test_money_attacks.py",
+          "doc": "Ways past a money cap, tried on the running server (ADR 0077).",
+          "collected": 12,
+          "astNames": 10
+        },
+        {
           "path": "tests/test_packaged_import_boundary.py",
           "doc": "Core must import without experimental/ on the path (wheel/Docker parity).",
           "collected": 5,
@@ -4004,8 +4020,8 @@ footer {
         {
           "path": "tests/connector/test_middleware.py",
           "doc": "Connector middleware \u2014 zero mocks on the enforcement path.",
-          "collected": 8,
-          "astNames": 8
+          "collected": 9,
+          "astNames": 9
         },
         {
           "path": "tests/connector/test_multi_agent_isolation.py",
@@ -4117,8 +4133,8 @@ footer {
         {
           "path": "tests/test_quickstart.py",
           "doc": "`pv up` starts a local PrivateVault for the Claude Code plugin in one command.",
-          "collected": 17,
-          "astNames": 14
+          "collected": 20,
+          "astNames": 16
         },
         {
           "path": "tests/test_signed_decisions.py",
@@ -6012,14 +6028,15 @@ footer {
         "agent_dna.consensus.signing",
         "agent_dna.multi_agent_security",
         "agent_dna.multi_agent_security.gate",
+        "agent_dna.operation_registry",
         "agent_dna.signer"
       ],
       "files": [
         {
           "path": "tests/multi_agent_security/test_mint.py",
           "doc": "A decision made under a delegation chain never outlives the chain.",
-          "collected": 37,
-          "astNames": 30
+          "collected": 38,
+          "astNames": 31
         }
       ]
     },
@@ -6729,6 +6746,7 @@ footer {
         "agent_dna.decide_limits",
         "agent_dna.decide_reservation",
         "agent_dna.lineage",
+        "agent_dna.money",
         "agent_dna.multi_agent_security",
         "agent_dna.pg_compat",
         "agent_dna.pg_store",
@@ -6738,8 +6756,8 @@ footer {
         {
           "path": "tests/test_pg_ledgers.py",
           "doc": "Lineage, circuit-breaker and replay ledgers on PostgreSQL.",
-          "collected": 13,
-          "astNames": 13
+          "collected": 14,
+          "astNames": 14
         }
       ]
     },
@@ -6774,6 +6792,23 @@ footer {
           "doc": "Pinning tests for the shared-sqlite-connection race (found 2026-07-11).",
           "collected": 2,
           "astNames": 2
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.circuit_breaker",
+        "agent_dna.money",
+        "agent_dna.operation_registry"
+      ],
+      "files": [
+        {
+          "path": "tests/test_money.py",
+          "doc": "Reading what a request moves (ADR 0077).",
+          "collected": 84,
+          "astNames": 12
         }
       ]
     },
@@ -8546,6 +8581,15 @@ footer {
       "collected": 39
     },
     {
+      "path": "tests/multi_agent_security/test_mint.py",
+      "doc": "A decision made under a delegation chain never outlives the chain.",
+      "stages": [
+        "identity",
+        "approval"
+      ],
+      "collected": 38
+    },
+    {
       "path": "tests/test_closure_v01.py",
       "doc": "Tests for execution closure record v0.1-experimental.",
       "stages": [
@@ -8553,15 +8597,6 @@ footer {
         "dispatch"
       ],
       "collected": 38
-    },
-    {
-      "path": "tests/multi_agent_security/test_mint.py",
-      "doc": "A decision made under a delegation chain never outlives the chain.",
-      "stages": [
-        "identity",
-        "approval"
-      ],
-      "collected": 37
     },
     {
       "path": "tests/test_channels.py",
@@ -8854,6 +8889,15 @@ footer {
       "collected": 14
     },
     {
+      "path": "tests/test_pg_ledgers.py",
+      "doc": "Lineage, circuit-breaker and replay ledgers on PostgreSQL.",
+      "stages": [
+        "policy",
+        "limits"
+      ],
+      "collected": 14
+    },
+    {
       "path": "tests/connector/test_sidecar_tls.py",
       "doc": "Live TLS sidecar: hostname pin, observed HTTP status, fail-closed isolation.",
       "stages": [
@@ -8879,15 +8923,6 @@ footer {
       "stages": [
         "approval",
         "permit mint"
-      ],
-      "collected": 13
-    },
-    {
-      "path": "tests/test_pg_ledgers.py",
-      "doc": "Lineage, circuit-breaker and replay ledgers on PostgreSQL.",
-      "stages": [
-        "policy",
-        "limits"
       ],
       "collected": 13
     },
@@ -8999,6 +9034,16 @@ footer {
       "collected": 10
     },
     {
+      "path": "tests/connector/test_middleware.py",
+      "doc": "Connector middleware \u2014 zero mocks on the enforcement path.",
+      "stages": [
+        "identity",
+        "limits",
+        "dispatch"
+      ],
+      "collected": 9
+    },
+    {
       "path": "tests/gateway/test_mediation_adversarial.py",
       "doc": "Adversarial tests for inline MCP gateway Phase 1 (AGENTS.md rule 4).",
       "stages": [
@@ -9033,16 +9078,6 @@ footer {
       "stages": [
         "identity",
         "grants",
-        "limits",
-        "dispatch"
-      ],
-      "collected": 8
-    },
-    {
-      "path": "tests/connector/test_middleware.py",
-      "doc": "Connector middleware \u2014 zero mocks on the enforcement path.",
-      "stages": [
-        "identity",
         "limits",
         "dispatch"
       ],

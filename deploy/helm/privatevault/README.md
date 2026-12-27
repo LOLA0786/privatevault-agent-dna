@@ -30,7 +30,8 @@ kubectl -n privatevault create configmap pv-config \
 ```
 
 Declare in `operations.json` the exact method, destination and route each
-capability may use (ADR 0025), then install with
+capability may use (ADR 0025) and what it moves (`moves`, ADR 0077; without it the
+secure profile does not start), then install with
 `--set config.operationsKey=operations.json --set config.presenterBundleKey=presenter-bundle.json`.
 The operations file starts empty: until it declares an operation, the API
 refuses every mint. The presenter bundle is required with the secure profile

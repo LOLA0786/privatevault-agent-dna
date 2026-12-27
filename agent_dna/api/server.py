@@ -168,7 +168,7 @@ from agent_dna.fact_sources import (
     sources_from_env,
     sources_manifest,
 )
-from agent_dna.grants import SpendCommit, collect_spend, release_spend
+from agent_dna.grants import Releasable, collect_spend, release_spend
 from agent_dna.key_custody import SignerError, is_kms_ref, signer_from_seed_file
 from agent_dna.ledger_reads import (
     CursorError,
@@ -194,6 +194,7 @@ from agent_dna.lineage import (
     lineage_manifest,
     lineage_mode,
 )
+from agent_dna.money import MONEY_UNREADABLE, MoneyUnreadableError
 from agent_dna.multi_agent_security.budget_ledger import (
     Charge,
     DelegationBudgets,
@@ -214,6 +215,7 @@ from agent_dna.observability.prometheus_bridge import (
 from agent_dna.observability.prometheus_bridge import observe_decide_latency, set_ready
 from agent_dna.operation_registry import (
     OPERATION_NOT_DECLARED,
+    OperationMatch,
     OperationRegistry,
     OperationRegistryError,
     load_operation_registry,
@@ -552,9 +554,32 @@ def _operation_registry(env: Any = None) -> OperationRegistry | None:
     if not path:
         return None
     try:
-        return load_operation_registry(path)
+        registry = load_operation_registry(path)
+        if _secure_profile_on(source):
+            registry.require_moves()
+        return registry
     except OperationRegistryError as exc:
         raise RuntimeError(f"PV_OPERATIONS_FILE: {exc}") from exc
+
+
+def _assert_caps_and_money_agree(
+    registry: OperationRegistry | None, breaker: Any
+) -> None:
+    """ADR 0077: a bare number cannot limit an operation that names its currency, and
+    a cap in a currency judges only operations that say what they move."""
+    if not breaker.capped:
+        return
+    if breaker.currency is None and registry is not None and registry.moving:
+        raise RuntimeError(
+            "PV_BREAKER_MAX_AMOUNT and PV_BREAKER_GROUPS_FILE: write each cap with its "
+            "currency, such as 'INR 2000000' in rupees. These operations say what they "
+            f"move: {', '.join(registry.moving)}"
+        )
+    if breaker.currency is not None and registry is None:
+        raise RuntimeError(
+            f"a breaker cap is in {breaker.currency}, and PV_OPERATIONS_FILE is unset: "
+            "no operation says what it moves, so every request would be refused"
+        )
 
 
 def _secure_profile_on(env: Any = None) -> bool:
@@ -582,7 +607,8 @@ def _operations_manifest(
         }
     return {
         "status": "attached",
-        "detail": f"{registry.size} declared operation(s); a bound request must "
+        "detail": f"{registry.size} declared operation(s), {len(registry.moving)} "
+        f"moving money and {len(registry.silent)} not saying; a bound request must "
         f"match one for its capability (registry {registry.digest})",
     }
 
@@ -889,6 +915,7 @@ async def lifespan(app: FastAPI):
     state["presenter_bundle"] = _presenter_bundle()
     _assert_presenters_match_trust_bundle(state["presenter_bundle"])
     state["operation_registry"] = _operation_registry()
+    _assert_caps_and_money_agree(state["operation_registry"], runtime.breaker)
     runtime.composition["operation_registry"] = _operations_manifest(
         state["operation_registry"], _secure_profile_on()
     )
@@ -1421,7 +1448,8 @@ def _decide_or_block_undeclared(
 ) -> DecisionResult:
     """ADR 0025: a bound request its capability does not declare is a sealed
     BLOCK, decided before the engine runs, so it spends no grant budget and
-    consumes no approval. The credential audience is checked again at mint."""
+    consumes no approval. So is one whose money cannot be read (ADR 0077). The
+    credential audience is checked again at mint."""
     registry: OperationRegistry | None = state.get("operation_registry")
     if (
         registry is not None
@@ -1431,6 +1459,18 @@ def _decide_or_block_undeclared(
         match = registry.check(req.capability, execution_action, dispatch_context)
         if not match.ok:
             return operation_block(req.capability, req.agent_id, match)
+        # ADR 0077: read once, here; every control uses this reading.
+        if match.moves is False:
+            evidence["bound"]["money"] = False
+        elif match.moves is not None:
+            try:
+                read = match.moves.read(
+                    execution_action["parameters"], str(match.operation_id)
+                )
+            except MoneyUnreadableError as exc:
+                unreadable = OperationMatch(False, MONEY_UNREADABLE, str(exc))
+                return operation_block(req.capability, req.agent_id, unreadable)
+            evidence["bound"]["money"] = read.sealed()
     return monitor.process(
         action,
         evidence=evidence or None,
@@ -1872,11 +1912,12 @@ def _release_claims(
     holder: str,
     charge: Charge | None,
     limit_claim: LimitClaim | None,
-    grant_spend: list[SpendCommit] | None,
+    grant_spend: list[Releasable] | None,
 ) -> None:
     """Give back what a decide claimed for an ALLOW it will not seal: the
     reservation (ADR 0041), the chain's budget charge (ADR 0042), the daily
-    limit claim (ADR 0043) and the grant spend (ADR 0046). Used for a refused
+    limit claim (ADR 0043), the grant spend (ADR 0046) and the breaker's money
+    cap (ADR 0077), the last two in one list. Used for a refused
     verdict, a record that cannot be written, and a fault before the seal
     (ADR 0047)."""
     reservations: DecideReservations | None = state.get("reservations")
@@ -1900,7 +1941,7 @@ def _seal_decision(
     holder: str,
     charge: Charge | None = None,
     limit_claim: LimitClaim | None = None,
-    grant_spend: list[SpendCommit] | None = None,
+    grant_spend: list[Releasable] | None = None,
 ) -> Any:
     """Write the decision record. A reservation (ADR 0041), a delegation
     budget charge (ADR 0042), a daily limit claim (ADR 0043) and the grant
@@ -2136,7 +2177,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     # the controls below make are kept only by a sealed ALLOW. _seal_decision
     # gives them back for any other verdict; a fault before the seal gives back
     # what was claimed so far, and the decide fails closed.
-    grant_spend: list[SpendCommit] | None = None
+    grant_spend: list[Releasable] | None = None
     reserved_key: TransactionKey | None = None
     limit_claim: LimitClaim | None = None
     budget_charge: Charge | None = None

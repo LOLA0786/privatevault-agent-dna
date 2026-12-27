@@ -200,6 +200,8 @@ class ConnectorMiddleware:
                     {agent_id, execution_action["subject_principal"]}
                 ),
             )
+        # ``bound`` is what a server read for itself; here nobody did.
+        evidence = {k: v for k, v in (request.evidence or {}).items() if k != "bound"}
         monitor, lock = self._monitor_for(agent_id)
         with lock:
             suspended = self._suspended(agent_id, request.tool)
@@ -208,7 +210,7 @@ class ConnectorMiddleware:
                 if suspended is not None
                 else monitor.process(
                     action,
-                    evidence=request.evidence,
+                    evidence=evidence or None,
                     approval=request.approval,
                     approval_context=approval_context,
                 )

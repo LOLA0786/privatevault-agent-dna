@@ -51,16 +51,18 @@ one admission and one payment.
 
 ## 5. A refused decide keeps nothing
 
-A block or a hold moves no money, and gives back the grant spend and the
-transaction reservation claimed while deciding. So does a decide that fails
+A block or a hold moves no money, and gives back the grant spend, the money cap and
+the transaction reservation claimed while deciding. So does a decide that fails
 partway, which also fails closed.
 
 - Enforced by: `tests/demos/test_live_checkout_grant_spend.py::test_refused_decides_give_back_the_grant_spend`,
   `tests/demos/test_challenger.py::test_refused_decides_do_not_spend_the_grant`,
   `tests/test_decide_reservation.py::test_release_only_drops_an_unsealed_hold`,
-  `tests/test_decide_fault_releases_claims.py::test_fault_before_the_seal_releases_the_reservation`
-- Broken once: refused decides kept their grant spend until ADR 0046. The
-  continuous challenger found it.
+  `tests/test_decide_fault_releases_claims.py::test_fault_before_the_seal_releases_the_reservation`,
+  `tests/test_money_attacks.py::test_held_payments_use_no_cap`,
+  `tests/test_money_attacks.py::test_a_later_refusal_gives_the_cap_back`
+- Broken twice: refused decides kept their grant spend until ADR 0046, which the
+  continuous challenger found, and their part of a money cap until ADR 0077.
 
 ## 6. Rules read facts from the system of record, not from the agent
 

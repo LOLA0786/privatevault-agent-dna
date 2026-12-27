@@ -31,6 +31,10 @@ exact list). ``parameters_schema`` is required: a JSON Schema the action's
 parameters must satisfy. ``{"type": "object"}`` accepts any parameters, and
 says so in the file.
 
+``moves`` (ADR 0077) says what the operation moves: ``false``, or which fields hold the
+amount, the currency and the receiver (``agent_dna/money.py``). An operation that moves
+money names every field it takes. The secure profile wants ``moves`` on each entry.
+
 A bound request matches an entry when every declared field is equal (the
 operation is ``METHOD path``, compared exactly) and its parameters validate.
 No entry for the capability, or no entry that matches, is a refusal. The
@@ -46,18 +50,20 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 from jsonschema.exceptions import SchemaError  # type: ignore[import-untyped]
 
 from agent_dna.advisory import Severity
 from agent_dna.decision import Decision, DecisionResult
+from agent_dna.money import MoneyError, MovesRule, parse_moves
 
 OPERATIONS_SPEC = "pv-operations/0.1"
 
 OPERATION_NOT_DECLARED = "OPERATION_NOT_DECLARED"
 OPERATION_MISMATCH = "OPERATION_MISMATCH"
+OPERATION_AMBIGUOUS = "OPERATION_AMBIGUOUS"
 
 _REQUIRED = ("operation_id", "capability", "transport", "destination", "operation")
 _OPTIONAL = (
@@ -68,6 +74,7 @@ _OPTIONAL = (
     "resources",
     "parameters_schema",
     "description",
+    "moves",
 )
 _OPERATION = re.compile(r"^[A-Z]+ /\S*$")
 
@@ -89,6 +96,7 @@ class OperationRule:
     resource_prefix: str | None
     resources: frozenset[str] | None
     validator: Draft202012Validator
+    moves: MovesRule | Literal[False] | None = None  # None: the file does not say
 
     def mismatch(
         self,
@@ -148,6 +156,7 @@ class OperationMatch:
     reason_code: str | None = None
     detail: str = ""
     operation_id: str | None = None
+    moves: MovesRule | Literal[False] | None = None
 
 
 TRIGGERED_BY_OPERATION = "operation_registry"
@@ -175,6 +184,17 @@ class OperationRegistry:
             self._by_capability.setdefault(rule.capability, []).append(rule)
         self.digest = digest
         self.size = len(rules)
+        self.moving = [r.operation_id for r in rules if r.moves]
+        self.silent = [r.operation_id for r in rules if r.moves is None]
+
+    def require_moves(self) -> None:
+        """The secure profile's rule: no operation leaves its money unsaid."""
+        if self.silent:
+            raise OperationRegistryError(
+                'under PV_SECURE_PROFILE each operation says what it "moves": false for '
+                "no money, or its amount, currency and receiver (ADR 0077). Missing in: "
+                + ", ".join(self.silent)
+            )
 
     def check(
         self,
@@ -190,11 +210,26 @@ class OperationRegistry:
                 f"no operation is declared for capability {capability!r}",
             )
         reasons = []
+        matches = []
         for rule in rules:
             why = rule.mismatch(execution_action, dispatch)
             if why is None:
-                return OperationMatch(True, operation_id=rule.operation_id)
-            reasons.append(f"{rule.operation_id}: {why}")
+                matches.append(rule)
+            else:
+                reasons.append(f"{rule.operation_id}: {why}")
+        if matches:
+            first = matches[0]
+            if any(rule.moves != first.moves for rule in matches):
+                return OperationMatch(
+                    False,
+                    OPERATION_AMBIGUOUS,
+                    "the operations "
+                    + ", ".join(rule.operation_id for rule in matches)
+                    + " all cover this request and differ in what it moves",
+                )
+            return OperationMatch(
+                True, operation_id=first.operation_id, moves=first.moves
+            )
         return OperationMatch(
             False,
             OPERATION_MISMATCH,
@@ -209,6 +244,17 @@ def _text(entry: Mapping[str, Any], key: str, where: str) -> str:
     if not isinstance(value, str) or not value:
         raise OperationRegistryError(f"{where}: {key} must be a non-empty string")
     return value
+
+
+def _moves(
+    entry: Mapping[str, Any], schema: Mapping[str, Any], where: str
+) -> MovesRule | Literal[False] | None:
+    if "moves" not in entry:
+        return None
+    try:
+        return parse_moves(entry["moves"], schema, where)
+    except MoneyError as exc:
+        raise OperationRegistryError(str(exc)) from exc
 
 
 def _rule(entry: Any, where: str) -> OperationRule:
@@ -268,6 +314,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
         resource_prefix=optional.get("resource_prefix"),
         resources=frozenset(resources) if resources is not None else None,
         validator=Draft202012Validator(dict(schema)),
+        moves=_moves(entry, schema, where),
     )
 
 

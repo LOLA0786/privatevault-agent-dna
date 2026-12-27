@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 from agent_dna.amount import (
     INVALID_AMOUNT,
@@ -223,7 +223,7 @@ class GrantRegistry:
                 raise ValueError(f"grant {grant_id[:14]} revoked before spend")
             if self.spend_ledger is not None:
                 g.spent = self.spend_ledger.commit_spend(grant_id, delta, g.budget)
-                _note_spend(self, grant_id, delta)
+                note_commit(SpendCommit(self, grant_id, delta))
                 return
             current = coerce_amount(g.spent)
             if g.budget is not None:
@@ -234,7 +234,7 @@ class GrantRegistry:
                         f"({current + delta} > {budget})"
                     )
             g.spent = current + delta
-            _note_spend(self, grant_id, delta)
+            note_commit(SpendCommit(self, grant_id, delta))
 
     def release_spend(self, grant_id: str, amount: object) -> None:
         """Give back spend that record_spend() committed for a decide that
@@ -268,25 +268,32 @@ class SpendCommit:
     grant_id: str
     amount: Decimal
 
+    def release(self) -> None:
+        self.registry.release_spend(self.grant_id, self.amount)
+
+
+class Releasable(Protocol):
+    def release(self) -> None: ...
+
 
 # Commits made while a collect_spend() block is open, in this context only:
 # the API server opens one around the engine, so a decide that a later control
 # refuses (ADR 0041, 0042, 0043, 0045) can give its grant spend back.
-_SPEND_COMMITS: ContextVar[list[SpendCommit] | None] = ContextVar(
+_SPEND_COMMITS: ContextVar[list[Releasable] | None] = ContextVar(
     "pv_spend_commits", default=None
 )
 
 
-def _note_spend(registry: GrantRegistry, grant_id: str, amount: Decimal) -> None:
+def note_commit(commit: Releasable) -> None:
     commits = _SPEND_COMMITS.get()
     if commits is not None:
-        commits.append(SpendCommit(registry, grant_id, amount))
+        commits.append(commit)
 
 
 @contextmanager
-def collect_spend() -> Iterator[list[SpendCommit]]:
-    """Collect the grant spend committed inside the block."""
-    commits: list[SpendCommit] = []
+def collect_spend() -> Iterator[list[Releasable]]:
+    """Collect the grant spend and the money caps used inside the block."""
+    commits: list[Releasable] = []
     token = _SPEND_COMMITS.set(commits)
     try:
         yield commits
@@ -294,7 +301,7 @@ def collect_spend() -> Iterator[list[SpendCommit]]:
         _SPEND_COMMITS.reset(token)
 
 
-def release_spend(commits: Iterable[SpendCommit] | None) -> None:
-    """Give back each commit to the registry that made it."""
+def release_spend(commits: Iterable[Releasable] | None) -> None:
+    """Give back each commit to where it was made."""
     for commit in commits or ():
-        commit.registry.release_spend(commit.grant_id, commit.amount)
+        commit.release()
