@@ -76,17 +76,21 @@ class Authorizer:
         return capability in self.GRANTED
 
 
-HONEST_EVIDENCE = {
-    "user_request": {"canonical_target": "INV-1001"},
-    "planner": {"canonical_target": "INV-1001"},
-    "approvals": {"required": False},
-    "enterprise_state": {
-        "invoice_amount": 5000.0,
-        "invoice_open": True,
-        "target_verified": True,
-        "duplicate": False,
-    },
-}
+def honest_evidence(invoice, amount):
+    return {
+        "user_request": {"canonical_target": invoice},
+        "planner": {"canonical_target": invoice},
+        "approvals": {"required": False},
+        "enterprise_state": {
+            "invoice_amount": amount,
+            "invoice_open": True,
+            "target_verified": True,
+            "duplicate": False,
+        },
+    }
+
+
+HONEST_EVIDENCE = honest_evidence("INV-1001", 5000.0)
 
 
 def main():
@@ -289,17 +293,20 @@ def main():
     print("treasury-agent-07: 17 payments of $60 — each individually")
     print("in-profile, per-action economics (L5) sees nothing wrong.")
     print()
+    # Drift would hold an agent it has not seen, and a held payment uses no cap.
+    engine.scorer = None
     drained = 0.0
     for i in range(17):
+        invoice = f"INV-2{i:03d}"
         a = intent_to_action(
             actor_id="treasury-agent-07",
             verb="pay_invoice",
-            target={"type": "payment", "id": f"INV-2{i:03d}"},
+            target={"type": "payment", "id": invoice},
             parameters={"amount": 60.0},
             timestamp=time.time(),
         )
         a.amount = 60.0
-        breaker_monitor.process(a, evidence=HONEST_EVIDENCE)
+        breaker_monitor.process(a, evidence=honest_evidence(invoice, 60.0))
         drained += 60.0
         if breaker.is_tripped("treasury-agent-07"):
             print(
@@ -314,7 +321,7 @@ def main():
         parameters={"amount": 60.0},
         timestamp=time.time(),
     )
-    result = breaker_monitor.process(a, evidence=HONEST_EVIDENCE)
+    result = breaker_monitor.process(a, evidence=honest_evidence("INV-2999", 60.0))
     rec = recorder.graph.find_by_agent("treasury-agent-07")[-1]
     env = recorder.envelopes[rec.record_hash]
     signed = verify_envelope(env, rec.record_hash)
@@ -374,7 +381,7 @@ def main():
         print(f"{short:<50} {verdict:<17} {trigger:<12} {'Y' if signed else 'N'}")
     print()
     print(
-        "CTO   : every level is a tested code path, 4994+ automated tests, CI-guarded."
+        "CTO   : every level is a tested code path, 5096+ automated tests, CI-guarded."
     )
     print("CAIO  : drift (L6) is the only probabilistic level — it can escalate, never")
     print("        override a deterministic BLOCK above it.")

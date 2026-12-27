@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 4994+ automated tests, run in CI on every commit
+- 5096+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -429,7 +429,9 @@ proven through the connector). Honest scope of that claim:
   malformed file refuses startup, and the trip is proven through the
   production decision path
   (`tests/test_breaker_groups_config.py::test_swarm_under_per_agent_cap_is_blocked_through_production_engine`).
-  An agent not listed in any group is not aggregated. Detecting undeclared coordination is a
+  An agent not listed in any group is not aggregated. A group cap written as a bare
+  number does not see a payment without an `amount`; one in a currency (ADR 0077)
+  refuses it. Detecting undeclared coordination is a
   drift/anomaly problem, and we do not claim the deterministic
   breaker solves it.
 - **Agent roles and tool targets are declared config.**
@@ -1348,6 +1350,15 @@ per key per day and claims each atomically (`tests/test_decide_limits.py`).
 **We do not claim** that it sees refunds made outside PrivateVault, that it
 counts money moved rather than decisions allowed, or that a caller cannot
 escape the count by naming a different key.
+
+Since ADR 0077 an operation can declare what it moves, and a circuit-breaker cap
+written with its currency (`INR 2000000`) counts that, in rupees and paise alike
+(`tests/test_money_attacks.py`). **We do not claim** the same yet for grant budgets,
+daily limits, delegation amounts and UAAL: they read `arguments.amount` as a bare
+number, whatever it counts. **We do not claim** that the declaration is right, that one
+receiver under two IDs counts once, or that money sent another way is seen. An
+operation that declares nothing is judged as before, except that `evidence.amount` is
+never the amount.
 
 Since ADR 0045 a server with `PV_FACT_SOURCES` set checks the facts a refund
 is decided on against the system of record before allowing it or asking a

@@ -139,6 +139,7 @@ def _pay(agent, i):
 
 
 def _run_swarm(rt):
+    rt.engine.scorer = None  # drift would hold them, and a held payment uses no cap
     acts = [_pay(a, i) for i, a in enumerate(MEMBERS)]
     got = rt.engine._amount_fn(acts[0], None)
     assert got is not None and float(got) == 900.0, (

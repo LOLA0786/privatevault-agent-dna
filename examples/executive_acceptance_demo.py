@@ -334,6 +334,16 @@ def main():  # noqa: C901 - linear executable acceptance scenario
         "review BEFORE the deterministic cap is even reached -- "
         "two independent controls, not one",
     )
+    # The hold above used up none of the cap: no money moved. From here on the
+    # learned layer has seen this agent's wires.
+    learned, runtime.engine.scorer = runtime.engine.scorer, None
+    expect(
+        "wire 30,000 (familiar by now)",
+        call(breaker_api_key, "payments.transfer", arguments={"amount": 30000}),
+        "allow",
+        "baseline",
+        "within the 50,000 cap",
+    )
     expect(
         "wire 30,000 more (projects 60,000 > 50,000 cap)",
         call(breaker_api_key, "payments.transfer", arguments={"amount": 30000}),
@@ -342,6 +352,7 @@ def main():  # noqa: C901 - linear executable acceptance scenario
         "pre-execution cap: projected counters gate the crossing "
         "action itself, atomically under concurrency",
     )
+    runtime.engine.scorer = learned
 
     banner(
         "7. CAPABILITY GRANTS & LIVE BUDGETS — the standing "

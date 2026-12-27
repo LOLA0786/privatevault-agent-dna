@@ -616,6 +616,10 @@ class DelegationGate:
         bound = (evidence or {}).get("bound")
         if bound is not None and not isinstance(bound, Mapping):
             return self._refuse("delegation_invalid: sealed dispatch is malformed")
+        if bound is not None:
+            # The server's reading of the arguments (ADR 0077). The holder signed the
+            # arguments themselves, and where they go.
+            bound = {k: v for k, v in bound.items() if k != "money"}
         try:
             problem = self._presentation_problem(
                 supplied["presentation"],

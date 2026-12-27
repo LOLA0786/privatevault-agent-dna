@@ -17,6 +17,7 @@ from agent_dna.multi_agent_security import (
     sign_presentation,
 )
 from agent_dna.multi_agent_security.gate import sealed_delegation, sealed_dispatch
+from agent_dna.operation_registry import parse_operation_registry
 from tests.decide_binding import decide_json, dispatch_context_for
 from tests.test_authority_freshness import _at, _mint, _reason, freeze_mint_clock
 from tests.test_authorize_mint_claim import (  # noqa: F401 - fixture
@@ -48,7 +49,7 @@ def _engine(env):
     return getattr(engine, "engine", engine)
 
 
-def _delegated_allow(env, *, ttl):
+def _delegated_allow(env, *, ttl, arguments=ARGS):
     """A sealed ALLOW for AGENT under a chain that lives ``ttl`` seconds."""
     _engine(env).delegation = DelegationGate(_policy())
     root = issue_link(
@@ -70,7 +71,7 @@ def _delegated_allow(env, *, ttl):
     body = decide_json(
         AGENT,
         CAP,
-        arguments=dict(ARGS),
+        arguments=dict(arguments),
         resource="crm:contact",
         org=ORG,
         dispatch_context=dispatch_context_for(
@@ -89,7 +90,7 @@ def _delegated_allow(env, *, ttl):
                 KEYS[AGENT]["signing_key"],
                 audience="pv-test",
                 chain_hash=link_hash(leaf),
-                action_id=delegated_action_id(AGENT, CAP, dict(ARGS), bound),
+                action_id=delegated_action_id(AGENT, CAP, dict(arguments), bound),
             ),
         }
     }
@@ -98,6 +99,33 @@ def _delegated_allow(env, *, ttl):
     )
     assert response.status_code == 200, response.text
     return response.json()["record"], leaf
+
+
+def test_the_proof_holds_beside_what_the_server_read(mint_env):  # noqa: F811
+    """ADR 0077 adds the money to ``evidence.bound``, over which the holder signed
+    before the server read anything."""
+    schema = {
+        "type": "object",
+        "properties": {"paise": {"type": "integer"}},
+        "additionalProperties": False,
+    }
+    operation = {
+        "operation_id": "pay",
+        "capability": CAP,
+        "transport": "https",
+        "destination": "crm.store.example",
+        "operation": "GET /v1/contacts",
+        "parameters_schema": schema,
+    }
+    paise = {"amount": "paise", "unit": "minor", "currencies": ["INR"]}
+    for moves in (paise, False):
+        mint_env["server"].state["operation_registry"] = parse_operation_registry(
+            {
+                "spec": "pv-operations/0.1",
+                "operations": [{**operation, "moves": moves}],
+            }
+        )
+        _delegated_allow(mint_env, ttl=600, arguments={"paise": 500})
 
 
 def test_mint_after_the_delegation_expired_is_refused(mint_env, monkeypatch):  # noqa: F811

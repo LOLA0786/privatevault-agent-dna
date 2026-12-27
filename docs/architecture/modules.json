@@ -431,6 +431,11 @@
   ],
   [
    "agent_dna.api.server",
+   "agent_dna.money",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
    "agent_dna.multi_agent_security.budget_ledger",
    "top"
   ],
@@ -751,6 +756,16 @@
   ],
   [
    "agent_dna.circuit_breaker",
+   "agent_dna.grants",
+   "top"
+  ],
+  [
+   "agent_dna.circuit_breaker",
+   "agent_dna.money",
+   "top"
+  ],
+  [
+   "agent_dna.circuit_breaker",
    "agent_dna.pg_compat",
    "top"
   ],
@@ -983,6 +998,11 @@
    "agent_dna.composition",
    "agent_dna.key_custody",
    "lazy"
+  ],
+  [
+   "agent_dna.composition",
+   "agent_dna.money",
+   "top"
   ],
   [
    "agent_dna.composition",
@@ -2365,6 +2385,11 @@
    "top"
   ],
   [
+   "agent_dna.money",
+   "agent_dna.amount",
+   "top"
+  ],
+  [
    "agent_dna.multi_agent",
    "agent_dna.multi_agent.authority",
    "top"
@@ -2737,6 +2762,11 @@
   [
    "agent_dna.operation_registry",
    "agent_dna.decision",
+   "top"
+  ],
+  [
+   "agent_dna.operation_registry",
+   "agent_dna.money",
    "top"
   ],
   [
@@ -5138,7 +5168,7 @@
   "agent_dna.adapters_policy.skill_adapter": 1,
   "agent_dna.advisory": 21,
   "agent_dna.allowlist": 1,
-  "agent_dna.amount": 8,
+  "agent_dna.amount": 9,
   "agent_dna.api.enterprise": 1,
   "agent_dna.api.server": 7,
   "agent_dna.apikeys": 12,
@@ -5232,7 +5262,7 @@
   "agent_dna.governance.pack": 2,
   "agent_dna.grant_revocation": 3,
   "agent_dna.grant_spend": 4,
-  "agent_dna.grants": 10,
+  "agent_dna.grants": 11,
   "agent_dna.identity": 8,
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
@@ -5257,6 +5287,7 @@
   "agent_dna.merkle": 7,
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 6,
+  "agent_dna.money": 4,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -5393,7 +5424,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
   "agent_dna.api.enterprise": 4,
-  "agent_dna.api.server": 53,
+  "agent_dna.api.server": 54,
   "agent_dna.apikeys": 1,
   "agent_dna.approval_bridge": 5,
   "agent_dna.approval_fallback": 1,
@@ -5413,10 +5444,10 @@
   "agent_dna.checkpoint": 6,
   "agent_dna.checkpoint_exchange": 2,
   "agent_dna.checkpointer": 3,
-  "agent_dna.circuit_breaker": 4,
+  "agent_dna.circuit_breaker": 6,
   "agent_dna.cli": 20,
   "agent_dna.closure_v01": 4,
-  "agent_dna.composition": 39,
+  "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
   "agent_dna.connector": 2,
   "agent_dna.connector.adapters": 2,
@@ -5496,6 +5527,7 @@
   "agent_dna.mcp_control.report": 4,
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 2,
+  "agent_dna.money": 1,
   "agent_dna.multi_agent": 15,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 1,
@@ -5520,7 +5552,7 @@
   "agent_dna.multi_org_policy": 1,
   "agent_dna.multi_org_revocation": 1,
   "agent_dna.observability.metrics": 1,
-  "agent_dna.operation_registry": 2,
+  "agent_dna.operation_registry": 3,
   "agent_dna.outcome_reconciler": 2,
   "agent_dna.permit_evidence": 1,
   "agent_dna.pg_shared_state": 1,
@@ -6272,6 +6304,10 @@
   "agent_dna.messages": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/messages.py"
+  },
+  "agent_dna.money": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/money.py"
   },
   "agent_dna.multi_agent": {
    "group": "agent_dna/multi_agent",

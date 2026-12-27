@@ -268,7 +268,13 @@ PAY = {
     "destination": "payments.partner.example",
     "operation": "POST /api/v1/transfers",
     "resource_prefix": "vendor:",
-    "parameters_schema": {"type": "object", "required": ["amount"]},
+    "parameters_schema": {
+        "type": "object",
+        "properties": {"amount": {"type": "integer"}},
+        "required": ["amount"],
+        "additionalProperties": False,
+    },
+    "moves": {"amount": "amount", "unit": "major", "currencies": ["INR"]},
 }
 
 

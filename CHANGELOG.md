@@ -5,6 +5,33 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Money has one meaning (ADR 0077, step 1)
+
+- **An operation says what it moves.** `moves` in `PV_OPERATIONS_FILE` names the fields of
+  the amount, the currency and the receiver, and whether the amount counts paise or
+  rupees; `false` is no money. What cannot be read that way is refused
+  (`MONEY_UNREADABLE`). `tests/test_money.py`.
+- **Under `PV_SECURE_PROFILE` every operation has to say it**, or the server does not
+  start; the message names those that do not.
+  `tests/test_money.py::test_the_secure_profile_wants_every_operation_to_say`.
+- A breaker cap takes its currency: `PV_BREAKER_MAX_AMOUNT="INR 2000000"`, and the same in
+  `PV_BREAKER_GROUPS_FILE`. It counts rupees and paise alike, lets a read through and
+  refuses a request whose operation does not say. A bare number works as before where no
+  operation moves money; next to one that does, it stops start-up.
+  `tests/test_money_attacks.py`.
+- **Security:** a capped breaker took a missing amount from `evidence.amount`, which is the
+  caller's word: Rs 9 crore under another name counted as Re 1. It is no longer read.
+  `tests/test_money_attacks.py::test_a_stated_amount_counts_for_no_operation`.
+- Only allowed payments use up a cap. Held and refused ones did too, so a few payments
+  waiting for a person suspended the agent.
+  `tests/test_money_attacks.py::test_held_payments_use_no_cap`,
+  `::test_a_later_refusal_gives_the_cap_back`.
+- Customer rules can read `evidence.bound.money` (`minor_units`, `currency`, `to`).
+- The connector drops `evidence.bound` from a request: only a server fills it in.
+  `tests/connector/test_middleware.py::test_a_caller_cannot_say_what_a_server_reads`.
+
+### Claude Code
+
 - `pv up` started again right after it stopped said for up to a minute that its port was
   in use: closed connections of the first run were taken for a server. A port that
   another program holds is still refused.

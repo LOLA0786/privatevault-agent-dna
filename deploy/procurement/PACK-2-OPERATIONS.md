@@ -48,7 +48,7 @@ PY
 | `PV_BASELINE_CAPABILITIES=crm.read` | Synthetic trial only. Review each baseline separately before deployment. |
 | `PV_OPERATOR_KEY`, `PV_AUDITOR_KEY` | Client secrets in the initial environment file. Distribute privately and remove plaintext client keys from the normal server environment. |
 
-Declare method, transport, destination, resource constraints and parameter schema in `operations.json` before enabling any minting. A mintable request needs both execution action and dispatch context under DRP 0.2. Give each sidecar its own certificate and seed. Give the receiver the CA certificate and take the CA private key offline. Refer to [operation matching](../../agent_dna/operation_registry.py) and [migration notes](../../docs/SECURITY-MIGRATION-v0.5.md).
+Declare method, transport, destination, resource constraints and parameter schema in `operations.json` before enabling any minting. Say in each entry what the operation moves (`moves`, [ADR 0077](../../docs/adr/0077-money-has-one-meaning.md)); without it the secure profile does not start. A mintable request needs both execution action and dispatch context under DRP 0.2. Give each sidecar its own certificate and seed. Give the receiver the CA certificate and take the CA private key offline. Refer to [operation matching](../../agent_dna/operation_registry.py) and [migration notes](../../docs/SECURITY-MIGRATION-v0.5.md).
 
 ## Helm after the trial
 

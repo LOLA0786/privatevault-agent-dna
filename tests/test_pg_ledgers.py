@@ -26,6 +26,7 @@ import pytest
 
 from agent_dna.circuit_breaker import BreakerConfig, CircuitBreaker
 from agent_dna.lineage import LineageContext, LineageLedger
+from agent_dna.money import Money
 from agent_dna.pg_compat import PgCompatConnection, to_pg
 from tests.pg_support import requires_pg
 from tests.test_lineage_evidence import _verify, exported  # noqa: F401
@@ -135,6 +136,34 @@ def test_breaker_on_postgres_matches_sqlite(pools, tmp_path):
     )
     assert _scenario(pg, pg_clock) == _scenario(lite, lite_clock)
     assert pg.verify_log()
+
+
+def test_a_cap_in_a_currency_on_postgres(pools):
+    """ADR 0077: the same counting, and a table from before it has a new column."""
+    old = PgCompatConnection(pools[0], "breaker")
+    old.execute(
+        "CREATE TABLE breaker_events (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "agent_id TEXT NOT NULL, ts REAL NOT NULL, decision TEXT NOT NULL, amount TEXT)"
+    )
+    old.execute(
+        "INSERT INTO breaker_events (agent_id, ts, decision, amount) "
+        "VALUES ('a1', ?, 'allow', 'decimal:60.50')",
+        (time.time(),),
+    )
+    old.commit()
+    config = BreakerConfig(window_seconds=3600, max_cumulative_amount="INR 100")
+    a, b = (CircuitBreaker(PgCompatConnection(p, "breaker"), config) for p in pools)
+    reason, held = a.reserve("a1", None, Money(3950, "INR"))
+    assert reason is None
+    a.finalize(held, "require_approval")
+    reason, refused_later = b.reserve("a1", None, Money(3950, "INR"))
+    assert reason is None
+    b.finalize(refused_later, "allow")
+    b.give_back(refused_later)
+    reason, paid = a.reserve("a1", None, Money(3950, "INR"))
+    assert reason is None
+    a.finalize(paid, "allow")
+    assert "INR 100.01" in b.reserve("a1", None, Money(1, "INR"))[0]
 
 
 def test_volume_cap_holds_across_instances_under_concurrency(pools):

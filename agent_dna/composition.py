@@ -60,6 +60,7 @@ from .economics import CostAnomalyChecker
 from .grant_revocation import GrantRevocationLedger
 from .grant_spend import GrantSpendLedger
 from .grants import GrantRegistry
+from .money import Money, parse_money
 from .multi_agent_security.gate import DelegationGate
 from .multi_agent_security.nonce_ledger import PostgresNonceLedger, SqliteNonceLedger
 from .open_authorizer import OpenAuthorizer
@@ -89,6 +90,12 @@ def _env_flag(name: str, default: str = "0") -> bool:
 def _env_float(name: str) -> float | None:
     v = os.getenv(name)
     return float(v) if v not in (None, "") else None
+
+
+def _env_cap(name: str) -> float | Money | None:
+    """``2000000``, or with its currency (ADR 0077): ``INR 2000000``."""
+    v = (os.getenv(name) or "").strip()
+    return parse_money(v) if v[:1].isalpha() else _env_float(name)
 
 
 def _env_int(name: str) -> int | None:
@@ -133,7 +140,7 @@ class RuntimeConfig:
     breaker_db: str | None = None  # default: <db_path>.breaker.db
     breaker_max_decisions: int | None = None
     breaker_window_seconds: float = 60.0
-    breaker_max_amount: float | None = None
+    breaker_max_amount: float | Money | None = None
     breaker_max_refusals: int | None = None
     breaker_groups_file: str | None = None  # JSON {groups, group_volume_caps}
     trusted_public_keys: frozenset[str] = field(default_factory=frozenset)
@@ -180,7 +187,7 @@ class RuntimeConfig:
             breaker_db=os.getenv("PV_BREAKER_DB"),
             breaker_max_decisions=_env_int("PV_BREAKER_MAX_DECISIONS"),
             breaker_window_seconds=_env_float("PV_BREAKER_WINDOW_SECONDS") or 60.0,
-            breaker_max_amount=_env_float("PV_BREAKER_MAX_AMOUNT"),
+            breaker_max_amount=_env_cap("PV_BREAKER_MAX_AMOUNT"),
             breaker_max_refusals=_env_int("PV_BREAKER_MAX_REFUSALS"),
             breaker_groups_file=os.getenv("PV_BREAKER_GROUPS_FILE"),
             trusted_public_keys=parse_trusted_keys(os.getenv(TRUSTED_KEYS_ENV)),
@@ -629,7 +636,22 @@ def _read_strict_json(path: str) -> object:
         raise ValueError(f"{path}: invalid JSON: {exc}") from exc
 
 
-def _check_breaker_group(path: str, gid: object, members: object, cap: object) -> None:
+def _group_cap(path: str, gid: str, cap: object) -> float | Money:
+    if isinstance(cap, str):
+        return parse_money(cap)
+    if (
+        isinstance(cap, bool)
+        or not isinstance(cap, (int, float))
+        or not math.isfinite(cap)
+        or cap <= 0
+    ):
+        raise ValueError(
+            f"{path}: cap for {gid!r} must be a number > 0 or 'INR 500000'"
+        )
+    return float(cap)
+
+
+def _check_breaker_group(path: str, gid: object, members: object) -> None:
     if not isinstance(gid, str) or not gid.strip():
         raise ValueError(f"{path}: group id must be a non-empty string")
     members_ok = (
@@ -642,19 +664,11 @@ def _check_breaker_group(path: str, gid: object, members: object, cap: object) -
         raise ValueError(
             f"{path}: group {gid!r} needs a non-empty list of unique agent ids"
         )
-    cap_ok = (
-        not isinstance(cap, bool)
-        and isinstance(cap, (int, float))
-        and math.isfinite(cap)
-        and cap > 0
-    )
-    if not cap_ok:
-        raise ValueError(f"{path}: cap for {gid!r} must be a finite number > 0")
 
 
 def _load_breaker_groups(
     path: str,
-) -> tuple[dict[str, list[str]], dict[str, float]]:
+) -> tuple[dict[str, list[str]], dict[str, float | Money]]:
     """Load declared swarm groups for the circuit breaker (ADR-0018 PR-A).
 
     File: {"groups": {gid: [agent_id, ...]}, "group_volume_caps": {gid: cap}}.
@@ -674,16 +688,20 @@ def _load_breaker_groups(
             f"{path}: every group needs exactly one cap and every cap a group"
         )
     for gid, members in groups.items():
-        _check_breaker_group(path, gid, members, caps[gid])
+        _check_breaker_group(path, gid, members)
     return (
         {gid: list(m) for gid, m in groups.items()},
-        {gid: float(caps[gid]) for gid in groups},
+        {gid: _group_cap(path, gid, caps[gid]) for gid in groups},
     )
+
+
+def _shown_cap(cap: float | Money | None) -> float | str | None:
+    return str(cap) if isinstance(cap, Money) else cap
 
 
 def _breaker_groups_from(
     path: str | None,
-) -> tuple[dict[str, list[str]] | None, dict[str, float] | None]:
+) -> tuple[dict[str, list[str]] | None, dict[str, float | Money] | None]:
     if not path:
         return None, None
     return _load_breaker_groups(path)
@@ -923,9 +941,11 @@ def build_production_runtime(
     )
     thresholds = {
         "max_decisions": cfg.breaker_max_decisions,
-        "max_cumulative_amount": cfg.breaker_max_amount,
+        "max_cumulative_amount": _shown_cap(cfg.breaker_max_amount),
         "max_consecutive_refusals": cfg.breaker_max_refusals,
-        "group_volume_caps": group_caps,
+        "group_volume_caps": None
+        if group_caps is None
+        else {gid: _shown_cap(cap) for gid, cap in group_caps.items()},
     }
     active = {k: v for k, v in thresholds.items() if v is not None}
     comp["circuit_breaker"] = {

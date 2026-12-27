@@ -35,6 +35,7 @@ LAYERS: list[tuple[str, str, tuple[str, ...]]] = [
             "agent_dna.trace",
             "agent_dna.advisory",
             "agent_dna.amount",
+            "agent_dna.money",
             "agent_dna.identity",
             "agent_dna.authority_v01",
             "agent_dna.action_v01",

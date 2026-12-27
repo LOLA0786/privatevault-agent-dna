@@ -11,12 +11,18 @@ Two-phase control, distinct from per-action economics (L4):
 
 Trip conditions:
   rate            > max_decisions within window_seconds   (runaway loop)
-  volume          cumulative amount within window > cap   (salami drain)
+  volume          amount allowed within window > cap      (salami drain)
   refusal_thrash  K consecutive non-ALLOW verdicts        (probing agent)
 
 Reset is explicit, capability-gated (breaker.reset), and itself a
 hash-chained record. There is no silent auto-reset; an optional
 cooldown may be configured but defaults to manual-only.
+
+A volume cap is written with its currency, "INR 2000000" (ADR 0077). It then counts
+what the operation declares it moves, blocks a request whose operation does not
+say, and lets one through that moves nothing. A bare number counts ``arguments.amount``
+as it stands, for servers whose operations declare no money. Only allowed amounts
+count: a held or refused payment moved nothing.
 """
 
 from __future__ import annotations
@@ -26,15 +32,25 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .amount import INVALID_AMOUNT_REASON, InvalidAmountError, coerce_amount
 from .decision import Decision, DecisionResult, Severity, fault_reason
 from .grant_spend import GrantBudgetExceededError
+from .grants import note_commit
+from .money import (
+    MONEY_CURRENCY,
+    MONEY_UNDECLARED,
+    Money,
+    MoneyError,
+    MoneyNotCountedError,
+    parse_money,
+    sealed_money,
+)
 from .pg_compat import PgCompatConnection
 
 RESET_CAPABILITY = "breaker.reset"
@@ -55,11 +71,28 @@ def _deserialize_amount(raw: object) -> Decimal:
     return coerce_amount(raw)
 
 
+def as_cap(value: object) -> Money | Decimal:
+    """A cap as configured: ``"INR 2000000"``, or a bare number."""
+    if isinstance(value, Money):
+        return value
+    if isinstance(value, str) and value[:1].isalpha():
+        return parse_money(value)
+    return coerce_amount(value)
+
+
+def _currency(cap: Money | Decimal) -> str | None:
+    return cap.currency if isinstance(cap, Money) else None
+
+
+def _in_major(cap: Money | Decimal) -> Decimal:
+    return cap.major if isinstance(cap, Money) else cap
+
+
 @dataclass(frozen=True)
 class BreakerConfig:
     max_decisions: int | None = 100  # rate trip; None disables
     window_seconds: float = 10.0
-    max_cumulative_amount: float | None = None  # volume trip; None disables
+    max_cumulative_amount: float | str | Money | None = None  # None disables
     max_consecutive_refusals: int | None = 5  # thrash trip; None disables
     cooldown_seconds: float | None = None  # None = manual reset only
     #
@@ -69,7 +102,7 @@ class BreakerConfig:
     # problem and claiming otherwise would be dishonest.
     #
     groups: dict[str, list[str]] | None = None
-    group_volume_caps: dict[str, float] | None = None
+    group_volume_caps: Mapping[str, float | str | Money] | None = None
 
 
 # Portable upsert (SQLite >= 3.24 and PostgreSQL), not INSERT OR REPLACE.
@@ -95,15 +128,17 @@ class CircuitBreaker:
     ) -> None:
         config = config if config is not None else BreakerConfig()
         self.config = config
-        self._max_cumulative_amount = (
-            None
-            if config.max_cumulative_amount is None
-            else coerce_amount(config.max_cumulative_amount)
-        )
-        self._group_volume_caps = {
-            group_id: coerce_amount(cap)
-            for group_id, cap in (config.group_volume_caps or {}).items()
-        }
+        own = config.max_cumulative_amount
+        cap = None if own is None else as_cap(own)
+        groups = {g: as_cap(c) for g, c in (config.group_volume_caps or {}).items()}
+        currencies = {_currency(c) for c in (cap, *groups.values()) if c is not None}
+        if len(currencies) > 1:
+            raise MoneyError("write every cap in one currency, or none in any")
+        # None: no cap, or caps that are bare numbers.
+        self.currency = next(iter(currencies), None)
+        self.capped = cap is not None or bool(groups)
+        self._max_cumulative_amount = None if cap is None else _in_major(cap)
+        self._group_volume_caps = {g: _in_major(c) for g, c in groups.items()}
         self._clock = clock
         self._pg = path if isinstance(path, PgCompatConnection) else None
         self._path = "" if self._pg is not None else str(path)
@@ -119,7 +154,8 @@ class CircuitBreaker:
                 agent_id TEXT NOT NULL,
                 ts REAL NOT NULL,
                 decision TEXT NOT NULL,
-                amount TEXT
+                amount TEXT,
+                currency TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_events_agent_ts
                 ON breaker_events (agent_id, ts);
@@ -141,7 +177,76 @@ class CircuitBreaker:
             );
             """
         )
+        self._add_currency_column()
         self._conn.commit()
+
+    def _add_currency_column(self) -> None:
+        """For a table from before ADR 0077. Its amounts are in the major unit, as
+        today's are, so that release and this one can read each other's rows."""
+        add = "ALTER TABLE breaker_events ADD COLUMN currency TEXT"
+        if self._pg is not None:  # IF NOT EXISTS there
+            self._conn.execute(add)
+            return
+        columns = self._conn.execute("PRAGMA table_info(breaker_events)")
+        if "currency" not in {row[1] for row in columns}:
+            try:
+                self._conn.execute(add)
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc):  # another worker was first
+                    raise
+
+    def _capped(self, agent_id: str) -> bool:
+        return self._max_cumulative_amount is not None or any(
+            agent_id in members and group in self._group_volume_caps
+            for group, members in (self.config.groups or {}).items()
+        )
+
+    def _counted(
+        self,
+        agent_id: str,
+        amount: object | None,
+        money: Money | Literal[False] | None,
+    ) -> tuple[Decimal | None, str | None]:
+        """What this request adds to the caps, and its currency. Raises when a cap
+        applies and the request cannot be counted against it."""
+        if money is False:
+            return None, None
+        if self.currency is None:
+            if amount is None and self._max_cumulative_amount is not None:
+                raise InvalidAmountError("amount required for amount-capped breaker")
+            return None if amount is None else coerce_amount(amount), None
+        if money is not None and money.currency == self.currency:
+            return money.major, money.currency
+        if not self._capped(agent_id):
+            return None, None
+        if money is None:
+            raise MoneyNotCountedError(
+                MONEY_UNDECLARED,
+                f"the cap is in {self.currency}, and no declared operation says what "
+                "this request moves",
+            )
+        raise MoneyNotCountedError(
+            MONEY_CURRENCY,
+            f"the cap is in {self.currency}, and this request moves {money.currency}",
+        )
+
+    def _allowed_total(self, agents: Sequence[str], since: float) -> Decimal:
+        """What these agents were allowed since then, with what is being decided."""
+        marks = ",".join("?" * len(agents))
+        sql = (
+            f"SELECT amount FROM breaker_events WHERE agent_id IN ({marks}) "
+            "AND ts >= ? AND amount IS NOT NULL AND decision IN ('reserved', ?)"
+        )
+        params: list[object] = [*agents, since, Decision.ALLOW.value]
+        if self.currency is not None:
+            # A row without one is from before the cap named its currency.
+            sql += " AND (currency = ? OR currency IS NULL)"
+            params.append(self.currency)
+        rows = self._conn.execute(sql, params).fetchall()
+        return sum((_deserialize_amount(row[0]) for row in rows), Decimal("0"))
+
+    def _shown(self, value: Decimal) -> str:
+        return f"{self.currency + ' ' if self.currency else ''}{value:.2f}"
 
     # ------------------------------------------------------------------
     # phase 1: pre-gate
@@ -173,18 +278,16 @@ class CircuitBreaker:
         agent_id: str,
         decision: str,
         amount: object | None = None,
+        money: Money | Literal[False] | None = None,
     ) -> str | None:
         """Record one verdict; trip if any threshold is crossed.
         Returns the trip reason if this observation tripped the breaker."""
-        if amount is None and self._max_cumulative_amount is not None:
-            raise InvalidAmountError("amount required for amount-capped breaker")
-        coerced = None if amount is None else coerce_amount(amount)
-        stored = _serialize_amount(coerced)
+        counted, currency = self._counted(agent_id, amount, money)
         now = self._clock()
         self._conn.execute(
-            "INSERT INTO breaker_events (agent_id, ts, decision, amount) "
-            "VALUES (?, ?, ?, ?)",
-            (agent_id, now, decision, stored),
+            "INSERT INTO breaker_events (agent_id, ts, decision, amount, currency) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (agent_id, now, decision, _serialize_amount(counted), currency),
         )
         self._conn.commit()
         reason = self._evaluate(agent_id, now)
@@ -209,17 +312,12 @@ class CircuitBreaker:
                 )
 
         if self._max_cumulative_amount is not None:
-            rows = self._conn.execute(
-                "SELECT amount FROM breaker_events "
-                "WHERE agent_id = ? AND ts >= ? AND amount IS NOT NULL",
-                (agent_id, since),
-            ).fetchall()
-            total = sum((_deserialize_amount(row[0]) for row in rows), Decimal("0"))
+            total = self._allowed_total([agent_id], since)
             if total > self._max_cumulative_amount:
                 return (
-                    f"volume_trip: cumulative {total:.2f} in "
+                    f"volume_trip: cumulative {self._shown(total)} in "
                     f"{cfg.window_seconds}s window "
-                    f"(cap {self._max_cumulative_amount:.2f})"
+                    f"(cap {self._shown(self._max_cumulative_amount)})"
                 )
 
         if cfg.max_consecutive_refusals is not None:
@@ -260,22 +358,15 @@ class CircuitBreaker:
             cap = self._group_volume_caps.get(gid)
             if cap is None:
                 continue
-            marks = ",".join("?" * len(members))
-            rows = self._conn.execute(
-                f"SELECT amount FROM breaker_events "
-                f"WHERE agent_id IN ({marks}) AND ts >= ? "
-                f"AND amount IS NOT NULL",
-                (*members, since),
-            ).fetchall()
-            total = sum((_deserialize_amount(row[0]) for row in rows), Decimal("0"))
+            total = self._allowed_total(members, since)
             if total > cap:
                 return (
                     gid,
                     members,
                     (
-                        f"group_trip:{gid}: cumulative {total:.2f} across "
+                        f"group_trip:{gid}: cumulative {self._shown(total)} across "
                         f"{len(members)} agents in {cfg.window_seconds}s "
-                        f"window (cap {cap:.2f})"
+                        f"window (cap {self._shown(cap)})"
                     ),
                 )
         return None
@@ -295,7 +386,12 @@ class CircuitBreaker:
     # transactional preflight (P0-5)
     # ------------------------------------------------------------------
 
-    def reserve(self, agent_id: str, amount: object | None):
+    def reserve(
+        self,
+        agent_id: str,
+        amount: object | None,
+        money: Money | Literal[False] | None = None,
+    ):
         """Pre-execution gate with PROJECTED counters (P0-5).
 
         Previously the breaker observed AFTER the inner decision, so
@@ -311,11 +407,7 @@ class CircuitBreaker:
         Returns (trip_reason, None) if blocked, else
         (None, reservation_id) -- pass the id to finalize() with the
         verdict."""
-        if amount is None and self._max_cumulative_amount is not None:
-            raise InvalidAmountError("amount required for amount-capped breaker")
-        if amount is not None:
-            amount = coerce_amount(amount)
-        stored = _serialize_amount(amount)
+        counted, currency = self._counted(agent_id, amount, money)
         pre = self.pre_gate(agent_id)
         if pre is not None:
             return pre, None
@@ -326,9 +418,9 @@ class CircuitBreaker:
         try:
             now = self._clock()
             rid = conn.execute(
-                "INSERT INTO breaker_events (agent_id, ts, decision, amount) "
-                "VALUES (?, ?, 'reserved', ?) RETURNING id",
-                (agent_id, now, stored),
+                "INSERT INTO breaker_events (agent_id, ts, decision, amount, currency)"
+                " VALUES (?, ?, 'reserved', ?, ?) RETURNING id",
+                (agent_id, now, _serialize_amount(counted), currency),
             ).fetchone()[0]
             reason = self._evaluate(agent_id, now)  # projected
             breach = None
@@ -384,6 +476,14 @@ class CircuitBreaker:
                 self._trip(agent_id, reason, now)
                 return reason
         return None
+
+    def give_back(self, reservation_id: int) -> None:
+        """The decide was allowed here and refused by a later control: its amount
+        counts no more. The row stays, for the rate."""
+        self._conn.execute(
+            "UPDATE breaker_events SET amount = NULL WHERE id = ?", (reservation_id,)
+        )
+        self._conn.commit()
 
     def _trip_group(
         self, gid: str, members: list[str], reason: str, now: float
@@ -576,15 +676,26 @@ def _spend_fault(result: DecisionResult, exc: Exception) -> DecisionResult:
     )
 
 
+@dataclass(frozen=True)
+class CapUse:
+    """What one ALLOW took from the money caps, until the decide is sealed."""
+
+    breaker: CircuitBreaker
+    reservation_id: int
+
+    def release(self) -> None:
+        self.breaker.give_back(self.reservation_id)
+
+
 def _default_amount(action, evidence: dict | None) -> object | None:
+    """The bare ``amount`` of the request. ``evidence`` is the caller's word about
+    the request and never says how much it moves (ADR 0077)."""
     amt = getattr(action, "amount", None)
     if amt is None:
         # P0-5: normal AgentAction amounts live here -- this path was
         # missing, so ordinary payments never reached the breaker
         args = getattr(action, "arguments", None) or {}
         amt = args.get("amount")
-    if amt is None and evidence:
-        amt = evidence.get("amount")
     if amt is None:
         return None
     return coerce_amount(amt)
@@ -625,10 +736,13 @@ class GuardedEngine:
             setattr(self.engine, name, value)
 
     def _blocked(self, action, reason: str) -> DecisionResult:
+        return self._refused(action, f"agent suspended: {reason}")
+
+    def _refused(self, action, reason: str) -> DecisionResult:
         return DecisionResult(
             decision=Decision.BLOCK,
             triggered_by="circuit_breaker",
-            reason=f"agent suspended: {reason}",
+            reason=reason,
             capability=action.capability,
             agent_id=action.agent_id,
             drift_score=0.0,
@@ -689,7 +803,11 @@ class GuardedEngine:
                 severity=Severity.CRITICAL,
             )
         try:
-            reason, rid = self.breaker.reserve(action.agent_id, amount)
+            reason, rid = self.breaker.reserve(
+                action.agent_id, amount, sealed_money(evidence)
+            )
+        except MoneyNotCountedError as exc:
+            return self._refused(action, str(exc))
         except InvalidAmountError:
             return DecisionResult(
                 decision=Decision.BLOCK,
@@ -725,6 +843,8 @@ class GuardedEngine:
             verdict = result.decision.value
             result = self._commit_spend(result, amount)
             verdict = result.decision.value
+            if result.decision is Decision.ALLOW and self.breaker.capped:
+                note_commit(CapUse(self.breaker, rid))
             return result
         finally:
             if verdict is not None:

@@ -123,6 +123,7 @@ class Pilot:
                             "type": "object",
                             "required": ["amount", "currency"],
                         },
+                        "moves": False,
                     }
                 ],
             },
