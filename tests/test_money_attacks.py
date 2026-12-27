@@ -1,4 +1,4 @@
-"""Ways past a money cap, tried on the running server (ADR 0077).
+"""Ways past a limit on money, tried on the running server (ADR 0077).
 
 Each test states what must hold for money, whatever the request calls it.
 
@@ -17,17 +17,30 @@ Claims -> tests:
     test_a_cap_refuses_what_nobody_declared
   - A payment that was held, or refused by a later control, uses up no cap
     -> test_held_payments_use_no_cap, test_a_later_refusal_gives_the_cap_back
+  - A daily limit per receiver holds across payment systems, however the receiver is
+    typed, and across agents, one by one or all at once
+    -> test_three_systems_share_one_limit, test_one_receiver_however_it_is_typed,
+       test_a_swarm_shares_one_limit
+  - Several limits count together; one that refuses leaves no count in the others
+    -> test_two_limits_count_all_or_nothing
+  - A payment that a later control refuses, or a fault ends, uses up no limit
+    -> test_a_later_refusal_or_fault_gives_the_limit_back
+  - A limit refuses what it cannot count
+    -> test_a_limit_refuses_what_it_cannot_count
   - A delegation proof stays valid beside the server's reading
-    -> tests/multi_agent_security/test_server_delegation.py
+    -> tests/multi_agent_security/test_mint.py
 """
 
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
+from agent_dna.apikeys import generate_key
 from tests.decide_binding import decide_json, dispatch_context_for
 from tests.test_authorize_mint_claim import AGENT, ORG, build_mint_env
 
@@ -64,6 +77,7 @@ OPERATIONS = {
                 "currency": "currency",
                 "currencies": ["INR"],
                 "to": ["vendor"],
+                "to_kind": "vendor",
             },
         ),
         _operation(  # counts in paise
@@ -75,6 +89,28 @@ OPERATIONS = {
                 "unit": "minor",
                 "currencies": ["INR"],
                 "to": ["vendor"],
+                "to_kind": "vendor",
+            },
+        ),
+        _operation(  # names the vendor deeper in the request
+            "refunds",
+            "POST /v1/refunds",
+            {
+                "total": TEXT,
+                "currency": TEXT,
+                "party": {
+                    "type": "object",
+                    "properties": {"id": TEXT},
+                    "additionalProperties": False,
+                },
+            },
+            {
+                "amount": "total",
+                "unit": "major",
+                "currencies": ["INR", "USD"],
+                "currency": "currency",
+                "to": ["party.id"],
+                "to_kind": "vendor",
             },
         ),
         _operation("contacts", "GET /v1/contact", {"id": TEXT}, False),
@@ -97,13 +133,15 @@ ASK_ABOVE_ONE_LAKH = [
 
 
 class Server:
-    def __init__(self, env):
+    def __init__(self, env, keys):
         self._env = env
+        self._keys = keys
+        self.module = env["server"]
 
-    def ask(self, name, arguments, *, sealed=True, **extra) -> dict:
+    def ask(self, name, arguments, *, sealed=True, agent=AGENT, **extra) -> dict:
         entry = OPERATIONS[name]
         body = decide_json(
-            AGENT,
+            agent,
             entry["capability"],
             arguments=arguments,
             resource="resource:1",
@@ -122,26 +160,41 @@ class Server:
             self._env["client"]
             .post(
                 "/v1/decide",
-                headers={"X-API-Key": self._env["key"]},
+                headers={"X-API-Key": self._keys.get(agent, self._env["key"])},
                 json={**body, **extra},
             )
             .json()
         )
 
-    def bank(self, amount, vendor="V-17", **more) -> str:
-        arguments = {"vendor": vendor, "amount": amount, "currency": "INR", **more}
-        return self.ask("bank", arguments)["decision"]
+    def bank(self, amount, vendor="V-17", agent=AGENT) -> str:
+        arguments = {"vendor": vendor, "amount": amount, "currency": "INR"}
+        return self.ask("bank", arguments, agent=agent)["decision"]
 
-    def payout(self, amount, vendor="V-17") -> str:
+    def payout(self, amount, vendor="V-17", agent=AGENT) -> str:
         paise = {"vendor": vendor, "amount": amount * 100}
-        return self.ask("payouts", paise)["decision"]
+        return self.ask("payouts", paise, agent=agent)["decision"]
+
+
+def _writer(grants, more_keys):
+    """``build_mint_env`` writes its own grants and keys; these take their place."""
+    write = Path.write_text
+
+    def write_text(self, data, *args, **kwargs):
+        if self.name == "grants.json":
+            data = json.dumps(grants)
+        if self.name == "keys.json":
+            keys = {k["hash"]: {"name": k["name"], "scope": "full"} for k in more_keys}
+            data = json.dumps({**json.loads(data), **keys})
+        return write(self, data, *args, **kwargs)
+
+    return write_text
 
 
 @pytest.fixture()
 def start(tmp_path, monkeypatch):
     running = []
 
-    def _start(policy=None, operations=OPERATIONS, **env) -> Server:
+    def _start(policy=None, operations=OPERATIONS, swarm=(), **env) -> Server:
         capabilities = [entry["capability"] for entry in OPERATIONS.values()]
         monkeypatch.setenv("PV_BASELINE_CAPABILITIES", ",".join(capabilities))
         monkeypatch.setenv("PV_BREAKER_WINDOW_SECONDS", "3600")
@@ -160,22 +213,16 @@ def start(tmp_path, monkeypatch):
             path = tmp_path / f"{name}.json"
             path.write_text(json.dumps(content))
             monkeypatch.setenv(name, str(path))
-        grants = json.dumps(
-            [
-                {"agent_id": AGENT, "capability": c, "granted_by": "test"}
-                for c in capabilities
-            ]
-        )
-        write = Path.write_text
-
-        def write_with_grants(self, data, *args, **kwargs):
-            data = grants if self.name == "grants.json" else data
-            return write(self, data, *args, **kwargs)
-
+        keys = {agent: generate_key(agent, "full") for agent in swarm}
+        grants = [
+            {"agent_id": agent, "capability": c, "granted_by": "test"}
+            for agent in (AGENT, *swarm)
+            for c in capabilities
+        ]
         with monkeypatch.context() as patch:
-            patch.setattr(Path, "write_text", write_with_grants)
+            patch.setattr(Path, "write_text", _writer(grants, keys.values()))
             running.append(build_mint_env(tmp_path, monkeypatch))
-            return Server(next(running[-1]))
+            return Server(next(running[-1]), {a: k["key"] for a, k in keys.items()})
 
     yield _start
     for env in running:
@@ -277,3 +324,94 @@ def test_a_later_refusal_gives_the_cap_back(start):
     assert {server.bank(5 * LAKH) for _ in range(5)} == {"block"}  # the day's limit
     assert server.bank(15 * LAKH, vendor="V-18") == "allow"
     assert server.bank(1, vendor="V-19") == "block"  # and now the cap is full
+
+
+def _limits(*limits) -> dict[str, str]:
+    return {"PV_MONEY_LIMITS": json.dumps(limits)}
+
+
+VENDOR_DAY = {
+    "id": "vendor-day",
+    "max_per_day": "INR 500000",
+    "per": "receiver",
+    "utc_offset_minutes": 330,
+}
+
+
+def test_three_systems_share_one_limit(start):
+    server = start(**_limits(VENDOR_DAY))
+    assert server.bank(3 * LAKH) == "allow"
+    assert server.payout(2 * LAKH) == "allow"
+    over = server.ask("payouts", {"vendor": "V-17", "amount": 1})
+    assert over["decision"] == "block"
+    assert (
+        "MONEY_LIMIT: vendor-day: receiver V-17 has INR 500000.00 of INR 500000.00 on"
+        in over["reason"]
+    )
+    assert server.bank(5 * LAKH, vendor="V-18") == "allow"
+
+
+def test_one_receiver_however_it_is_typed(start):
+    server = start(**_limits(VENDOR_DAY))
+    typed = ["V-17", "v-17", "V-17 ", " V-17", "V\u201117", "\uff36-17"]
+    answers = [server.bank(5 * LAKH, vendor=v) for v in typed]
+    assert answers == ["allow", *["block"] * 5]
+
+
+def test_a_swarm_shares_one_limit(start):
+    swarm = [f"payer-{n}" for n in range(10)]
+    server = start(swarm=swarm, **_limits(VENDOR_DAY))
+    together = threading.Barrier(len(swarm))
+
+    def pay(n):
+        together.wait()
+        system = server.bank if n % 2 else server.payout
+        return system(LAKH, agent=swarm[n])
+
+    with ThreadPoolExecutor(len(swarm)) as pool:
+        answers = list(pool.map(pay, range(len(swarm))))
+    assert answers.count("allow") == 5 and answers.count("block") == 5
+
+
+def test_two_limits_count_all_or_nothing(start):
+    all_day = {"id": "all-day", "max_per_day": "INR 800000", "per": "all"}
+    server = start(**_limits(VENDOR_DAY, all_day))
+    assert server.bank(5 * LAKH, vendor="V-1") == "allow"
+    assert server.bank(4 * LAKH, vendor="V-2") == "block"  # nine lakh in all
+    assert server.bank(LAKH, vendor="V-1") == "block"  # six lakh to V-1
+    # Neither refusal used anything: three lakh are left, for V-2 as well.
+    assert server.bank(3 * LAKH, vendor="V-2") == "allow"
+    assert server.bank(1, vendor="V-3") == "block"
+
+
+def test_a_later_refusal_or_fault_gives_the_limit_back(start, monkeypatch):
+    server = start(**_limits(VENDOR_DAY))
+    module = server.module
+
+    def refuse(result, _request):
+        return module._limit_block(result, "refused by a later control")
+
+    def fail(_result, _request):
+        raise OSError("fault before the seal")
+
+    for later in (refuse, fail):
+        with monkeypatch.context() as patch:
+            patch.setattr(module, "_suspended_since", later)
+            if later is fail:
+                with pytest.raises(OSError):
+                    server.bank(5 * LAKH)
+            else:
+                assert server.bank(5 * LAKH) == "block"
+    assert server.bank(5 * LAKH) == "allow"
+
+
+def test_a_limit_refuses_what_it_cannot_count(start):
+    server = start(**_limits(VENDOR_DAY))
+    dollars = {"total": "5", "currency": "USD", "party": {"id": "V-17"}}
+    for answer, code in (
+        (server.ask("undeclared", {"amount": 5}), "MONEY_UNDECLARED"),
+        (server.ask("contacts", {"id": "7"}, sealed=False), "MONEY_UNDECLARED"),
+        (server.ask("refunds", dollars), "MONEY_CURRENCY"),
+    ):
+        assert answer["decision"] == "block" and code in answer["reason"]
+    assert server.ask("contacts", {"id": "7"})["decision"] == "allow"

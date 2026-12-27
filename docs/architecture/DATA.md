@@ -144,7 +144,7 @@ On PostgreSQL the breaker and lineage reuse their SQLite code through
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `decide_limits` | `agent_dna/decide_limits.py::DecideLimits.claim` (when `PV_DECIDE_LIMITS` is set) | `/v1/decide` (`agent_dna/api/server.py::_claim_decide_limit`) | Per-key daily count and amount of allowed decisions (ADR 0043) |
+| `decide_limits` | `agent_dna/decide_limits.py::DecideLimits.claim` (when `PV_DECIDE_LIMITS` is set) and `agent_dna/money_limits.py::MoneyLimits.claim` (`PV_MONEY_LIMITS`; its rows are named `money:<id>`) | `/v1/decide` (`agent_dna/api/server.py::_claim_decide_limit`, `::_claim_money_limits`) | Per-key daily count and amount of allowed decisions (ADR 0043, 0077) |
 
 ## Delegation budgets (with `PV_DELEGATION_FILE`)
 

@@ -13,12 +13,12 @@ experimental) see [MAP.md](MAP.md).
 flowchart BT
   L1["L1 Contracts and primitives<br/>28 modules"]
   L2["L2 Evidence: records, permits, signatures<br/>19 modules"]
-  L3["L3 Ledgers: SQLite and PostgreSQL<br/>19 modules"]
+  L3["L3 Ledgers: SQLite and PostgreSQL<br/>20 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
   L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>73 modules"]
   L6["L6 Composition and entry points<br/>43 modules"]
   L2 -->|33| L1
-  L3 -->|12| L1
+  L3 -->|13| L1
   L3 -->|12| L2
   L4 -->|55| L1
   L4 -->|2| L2
@@ -29,12 +29,12 @@ flowchart BT
   L5 -->|16| L4
   L6 -->|44| L1
   L6 -->|19| L2
-  L6 -->|24| L3
+  L6 -->|25| L3
   L6 -->|60| L4
   L6 -->|50| L5
   L2 -.->|1 upward| L4
   L2 -.->|2 upward| L6
-  L3 -.->|5 upward| L4
+  L3 -.->|6 upward| L4
   L3 -.->|1 upward| L5
   L4 -.->|2 upward| L5
   L5 -.->|3 upward| L6
@@ -48,7 +48,7 @@ flowchart BT
 | `agent_dna.a2a.__main__` | python -m agent_dna.a2a gateway --config a2a.json \| keygen (ADR 0065) | `agent_dna.a2a.gateway`, `agent_dna.signer_python` | none |
 | `agent_dna.api` | The HTTP service: ``agent_dna.api.server:app`` | nothing in the core | none |
 | `agent_dna.api.enterprise` | Dedicated demo listener. Never inherits the server's optional no-auth mode | `agent_dna.authority_v01`, `agent_dna.enterprise.audit`, `agent_dna.enterprise.decide`, `agent_dna.enterprise.receiver` | none |
-| `agent_dna.api.server` | PrivateVault Agent DNA — Decision Security API | `agent_dna`, `agent_dna.action_v01`, `agent_dna.advisory`, `agent_dna.amount`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.authority_deadline`, `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.channels`, `agent_dna.checkpoint`, `agent_dna.checkpoint_exchange`, `agent_dna.checkpointer`, `agent_dna.composition`, `agent_dna.connector.cross_agent`, `agent_dna.control_posture`, `agent_dna.decide_limits`, `agent_dna.decide_reservation`, `agent_dna.decision`, `agent_dna.decision_graph`, `agent_dna.decoys`, `agent_dna.decoys.ledger`, `agent_dna.decoys.registry`, `agent_dna.decoys.report`, `agent_dna.decoys.values`, `agent_dna.dispatch_context_v01`, `agent_dna.execution_v01`, `agent_dna.export_manifest`, `agent_dna.fact_sources`, `agent_dna.grants`, `agent_dna.key_custody`, `agent_dna.ledger_reads`, `agent_dna.lineage`, `agent_dna.log_tree`, `agent_dna.money`, `agent_dna.multi_agent_security.budget_ledger`, `agent_dna.multi_agent_security.delegation`, `agent_dna.multi_agent_security.gate`, `agent_dna.observability.logger`, `agent_dna.observability.metrics`, `agent_dna.observability.prometheus_bridge`, `agent_dna.operation_registry`, `agent_dna.permit_evidence`, `agent_dna.pg_compat`, `agent_dna.presenter_identity`, `agent_dna.rate_limit`, `agent_dna.request_bounds`, `agent_dna.revocation_list`, `agent_dna.runtime`, `agent_dna.security.loop_discovery`, `agent_dna.signer`, `agent_dna.trace`, `agent_dna.wire_serialization_v01`, `agent_dna.witness` | none |
+| `agent_dna.api.server` | PrivateVault Agent DNA — Decision Security API | `agent_dna`, `agent_dna.action_v01`, `agent_dna.advisory`, `agent_dna.amount`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.authority_deadline`, `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.channels`, `agent_dna.checkpoint`, `agent_dna.checkpoint_exchange`, `agent_dna.checkpointer`, `agent_dna.composition`, `agent_dna.connector.cross_agent`, `agent_dna.control_posture`, `agent_dna.decide_limits`, `agent_dna.decide_reservation`, `agent_dna.decision`, `agent_dna.decision_graph`, `agent_dna.decoys`, `agent_dna.decoys.ledger`, `agent_dna.decoys.registry`, `agent_dna.decoys.report`, `agent_dna.decoys.values`, `agent_dna.dispatch_context_v01`, `agent_dna.execution_v01`, `agent_dna.export_manifest`, `agent_dna.fact_sources`, `agent_dna.grants`, `agent_dna.key_custody`, `agent_dna.ledger_reads`, `agent_dna.lineage`, `agent_dna.log_tree`, `agent_dna.money`, `agent_dna.money_limits`, `agent_dna.multi_agent_security.budget_ledger`, `agent_dna.multi_agent_security.delegation`, `agent_dna.multi_agent_security.gate`, `agent_dna.observability.logger`, `agent_dna.observability.metrics`, `agent_dna.observability.prometheus_bridge`, `agent_dna.operation_registry`, `agent_dna.permit_evidence`, `agent_dna.pg_compat`, `agent_dna.presenter_identity`, `agent_dna.rate_limit`, `agent_dna.request_bounds`, `agent_dna.revocation_list`, `agent_dna.runtime`, `agent_dna.security.loop_discovery`, `agent_dna.signer`, `agent_dna.trace`, `agent_dna.wire_serialization_v01`, `agent_dna.witness` | none |
 | `agent_dna.audit_connector` | PrivateVault Audit: read-only remote MCP server over the audit-scope API | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.server` | none |
 | `agent_dna.audit_connector.__main__` | Run PrivateVault Audit as a Streamable HTTP MCP server | `agent_dna.audit_connector.client`, `agent_dna.audit_connector.server` | none |
 | `agent_dna.audit_connector.client` | Read-only HTTP client for PrivateVault's audit surface | nothing in the core | 4: `agent_dna.audit_connector`, `agent_dna.audit_connector.__main__`, `agent_dna.audit_connector.oauth`, `agent_dna.audit_connector.server` |
@@ -227,7 +227,7 @@ flowchart BT
 | `agent_dna.multi_agent_security.nonce_ledger` | Single-use ledger for cleared quorums | nothing in the core | 4: `agent_dna.composition`, `agent_dna.consensus.checker`, `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.gate` |
 | `agent_dna.multi_agent_security.possession` | Receiver-issued, single-use proof of the final delegate's signing key | nothing in the core | 2: `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.delegation` |
 | `agent_dna.open_authorizer` | Development-only open authorizer — operator-configured, never caller-toggled | nothing in the core | 2: `agent_dna.composition`, `agent_dna.scan.replay` |
-| `agent_dna.operation_registry` | Which operations a capability may perform (ADR 0025) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.money` | 2: `agent_dna.api.server`, `agent_dna.quickstart.secure_profile` |
+| `agent_dna.operation_registry` | Which operations a capability may perform (ADR 0025) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.money` | 3: `agent_dna.api.server`, `agent_dna.money_limits`, `agent_dna.quickstart.secure_profile` |
 | `agent_dna.permit_evidence` | The evidence a permit cites is the server's, not the caller's (ADR 0026) | `agent_dna.control_posture` | 1: `agent_dna.api.server` |
 | `agent_dna.policy` | Customer-configurable policy layer. Rules are data (YAML/JSON), not | `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy.schema` | none |
 | `agent_dna.policy.checker` | PolicyChecker — evaluates an action against a customer-supplied | `agent_dna.policy.schema` | 6: `agent_dna.adapters_policy.local`, `agent_dna.adapters_policy.skill_adapter`, `agent_dna.composition`, `agent_dna.discovery`, `agent_dna.policy`, ... |
@@ -258,7 +258,7 @@ flowchart BT
 | Module | What it is | Depends on (core) | Used by |
 |---|---|---|---|
 | `agent_dna.channels` | Agent messages are actions (ADR 0063, part 1) | `agent_dna.identity`, `agent_dna.pg_compat` | 7: `agent_dna.a2a.gateway`, `agent_dna.a2a.protocol`, `agent_dna.api.server`, `agent_dna.coverage`, `agent_dna.message_permits`, ... |
-| `agent_dna.decide_limits` | Decide-time daily limits per business key (ADR 0043) | `agent_dna.pg_compat` | 1: `agent_dna.api.server` |
+| `agent_dna.decide_limits` | Decide-time daily limits per business key (ADR 0043) | `agent_dna.pg_compat` | 2: `agent_dna.api.server`, `agent_dna.money_limits` |
 | `agent_dna.decide_reservation` | Decide-time reservation of a business transaction (ADR 0041) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.pg_compat` | 1: `agent_dna.api.server` |
 | `agent_dna.decision_store` | DecisionStore — append-only JSONL persistence for DecisionRecords | `agent_dna.decision_graph`, `agent_dna.decision_record`, `agent_dna.execution_record` | none |
 | `agent_dna.fact_sources` | Decision facts checked against the system of record (ADR 0045) | nothing in the core | 1: `agent_dna.api.server` |
@@ -267,6 +267,7 @@ flowchart BT
 | `agent_dna.ledger_reads` | Routine reads answered from the store, one page at a time (ADR 0029) | `agent_dna.decision_record` | 4: `agent_dna.api.server`, `agent_dna.pg_store`, `agent_dna.shell_pin`, `agent_dna.sqlite_store` |
 | `agent_dna.lineage` | Server-derived lineage for multi-agent flows (ADR 0021, lineage PR 2) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.identity`, `agent_dna.multi_agent.dual_control`, `agent_dna.pg_compat` | 1: `agent_dna.api.server` |
 | `agent_dna.message_permits` | A message carries its decision; the receiver checks it (ADR 0065) | `agent_dna.channels`, `agent_dna.decision_record`, `agent_dna.signer_python` | 3: `agent_dna.a2a.receiver`, `agent_dna.coverage`, `agent_dna.messages` |
+| `agent_dna.money_limits` | Limits on money that hold across payment systems (ADR 0077, rule 5) | `agent_dna.decide_limits`, `agent_dna.money`, `agent_dna.operation_registry` | 1: `agent_dna.api.server` |
 | `agent_dna.multi_org_budget` | Two-phase budget reserve, commit, and release ledger | nothing in the core | 3: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler`, `agent_dna.workload.store` |
 | `agent_dna.pg_compat` | Run a SQLite-written ledger on PostgreSQL with SQLite's write semantics | nothing in the core | 12: `agent_dna.api.server`, `agent_dna.channels`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.decide_limits`, ... |
 | `agent_dna.pg_shared_state` | Per-agent baselines and cross-agent windows shared through PostgreSQL | `agent_dna.multi_agent` | 1: `agent_dna.composition` |
@@ -318,7 +319,7 @@ flowchart BT
 | `agent_dna.identity` | Agent identity normalization (ADR 0021, PR 1 of the lineage work) | nothing in the core | 8: `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.channels`, `agent_dna.connector.cross_agent`, ... |
 | `agent_dna.key_custody` | Where PrivateVault's Ed25519 signing keys live: local or in a KMS | nothing in the core | 16: `agent_dna.api.server`, `agent_dna.authority_v01`, `agent_dna.backup`, `agent_dna.closure_v01`, `agent_dna.composition`, ... |
 | `agent_dna.merkle` | A Merkle tree over the audit log (RFC 9162, section 2.1) | nothing in the core | 6: `agent_dna.checkpoint`, `agent_dna.checkpoint_exchange`, `agent_dna.enterprise.audit`, `agent_dna.log_tree`, `agent_dna.mcp_control.log_check`, ... |
-| `agent_dna.money` | What a request moves: how much, in which currency, to whom (ADR 0077) | `agent_dna.amount` | 4: `agent_dna.api.server`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.operation_registry` |
+| `agent_dna.money` | What a request moves: how much, in which currency, to whom (ADR 0077) | `agent_dna.amount` | 5: `agent_dna.api.server`, `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.money_limits`, `agent_dna.operation_registry` |
 | `agent_dna.multi_agent.base` | Shared base types for Cross-Agent Behavioral Invariants (CABI) | `agent_dna.multi_agent.interaction_graph` | 13: `agent_dna.connector.cross_agent`, `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |
 | `agent_dna.multi_agent.events` | The atomic unit of multi-agent behavior: a directed interaction event | nothing in the core | 4: `agent_dna.multi_agent`, `agent_dna.multi_agent.graph_builder`, `agent_dna.multi_agent.interaction_graph`, `agent_dna.multi_agent.runtime_validator` |
 | `agent_dna.multi_agent.interaction_graph` | One execution = one directed multi-agent interaction graph G = (V, E) | `agent_dna.multi_agent.events` | 14: `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.base`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |
@@ -352,6 +353,7 @@ function (no import-time cycle); top-level ones are candidates to move.
 | `agent_dna.lineage` (L3) | `agent_dna.decision` (L4) | import time |
 | `agent_dna.lineage` (L3) | `agent_dna.multi_agent.dual_control` (L4) | import time |
 | `agent_dna.log_tree` (L2) | `agent_dna` (L6) | import time |
+| `agent_dna.money_limits` (L3) | `agent_dna.operation_registry` (L4) | import time |
 | `agent_dna.pg_shared_state` (L3) | `agent_dna.multi_agent` (L4) | import time |
 | `agent_dna.profile_store` (L3) | `agent_dna.fingerprint` (L4) | import time |
 | `agent_dna.receiver.ledger` (L3) | `agent_dna.receiver.transactions` (L5) | import time |
