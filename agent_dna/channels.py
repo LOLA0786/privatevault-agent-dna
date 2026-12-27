@@ -48,9 +48,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol
 
 from .identity import fold_agent_id
+from .memory.rules import EntryRule, MemoryRulesError, entry_rules
 from .pg_compat import PgCompatConnection
 
 CHANNELS_ENV = "PV_CHANNELS_FILE"
@@ -100,6 +101,7 @@ _CHANNEL_KEYS = frozenset(
         "max_numeric_tokens",
         "keep",
         "keep_days",
+        "entries",
     }
 )
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
@@ -129,6 +131,8 @@ class Channel:
     max_numbers: int
     max_numeric_tokens: int
     keep_days: int | None  # None: the digest only
+    # ADR 0079: a memory. Texts under names, each with one owner.
+    entries: Mapping[str, EntryRule] | None = None
 
 
 @dataclass(frozen=True)
@@ -262,16 +266,33 @@ def _channel(name: Any, spec: Any) -> Channel:
         raise ChannelsConfigError(f"{name}.format must be one of {', '.join(FORMATS)}")
     _require_int(spec.get("max_bytes"), f"{name}.max_bytes", 1, MAX_BODY_BYTES)
     numbers, tokens = _text_limits(name, spec)
+    writers = _identities(name, "writers", spec.get("writers"))
     return Channel(
         name=name,
-        writers=_identities(name, "writers", spec.get("writers")),
+        writers=writers,
         readers=_identities(name, "readers", spec.get("readers")),
         format=spec["format"],
         max_bytes=spec["max_bytes"],
         max_numbers=numbers,
         max_numeric_tokens=tokens,
         keep_days=_keep_days(name, spec),
+        entries=_entries(name, spec, writers),
     )
+
+
+def _entries(
+    name: str, spec: dict[str, Any], writers: frozenset[str]
+) -> Mapping[str, EntryRule] | None:
+    if "entries" not in spec:
+        return None
+    if spec["format"] != "text" or "keep" in spec:
+        raise ChannelsConfigError(
+            f"{name}: a channel with entries is text, and keeps them itself (no keep)"
+        )
+    try:
+        return entry_rules(spec["entries"], writers=writers)
+    except MemoryRulesError as exc:
+        raise ChannelsConfigError(f"{name}.entries: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -802,9 +823,11 @@ class ChannelGate:
         channels = list(config.channels.values())
         text = sum(1 for c in channels if c.format == "text")
         kept = sum(1 for c in channels if c.keep_days is not None)
+        memories = sum(1 for c in channels if c.entries is not None)
         detail = (
             f"{CHANNELS_ENV}: {len(channels)} channel(s), {text} text and "
-            f"{len(channels) - text} vectors, {kept} keeping message bytes; "
+            f"{len(channels) - text} vectors, {kept} keeping message bytes, "
+            f"{memories} with entries that have owners (ADR 0079); "
             f"{CHANNEL_WRITE} and {CHANNEL_READ} are normalized to NFC and checked "
             "after the engine, escalate-only; every write and read is a signed "
             "channel event; contact "
@@ -1016,6 +1039,7 @@ class ChannelLedger:
         decision_id: str,
         decision: str,
         arguments_digest: str,
+        memory: dict[str, Any] | None = None,
         now: float | None = None,
     ) -> dict[str, Any]:
         """After the seal: a read's event, chained and signed. A read adds no
@@ -1023,7 +1047,7 @@ class ChannelLedger:
         from the moment each write may be delivered."""
         moment = time.time() if now is None else now
         bare = bare_record_hash(record_hash)
-        event = {
+        event: dict[str, Any] = {
             "kind": "channel_read",
             "record_hash": bare,
             "decision_id": decision_id,
@@ -1035,6 +1059,8 @@ class ChannelLedger:
             "arguments_digest": arguments_digest,
             "occurred_at": _rfc3339(moment),
         }
+        if memory is not None:  # which version of an entry was given out
+            event["memory"] = memory
         conn = self._conn
         conn.execute("BEGIN IMMEDIATE")
         try:
@@ -1290,10 +1316,15 @@ def verify_events(exported: list[dict[str, Any]], *, start_seq: int = 1) -> list
     return problems
 
 
-class ChannelSweeper:
-    """Deletes expired kept messages at least hourly, beside the requests."""
+class Sweeps(Protocol):
+    def sweep(self) -> int: ...
 
-    def __init__(self, ledger: ChannelLedger, interval: float = SWEEP_SECONDS) -> None:
+
+class ChannelSweeper:
+    """Deletes expired kept messages, or entries of a memory, at least hourly, beside
+    the requests."""
+
+    def __init__(self, ledger: Sweeps, interval: float = SWEEP_SECONDS) -> None:
         self._ledger = ledger
         self._interval = interval
         self._stop = threading.Event()

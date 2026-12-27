@@ -85,6 +85,7 @@ explicit statement that no such test exists.
 | [0076](0076-the-gate-notices-when-it-is-bypassed.md) | The gate notices when it is no longer obeyed | accepted | `tests/workload/test_enforcement.py::test_a_changed_webhook_is_noticed_and_stops_new_work` |
 | [0077](0077-money-has-one-meaning.md) | Money has one meaning, declared per operation | accepted | `tests/test_money_attacks.py::test_a_cap_means_the_same_in_rupees_and_paise` |
 | [0078](0078-a-guard-can-only-tighten.md) | A guard reports, and its report can only make an answer stricter | accepted | `tests/test_guard_attacks.py::test_reports_only_tighten` |
+| [0079](0079-a-memory-entry-has-one-owner.md) | A memory entry has one owner, and a change is approved word by word | accepted | `tests/test_memory_attacks.py::test_nobody_writes_into_another_agents_entry` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

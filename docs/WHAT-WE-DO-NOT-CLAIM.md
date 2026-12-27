@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 5380+ automated tests, run in CI on every commit
+- 5576+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1679,6 +1679,17 @@ Not claimed:
 - That the lab reproduces the Group-IB case. It follows the case's public
   outline with a script, not its steps and not a language model, and has
   not been run against open-source attack agents.
+
+## Memory (ADR 0079)
+
+An entry changes only by its owner, over the text that is there, and a text that was changed
+behind PrivateVault is not given out (`tests/test_memory_attacks.py`). Not claimed:
+
+- That an entry is true. An owner can write something wrong, and a person can approve it.
+- Any memory that does not go through it: a framework's own, a model provider's, files such
+  as `CLAUDE.md`, or a store behind `pv wrap --store`, where any writer can overwrite.
+- That it notices when the newest events were cut off while no server was running.
+- The full list is in [MEMORY.md](MEMORY.md#limits).
 
 ## The workload gate (ADR 0073)
 

@@ -345,6 +345,8 @@ the only way through:
 - **Stores.** `pv wrap --store <channel> --store-writes ... --store-reads
   ...` decides a shared memory or vector store's writes and reads as channel
   writes and reads; any other tool is refused.
+- **Memory.** A channel with `entries` keeps texts itself, each with one owner
+  ([MEMORY.md](MEMORY.md)).
 - **The network.** The Helm chart's `a2aGateway` and `agentLockdown` run the
   gateway and confine agent pods to the API, the gateways and DNS.
 - **Coverage.** `pv channels coverage` verifies the channel chain and each

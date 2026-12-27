@@ -87,6 +87,9 @@ examples = [
 live = [
     "anthropic>=1.0",
 ]
+memory = [
+    "mcp>=2.2,<3",
+]
 
 [project.urls]
 Homepage = "https://privatevault.ai"

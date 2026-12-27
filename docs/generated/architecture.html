@@ -211,25 +211,25 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="5380">
+<body data-pytest-collected="5576">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-27T12:29:38Z",
-  "generatorSeconds": 5.29,
+  "generatedAt": "2026-12-27T16:34:11Z",
+  "generatorSeconds": 5.11,
   "pytest": {
-    "collected": 5380,
+    "collected": 5576,
     "ok": true,
-    "lastLine": "5380 tests collected in 3.21s",
-    "collectSeconds": 3.21
+    "lastLine": "5576 tests collected in 3.13s",
+    "collectSeconds": 3.13
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3322,
-  "testFiles": 406,
-  "modules": 271,
-  "zeroImportModules": 60,
+  "astTestNames": 3365,
+  "testFiles": 409,
+  "modules": 277,
+  "zeroImportModules": 62,
   "spineCoverage": {
     "imported": 67,
     "total": 91,
@@ -238,18 +238,18 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1482,
-      "files": 95,
+      "tests": 1631,
+      "files": 97,
       "modules": [
         {
           "name": "agent_dna.apikeys",
           "path": "agent_dna/apikeys.py",
-          "testFileImports": 46
+          "testFileImports": 47
         },
         {
           "name": "agent_dna.signer_python",
           "path": "agent_dna/signer_python.py",
-          "testFileImports": 29
+          "testFileImports": 31
         },
         {
           "name": "agent_dna.signer",
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 4327,
-    "files": 250,
+    "tests": 4523,
+    "files": 253,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -811,7 +811,7 @@ footer {
       {
         "name": "agent_dna.cli",
         "path": "agent_dna/cli.py",
-        "testFileImports": 19
+        "testFileImports": 20
       },
       {
         "name": "agent_dna.composition",
@@ -874,9 +874,19 @@ footer {
         "testFileImports": 7
       },
       {
+        "name": "agent_dna.messages",
+        "path": "agent_dna/messages.py",
+        "testFileImports": 7
+      },
+      {
         "name": "agent_dna.workload.job",
         "path": "agent_dna/workload/job.py",
         "testFileImports": 7
+      },
+      {
+        "name": "agent_dna.channels",
+        "path": "agent_dna/channels.py",
+        "testFileImports": 6
       },
       {
         "name": "agent_dna.decision_store",
@@ -919,11 +929,6 @@ footer {
         "testFileImports": 5
       },
       {
-        "name": "agent_dna.messages",
-        "path": "agent_dna/messages.py",
-        "testFileImports": 5
-      },
-      {
         "name": "agent_dna.multi_org_budget",
         "path": "agent_dna/multi_org_budget.py",
         "testFileImports": 5
@@ -946,11 +951,6 @@ footer {
       {
         "name": "agent_dna.amount",
         "path": "agent_dna/amount.py",
-        "testFileImports": 4
-      },
-      {
-        "name": "agent_dna.channels",
-        "path": "agent_dna/channels.py",
         "testFileImports": 4
       },
       {
@@ -1204,6 +1204,11 @@ footer {
         "testFileImports": 2
       },
       {
+        "name": "agent_dna.memory.ledger",
+        "path": "agent_dna/memory/ledger.py",
+        "testFileImports": 2
+      },
+      {
         "name": "agent_dna.money",
         "path": "agent_dna/money.py",
         "testFileImports": 2
@@ -1414,6 +1419,21 @@ footer {
         "testFileImports": 1
       },
       {
+        "name": "agent_dna.memory.cli",
+        "path": "agent_dna/memory/cli.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.memory.client",
+        "path": "agent_dna/memory/client.py",
+        "testFileImports": 1
+      },
+      {
+        "name": "agent_dna.memory.rules",
+        "path": "agent_dna/memory/rules.py",
+        "testFileImports": 1
+      },
+      {
         "name": "agent_dna.multi_agent.authority",
         "path": "agent_dna/multi_agent/authority.py",
         "testFileImports": 1
@@ -1594,6 +1614,16 @@ footer {
         "testFileImports": 0
       },
       {
+        "name": "agent_dna.memory",
+        "path": "agent_dna/memory/__init__.py",
+        "testFileImports": 0
+      },
+      {
+        "name": "agent_dna.memory.gate",
+        "path": "agent_dna/memory/gate.py",
+        "testFileImports": 0
+      },
+      {
         "name": "agent_dna.multi_agent.consensus",
         "path": "agent_dna/multi_agent/consensus.py",
         "testFileImports": 0
@@ -1679,8 +1709,8 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 180,
-    "zeroImportCount": 36
+    "moduleCount": 186,
+    "zeroImportCount": 38
   },
   "loadBearing": [
     {
@@ -1706,7 +1736,7 @@ footer {
     {
       "name": "agent_dna.apikeys",
       "path": "agent_dna/apikeys.py",
-      "testFileImports": 46
+      "testFileImports": 47
     },
     {
       "name": "agent_dna.sqlite_store",
@@ -1719,14 +1749,14 @@ footer {
       "testFileImports": 38
     },
     {
+      "name": "agent_dna.signer_python",
+      "path": "agent_dna/signer_python.py",
+      "testFileImports": 31
+    },
+    {
       "name": "agent_dna.execution_v01",
       "path": "agent_dna/execution_v01.py",
       "testFileImports": 30
-    },
-    {
-      "name": "agent_dna.signer_python",
-      "path": "agent_dna/signer_python.py",
-      "testFileImports": 29
     },
     {
       "name": "agent_dna.grants",
@@ -1756,7 +1786,7 @@ footer {
     {
       "name": "agent_dna.cli",
       "path": "agent_dna/cli.py",
-      "testFileImports": 19
+      "testFileImports": 20
     },
     {
       "name": "agent_dna.composition",
@@ -1854,6 +1884,11 @@ footer {
       "testFileImports": 7
     },
     {
+      "name": "agent_dna.messages",
+      "path": "agent_dna/messages.py",
+      "testFileImports": 7
+    },
+    {
       "name": "agent_dna.runtime",
       "path": "agent_dna/runtime.py",
       "testFileImports": 7
@@ -1866,6 +1901,11 @@ footer {
     {
       "name": "agent_dna.action_v01",
       "path": "agent_dna/action_v01.py",
+      "testFileImports": 6
+    },
+    {
+      "name": "agent_dna.channels",
+      "path": "agent_dna/channels.py",
       "testFileImports": 6
     },
     {
@@ -1939,11 +1979,6 @@ footer {
       "testFileImports": 5
     },
     {
-      "name": "agent_dna.messages",
-      "path": "agent_dna/messages.py",
-      "testFileImports": 5
-    },
-    {
       "name": "agent_dna.multi_org_budget",
       "path": "agent_dna/multi_org_budget.py",
       "testFileImports": 5
@@ -1976,11 +2011,6 @@ footer {
     {
       "name": "agent_dna.amount",
       "path": "agent_dna/amount.py",
-      "testFileImports": 4
-    },
-    {
-      "name": "agent_dna.channels",
-      "path": "agent_dna/channels.py",
       "testFileImports": 4
     },
     {
@@ -2324,6 +2354,11 @@ footer {
       "testFileImports": 2
     },
     {
+      "name": "agent_dna.memory.ledger",
+      "path": "agent_dna/memory/ledger.py",
+      "testFileImports": 2
+    },
+    {
       "name": "agent_dna.money",
       "path": "agent_dna/money.py",
       "testFileImports": 2
@@ -2624,6 +2659,21 @@ footer {
       "testFileImports": 1
     },
     {
+      "name": "agent_dna.memory.cli",
+      "path": "agent_dna/memory/cli.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.memory.client",
+      "path": "agent_dna/memory/client.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.memory.rules",
+      "path": "agent_dna/memory/rules.py",
+      "testFileImports": 1
+    },
+    {
       "name": "agent_dna.multi_agent.authority",
       "path": "agent_dna/multi_agent/authority.py",
       "testFileImports": 1
@@ -2913,6 +2963,16 @@ footer {
     {
       "name": "agent_dna.mcp_control.pin_cli",
       "path": "agent_dna/mcp_control/pin_cli.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.memory",
+      "path": "agent_dna/memory/__init__.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.memory.gate",
+      "path": "agent_dna/memory/gate.py",
       "testFileImports": 0
     },
     {
@@ -5807,6 +5867,25 @@ footer {
       "imports": [
         "agent_dna.apikeys",
         "agent_dna.channels",
+        "agent_dna.memory.client",
+        "agent_dna.messages",
+        "agent_dna.signer_python"
+      ],
+      "files": [
+        {
+          "path": "tests/memory_world.py",
+          "doc": "A real server with a memory that agents share, for the ADR 0079 tests.",
+          "collected": 0,
+          "astNames": 0
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.apikeys",
+        "agent_dna.channels",
         "agent_dna.messages",
         "agent_dna.signer_python"
       ],
@@ -6640,6 +6719,26 @@ footer {
           "doc": "Mint-side exact-byte binding (security review 2026-10).",
           "collected": 5,
           "astNames": 5
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.channels",
+        "agent_dna.cli",
+        "agent_dna.memory.cli",
+        "agent_dna.memory.ledger",
+        "agent_dna.memory.rules",
+        "agent_dna.messages"
+      ],
+      "files": [
+        {
+          "path": "tests/test_memory.py",
+          "doc": "An entry of a memory has one owner, and a write says what it replaces (ADR 0079).",
+          "collected": 47,
+          "astNames": 18
         }
       ]
     },
@@ -8025,6 +8124,22 @@ footer {
           "doc": "Public MCP verifier tool: proves it catches tampering using the",
           "collected": 5,
           "astNames": 5
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.memory.ledger",
+        "agent_dna.signer_python"
+      ],
+      "files": [
+        {
+          "path": "tests/test_memory_attacks.py",
+          "doc": "The attacks of ADR 0079, each through a real server, on SQLite and on PostgreSQL.",
+          "collected": 149,
+          "astNames": 25
         }
       ]
     },

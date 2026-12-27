@@ -41,7 +41,7 @@ others it wants TLS. Several servers on PostgreSQL, or Kubernetes, are in the
 [deployment guide](https://github.com/LOLA0786/privatevault-agent-dna/blob/master/docs/architecture/DEPLOYMENT.md).
 
 Extras: `privatevault[postgres]` for PostgreSQL, `privatevault[kms-aws]` for signing
-keys in AWS KMS.
+keys in AWS KMS, `privatevault[memory]` for agents' memory as MCP tools.
 
 ## Limits
 

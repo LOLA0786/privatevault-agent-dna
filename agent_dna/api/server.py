@@ -217,6 +217,9 @@ from agent_dna.lineage import (
     lineage_manifest,
     lineage_mode,
 )
+from agent_dna.memory.gate import MemoryGate, MemoryLook, approvers_of
+from agent_dna.memory.ledger import EVENT_SPEC as MEMORY_EVENT_SPEC
+from agent_dna.memory.ledger import MemoryLedger, MemoryTamperedError
 from agent_dna.money import MONEY_UNREADABLE, MoneyUnreadableError
 from agent_dna.money_limits import MoneyLimits, money_limits_from_env
 from agent_dna.multi_agent_security.budget_ledger import (
@@ -834,8 +837,24 @@ def _start_channels(runtime: Any) -> None:
         state["channel_ledger"] = ledger
         state["channel_sweeper"] = ChannelSweeper(ledger)
         state["channel_sweeper"].start()
+        _start_memory(runtime, location)
     runtime.composition["channels"] = channels_manifest(state["channels"])
     _attach_parties(runtime)
+
+
+def _start_memory(runtime: Any, location: Any) -> None:
+    """ADR 0079: channels with entries. A log that does not verify refuses every read
+    and write of them, and nothing else."""
+    memory = MemoryLedger(
+        location, signer=runtime.signer, trusted_keys=runtime.trusted_public_keys
+    )
+    try:
+        memory.sweep()
+    except MemoryTamperedError as exc:
+        print(f"RUNTIME: memory REFUSED -- {exc}", file=sys.stderr)
+    state["memory"] = MemoryGate(memory)
+    state["memory_sweeper"] = ChannelSweeper(memory)
+    state["memory_sweeper"].start()
 
 
 def _start_guards(runtime: Any) -> None:
@@ -969,6 +988,9 @@ def _stop_channels() -> None:
         state["channel_sweeper"].stop()
     if state.get("channel_ledger") is not None:
         state["channel_ledger"].close()
+    if state.get("memory") is not None:
+        state["memory_sweeper"].stop()
+        state["memory"].ledger.close()
 
 
 @asynccontextmanager
@@ -2326,6 +2348,66 @@ def _stage_channel_write(
     return ledger.stage(check)
 
 
+def _claim_memory(
+    result: DecisionResult, look: MemoryLook | None, holder: str
+) -> DecisionResult:
+    """ADR 0079: of several writes that follow the same text, one is allowed."""
+    if look is None or look.rule is None or result.decision is not Decision.ALLOW:
+        return result
+    assert look.entry is not None and look.now is not None
+    if state["memory"].ledger.claim(
+        look.channel,
+        look.entry,
+        version=look.now.version,
+        holder=holder,
+        now=_time.time(),
+    ):
+        return result
+    return _escalated(
+        TRIGGERED_BY_CHANNEL,
+        result,
+        Decision.BLOCK,
+        f"memory_changed: another write to {look.entry!r} came first",
+        Severity.CRITICAL,
+    )
+
+
+def _finish_memory(
+    result: DecisionResult,
+    look: MemoryLook,
+    req: DecideRequest,
+    holder: str,
+    record_hash: str,
+) -> dict[str, Any]:
+    """After the seal of an ALLOW: the text is written, or given out."""
+    if look.rule is None:
+        return look.answer()
+    assert look.entry is not None
+    approved = result.triggered_by == TRIGGERED_BY_APPROVAL
+    try:
+        written: dict[str, Any] = state["memory"].ledger.write(
+            look.channel,
+            look.entry,
+            look.text,
+            by=look.rule.owner,
+            holder=holder,
+            record_hash=record_hash,
+            approvers=approvers_of(req.approval) if approved else (),
+            keep_days=look.rule.keep_days,
+            now=_time.time(),
+        )
+    except MemoryTamperedError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"allowed, and not written: {exc}"
+        ) from exc
+    return written
+
+
+def _release_memory(look: MemoryLook | None, holder: str) -> None:
+    if look is not None and look.rule is not None:
+        state["memory"].ledger.release(holder)
+
+
 @app.post("/v1/decide")
 def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     _enforce_identity(principal, req.agent_id)
@@ -2375,6 +2457,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     budget_charge: Charge | None = None
     channel_check: ChannelCheck | None = None
     channel_staging: str | None = None
+    memory_look: MemoryLook | None = None
     reservation_holder = f"hold-{_uuid.uuid4().hex}"
     tripped: _Tripped | None = None
     guards: Look | None = None
@@ -2428,6 +2511,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 channel_prepared,
                 reading=req.capability == CHANNEL_READ,
             )
+            memory_look = state["memory"].look(channel_check, _time.time())
             result = _apply_channel_check(result, channel_check, req, approval_context)
 
         # ADR 0021: server-derived lineage. Escalate-only; enforce blocks on
@@ -2466,6 +2550,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         authorizer = getattr(engine, "authorizer", None)
         runtime = state.get("runtime")
         result = _suspended_since(result, req)
+        result = _claim_memory(result, memory_look, reservation_holder)
         attach_control_posture(
             result,
             {
@@ -2484,22 +2569,27 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         )
         channel_staging = _stage_channel_write(channel_check, result)
     except BaseException:
+        _release_memory(memory_look, reservation_holder)
         _release_claims(
             reserved_key, reservation_holder, budget_charge, limit_claim, grant_spend
         )
         raise
 
-    record = _seal_decision(
-        action,
-        result,
-        execution_action,
-        dispatch_context,
-        reserved_key,
-        reservation_holder,
-        budget_charge,
-        limit_claim,
-        grant_spend,
-    )
+    try:
+        record = _seal_decision(
+            action,
+            result,
+            execution_action,
+            dispatch_context,
+            reserved_key,
+            reservation_holder,
+            budget_charge,
+            limit_claim,
+            grant_spend,
+        )
+    except BaseException:
+        _release_memory(memory_look, reservation_holder)
+        raise
     if tripped is not None:
         _record_trip(tripped, req, principal, record)
 
@@ -2532,6 +2622,9 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
             decision_id=record.decision_id,
             decision=result.decision.value,
             arguments_digest=record.arguments_digest,
+            memory=memory_look.read()
+            if memory_look is not None and result.decision is Decision.ALLOW
+            else None,
         )
     elif channel_check is not None:
         content["channel"] = state["channel_ledger"].record_write(
@@ -2551,6 +2644,10 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
             claimed=lineage_claimed,
         )
         content["lineage"] = lineage_ctx.report(mode)
+    if memory_look is not None and result.decision is Decision.ALLOW:
+        content["memory"] = _finish_memory(
+            result, memory_look, req, reservation_holder, record.record_hash
+        )
     return JSONResponse(status_code=STATUS_MAP[result.decision], content=content)
 
 
@@ -3152,6 +3249,42 @@ def channel_events(after: int = 0, limit: int = 500):
         )
     events = _channel_ledger().export_events(after=after, limit=limit)
     return {"spec": "pv-channel-event/0.1", "events": events}
+
+
+def _memory() -> MemoryLedger:
+    gate: MemoryGate | None = state.get("memory")
+    if gate is None:
+        raise HTTPException(
+            status_code=404, detail=f"{CHANNELS_ENV} is not set; there is no memory"
+        )
+    return gate.ledger
+
+
+@app.get("/v1/memory/events", dependencies=[Depends(require_audit_or_full_key)])
+def memory_events(after: int = 0, limit: int = 500):
+    """ADR 0079: who wrote which entry when, and who approved it. Names and digests, no
+    text."""
+    if after < 0 or not 1 <= limit <= 1000:
+        raise HTTPException(
+            status_code=422, detail="after must be >= 0 and limit 1 to 1000"
+        )
+    events = _memory().export(after=after, limit=limit)
+    return {"spec": MEMORY_EVENT_SPEC, "events": events}
+
+
+@app.delete("/v1/memory/{channel}/{entry:path}")
+def erase_memory(channel: str, entry: str, principal: MessagesPrincipal):
+    """ADR 0079: end an entry without its owner, for a request to delete personal data
+    or for a text that was changed in the database. The log keeps its digest."""
+    try:
+        erased = _memory().erase(
+            channel, entry, by=str(principal.agent_id), now=_time.time()
+        )
+    except MemoryTamperedError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not erased:
+        raise HTTPException(status_code=404, detail="nothing is kept under this name")
+    return {"erased": entry}
 
 
 @app.get("/v1/envelope/{record_hash}", dependencies=[Depends(require_api_key)])

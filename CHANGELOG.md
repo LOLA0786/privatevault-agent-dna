@@ -5,6 +5,24 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### A memory entry has one owner (ADR 0079, step 1)
+
+- A channel can have `entries`: texts that PrivateVault keeps for agents, each under a name
+  with one owner. A write says which text it replaces; company facts can need a person's
+  approval of the old and the new text, each time.
+  `tests/test_memory_attacks.py::test_nobody_writes_into_another_agents_entry`,
+  `docs/MEMORY.md`.
+- A text that was changed in the database, or an older one put back, is given to nobody.
+  `tests/test_memory_attacks.py::test_a_text_changed_in_the_database_is_given_to_nobody`.
+- `pv memory serve` gives an agent its memory as MCP tools, and `pv memory history` shows who
+  wrote and approved what from the signed log. `tests/test_memory.py`.
+
+### A clearing is signed for the finding's sentence (ADR 0078)
+
+- The action that ends a guard's finding holds PrivateVault's own sentence about it, so
+  whoever asks the person cannot show another one.
+  `tests/test_guard_attacks.py::test_who_was_shown_another_sentence_has_ended_nothing`.
+
 ### The payment guard: the vendor book is asked (ADR 0078, step 2)
 
 - A guard with `asks` in `PV_GUARDS_FILE` is asked about each payment it covers, at the
