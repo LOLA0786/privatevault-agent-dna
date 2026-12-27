@@ -220,7 +220,15 @@ def test_a_guard_learns_nothing_from_its_answers(world):
         world.report(("ACCOUNT_CAME_BY_MAIL", GOOD)),
         world.report(),
     ]
-    assert {(a.status_code, a.text) for a in answers} == {(202, "{}")}
+    assert len({(a.status_code, a.text) for a in answers}) == 1
+    assert answers[0].status_code == 202
+    # What its word does here, which its operator wrote, and nothing about the findings.
+    assert set(answers[0].json()) == {
+        "mode",
+        "covers",
+        "silent_after_seconds",
+        "codes",
+    }
 
 
 @pytest.mark.parametrize(

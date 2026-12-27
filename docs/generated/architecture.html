@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="5576">
+<body data-pytest-collected="5617">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-27T16:34:11Z",
-  "generatorSeconds": 5.11,
+  "generatedAt": "2026-12-27T18:33:47Z",
+  "generatorSeconds": 5.6,
   "pytest": {
-    "collected": 5576,
+    "collected": 5617,
     "ok": true,
-    "lastLine": "5576 tests collected in 3.13s",
-    "collectSeconds": 3.13
+    "lastLine": "5617 tests collected in 3.30s",
+    "collectSeconds": 3.3
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3365,
-  "testFiles": 409,
+  "astTestNames": 3376,
+  "testFiles": 410,
   "modules": 277,
   "zeroImportModules": 62,
   "spineCoverage": {
@@ -238,13 +238,13 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1631,
-      "files": 97,
+      "tests": 1672,
+      "files": 98,
       "modules": [
         {
           "name": "agent_dna.apikeys",
           "path": "agent_dna/apikeys.py",
-          "testFileImports": 47
+          "testFileImports": 48
         },
         {
           "name": "agent_dna.signer_python",
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 4523,
-    "files": 253,
+    "tests": 4564,
+    "files": 254,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -909,6 +909,11 @@ footer {
         "testFileImports": 6
       },
       {
+        "name": "agent_dna.operation_registry",
+        "path": "agent_dna/operation_registry.py",
+        "testFileImports": 6
+      },
+      {
         "name": "agent_dna.pg_compat",
         "path": "agent_dna/pg_compat.py",
         "testFileImports": 6
@@ -934,11 +939,6 @@ footer {
         "testFileImports": 5
       },
       {
-        "name": "agent_dna.operation_registry",
-        "path": "agent_dna/operation_registry.py",
-        "testFileImports": 5
-      },
-      {
         "name": "agent_dna.presenter_identity",
         "path": "agent_dna/presenter_identity.py",
         "testFileImports": 5
@@ -956,6 +956,16 @@ footer {
       {
         "name": "agent_dna.grant_spend",
         "path": "agent_dna/grant_spend.py",
+        "testFileImports": 4
+      },
+      {
+        "name": "agent_dna.guards.config",
+        "path": "agent_dna/guards/config.py",
+        "testFileImports": 4
+      },
+      {
+        "name": "agent_dna.guards.gate",
+        "path": "agent_dna/guards/gate.py",
         "testFileImports": 4
       },
       {
@@ -1041,16 +1051,6 @@ footer {
       {
         "name": "agent_dna.decide_limits",
         "path": "agent_dna/decide_limits.py",
-        "testFileImports": 3
-      },
-      {
-        "name": "agent_dna.guards.config",
-        "path": "agent_dna/guards/config.py",
-        "testFileImports": 3
-      },
-      {
-        "name": "agent_dna.guards.gate",
-        "path": "agent_dna/guards/gate.py",
         "testFileImports": 3
       },
       {
@@ -1736,7 +1736,7 @@ footer {
     {
       "name": "agent_dna.apikeys",
       "path": "agent_dna/apikeys.py",
-      "testFileImports": 47
+      "testFileImports": 48
     },
     {
       "name": "agent_dna.sqlite_store",
@@ -1944,6 +1944,11 @@ footer {
       "testFileImports": 6
     },
     {
+      "name": "agent_dna.operation_registry",
+      "path": "agent_dna/operation_registry.py",
+      "testFileImports": 6
+    },
+    {
       "name": "agent_dna.pg_compat",
       "path": "agent_dna/pg_compat.py",
       "testFileImports": 6
@@ -1981,11 +1986,6 @@ footer {
     {
       "name": "agent_dna.multi_org_budget",
       "path": "agent_dna/multi_org_budget.py",
-      "testFileImports": 5
-    },
-    {
-      "name": "agent_dna.operation_registry",
-      "path": "agent_dna/operation_registry.py",
       "testFileImports": 5
     },
     {
@@ -2031,6 +2031,16 @@ footer {
     {
       "name": "agent_dna.grant_spend",
       "path": "agent_dna/grant_spend.py",
+      "testFileImports": 4
+    },
+    {
+      "name": "agent_dna.guards.config",
+      "path": "agent_dna/guards/config.py",
+      "testFileImports": 4
+    },
+    {
+      "name": "agent_dna.guards.gate",
+      "path": "agent_dna/guards/gate.py",
       "testFileImports": 4
     },
     {
@@ -2141,16 +2151,6 @@ footer {
     {
       "name": "agent_dna.gateway.https_egress",
       "path": "agent_dna/gateway/https_egress.py",
-      "testFileImports": 3
-    },
-    {
-      "name": "agent_dna.guards.config",
-      "path": "agent_dna/guards/config.py",
-      "testFileImports": 3
-    },
-    {
-      "name": "agent_dna.guards.gate",
-      "path": "agent_dna/guards/gate.py",
       "testFileImports": 3
     },
     {
@@ -6032,6 +6032,24 @@ footer {
           "doc": "ADR 0078: the attacks that guards have to hold, on a running server.",
           "collected": 116,
           "astNames": 36
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.apikeys",
+        "agent_dna.guards.config",
+        "agent_dna.guards.gate",
+        "agent_dna.operation_registry"
+      ],
+      "files": [
+        {
+          "path": "tests/test_guard_text.py",
+          "doc": "ADR 0080, rule 10: an agent that has read personal data writes nothing to anybody until",
+          "collected": 41,
+          "astNames": 11
         }
       ]
     },

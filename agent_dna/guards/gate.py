@@ -21,10 +21,12 @@ from agent_dna.operation_registry import AGENT_KIND, OperationMatch
 from . import GUARDS_CLEAR
 from .asking import QUESTION_SPEC, Asker, Counted
 from .config import (
+    EVERY_REQUEST,
     GUARD_FLOODED,
     GUARD_SILENT,
     HOLD,
     STOP,
+    TEXT,
     Guard,
     GuardConfig,
     GuardConfigError,
@@ -139,6 +141,7 @@ class Request:
     operation_ids: tuple[str, ...] = ()
     names: Mapping[str, str] = field(default_factory=dict)
     money: Mapping[str, Any] | None = None
+    text: bool = True  # it can carry words of the agent's own; so does the unknown
 
 
 def request_of(agent_id: str, match: OperationMatch | None, parameters: Any) -> Request:
@@ -149,7 +152,8 @@ def request_of(agent_id: str, match: OperationMatch | None, parameters: Any) -> 
     if match.moves:
         sealed = match.moves.read(parameters, str(match.operation_id)).sealed()
         money = {key: sealed[key] for key in ("minor_units", "currency")}
-    return Request(agent_id, match.operation_ids, match.named(parameters), money)
+    names = match.named(parameters)
+    return Request(agent_id, match.operation_ids, names, money, match.text)
 
 
 def sealed_questions(posture: Mapping[str, Any] | None) -> dict[str, str]:
@@ -224,7 +228,7 @@ class GuardGate:
         covering = {
             g.guard_id: g
             for g in self.config.guards.values()
-            if g.covers_any(request.operation_ids)
+            if g.is_for(request.operation_ids, request.text)
         }
         if not covering:
             return None
@@ -319,22 +323,7 @@ class GuardGate:
         return {
             "status": "attached",
             "file": self.config.digest,
-            "guards": {
-                g.guard_id: {
-                    "mode": _mode(g),
-                    "covers": sorted(g.covers) if g.covers is not None else "*",
-                    **(
-                        {"asked": True}
-                        if g.asks is not None
-                        else {"silent_after_seconds": g.silent_after_seconds}
-                    ),
-                    "codes": {
-                        name: {"about": c.about, "then": c.then}
-                        for name, c in sorted(g.codes.items())
-                    },
-                }
-                for g in self.config.guards.values()
-            },
+            "guards": {g.guard_id: described(g) for g in self.config.guards.values()},
         }
 
     def open_among(
@@ -382,6 +371,24 @@ _NO_ANSWER = "This guard did not answer. Nobody has checked this request."
 
 def _mode(guard: Guard) -> str:
     return "enforce" if guard.enforcing else "observe"
+
+
+def described(guard: Guard) -> dict[str, Any]:
+    """What a guard's word does here, without a subject and without a count."""
+    everything = TEXT if guard.only_text else EVERY_REQUEST
+    return {
+        "mode": _mode(guard),
+        "covers": everything if guard.covers is None else sorted(guard.covers),
+        **(
+            {"asked": True}
+            if guard.asks is not None
+            else {"silent_after_seconds": guard.silent_after_seconds}
+        ),
+        "codes": {
+            name: {"about": c.about, "then": c.then}
+            for name, c in sorted(guard.codes.items())
+        },
+    }
 
 
 def _met(guard: Guard, code: str, finding_id: str, since: str | None) -> Met:
