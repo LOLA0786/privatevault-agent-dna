@@ -38,7 +38,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from agent_dna.pg_compat import PgCompatConnection
 
@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS decide_limits (
     PRIMARY KEY (operation, key_digest, day)
 );
 """
+
+
+_THE_ROW = "operation = ? AND key_digest = ? AND day = ?"
 
 
 class LimitConfigError(ValueError):
@@ -156,6 +159,21 @@ def minor_units(amount: float) -> int:
     return int(round(float(amount) * 100))
 
 
+class Row(NamedTuple):
+    """One counter. ``operation`` is "METHOD /path", or "money:<id>" for a limit of
+    ``money_limits.py``."""
+
+    operation: str
+    key_digest: str
+    day: str
+
+
+@dataclass(frozen=True)
+class Used:
+    count: int
+    amount: int  # minor units
+
+
 @dataclass(frozen=True)
 class Subject:
     """Which row a decision counts against, and how much it adds."""
@@ -165,6 +183,10 @@ class Subject:
     key_digest: str
     day: str
     amount: int  # minor units
+
+    @property
+    def row(self) -> Row:
+        return Row(self.limit.operation, self.key_digest, self.day)
 
 
 def subject_for(
@@ -236,28 +258,30 @@ class DecideLimits:
             conn.close()
             self._local.conn = None
 
-    def claim(self, subject: Subject, *, approved: bool) -> Claim | Refusal:
-        """Count one more decision and its amount, or refuse with which limit."""
-        limit = subject.limit
-        pk = (limit.operation, subject.key_digest, subject.day)
-        conditions, params = [], [subject.amount, *pk]
-        if limit.max_count is not None:
+    def take(
+        self,
+        row: Row,
+        amount: int,
+        *,
+        max_count: int | None = None,
+        max_amount: int | None = None,
+    ) -> Used | None:
+        """Add one and ``amount`` to the row, in one conditional UPDATE. When that
+        would pass a maximum, change nothing and return what the row holds."""
+        conditions, params = [], [amount, *row]
+        if max_count is not None:
             conditions.append("count + 1 <= ?")
-            params.append(limit.max_count)
-        check_amount = limit.max_amount is not None and not approved
-        if check_amount:
-            assert limit.max_amount is not None
+            params.append(max_count)
+        if max_amount is not None:
             conditions.append("amount + ? <= ?")
-            params += [subject.amount, minor_units(limit.max_amount)]
-        where = " AND ".join(
-            ["operation = ? AND key_digest = ? AND day = ?", *conditions]
-        )
+            params += [amount, max_amount]
+        where = " AND ".join([_THE_ROW, *conditions])
         conn = self._conn
         try:
             conn.execute(
                 "INSERT INTO decide_limits (operation, key_digest, day, count, amount) "
                 "VALUES (?, ?, ?, 0, 0) ON CONFLICT (operation, key_digest, day) DO NOTHING",
-                pk,
+                tuple(row),
             )
             cur = conn.execute(
                 f"UPDATE decide_limits SET count = count + 1, amount = amount + ? WHERE {where}",
@@ -265,49 +289,64 @@ class DecideLimits:
             )
             if cur.rowcount == 1:
                 conn.commit()
-                return Claim(subject)
-            count, amount = conn.execute(
-                "SELECT count, amount FROM decide_limits "
-                "WHERE operation = ? AND key_digest = ? AND day = ?",
-                pk,
+                return None
+            held = conn.execute(
+                f"SELECT count, amount FROM decide_limits WHERE {_THE_ROW}", tuple(row)
             ).fetchone()
             conn.rollback()
         except Exception:
             conn.rollback()
             raise
-        who = f"{limit.key} {subject.key_value!r}"
-        if limit.max_count is not None and count + 1 > limit.max_count:
-            return Refusal(
-                DAILY_COUNT_LIMIT,
-                f"{who} already has {count} of {limit.max_count} allowed on {subject.day}",
-            )
-        assert limit.max_amount is not None
-        return Refusal(
-            DAILY_AMOUNT_LIMIT,
-            f"{who} has {amount / 100:g} of {limit.max_amount:g} allowed on "
-            f"{subject.day}; {subject.amount / 100:g} more needs a human approval",
-        )
+        return Used(int(held[0]), int(held[1]))
 
-    def release(self, claim: Claim) -> None:
-        """Give back a claim whose decision was never sealed."""
-        s = claim.subject
+    def give_back(self, row: Row, amount: int) -> None:
         conn = self._conn
         try:
             conn.execute(
                 "UPDATE decide_limits SET count = count - 1, amount = amount - ? "
-                "WHERE operation = ? AND key_digest = ? AND day = ?",
-                (s.amount, s.limit.operation, s.key_digest, s.day),
+                f"WHERE {_THE_ROW}",
+                (amount, *row),
             )
             conn.commit()
         except Exception:
             conn.rollback()
             raise
 
+    def claim(self, subject: Subject, *, approved: bool) -> Claim | Refusal:
+        """Count one more decision and its amount, or refuse with which limit."""
+        limit = subject.limit
+        held = self.take(
+            subject.row,
+            subject.amount,
+            max_count=limit.max_count,
+            max_amount=None
+            if limit.max_amount is None or approved
+            else minor_units(limit.max_amount),
+        )
+        if held is None:
+            return Claim(subject)
+        who = f"{limit.key} {subject.key_value!r}"
+        if limit.max_count is not None and held.count + 1 > limit.max_count:
+            return Refusal(
+                DAILY_COUNT_LIMIT,
+                f"{who} already has {held.count} of {limit.max_count} allowed on "
+                f"{subject.day}",
+            )
+        assert limit.max_amount is not None
+        return Refusal(
+            DAILY_AMOUNT_LIMIT,
+            f"{who} has {held.amount / 100:g} of {limit.max_amount:g} allowed on "
+            f"{subject.day}; {subject.amount / 100:g} more needs a human approval",
+        )
+
+    def release(self, claim: Claim) -> None:
+        """Give back a claim whose decision was never sealed."""
+        self.give_back(claim.subject.row, claim.subject.amount)
+
     def usage(self, subject: Subject) -> tuple[int, int]:
         row = self._conn.execute(
-            "SELECT count, amount FROM decide_limits "
-            "WHERE operation = ? AND key_digest = ? AND day = ?",
-            (subject.limit.operation, subject.key_digest, subject.day),
+            f"SELECT count, amount FROM decide_limits WHERE {_THE_ROW}",
+            tuple(subject.row),
         ).fetchone()
         self._conn.commit()
         return (0, 0) if row is None else (int(row[0]), int(row[1]))

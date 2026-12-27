@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 5096+ automated tests, run in CI on every commit
+- 5127+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1353,8 +1353,9 @@ escape the count by naming a different key.
 
 Since ADR 0077 an operation can declare what it moves, and a circuit-breaker cap
 written with its currency (`INR 2000000`) counts that, in rupees and paise alike
-(`tests/test_money_attacks.py`). **We do not claim** the same yet for grant budgets,
-daily limits, delegation amounts and UAAL: they read `arguments.amount` as a bare
+(`tests/test_money_attacks.py`). `PV_MONEY_LIMITS` counts a day over all declared
+payment systems and all agents, per receiver, per agent or in total. **We do not claim**
+the same yet for grant budgets, `PV_DECIDE_LIMITS`, delegation amounts and UAAL: they read `arguments.amount` as a bare
 number, whatever it counts. **We do not claim** that the declaration is right, that one
 receiver under two IDs counts once, or that money sent another way is seen. An
 operation that declares nothing is judged as before, except that `evidence.amount` is

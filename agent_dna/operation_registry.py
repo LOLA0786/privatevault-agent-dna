@@ -187,6 +187,15 @@ class OperationRegistry:
         self.moving = [r.operation_id for r in rules if r.moves]
         self.silent = [r.operation_id for r in rules if r.moves is None]
 
+    def to_kind(self, operation_id: str) -> str | None:
+        """What an operation says its receivers are named by."""
+        return next(
+            rule.moves.to_kind
+            for rules in self._by_capability.values()
+            for rule in rules
+            if rule.operation_id == operation_id and rule.moves
+        )
+
     def require_moves(self) -> None:
         """The secure profile's rule: no operation leaves its money unsaid."""
         if self.silent:
@@ -219,13 +228,16 @@ class OperationRegistry:
                 reasons.append(f"{rule.operation_id}: {why}")
         if matches:
             first = matches[0]
-            if any(rule.moves != first.moves for rule in matches):
+            # One answer to what it moves, and for money one name: limits list names.
+            if any(rule.moves != first.moves for rule in matches) or (
+                first.moves and len(matches) > 1
+            ):
                 return OperationMatch(
                     False,
                     OPERATION_AMBIGUOUS,
                     "the operations "
                     + ", ".join(rule.operation_id for rule in matches)
-                    + " all cover this request and differ in what it moves",
+                    + " all cover this request, and it moves money by one of them",
                 )
             return OperationMatch(
                 True, operation_id=first.operation_id, moves=first.moves

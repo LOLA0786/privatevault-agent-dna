@@ -20,13 +20,17 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 
 from agent_dna.circuit_breaker import BreakerConfig, CircuitBreaker
+from agent_dna.decide_limits import DecideLimits
 from agent_dna.lineage import LineageContext, LineageLedger
-from agent_dna.money import Money
+from agent_dna.money import Money, parse_money
+from agent_dna.money_limits import MoneyLimit, MoneyLimits
 from agent_dna.pg_compat import PgCompatConnection, to_pg
 from tests.pg_support import requires_pg
 from tests.test_lineage_evidence import _verify, exported  # noqa: F401
@@ -164,6 +168,34 @@ def test_a_cap_in_a_currency_on_postgres(pools):
     assert reason is None
     a.finalize(paid, "allow")
     assert "INR 100.01" in b.reserve("a1", None, Money(1, "INR"))[0]
+
+
+def test_money_limits_hold_across_instances(pools):
+    """ADR 0077, rule 5: twenty payments of Rs 10 on two servers, Rs 100 a day."""
+    maximum = parse_money("INR 100")
+    every = frozenset({"pay"})
+    limits = [
+        MoneyLimits(
+            [
+                MoneyLimit("one", maximum, "receiver", every),
+                MoneyLimit("all", maximum, "all", every),
+            ],
+            DecideLimits(PgCompatConnection(pool, "limits")),
+        )
+        for pool in pools
+    ]
+    read = {"minor_units": 1000, "currency": "INR", "to": "1", "operation": "pay"}
+    barrier = threading.Barrier(20)
+
+    def pay(n: int) -> bool:
+        barrier.wait()
+        used = limits[n % 2].claim(
+            {"bound": {"money": read}}, f"a{n}", approved=False, now=datetime.now(UTC)
+        )
+        return isinstance(used, list)
+
+    with ThreadPoolExecutor(20) as pool:
+        assert list(pool.map(pay, range(20))).count(True) == 10
 
 
 def test_volume_cap_holds_across_instances_under_concurrency(pools):

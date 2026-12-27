@@ -436,6 +436,11 @@
   ],
   [
    "agent_dna.api.server",
+   "agent_dna.money_limits",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
    "agent_dna.multi_agent_security.budget_ledger",
    "top"
   ],
@@ -2387,6 +2392,21 @@
   [
    "agent_dna.money",
    "agent_dna.amount",
+   "top"
+  ],
+  [
+   "agent_dna.money_limits",
+   "agent_dna.decide_limits",
+   "top"
+  ],
+  [
+   "agent_dna.money_limits",
+   "agent_dna.money",
+   "top"
+  ],
+  [
+   "agent_dna.money_limits",
+   "agent_dna.operation_registry",
    "top"
   ],
   [
@@ -5208,7 +5228,7 @@
   "agent_dna.consensus.weighted_quorum": 1,
   "agent_dna.control_posture": 5,
   "agent_dna.coverage": 1,
-  "agent_dna.decide_limits": 1,
+  "agent_dna.decide_limits": 2,
   "agent_dna.decide_reservation": 1,
   "agent_dna.decision": 35,
   "agent_dna.decision_graph": 5,
@@ -5287,7 +5307,8 @@
   "agent_dna.merkle": 7,
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 6,
-  "agent_dna.money": 4,
+  "agent_dna.money": 5,
+  "agent_dna.money_limits": 1,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 13,
@@ -5319,7 +5340,7 @@
   "agent_dna.observability.metrics": 2,
   "agent_dna.observability.prometheus_bridge": 2,
   "agent_dna.open_authorizer": 3,
-  "agent_dna.operation_registry": 2,
+  "agent_dna.operation_registry": 3,
   "agent_dna.permit_evidence": 1,
   "agent_dna.pg_compat": 12,
   "agent_dna.pg_shared_state": 1,
@@ -5424,7 +5445,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
   "agent_dna.api.enterprise": 4,
-  "agent_dna.api.server": 54,
+  "agent_dna.api.server": 55,
   "agent_dna.apikeys": 1,
   "agent_dna.approval_bridge": 5,
   "agent_dna.approval_fallback": 1,
@@ -5528,6 +5549,7 @@
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 2,
   "agent_dna.money": 1,
+  "agent_dna.money_limits": 3,
   "agent_dna.multi_agent": 15,
   "agent_dna.multi_agent.authority": 2,
   "agent_dna.multi_agent.base": 1,
@@ -6308,6 +6330,10 @@
   "agent_dna.money": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/money.py"
+  },
+  "agent_dna.money_limits": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/money_limits.py"
   },
   "agent_dna.multi_agent": {
    "group": "agent_dna/multi_agent",

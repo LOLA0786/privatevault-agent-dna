@@ -47,7 +47,7 @@ the operator who issues keys; model-level collusion detection.
 | B | (hardening) middleware ignores/rejects caller subject_principal != key identity | F3 | no |
 | C | Key entry gains `controller`; Principal.controller; breaker implicit group per controller; CABI + quorum count distinct controllers | F1, F5 | no (record in context) |
 | D | Explicit capability role map (initiate/approve/none); under PV_SECURE_PROFILE an unmapped payment-rail capability fails closed | F4 | no |
-| E | Per-destination aggregate cap across all agents in window | F6 | no |
+| E | Per-destination aggregate cap across all agents in window. Delivered per day as `PV_MONEY_LIMITS` (ADR 0077) | F6 | no |
 | F | Controller halt; reset requires dual control (multi_agent/dual_control) | F7 | no |
 | G | Fan-out cap on child grants per parent | F8 | no |
 | H | `controller_id` sealed in DecisionRecord | audit | yes -> drp/0.3, own ADR, Rust parity |

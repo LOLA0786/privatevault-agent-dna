@@ -7,7 +7,8 @@ which fields count (``moves`` in ``PV_OPERATIONS_FILE``)::
     "moves": {
       "amount": "amount", "unit": "minor",
       "currency": "currency", "currencies": ["INR"],
-      "to": ["fund_account.bank_account.account_number"]
+      "to": ["fund_account.bank_account.account_number"],
+      "to_kind": "bank account"
     }
 
 ``MovesRule.read`` turns the sealed parameters into one ``Moves``, or raises
@@ -106,6 +107,7 @@ def parse_money(text: object) -> Money:
 class Moves:
     money: Money
     to: str
+    operation_id: str
 
     def sealed(self) -> dict[str, Any]:
         """For ``evidence.bound.money``, where customer rules can read it."""
@@ -113,6 +115,7 @@ class Moves:
             "minor_units": self.money.minor,
             "currency": self.money.currency,
             "to": self.to,
+            "operation": self.operation_id,
         }
 
 
@@ -154,6 +157,7 @@ class MovesRule:
     currency: str | None
     currencies: tuple[str, ...]
     to: tuple[str, ...]
+    to_kind: str | None = None  # what ``to`` is, so that limits compare like with like
 
     def read(self, parameters: Any, operation_id: str) -> Moves:
         currency = (
@@ -184,7 +188,11 @@ class MovesRule:
             )
         receiver = "|".join(_receiver(_field(parameters, f), f) for f in self.to)
         # With no field for it, everything the operation pays counts as one receiver.
-        return Moves(Money(minor, currency), receiver or f"operation:{operation_id}")
+        return Moves(
+            Money(minor, currency),
+            receiver or f"operation:{operation_id}",
+            operation_id,
+        )
 
 
 def _closed(schema: Any, where: str) -> None:
@@ -226,11 +234,12 @@ def parse_moves(
     if (
         not isinstance(value, Mapping)
         or not {"amount", "unit", "currencies"} <= set(value)
-        or not set(value) <= {"amount", "unit", "currency", "currencies", "to"}
+        or not set(value)
+        <= {"amount", "unit", "currency", "currencies", "to", "to_kind"}
     ):
         raise MoneyError(
             f"{where}: moves is false, or an object with amount, unit, currencies and, "
-            "where the request has them, currency and to"
+            "where the request has them, currency, to and to_kind"
         )
     currencies, to = value["currencies"], value.get("to", [])
     currency = value.get("currency")
@@ -239,6 +248,9 @@ def parse_moves(
         fields.append(currency)
     if not all(isinstance(f, str) and f and all(f.split(".")) for f in fields):
         raise MoneyError(f"{where}: moves names its fields as dotted text")
+    kind = value.get("to_kind")
+    if "to_kind" in value and not (isinstance(kind, str) and kind.strip() and to):
+        raise MoneyError(f"{where}: moves.to_kind says in words what moves.to is")
     if value["unit"] not in ("minor", "major"):
         raise MoneyError(f"{where}: moves.unit is 'minor' (paise) or 'major' (rupees)")
     if (
@@ -255,5 +267,5 @@ def parse_moves(
     for field in fields:
         _declared(schema, field, where)
     return MovesRule(
-        value["amount"], value["unit"], currency, tuple(currencies), tuple(to)
+        value["amount"], value["unit"], currency, tuple(currencies), tuple(to), kind
     )

@@ -5,6 +5,23 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### One limit per vendor over all payment systems (ADR 0077, step 2)
+
+- `PV_MONEY_LIMITS` limits what is paid in a day over every operation that moves money and
+  every agent: per receiver, per agent or in total. The count is claimed atomically and
+  shared by every server on the database.
+  `tests/test_money_attacks.py::test_three_systems_share_one_limit`,
+  `::test_a_swarm_shares_one_limit`, `tests/test_money_limits.py`.
+- A receiver counts once however its name is typed: capitals, spaces and full-width
+  digits. Characters that only look alike are refused.
+  `tests/test_money_attacks.py::test_one_receiver_however_it_is_typed`.
+- `moves` takes `to_kind`, what kind of ID the receiver is named by. The server does not
+  start with a limit per receiver over operations that name receivers differently, which
+  would count one vendor twice.
+  `tests/test_money_limits.py::test_receivers_must_be_comparable`.
+- A payment that two declared operations cover is refused (`OPERATION_AMBIGUOUS`).
+  `tests/test_money.py::test_two_answers_are_none`.
+
 ### Money has one meaning (ADR 0077, step 1)
 
 - **An operation says what it moves.** `moves` in `PV_OPERATIONS_FILE` names the fields of

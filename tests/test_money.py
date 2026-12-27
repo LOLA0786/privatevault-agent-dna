@@ -191,6 +191,9 @@ def test_two_answers_are_none():
         match = _check(_registry(*entries), {"amount": 5})
         assert not match.ok and match.reason_code == OPERATION_AMBIGUOUS
     assert _check(_registry(lax, _entry(False, OPEN)), {"amount": 5}).moves is False
+    # The same answer under two names: a limit that lists one would miss the other.
+    twice = _registry(_entry(MOVES), _entry(MOVES, operation_id="again"))
+    assert _check(twice, {"amount": 5}).reason_code == OPERATION_AMBIGUOUS
 
 
 def test_limits():

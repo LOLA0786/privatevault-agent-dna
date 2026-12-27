@@ -195,6 +195,7 @@ from agent_dna.lineage import (
     lineage_mode,
 )
 from agent_dna.money import MONEY_UNREADABLE, MoneyUnreadableError
+from agent_dna.money_limits import MoneyLimits, money_limits_from_env
 from agent_dna.multi_agent_security.budget_ledger import (
     Charge,
     DelegationBudgets,
@@ -970,9 +971,15 @@ async def lifespan(app: FastAPI):
     runtime.composition["fact_sources"] = sources_manifest(state["fact_sources"])
     # ADR 0043: per-key daily count and amount, claimed atomically at decide.
     state["decide_limit_config"] = limits_from_env(os.environ)
-    state["decide_limits"] = _decide_limits_for(runtime, state["decide_limit_config"])
+    money_limits = money_limits_from_env(os.environ, state["operation_registry"])
+    state["decide_limits"] = _decide_limits_for(
+        runtime, bool(state["decide_limit_config"] or money_limits)
+    )
+    if money_limits:
+        state["money_limits"] = MoneyLimits(money_limits, state["decide_limits"])
+        runtime.composition["money_limits"] = state["money_limits"].manifest()
     runtime.composition["decide_limits"] = limits_manifest(
-        state["decide_limit_config"], state["decide_limits"] is not None
+        state["decide_limit_config"], bool(state["decide_limit_config"])
     )
     state["monitors"] = {}
     state["started_at"] = _datetime.now(UTC).isoformat()
@@ -1729,16 +1736,39 @@ def _delegation_budgets_for(runtime: Any) -> DelegationBudgets | None:
     return DelegationBudgets(location)
 
 
-def _decide_limits_for(runtime: Any, config: dict[str, Any]) -> DecideLimits | None:
-    if not config:
+def _decide_limits_for(runtime: Any, wanted: bool) -> DecideLimits | None:
+    if not wanted:
         return None
     location = _durable_location(runtime, "decide_limits")
     if location is None:
         raise RuntimeError(
-            "PV_DECIDE_LIMITS is set but the decision store has no durable "
-            "location for the counters"
+            "PV_DECIDE_LIMITS or PV_MONEY_LIMITS is set but the decision store has no "
+            "durable location for the counters"
         )
     return DecideLimits(location)
+
+
+def _claim_money_limits(
+    result: DecisionResult,
+    req: DecideRequest,
+    evidence: dict[str, Any],
+    uses: list[Releasable],
+) -> DecisionResult:
+    """ADR 0077, rule 5: count an ALLOW against the limits over all operations that
+    move money. ``uses`` is what a refused decide gives back."""
+    limits: MoneyLimits | None = state.get("money_limits")
+    if limits is None or result.decision is not Decision.ALLOW:
+        return result
+    outcome = limits.claim(
+        evidence,
+        req.agent_id,
+        approved=result.triggered_by == TRIGGERED_BY_APPROVAL,
+        now=_datetime.now(UTC),
+    )
+    if isinstance(outcome, str):
+        return _limit_block(result, outcome)
+    uses.extend(outcome)
+    return result
 
 
 def _claim_decide_limit(
@@ -1916,8 +1946,8 @@ def _release_claims(
 ) -> None:
     """Give back what a decide claimed for an ALLOW it will not seal: the
     reservation (ADR 0041), the chain's budget charge (ADR 0042), the daily
-    limit claim (ADR 0043), the grant spend (ADR 0046) and the breaker's money
-    cap (ADR 0077), the last two in one list. Used for a refused
+    limit claim (ADR 0043), and in one list the grant spend (ADR 0046), the
+    breaker's cap and the money limits (ADR 0077). Used for a refused
     verdict, a record that cannot be written, and a fault before the seal
     (ADR 0047)."""
     reservations: DecideReservations | None = state.get("reservations")
@@ -2223,6 +2253,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         result, limit_claim = _claim_decide_limit(
             result, execution_action, dispatch_context
         )
+        result = _claim_money_limits(result, req, evidence, grant_spend)
         result, budget_charge = _charge_delegation_budget(result, req)
 
         # ADR 0063: a channel write, checked after the engine. Escalate-only.
