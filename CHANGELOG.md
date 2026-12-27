@@ -5,6 +5,12 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Three commands for several agents
+
+- `pv multi-agent`, `pv swarm` and `pv cross-org` ask a running server which controls over
+  several agents are on, name the setting for each that is off, and list what is only a
+  library. `tests/test_teams.py`.
+
 ### One limit per vendor over all payment systems (ADR 0077, step 2)
 
 - `PV_MONEY_LIMITS` limits what is paid in a day over every operation that moves money and

@@ -25,7 +25,7 @@ flowchart LR
   n16["agent_dna/multi_agent_security<br/>8 modules"]
   n17["agent_dna/observability<br/>3 modules"]
   n18["agent_dna/policy<br/>4 modules"]
-  n19["agent_dna/quickstart<br/>8 modules"]
+  n19["agent_dna/quickstart<br/>9 modules"]
   n20["agent_dna/receiver<br/>8 modules"]
   n21["agent_dna/scan<br/>5 modules"]
   n22["agent_dna/security<br/>2 modules"]
@@ -47,7 +47,7 @@ flowchart LR
   n0 -->|3| n16
   n0 -->|1| n17
   n0 -->|7| n18
-  n0 -.->|6| n19
+  n0 -.->|7| n19
   n0 -.->|1| n21
   n0 -->|3| n22
   n0 -->|1| n23
@@ -126,9 +126,9 @@ flowchart LR
 | `agent_dna/mcp_control` | 12 |
 | `agent_dna/workload` | 11 |
 | `agent_dna/connector` | 10 |
+| `agent_dna/quickstart` | 9 |
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
-| `agent_dna/quickstart` | 8 |
 | `agent_dna/receiver` | 8 |
 | `agent_dna/consensus` | 6 |
 | `agent_dna/a2a` | 5 |

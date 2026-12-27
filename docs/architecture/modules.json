@@ -856,6 +856,11 @@
   ],
   [
    "agent_dna.cli",
+   "agent_dna.quickstart.teams",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
    "agent_dna.quickstart.verify",
    "lazy"
   ],
@@ -3042,6 +3047,11 @@
   [
    "agent_dna.quickstart.stores",
    "agent_dna.quickstart",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.teams",
+   "agent_dna.quickstart.verify",
    "top"
   ],
   [
@@ -5363,7 +5373,8 @@
   "agent_dna.quickstart.secure_profile": 2,
   "agent_dna.quickstart.serve": 1,
   "agent_dna.quickstart.stores": 1,
-  "agent_dna.quickstart.verify": 2,
+  "agent_dna.quickstart.teams": 1,
+  "agent_dna.quickstart.verify": 3,
   "agent_dna.quickstart.wrap": 1,
   "agent_dna.rate": 1,
   "agent_dna.rate_limit": 1,
@@ -5466,7 +5477,7 @@
   "agent_dna.checkpoint_exchange": 2,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 6,
-  "agent_dna.cli": 20,
+  "agent_dna.cli": 21,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
@@ -5593,6 +5604,7 @@
   "agent_dna.quickstart.secure_profile": 6,
   "agent_dna.quickstart.serve": 2,
   "agent_dna.quickstart.stores": 4,
+  "agent_dna.quickstart.teams": 1,
   "agent_dna.quickstart.verify": 1,
   "agent_dna.quickstart.wrap": 16,
   "agent_dna.rate": 1,
@@ -6562,6 +6574,10 @@
   "agent_dna.quickstart.stores": {
    "group": "agent_dna/quickstart",
    "path": "agent_dna/quickstart/stores.py"
+  },
+  "agent_dna.quickstart.teams": {
+   "group": "agent_dna/quickstart",
+   "path": "agent_dna/quickstart/teams.py"
   },
   "agent_dna.quickstart.verify": {
    "group": "agent_dna/quickstart",

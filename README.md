@@ -103,6 +103,20 @@ Ask Claude to write a file outside the project. In the default mode you are aske
 
 ***
 
+## Several agents: `pv multi-agent`, `pv swarm`, `pv cross-org`
+
+One agent can be checked by itself. Several can do together what none may do alone.
+
+| Command | For | Its controls |
+|---|---|---|
+| `pv multi-agent` | A few agents that vote, hand over work or write to each other | Signed votes, authority that only shrinks, maker is not checker, decided messages |
+| `pv swarm` | Many agents at once, each small, together too much | One daily limit on money for all of them, a cap per group, suspension of one that runs away |
+| `pv cross-org` | Agents of two companies that do not trust each other's word | Exchanged signed log heads, permits that name who may present them |
+
+Each asks your running server which of these are on, says how to turn on the others, and lists what this repository has only as a library. All are off until you configure them.
+
+***
+
 ## 2-Minute Developer Quickstart: `pv wrap`
 
 Wrap any Model Context Protocol (MCP) server with zero code changes. `pv wrap` checks the launch files against approved fingerprints, keeps the server's credentials out of the agent's environment, and decides each tool call sent through it before the server sees it. A server the agent can also reach another way is not covered.
@@ -131,7 +145,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 5127+ tests
+uv run python -m pytest -q             # 5142+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn agent_dna.api.server:app --port 8000
 ```
 

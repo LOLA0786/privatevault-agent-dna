@@ -916,6 +916,9 @@ def build_parser() -> argparse.ArgumentParser:
     from agent_dna.quickstart.verify import add_parser as add_verify_parser
 
     add_verify_parser(sub)
+    from agent_dna.quickstart.teams import add_parsers as add_team_parsers
+
+    add_team_parsers(sub)
     from agent_dna.quickstart.wrap import add_parsers as add_wrap_parsers
 
     add_wrap_parsers(sub)

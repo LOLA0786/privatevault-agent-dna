@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="5127">
+<body data-pytest-collected="5142">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-27T07:00:33Z",
-  "generatorSeconds": 4.8,
+  "generatedAt": "2026-12-27T07:06:33Z",
+  "generatorSeconds": 5.29,
   "pytest": {
-    "collected": 5127,
+    "collected": 5142,
     "ok": true,
-    "lastLine": "5127 tests collected in 2.97s",
-    "collectSeconds": 2.97
+    "lastLine": "5142 tests collected in 3.27s",
+    "collectSeconds": 3.27
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3240,
-  "testFiles": 401,
-  "modules": 265,
+  "astTestNames": 3246,
+  "testFiles": 402,
+  "modules": 266,
   "zeroImportModules": 59,
   "spineCoverage": {
     "imported": 67,
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 4074,
-    "files": 245,
+    "tests": 4089,
+    "files": 246,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -809,14 +809,14 @@ footer {
         "testFileImports": 21
       },
       {
-        "name": "agent_dna.composition",
-        "path": "agent_dna/composition.py",
+        "name": "agent_dna.cli",
+        "path": "agent_dna/cli.py",
         "testFileImports": 19
       },
       {
-        "name": "agent_dna.cli",
-        "path": "agent_dna/cli.py",
-        "testFileImports": 18
+        "name": "agent_dna.composition",
+        "path": "agent_dna/composition.py",
+        "testFileImports": 19
       },
       {
         "name": "agent_dna.receiver.gate",
@@ -1434,6 +1434,11 @@ footer {
         "testFileImports": 1
       },
       {
+        "name": "agent_dna.quickstart.teams",
+        "path": "agent_dna/quickstart/teams.py",
+        "testFileImports": 1
+      },
+      {
         "name": "agent_dna.rate_limit",
         "path": "agent_dna/rate_limit.py",
         "testFileImports": 1
@@ -1649,7 +1654,7 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 174,
+    "moduleCount": 175,
     "zeroImportCount": 35
   },
   "loadBearing": [
@@ -1724,14 +1729,14 @@ footer {
       "testFileImports": 20
     },
     {
-      "name": "agent_dna.composition",
-      "path": "agent_dna/composition.py",
+      "name": "agent_dna.cli",
+      "path": "agent_dna/cli.py",
       "testFileImports": 19
     },
     {
-      "name": "agent_dna.cli",
-      "path": "agent_dna/cli.py",
-      "testFileImports": 18
+      "name": "agent_dna.composition",
+      "path": "agent_dna/composition.py",
+      "testFileImports": 19
     },
     {
       "name": "agent_dna.receiver.gate",
@@ -2626,6 +2631,11 @@ footer {
     {
       "name": "agent_dna.quickstart.stores",
       "path": "agent_dna/quickstart/stores.py",
+      "testFileImports": 1
+    },
+    {
+      "name": "agent_dna.quickstart.teams",
+      "path": "agent_dna/quickstart/teams.py",
       "testFileImports": 1
     },
     {
@@ -7027,6 +7037,22 @@ footer {
           "path": "tests/test_claude_sandbox_settings.py",
           "doc": "pv up writes Claude Code sandbox settings; pv claude starts Claude Code",
           "collected": 7,
+          "astNames": 6
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.cli",
+        "agent_dna.quickstart.teams"
+      ],
+      "files": [
+        {
+          "path": "tests/test_teams.py",
+          "doc": "``pv multi-agent``, ``pv swarm`` and ``pv cross-org``.",
+          "collected": 15,
           "astNames": 6
         }
       ]
