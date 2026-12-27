@@ -320,13 +320,16 @@ class GuardLedger:
 
     # ---- a person's side -------------------------------------------------------
 
-    def open_ids(self, guard_id: str, finding_ids: Collection[str]) -> set[str]:
+    def open_among(
+        self, guard_id: str, finding_ids: Collection[str]
+    ) -> list[dict[str, Any]]:
+        """Of these, the ones that are open: what and about whom."""
         rows = self._conn.execute(
-            "SELECT finding_id FROM guard_findings WHERE guard_id = ? "
+            "SELECT finding_id, code, shown FROM guard_findings WHERE guard_id = ? "
             f"AND cleared_at IS NULL AND finding_id IN ({_marks(finding_ids)})",
             (guard_id, *finding_ids),
         ).fetchall()
-        return {r[0] for r in rows}
+        return [{"finding_id": r[0], "code": r[1], "about": r[2]} for r in rows]
 
     def clear(
         self,

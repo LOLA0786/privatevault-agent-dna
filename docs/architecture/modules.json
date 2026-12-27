@@ -2141,6 +2141,11 @@
   ],
   [
    "agent_dna.guards.gate",
+   "agent_dna.guards",
+   "top"
+  ],
+  [
+   "agent_dna.guards.gate",
    "agent_dna.guards.asking",
    "top"
   ],
@@ -5388,7 +5393,7 @@
   "agent_dna.grant_revocation": 3,
   "agent_dna.grant_spend": 4,
   "agent_dna.grants": 12,
-  "agent_dna.guards": 1,
+  "agent_dna.guards": 2,
   "agent_dna.guards.asking": 2,
   "agent_dna.guards.config": 2,
   "agent_dna.guards.gate": 1,
@@ -5641,7 +5646,7 @@
   "agent_dna.grants": 2,
   "agent_dna.guards.asking": 1,
   "agent_dna.guards.config": 4,
-  "agent_dna.guards.gate": 8,
+  "agent_dna.guards.gate": 9,
   "agent_dna.guards.ledger": 2,
   "agent_dna.handoffs": 1,
   "agent_dna.intent_adapter": 1,

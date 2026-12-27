@@ -211,25 +211,25 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="5370">
+<body data-pytest-collected="5380">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-27T10:34:16Z",
-  "generatorSeconds": 5.0,
+  "generatedAt": "2026-12-27T12:29:38Z",
+  "generatorSeconds": 5.29,
   "pytest": {
-    "collected": 5370,
+    "collected": 5380,
     "ok": true,
-    "lastLine": "5370 tests collected in 3.06s",
-    "collectSeconds": 3.06
+    "lastLine": "5380 tests collected in 3.21s",
+    "collectSeconds": 3.21
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3320,
+  "astTestNames": 3322,
   "testFiles": 406,
   "modules": 271,
-  "zeroImportModules": 59,
+  "zeroImportModules": 60,
   "spineCoverage": {
     "imported": 67,
     "total": 91,
@@ -238,7 +238,7 @@ footer {
   "spine": [
     {
       "id": "identity",
-      "tests": 1472,
+      "tests": 1482,
       "files": 95,
       "modules": [
         {
@@ -775,7 +775,7 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 4317,
+    "tests": 4327,
     "files": 250,
     "modules": [
       {
@@ -1049,6 +1049,11 @@ footer {
         "testFileImports": 3
       },
       {
+        "name": "agent_dna.guards.gate",
+        "path": "agent_dna/guards/gate.py",
+        "testFileImports": 3
+      },
+      {
         "name": "agent_dna.intent_adapter",
         "path": "agent_dna/intent_adapter.py",
         "testFileImports": 3
@@ -1166,11 +1171,6 @@ footer {
       {
         "name": "agent_dna.export_manifest",
         "path": "agent_dna/export_manifest.py",
-        "testFileImports": 2
-      },
-      {
-        "name": "agent_dna.guards.gate",
-        "path": "agent_dna/guards/gate.py",
         "testFileImports": 2
       },
       {
@@ -1374,11 +1374,6 @@ footer {
         "testFileImports": 1
       },
       {
-        "name": "agent_dna.guards",
-        "path": "agent_dna/guards/__init__.py",
-        "testFileImports": 1
-      },
-      {
         "name": "agent_dna.guards.asking",
         "path": "agent_dna/guards/asking.py",
         "testFileImports": 1
@@ -1579,6 +1574,11 @@ footer {
         "testFileImports": 0
       },
       {
+        "name": "agent_dna.guards",
+        "path": "agent_dna/guards/__init__.py",
+        "testFileImports": 0
+      },
+      {
         "name": "agent_dna.mcp_control",
         "path": "agent_dna/mcp_control/__init__.py",
         "testFileImports": 0
@@ -1680,7 +1680,7 @@ footer {
       }
     ],
     "moduleCount": 180,
-    "zeroImportCount": 35
+    "zeroImportCount": 36
   },
   "loadBearing": [
     {
@@ -2119,6 +2119,11 @@ footer {
       "testFileImports": 3
     },
     {
+      "name": "agent_dna.guards.gate",
+      "path": "agent_dna/guards/gate.py",
+      "testFileImports": 3
+    },
+    {
       "name": "agent_dna.intent_adapter",
       "path": "agent_dna/intent_adapter.py",
       "testFileImports": 3
@@ -2281,11 +2286,6 @@ footer {
     {
       "name": "agent_dna.gateway.stdio_proxy",
       "path": "agent_dna/gateway/stdio_proxy.py",
-      "testFileImports": 2
-    },
-    {
-      "name": "agent_dna.guards.gate",
-      "path": "agent_dna/guards/gate.py",
       "testFileImports": 2
     },
     {
@@ -2571,11 +2571,6 @@ footer {
     {
       "name": "agent_dna.grant_revocation",
       "path": "agent_dna/grant_revocation.py",
-      "testFileImports": 1
-    },
-    {
-      "name": "agent_dna.guards",
-      "path": "agent_dna/guards/__init__.py",
       "testFileImports": 1
     },
     {
@@ -2888,6 +2883,11 @@ footer {
     {
       "name": "agent_dna.governance",
       "path": "agent_dna/governance/__init__.py",
+      "testFileImports": 0
+    },
+    {
+      "name": "agent_dna.guards",
+      "path": "agent_dna/guards/__init__.py",
       "testFileImports": 0
     },
     {
@@ -5790,7 +5790,7 @@ footer {
       "imports": [
         "agent_dna.apikeys",
         "agent_dna.authority_v01",
-        "agent_dna.guards"
+        "agent_dna.guards.gate"
       ],
       "files": [
         {
@@ -5951,8 +5951,8 @@ footer {
         {
           "path": "tests/test_guard_attacks.py",
           "doc": "ADR 0078: the attacks that guards have to hold, on a running server.",
-          "collected": 106,
-          "astNames": 34
+          "collected": 116,
+          "astNames": 36
         }
       ]
     },

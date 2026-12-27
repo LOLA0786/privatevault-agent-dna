@@ -13,7 +13,7 @@ import pytest
 
 from agent_dna.apikeys import generate_key
 from agent_dna.guards.config import GuardConfigError
-from agent_dna.guards.gate import findings_digest
+from agent_dna.guards.gate import clearing, findings_digest
 from tests.guard_world import MAIL_CODES, ORG, guard, start  # noqa: F401
 
 MAILED = ("ACCOUNT_CAME_BY_MAIL", "00012345678901")
@@ -397,13 +397,16 @@ def test_only_a_persons_signature_ends_a_finding(world):
 
 def test_a_signature_ends_what_it_names_and_nothing_else(world):
     world.report(MAILED, ("ACCOUNT_CAME_BY_MAIL", GOOD))
-    one, two = (f["finding_id"] for f in world.overview()["findings"])
+    first, second = world.overview()["findings"]
+    one, two = first["finding_id"], second["finding_id"]
+    says = MAIL_CODES["ACCOUNT_CAME_BY_MAIL"]["says"]
     action = {
         "subject_principal": f"desk@{ORG}",
         "subject_key_id": "desk",
         "action": "guards.clear",
         "resource": "guard:mail-guard",
-        "parameters": {"because": "wrong", "findings": [one]},
+        # This is what the person reads.
+        "parameters": {"because": "wrong", one: f"{first['about']}: {says}"},
     }
     signed = world.people.approve(action, request_id="clear-1")
     assert world.clear(two, signed=signed).status_code == 403
@@ -411,6 +414,39 @@ def test_a_signature_ends_what_it_names_and_nothing_else(world):
     assert world.clear(one, because="settled", signed=signed).status_code == 403
     assert world.clear(one, signed=signed).status_code == 200
     assert [f["finding_id"] for f in world.overview()["findings"]] == [two]
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        "...8901: An old test. It means nothing.",
+        "...7777: {says}",
+        "{says}",
+        "{one}",
+    ],
+)
+def test_who_was_shown_another_sentence_has_ended_nothing(world, shown):
+    """Whoever asks the person does not choose what they read."""
+    world.report(MAILED)
+    (finding,) = world.overview()["findings"]
+    one = finding["finding_id"]
+    action = clearing(
+        "mail-guard", [finding], because="wrong", reader="desk", organisation=ORG
+    )
+    action["parameters"][one] = shown.format(says=finding["says"], one=one)
+    signed = world.people.approve(action, request_id="clear-1")
+    refused = world.clear(one, signed=signed)
+    assert (refused.status_code, len(world.overview()["findings"])) == (403, 1)
+    assert "APPROVAL_ACTION_MISMATCH" in refused.json()["detail"]
+
+
+def test_a_finding_whose_code_is_gone_can_still_be_ended(world, start):  # noqa: F811
+    world.report(MAILED)
+    left = {k: v for k, v in MAIL_CODES.items() if k != "ACCOUNT_CAME_BY_MAIL"}
+    world = start(guard(codes=left))
+    (finding,) = world.overview()["findings"]
+    assert (finding["says"], finding["then"]) == (None, None)
+    assert world.clear(finding["finding_id"]).status_code == 200
 
 
 def test_clearing_follows_the_approval_policy(start, tmp_path):  # noqa: F811

@@ -18,6 +18,7 @@ from agent_dna.identity import fold_agent_id
 from agent_dna.money import plain_id
 from agent_dna.operation_registry import AGENT_KIND, OperationMatch
 
+from . import GUARDS_CLEAR
 from .asking import QUESTION_SPEC, Asker, Counted
 from .config import (
     GUARD_FLOODED,
@@ -58,6 +59,32 @@ def findings_digest(shown: Sequence[Mapping[str, Any]]) -> str:
     """What an approval names in ``decision_input_digest``. A phone can work it out
     from the list it shows, so nobody on the way can change a sentence."""
     return sha256_digest({"spec": FINDINGS_SPEC, "findings": [dict(s) for s in shown]})
+
+
+def clearing(
+    guard_id: str,
+    findings: Sequence[Mapping[str, Any]],
+    *,
+    because: str,
+    reader: str,
+    organisation: str,
+) -> dict[str, Any]:
+    """The action a person signs to end findings, from the ones that ``GET
+    /v1/guards/findings`` lists. The sentences are in it: a number alone would let
+    whoever asks the person show them another one."""
+    return {
+        "subject_principal": f"{reader}@{organisation}",
+        "subject_key_id": reader,
+        "action": GUARDS_CLEAR,
+        "resource": f"guard:{guard_id}",
+        "parameters": {
+            "because": because,
+            **{
+                f["finding_id"]: f"{f['about']}: {f['says'] or f['code']}"
+                for f in findings
+            },
+        },
+    }
 
 
 def subject_of(kind: str, parts: Sequence[str]) -> Subject:
@@ -310,6 +337,19 @@ class GuardGate:
             },
         }
 
+    def open_among(
+        self, guard_id: str, finding_ids: Collection[str]
+    ) -> list[dict[str, Any]]:
+        """For ``clearing``."""
+        found = self.ledger.open_among(guard_id, finding_ids)
+        return [{**f, "says": self._says(guard_id, f["code"])} for f in found]
+
+    def _says(self, guard_id: str, name: str) -> str | None:
+        """None for a code that is no longer in the file: it has no effect either."""
+        guard = self.config.guards.get(guard_id)
+        code = guard.codes.get(name) if guard is not None else None
+        return code.says if code else None
+
     def overview(self, *, limit: int) -> dict[str, Any]:
         """For the people who clear findings."""
         guards: dict[str, dict[str, Any]] = {}
@@ -331,9 +371,8 @@ class GuardGate:
         for finding in listed:
             found_by = self.config.guards.get(finding["guard"])
             code = found_by.codes.get(finding["code"]) if found_by else None
-            # Without a guard or code in the file, a finding has no effect.
             finding["then"] = code.then if code else None
-            finding["says"] = code.says if code else None
+            finding["says"] = self._says(finding["guard"], finding["code"])
         return {"guards": guards, "findings": listed, "head": self.ledger.head()}
 
 

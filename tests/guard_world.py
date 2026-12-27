@@ -12,7 +12,7 @@ from nacl.signing import SigningKey
 
 from agent_dna.apikeys import generate_key
 from agent_dna.authority_v01 import CANONICALIZATION, TRUST_SPEC, encode_public_key
-from agent_dna.guards import GUARDS_CLEAR
+from agent_dna.guards.gate import clearing
 from tests.approval_world import ApproverWorld
 from tests.decide_binding import decide_json, dispatch_context_for, execution_action_for
 from tests.pg_support import requires_pg
@@ -211,13 +211,10 @@ class World:
         signed: Any = None,
         by: str = "desk",
     ) -> Any:
-        action = {
-            "subject_principal": f"{by}@{ORG}",
-            "subject_key_id": by,
-            "action": GUARDS_CLEAR,
-            "resource": "guard:mail-guard",
-            "parameters": {"because": because, "findings": sorted(findings)},
-        }
+        listed = [f for f in self.overview()["findings"] if f["finding_id"] in findings]
+        action = clearing(
+            "mail-guard", listed, because=because, reader=by, organisation=ORG
+        )
         body = {"guard": "mail-guard", "findings": list(findings), "because": because}
         approval = signed or self.people.approve(action, request_id="clear-1")
         return self.post("/v1/guards/clear", {**body, "approval": approval}, by)

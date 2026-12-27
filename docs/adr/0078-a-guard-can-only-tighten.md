@@ -71,7 +71,9 @@ looks the findings up by itself on every decide and again before a permit.
    if only that it looked. After that everything it covers is held.
 6. **A guard cannot take a finding back.** One payment goes through by an approval that
    covers the finding. The finding itself ends only by a person's signed approval of
-   `guards.clear`, under the operator's approval policy. It does not run out by itself.
+   `guards.clear`, under the operator's approval policy. The action holds the finding's
+   sentence, as the server knows it: a number alone would let whoever asks the person
+   show them something else. A finding does not run out by itself.
 7. **Too many findings is a finding.** Above `most_open`, everything the guard covers is
    held. Reports are never dropped to make room. The same finding again is counted, not
    added.
