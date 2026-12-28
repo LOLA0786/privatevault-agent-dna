@@ -14,111 +14,116 @@ flowchart LR
   n5["agent_dna/audit_connector<br/>5 modules"]
   n6["agent_dna/connector<br/>10 modules"]
   n7["agent_dna/consensus<br/>6 modules"]
-  n8["agent_dna/decoys<br/>8 modules"]
-  n9["agent_dna/eav<br/>2 modules"]
-  n10["agent_dna/economics<br/>2 modules"]
-  n11["agent_dna/enterprise<br/>5 modules"]
-  n12["agent_dna/gateway<br/>16 modules"]
-  n13["agent_dna/governance<br/>3 modules"]
-  n14["agent_dna/guards<br/>5 modules"]
-  n15["agent_dna/mcp_control<br/>12 modules"]
-  n16["agent_dna/memory<br/>6 modules"]
-  n17["agent_dna/multi_agent<br/>16 modules"]
-  n18["agent_dna/multi_agent_security<br/>8 modules"]
-  n19["agent_dna/observability<br/>3 modules"]
-  n20["agent_dna/policy<br/>4 modules"]
-  n21["agent_dna/quickstart<br/>9 modules"]
-  n22["agent_dna/receiver<br/>8 modules"]
-  n23["agent_dna/scan<br/>5 modules"]
-  n24["agent_dna/security<br/>2 modules"]
-  n25["agent_dna/store<br/>1 modules"]
-  n26["agent_dna/validation<br/>5 modules"]
-  n27["agent_dna/workload<br/>11 modules"]
-  n28["examples<br/>38 modules"]
-  n29["experimental<br/>62 modules"]
-  n30["rust/pv_runtime (PyO3)"]
-  n31["tools<br/>54 modules"]
+  n8["agent_dna/data_gate<br/>10 modules"]
+  n9["agent_dna/decoys<br/>8 modules"]
+  n10["agent_dna/eav<br/>2 modules"]
+  n11["agent_dna/economics<br/>2 modules"]
+  n12["agent_dna/enterprise<br/>5 modules"]
+  n13["agent_dna/gateway<br/>16 modules"]
+  n14["agent_dna/governance<br/>3 modules"]
+  n15["agent_dna/guards<br/>5 modules"]
+  n16["agent_dna/mcp_control<br/>12 modules"]
+  n17["agent_dna/memory<br/>6 modules"]
+  n18["agent_dna/multi_agent<br/>16 modules"]
+  n19["agent_dna/multi_agent_security<br/>8 modules"]
+  n20["agent_dna/observability<br/>3 modules"]
+  n21["agent_dna/policy<br/>4 modules"]
+  n22["agent_dna/quickstart<br/>9 modules"]
+  n23["agent_dna/receiver<br/>8 modules"]
+  n24["agent_dna/scan<br/>5 modules"]
+  n25["agent_dna/security<br/>2 modules"]
+  n26["agent_dna/store<br/>1 modules"]
+  n27["agent_dna/validation<br/>5 modules"]
+  n28["agent_dna/workload<br/>11 modules"]
+  n29["examples<br/>38 modules"]
+  n30["experimental<br/>62 modules"]
+  n31["rust/pv_runtime (PyO3)"]
+  n32["tools<br/>54 modules"]
   n0 -.->|1| n3
   n0 -->|5| n6
   n0 -->|1| n7
   n0 -.->|1| n8
-  n0 -->|1| n9
+  n0 -.->|1| n9
   n0 -->|1| n10
-  n0 -.->|2| n15
-  n0 -->|2| n16
+  n0 -->|1| n11
+  n0 -.->|2| n16
   n0 -->|2| n17
-  n0 -->|3| n18
-  n0 -->|1| n19
-  n0 -->|7| n20
-  n0 -.->|7| n21
-  n0 -.->|1| n23
-  n0 -->|3| n24
-  n0 -->|1| n25
+  n0 -->|2| n18
+  n0 -->|3| n19
+  n0 -->|1| n20
+  n0 -->|7| n21
+  n0 -.->|7| n22
+  n0 -.->|1| n24
+  n0 -->|3| n25
   n0 -->|1| n26
-  n0 -->|2| n30
+  n0 -->|1| n27
+  n0 -->|2| n31
   n1 -->|6| n0
   n2 -->|4| n0
-  n3 -->|3| n20
-  n3 -->|1| n29
+  n3 -->|3| n21
+  n3 -->|1| n30
   n4 -->|43| n0
   n4 -->|1| n6
-  n4 -->|5| n8
-  n4 -->|3| n11
-  n4 -->|4| n14
-  n4 -->|2| n16
-  n4 -->|3| n18
+  n4 -->|5| n9
+  n4 -->|3| n12
+  n4 -->|4| n15
+  n4 -->|2| n17
   n4 -->|3| n19
-  n4 -->|1| n24
+  n4 -->|3| n20
+  n4 -->|1| n25
   n6 -->|22| n0
-  n6 -->|5| n17
-  n6 -->|1| n22
+  n6 -->|5| n18
+  n6 -->|1| n23
   n7 -->|1| n0
-  n7 -->|2| n18
-  n8 -->|4| n0
-  n9 -->|1| n0
-  n11 -->|9| n0
-  n12 -->|7| n0
-  n12 -->|5| n6
-  n14 -->|10| n0
-  n14 -->|1| n19
-  n15 -->|15| n0
-  n15 -.->|1| n21
-  n16 -->|7| n0
-  n18 -->|3| n0
-  n21 -->|15| n0
-  n21 -->|3| n6
-  n21 -->|6| n12
-  n21 -.->|4| n15
-  n22 -->|14| n0
-  n23 -->|15| n0
-  n24 -->|2| n0
-  n27 -->|9| n0
-  n27 -->|6| n22
-  n28 -->|108| n0
-  n28 -->|4| n4
-  n28 -->|1| n6
-  n28 -->|7| n7
-  n28 -->|4| n8
-  n28 -->|2| n10
-  n28 -->|3| n11
-  n28 -->|2| n13
-  n28 -->|2| n17
-  n28 -->|1| n18
-  n28 -->|1| n19
-  n28 -->|4| n21
-  n28 -->|1| n29
-  n29 -->|15| n0
-  n29 -->|1| n7
-  n31 -->|64| n0
-  n31 -.->|4| n4
-  n31 -->|2| n6
-  n31 -->|3| n18
-  n31 -->|1| n20
-  n31 -->|2| n21
-  n31 -->|3| n22
-  n31 -->|3| n23
-  n31 -->|1| n29
-  n31 -->|1| n30
+  n7 -->|2| n19
+  n8 -->|8| n0
+  n8 -->|3| n20
+  n8 -->|3| n23
+  n9 -->|4| n0
+  n10 -->|1| n0
+  n12 -->|9| n0
+  n13 -->|7| n0
+  n13 -->|5| n6
+  n15 -->|10| n0
+  n15 -->|1| n20
+  n16 -->|15| n0
+  n16 -.->|1| n22
+  n17 -->|7| n0
+  n19 -->|3| n0
+  n22 -->|15| n0
+  n22 -->|3| n6
+  n22 -->|6| n13
+  n22 -.->|4| n16
+  n23 -->|14| n0
+  n24 -->|15| n0
+  n25 -->|2| n0
+  n28 -->|9| n0
+  n28 -->|6| n23
+  n29 -->|108| n0
+  n29 -->|4| n4
+  n29 -->|1| n6
+  n29 -->|7| n7
+  n29 -->|4| n9
+  n29 -->|2| n11
+  n29 -->|3| n12
+  n29 -->|2| n14
+  n29 -->|2| n18
+  n29 -->|1| n19
+  n29 -->|1| n20
+  n29 -->|4| n22
+  n29 -->|1| n30
+  n30 -->|15| n0
+  n30 -->|1| n7
+  n32 -->|64| n0
+  n32 -.->|4| n4
+  n32 -->|2| n6
+  n32 -->|3| n19
+  n32 -->|1| n21
+  n32 -->|2| n22
+  n32 -->|3| n23
+  n32 -->|3| n24
+  n32 -->|1| n30
+  n32 -->|1| n31
 ```
 
 ## Directories
@@ -134,6 +139,7 @@ flowchart LR
 | `agent_dna/mcp_control` | 12 |
 | `agent_dna/workload` | 11 |
 | `agent_dna/connector` | 10 |
+| `agent_dna/data_gate` | 10 |
 | `agent_dna/quickstart` | 9 |
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
@@ -161,18 +167,18 @@ flowchart LR
 
 | Module | Imported by | Imports |
 |---|---:|---:|
-| `agent_dna.authority_v01` | 58 | 1 |
+| `agent_dna.authority_v01` | 61 | 1 |
 | `agent_dna.decision` | 35 | 6 |
 | `agent_dna.trace` | 32 | 0 |
 | `agent_dna` | 31 | 21 |
 | `agent_dna.advisory` | 21 | 0 |
 | `agent_dna.signer_python` | 21 | 4 |
+| `agent_dna.key_custody` | 18 | 0 |
 | `agent_dna.checkpoint` | 17 | 6 |
-| `agent_dna.key_custody` | 17 | 0 |
+| `agent_dna.execution_v01` | 16 | 5 |
 | `agent_dna.pq_signing` | 16 | 0 |
-| `agent_dna.execution_v01` | 15 | 5 |
+| `agent_dna.pg_compat` | 15 | 0 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
-| `agent_dna.pg_compat` | 14 | 0 |
 | `agent_dna.sqlite_store` | 14 | 6 |
 | `agent_dna.apikeys` | 13 | 1 |
 | `agent_dna.multi_agent.base` | 13 | 1 |

@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 5617+ automated tests, run in CI on every commit
+- 5872+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1690,6 +1690,21 @@ behind PrivateVault is not given out (`tests/test_memory_attacks.py`). Not claim
   as `CLAUDE.md`, or a store behind `pv wrap --store`, where any writer can overwrite.
 - That it notices when the newest events were cut off while no server was running.
 - The full list is in [MEMORY.md](MEMORY.md#limits).
+
+## The data gate (ADR 0080)
+
+Behind it a receiver gets the named fields of one person up to the limits in the file, and
+what went out is in a signed log (`tests/test_data_attacks.py`). Not claimed:
+
+- Compliance with the DPDP Act or any other law. It is a record of who got what.
+- That data comes back, or what a receiver does with it.
+- Anything that goes around the gate: exports, direct logins, people.
+- That it notices two companies that work together. It limits what all of them have together.
+- That an agent of ours cannot smuggle a value out. Its text is held for a person; a number or
+  a field of up to 20 characters is not.
+- That the provider of an AI model does not see what an agent reads. The log says that it does.
+- Any test with a real customer database, or with more than one gate host.
+- The full list is in [DATA-GATE.md](DATA-GATE.md#limits).
 
 ## The workload gate (ADR 0073)
 

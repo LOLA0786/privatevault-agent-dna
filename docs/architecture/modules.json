@@ -826,6 +826,11 @@
   ],
   [
    "agent_dna.cli",
+   "agent_dna.data_gate.cli",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
    "agent_dna.decoys.cli",
    "lazy"
   ],
@@ -1407,6 +1412,166 @@
   [
    "agent_dna.coverage",
    "agent_dna.signer_python",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.asgi",
+   "agent_dna.data_gate.gate",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.asgi",
+   "agent_dna.data_gate.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.asgi",
+   "agent_dna.observability.logger",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.asgi",
+   "agent_dna.receiver.asgi",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.asgi",
+   "agent_dna.receiver.tls",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.calls",
+   "agent_dna.data_gate.codes",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.calls",
+   "agent_dna.data_gate.rules",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.calls",
+   "agent_dna.observability.logger",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.cli",
+   "agent_dna.data_gate.codes",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.cli",
+   "agent_dna.data_gate.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.cli",
+   "agent_dna.data_gate.people",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.cli",
+   "agent_dna.data_gate.rules",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.cli",
+   "agent_dna.data_gate.tally",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.data_gate.calls",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.data_gate.codes",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.data_gate.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.data_gate.people",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.data_gate.rules",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.data_gate.tally",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.execution_v01",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.observability.logger",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.gate",
+   "agent_dna.receiver.gate",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.ledger",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.ledger",
+   "agent_dna.data_gate.tally",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.ledger",
+   "agent_dna.key_custody",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.ledger",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.rules",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.rules",
+   "agent_dna.channels",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.rules",
+   "agent_dna.identity",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.tally",
+   "agent_dna.data_gate.codes",
+   "top"
+  ],
+  [
+   "agent_dna.data_gate.tally",
+   "agent_dna.data_gate.rules",
    "top"
   ],
   [
@@ -5390,11 +5555,11 @@
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 58,
+  "agent_dna.authority_v01": 61,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
-  "agent_dna.channels": 9,
+  "agent_dna.channels": 10,
   "agent_dna.checkpoint": 17,
   "agent_dna.checkpoint_exchange": 1,
   "agent_dna.checkpointer": 3,
@@ -5418,6 +5583,14 @@
   "agent_dna.consensus.weighted_quorum": 1,
   "agent_dna.control_posture": 5,
   "agent_dna.coverage": 1,
+  "agent_dna.data_gate.calls": 1,
+  "agent_dna.data_gate.cli": 1,
+  "agent_dna.data_gate.codes": 4,
+  "agent_dna.data_gate.gate": 1,
+  "agent_dna.data_gate.ledger": 3,
+  "agent_dna.data_gate.people": 2,
+  "agent_dna.data_gate.rules": 4,
+  "agent_dna.data_gate.tally": 3,
   "agent_dna.decide_limits": 2,
   "agent_dna.decide_reservation": 1,
   "agent_dna.decision": 35,
@@ -5449,7 +5622,7 @@
   "agent_dna.envelope_custody": 3,
   "agent_dna.evidence": 4,
   "agent_dna.execution_record": 6,
-  "agent_dna.execution_v01": 15,
+  "agent_dna.execution_v01": 16,
   "agent_dna.export_manifest": 1,
   "agent_dna.fact_sources": 1,
   "agent_dna.fingerprint": 6,
@@ -5478,11 +5651,11 @@
   "agent_dna.guards.config": 2,
   "agent_dna.guards.gate": 1,
   "agent_dna.guards.ledger": 2,
-  "agent_dna.identity": 11,
+  "agent_dna.identity": 12,
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
   "agent_dna.invariants": 2,
-  "agent_dna.key_custody": 17,
+  "agent_dna.key_custody": 18,
   "agent_dna.ledger_reads": 4,
   "agent_dna.lineage": 1,
   "agent_dna.log_tree": 5,
@@ -5536,13 +5709,13 @@
   "agent_dna.multi_org_budget": 3,
   "agent_dna.multi_org_policy": 1,
   "agent_dna.multi_org_revocation": 1,
-  "agent_dna.observability.logger": 3,
+  "agent_dna.observability.logger": 6,
   "agent_dna.observability.metrics": 2,
   "agent_dna.observability.prometheus_bridge": 2,
   "agent_dna.open_authorizer": 3,
   "agent_dna.operation_registry": 5,
   "agent_dna.permit_evidence": 1,
-  "agent_dna.pg_compat": 14,
+  "agent_dna.pg_compat": 15,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 3,
   "agent_dna.policy.checker": 6,
@@ -5568,12 +5741,12 @@
   "agent_dna.quickstart.wrap": 1,
   "agent_dna.rate": 1,
   "agent_dna.rate_limit": 1,
-  "agent_dna.receiver.asgi": 1,
-  "agent_dna.receiver.gate": 6,
+  "agent_dna.receiver.asgi": 2,
+  "agent_dna.receiver.gate": 7,
   "agent_dna.receiver.ledger": 4,
   "agent_dna.receiver.permit_header": 6,
   "agent_dna.receiver.receipts": 3,
-  "agent_dna.receiver.tls": 1,
+  "agent_dna.receiver.tls": 2,
   "agent_dna.receiver.transactions": 3,
   "agent_dna.reference_policies": 1,
   "agent_dna.request_bounds": 1,
@@ -5667,7 +5840,7 @@
   "agent_dna.checkpoint_exchange": 2,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 6,
-  "agent_dna.cli": 22,
+  "agent_dna.cli": 23,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
@@ -5685,6 +5858,13 @@
   "agent_dna.consensus.secure_quorum": 1,
   "agent_dna.control_posture": 2,
   "agent_dna.coverage": 4,
+  "agent_dna.data_gate.asgi": 5,
+  "agent_dna.data_gate.calls": 3,
+  "agent_dna.data_gate.cli": 5,
+  "agent_dna.data_gate.gate": 10,
+  "agent_dna.data_gate.ledger": 4,
+  "agent_dna.data_gate.rules": 3,
+  "agent_dna.data_gate.tally": 2,
   "agent_dna.decide_limits": 1,
   "agent_dna.decide_reservation": 3,
   "agent_dna.decision": 6,
@@ -6193,6 +6373,46 @@
   "agent_dna.coverage": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/coverage.py"
+  },
+  "agent_dna.data_gate": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/__init__.py"
+  },
+  "agent_dna.data_gate.asgi": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/asgi.py"
+  },
+  "agent_dna.data_gate.calls": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/calls.py"
+  },
+  "agent_dna.data_gate.cli": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/cli.py"
+  },
+  "agent_dna.data_gate.codes": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/codes.py"
+  },
+  "agent_dna.data_gate.gate": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/gate.py"
+  },
+  "agent_dna.data_gate.ledger": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/ledger.py"
+  },
+  "agent_dna.data_gate.people": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/people.py"
+  },
+  "agent_dna.data_gate.rules": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/rules.py"
+  },
+  "agent_dna.data_gate.tally": {
+   "group": "agent_dna/data_gate",
+   "path": "agent_dna/data_gate/tally.py"
   },
   "agent_dna.decide_limits": {
    "group": "agent_dna (core modules)",

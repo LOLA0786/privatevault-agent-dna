@@ -16,18 +16,20 @@ from __future__ import annotations
 import os
 import sys
 
-from agent_dna.receiver.asgi import ReceiverGateProxy
 from agent_dna.receiver.tls import serve_mtls
-from network.receiver_kit.config import build_gate, describe, settings_from_env
+from network.receiver_kit.config import (
+    build_app,
+    build_gate,
+    describe,
+    settings_from_env,
+)
 from network.receiver_kit.revocations import start_refresher
 
 
 def main() -> int:
     settings = settings_from_env()
     gate = build_gate(settings)
-    app = ReceiverGateProxy(
-        gate, settings.upstream, allow_http_upstream=settings.allow_http_upstream
-    )
+    app = build_app(settings, gate)
     print(describe(settings, gate), file=sys.stderr, flush=True)
     start_refresher(gate, settings)
     host = os.environ.get("PV_RECEIVER_HOST", "0.0.0.0")  # noqa: S104 - container default

@@ -5,6 +5,27 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Data goes out by name, and what has gone is counted (ADR 0080, step 1)
+
+- The receiver kit with `PV_DATA_FILE` stands beside a customer database. It hands out the
+  fields that a permit names and drops the rest of the record. One field that is not allowed
+  refuses the request. `tests/test_data_attacks.py::test_only_what_was_named_goes_out`,
+  `docs/DATA-GATE.md`.
+- It counts what each receiver knows about one person, over all of its agents and without an
+  end: fields, people in a day and in a year, groups of fields that never go together, and
+  what everybody outside has in all.
+  `tests/test_data_attacks.py::test_the_honest_company_that_takes_everybody`,
+  `::test_what_all_outside_have_together`, `::test_the_same_person_under_a_new_number`.
+- Every refusal is the same answer and leaves at the same moment as a yes.
+  `tests/test_data_attacks.py::test_every_no_is_the_same_no_at_the_same_moment`.
+- An agent of ours gets nothing unless PrivateVault holds its text from then on.
+  `tests/test_data_gate.py::test_privatevault_and_the_data_gate_as_two_programs`.
+- The signed log is the count. `pv data who` shows who has what about one person, `pv data log`
+  why something was refused. `tests/test_data_gate.py::test_who_has_what_about_whom`.
+- **Fixed:** the receiver kit read `PV_RECEIVER_IDEMPOTENCY_HEADER` and showed it at start-up,
+  and the programs that the image runs did not send it.
+  `tests/test_data_gate.py::test_the_kit_sends_the_reference_that_it_was_told_to`.
+
 ### Whatever an agent writes can wait for a person (ADR 0080, step 1)
 
 - A guard can cover `"text"`: every request that can carry words of the agent's own, also a
