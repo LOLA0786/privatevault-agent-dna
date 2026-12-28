@@ -22,7 +22,11 @@ from demos.live_checkout.events import log, short  # noqa: E402
 from demos.live_checkout.services._asgi_log import EventLog, json_or_none  # noqa: E402
 from demos.treasury import config as cfg  # noqa: E402
 from network.receiver_kit.config import build_app as build_gate_app  # noqa: E402
-from network.receiver_kit.config import describe, settings_from_env  # noqa: E402
+from network.receiver_kit.config import (  # noqa: E402
+    build_gate,
+    describe,
+    settings_from_env,
+)
 
 
 def observed(
@@ -88,8 +92,9 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["PV_TREASURY_RUN_DIR"] = args.run_dir
     cfg.load_env([cfg.run_dir() / "services.env"])
     settings = settings_from_env()
-    proxy = build_gate_app(settings)
-    for line in describe(settings, proxy.gate).splitlines()[1:]:
+    gate = build_gate(settings)
+    proxy = build_gate_app(settings, gate)
+    for line in describe(settings, gate).splitlines()[1:]:
         print("  " + line.strip(), flush=True)
     app = EventLog(proxy, observed)
     import uvicorn
