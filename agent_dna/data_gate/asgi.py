@@ -52,25 +52,28 @@ class DataGateApp:
             fields, ref = await anyio.to_thread.run_sync(
                 self._decide, scope, body, begin, abandon_on_cancel=True
             )
-        await anyio.sleep(begin + self.gate.rules.answer_after - time.monotonic())
+        # Never below zero: when it is late already, newer versions of anyio raise.
+        left = begin + self.gate.rules.answer_after - time.monotonic()
+        await anyio.sleep(max(left, 0))
         await _answer(send, fields, ref or secrets.token_hex(8))
 
     def _decide(
         self, scope: Scope, body: bytes | None, begin: float
     ) -> tuple[dict[str, str | bool] | None, str | None]:
         gate, method, path = self.gate.gate, scope["method"], request_target(scope)
-        if body is None:
-            refused = gate.refuse_unread_body(method=method, path=path)
-            return None, reference(refused.receipt)
-        decision = gate.check(
-            method=method,
-            path=path,
-            headers=request_headers(scope),
-            body=body,
-            presenter_certificate=client_certificate(scope),
-        )
-        ref = reference(decision.receipt)
+        ref: str | None = None
         try:
+            if body is None:
+                refused = gate.refuse_unread_body(method=method, path=path)
+                return None, reference(refused.receipt)
+            decision = gate.check(
+                method=method,
+                path=path,
+                headers=request_headers(scope),
+                body=body,
+                presenter_certificate=client_certificate(scope),
+            )
+            ref = reference(decision.receipt)
             return self.gate.hand_out(decision, path, begin=begin), ref
         except Exception as exc:  # the log, or a fault of ours: nothing goes out
             why = str(exc) if isinstance(exc, DataLogError) else ""  # no values in here

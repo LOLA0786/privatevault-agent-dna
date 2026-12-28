@@ -301,9 +301,8 @@ def test_who_has_what_about_whom(world, tmp_path, capsys):
     assert "swift-couriers has: address, name, phone" in lines
     outside = "Outside our company, all together: address, date_of_birth, name, phone"
     assert outside in lines
-    assert not [
-        secret for secret in ("Meena", "MG Road", "1990", "C-7") if secret in said
-    ]
+    secrets = ("Meena", "MG Road", "1990-01-01", "ABCDE1234F", "C-7")
+    assert not [secret for secret in secrets if secret in said]
 
     refused = world.events()[-1]
     done, said = run("log", "--ref", refused["ref"], *log)

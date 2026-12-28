@@ -6,11 +6,14 @@ every time, and the permits are real ones, also those that should never have bee
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import threading
 import time
 from collections import Counter
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
 from nacl.signing import SigningKey
@@ -36,7 +39,7 @@ from tests.pg_support import requires_pg
 from tests.receiver._world import wire_for
 
 NOBODY_SIGNED = {"approval_artifact_digest": None}
-SECRETS = ("Meena", "MG Road", "1990", "ABCDE1234F", "9820012345", "divorced", "C-7")
+SECRETS = (MEENA["name"], "1990-01-01", "ABCDE1234F", "9820012345", "C-7")
 
 
 @pytest.fixture(params=["sqlite", pytest.param("postgresql", marks=requires_pg)])
@@ -431,14 +434,38 @@ def test_every_no_is_the_same_no_at_the_same_moment(world):
 
 
 def test_a_gate_that_hangs_says_no_in_time(world, monkeypatch):
+    """The time is over when it stops waiting, so less than none is left. anyio 4.16
+    raises for that, and an error is an answer of its own."""
     world.file["answer_after_ms"] = 300
-    app = world.app()
+    app, slept, sleep = world.app(), [], anyio.sleep
+
+    async def noted(seconds: float) -> None:
+        slept.append(seconds)
+        await sleep(seconds)
+
+    monkeypatch.setattr("agent_dna.data_gate.asgi.anyio.sleep", noted)
     monkeypatch.setattr(app.gate, "hand_out", lambda *_, **__: time.sleep(2))
     with TestClient(app) as client:
         begin = time.monotonic()
         answer = client.post(PATH, content=b"{}")
         assert 0.3 <= time.monotonic() - begin < 1.5
     assert answer.status_code == 403 and len(answer.json()["ref"]) == 16
+    assert slept and min(slept) >= 0
+
+
+@pytest.mark.parametrize("part", ["check", "refuse_unread_body"])
+def test_a_fault_before_the_permit_is_read_is_the_same_no(world, monkeypatch, part):
+    world.file["answer_after_ms"] = 200
+    app = world.app()
+
+    def fault(**_):
+        raise RuntimeError("a fault of ours")
+
+    monkeypatch.setattr(app.gate.gate, part, fault)
+    body = b"x" * 2_000_000 if part == "refuse_unread_body" else b"{}"
+    with TestClient(app) as client:
+        answer = client.post(PATH, content=body)
+    assert (answer.status_code, answer.json()["answer"]) == (403, "no")
 
 
 def test_too_late_to_answer_is_too_late_to_count(world, monkeypatch):
@@ -546,6 +573,21 @@ def test_nothing_to_our_agent_while_its_words_are_free(world):
 # ---- the log is the count --------------------------------------------------------------
 
 
+_MADE_BY_THE_GATE = re.compile(
+    r"\d|sha256:[0-9a-f]{64}|[0-9a-f]{32}|[0-9a-f]{16}|eauth-[0-9a-f-]{36}"
+    r"|ed25519:[A-Za-z0-9+/]{86}==|20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+)
+
+
+def _single(value):
+    """Each single thing that an event says."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [one for inner in value for one in _single(inner)]
+    return [value]
+
+
 def test_no_value_and_no_number_is_in_the_log(world):
     """Not even one that the agent sent as the name of a field."""
     world.ask("swift-1", "address")
@@ -553,8 +595,16 @@ def test_no_value_and_no_number_is_in_the_log(world):
     world.ask("swift-1", "born 1990-01-01, PAN ABCDE1234F")
     world.ask("swift-1", "address", of="C-7 is Meena")
     world.ask("swift-1", parameters={"customer_id": "C-7", "fields": [], "Meena": 1})
-    log = json.dumps(world.events())
-    assert not [secret for secret in SECRETS if secret in log]
+    events = world.events()
+    # Not a search for "1990": one digest in a few hundred has that in it by chance.
+    names = {None, True, False, "RFC8785", "pv-data-event/0.1", "customer"}
+    names |= {"opened", "given", "refused", codes.FIELD_NOT_ALLOWED, codes.MALFORMED}
+    names |= {SWIFT, TAXES, "swift-1", "taxes-1", *world.kind["fields"]}
+    said = {one for event in events for one in _single(event)}
+    assert {s for s in said - names if not _MADE_BY_THE_GATE.fullmatch(str(s))} == set()
+    log = json.dumps(events)
+    for secret in SECRETS:  # nor its digest: a birthday is found by trying them all
+        assert hashlib.sha256(secret.encode()).hexdigest()[:16] not in log
     assert world.people.person("customer", "C-7") in log
     assert world.people.person("customer", "C-7") != world.people.person(
         "employee", "C-7"
