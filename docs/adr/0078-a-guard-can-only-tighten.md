@@ -167,9 +167,9 @@ Each is a small pull request with its attacks as tests.
    a permit, the signed log.
 2. **In:** the payment guard: the server asks the vendor book on every payment through an
    API (`tests/test_payment_guard.py`; the book is in cbrain).
-3. The mail guard in cbrain, and the phone showing findings and signing their digest.
+3. **In:** the mail guard in cbrain, and the phone showing findings and signing their digest.
 4. The access guard.
-5. The data guard.
+5. The data guard: [ADR 0080](0080-data-goes-out-by-name.md).
 
 ## Attacks that step 1 has to hold
 | Attack | What has to happen |

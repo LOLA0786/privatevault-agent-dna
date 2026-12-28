@@ -45,12 +45,32 @@ that speaks JSON over HTTPS can be a guard.
        {"findings": []}
 
    `about` has the values of one ID, in the order the operation names its fields. The answer
-   is `202 {}`. A report with a mistake in it is refused whole (422), and does not count as
-   a sign of life.
+   is `202` with what this guard's word does here: its `mode`, what it `covers`, and what
+   each code does. It is the same whatever the report says. A report with a mistake in it is
+   refused whole (422), and does not count as a sign of life.
 5. **Look at the results** with a `guards:read` key at `GET /v1/guards/findings`: for each
    guard its last report, how many findings a person cleared as `wrong`, and how many
    requests met one. Set `"mode": "enforce"` when the false alarms are few enough for the
    people who will be asked.
+
+## A guard for whatever an agent writes
+
+`"covers": "text"` is for a finding about an agent, such as "it has read personal data"
+([ADR 0080](adr/0080-data-goes-out-by-name.md)). It covers every request that can carry words
+of the agent's own:
+
+- an operation whose `parameters_schema` leaves a field open for more than 20 characters. A
+  field is closed by `enum`, `const`, a number or yes-no type, or a `maxLength` of 20 or less.
+  A `pattern` alone does not close it. Neither does an object without
+  `"additionalProperties": false`;
+- a message to another agent and a memory entry. Reading them is not covered;
+- a request that no operation describes, such as an audit-only decide.
+
+So an agent that has read an address can still pay a bill, and its next mail waits for a
+person. An operation that is added later is covered without a change here.
+
+A number, or a field of 20 characters, can still carry a few characters on purpose. So can the
+query of a read from a shared store. This stops writing, not smuggling.
 
 ## Setting up one that is asked
 
@@ -119,7 +139,7 @@ this action, sent with a `guards:read` key to `POST /v1/guards/clear`:
 at the signature, so whoever asks the person cannot show them another one.
 `agent_dna.guards.gate.clearing` makes the action from what `GET /v1/guards/findings` lists.
 With an approval policy, `guards.clear` needs a rule of its own. No tool in this repository
-signs this yet.
+signs this; cbrain's `cbrain-guards clear` does.
 
 What a guard that is asked says is not kept, so there is nothing to clear: it ends when the
 guard says something else.

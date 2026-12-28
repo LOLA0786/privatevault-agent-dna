@@ -187,6 +187,7 @@ from agent_dna.guards.gate import (
     Request,
     approved_findings,
     clearing,
+    described,
     in_words,
     request_of,
     sealed_questions,
@@ -1593,6 +1594,8 @@ def _decide_or_block_undeclared(
         except MoneyUnreadableError as exc:
             unreadable = OperationMatch(False, NAMES_UNREADABLE, str(exc))
             return operation_block(req.capability, req.agent_id, unreadable), None
+    if req.capability == CHANNEL_READ:  # its text comes to the agent
+        asked = replace(asked, text=False)
     look = _guards_look(asked, count=True)
     if look is not None and look.stops:
         return _guard_stop(req, look), look
@@ -3135,8 +3138,9 @@ def _guards() -> GuardGate:
 @app.post("/v1/guards/findings", status_code=202)
 def guard_report(req: GuardReport, principal: GuardsReportPrincipal):
     """ADR 0078: a guard reports what it found, or that it looked. The answer to a
-    report that is taken is the same whatever it says. All of a report is taken or
-    none of it, and one that is refused does not count as a sign of life."""
+    report that is taken says what this guard's word does here, and is the same whatever
+    the report says. All of a report is taken or none of it, and one that is refused does
+    not count as a sign of life."""
     gate = _guards()
     guard: Guard | None = gate.config.guards.get(str(principal.agent_id))
     if guard is None:
@@ -3147,7 +3151,7 @@ def guard_report(req: GuardReport, principal: GuardsReportPrincipal):
         _log.warning("report by %s refused: %s", guard.guard_id, exc)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     gate.ledger.report(guard.guard_id, found, _time.time())
-    return {}
+    return described(guard)
 
 
 @app.get("/v1/guards/findings")

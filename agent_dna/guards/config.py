@@ -8,7 +8,8 @@
         "says": "This account came by mail. It is not in the vendor book."}}}]}
 
 - ``mode``: ``observe`` changes no answer, ``enforce`` does.
-- ``covers``: operation_ids of ``PV_OPERATIONS_FILE``, or ``"*"`` for every request.
+- ``covers``: operation_ids of ``PV_OPERATIONS_FILE``, ``"*"`` for every request, or
+  ``"text"`` for every request that can carry words of the agent's own (ADR 0080).
 - ``about``: ``"agent"``, or a kind of ID that the covered operations name.
 - ``then``: ``hold`` for a person, or ``stop``.
 - ``says``: what the owner reads. A guard cannot send words of its own.
@@ -46,6 +47,7 @@ from .asking import Asks
 GUARDS_ENV = "PV_GUARDS_FILE"
 GUARDS_SPEC = "pv-guards/0.1"
 EVERY_REQUEST = "*"
+TEXT = "text"
 GUARD_SILENT = "GUARD_SILENT"
 GUARD_FLOODED = "GUARD_FLOODED"
 HOLD, STOP = "hold", "stop"
@@ -78,9 +80,12 @@ class Guard:
     silent_after_seconds: int = 0
     most_open: int = 0
     asks: Asks | None = None  # asked about each request, and reports nothing
+    only_text: bool = False  # with covers None: requests that can carry text
 
-    def covers_any(self, operation_ids: Collection[str]) -> bool:
-        return self.covers is None or not self.covers.isdisjoint(operation_ids)
+    def is_for(self, operation_ids: Collection[str], text: bool) -> bool:
+        if self.covers is None:
+            return text or not self.only_text
+        return not self.covers.isdisjoint(operation_ids)
 
 
 @dataclass(frozen=True)
@@ -98,7 +103,7 @@ def _whole(value: Any, least: int, most: int, where: str) -> int:
 def _covers(
     value: Any, registry: OperationRegistry | None, where: str
 ) -> frozenset[str] | None:
-    if value == EVERY_REQUEST:
+    if value in (EVERY_REQUEST, TEXT):
         return None
     known = registry.names if registry is not None else {}
     if (
@@ -107,7 +112,7 @@ def _covers(
         or not all(isinstance(name, str) and name in known for name in value)
     ):
         raise GuardConfigError(
-            f'{where}: covers is "*", or lists operation_ids of PV_OPERATIONS_FILE: '
+            f'{where}: covers is "*", "text", or operation_ids of PV_OPERATIONS_FILE: '
             f"{', '.join(known) or 'there are none'}"
         )
     return frozenset(value)
@@ -194,8 +199,8 @@ def _codes(
         # A payment that no code can be about would look guarded and not be.
         if covers is None:
             raise GuardConfigError(
-                f'{where}: covers "*" needs a code about "agent": other requests name '
-                "nobody"
+                f'{where}: covers "*" or "text" needs a code about "agent": other '
+                "requests name nobody"
             )
         assert registry is not None
         bare = [o for o in sorted(covers) if kinds.isdisjoint(registry.names[o])]
@@ -276,6 +281,7 @@ def _guard(entry: Any, registry: OperationRegistry | None) -> Guard:
         codes,
         _whole(silent, 60, 86_400, f"{where}: silent_after_seconds"),
         _whole(entry["most_open"], 1, 100_000, f"{where}: most_open"),
+        only_text=entry["covers"] == TEXT,
     )
 
 

@@ -48,7 +48,7 @@ def code(**changes):
         ({"mode": "on"}, "mode is 'observe' or 'enforce'"),
         ({"id": "Mail Guard"}, "id is written like-this"),
         ({"extra": 1}, "a guard has"),
-        ({"covers": []}, 'covers is "\\*", or lists'),
+        ({"covers": []}, 'covers is "\\*", "text", or operation_ids'),
         ({"covers": ["nothing"]}, "pay, add-account, read"),
         ({"covers": ["pay", "read"]}, "read names no bank account"),
         ({"covers": "*"}, 'needs a code about "agent"'),

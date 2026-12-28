@@ -5,6 +5,16 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Whatever an agent writes can wait for a person (ADR 0080, step 1)
+
+- A guard can cover `"text"`: every request that can carry words of the agent's own, also a
+  message to another agent, a memory entry, and a request that no operation describes. After
+  "this agent has read personal data" its words wait for a person, and its payments do not.
+  `tests/test_guard_text.py`, `docs/GUARDS.md`.
+- The answer to a guard's report says what its word does here, so a guard that must not go
+  unheard can tell. It was `{}`.
+  `tests/test_guard_text.py::test_the_guard_is_told_what_its_word_does_here`.
+
 ### A memory entry has one owner (ADR 0079, step 1)
 
 - A channel can have `entries`: texts that PrivateVault keeps for agents, each under a name

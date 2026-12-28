@@ -40,6 +40,10 @@ guard's finding can be held against it: ``{"bank account": ["account_number"]}``
 account number alone: with the IFSC next to it, the code of another branch would make it
 another account. The receiver of ``moves`` counts too, under its ``to_kind``.
 
+An operation takes text (ADR 0080) when the schema leaves a field open for more than 20
+characters: no ``enum``, no ``const``, and no ``maxLength`` that says otherwise. A guard
+that covers ``"text"`` covers those.
+
 A bound request matches an entry when every declared field is equal (the
 operation is ``METHOD path``, compared exactly) and its parameters validate.
 No entry for the capability, or no entry that matches, is a refusal. The
@@ -51,6 +55,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -79,6 +84,7 @@ OPERATION_MISMATCH = "OPERATION_MISMATCH"
 OPERATION_AMBIGUOUS = "OPERATION_AMBIGUOUS"
 NAMES_UNREADABLE = "NAMES_UNREADABLE"
 AGENT_KIND = "agent"  # a finding about the agent itself needs no field
+SHORT = 20  # characters: an account number, an IFSC or a PAN, and no sentence
 
 _REQUIRED = ("operation_id", "capability", "transport", "destination", "operation")
 _OPTIONAL = (
@@ -99,6 +105,46 @@ class OperationRegistryError(ValueError):
     """The operations file is malformed; the server refuses to start."""
 
 
+def _room(schema: Any) -> float:
+    """How many characters of its own choosing a caller can put into one field. What
+    this does not know counts as endless."""
+    if not isinstance(schema, Mapping):
+        return 0 if schema is False else math.inf
+    if "enum" in schema or "const" in schema:
+        return 0
+    bounds = [math.inf]
+    kinds = schema.get("type")
+    if kinds is not None:
+        kinds = kinds if isinstance(kinds, list) else [kinds]
+        bounds.append(max((_room_of(kind, schema) for kind in kinds), default=math.inf))
+    for key in ("anyOf", "oneOf"):
+        if schema.get(key):
+            bounds.append(max(_room(one) for one in schema[key]))
+    if schema.get("allOf"):
+        bounds.append(min(_room(one) for one in schema["allOf"]))
+    return min(bounds)
+
+
+def _room_of(kind: str, schema: Mapping[str, Any]) -> float:
+    if kind == "string":
+        return float(schema.get("maxLength", math.inf))
+    if kind == "array":
+        one = _room(schema.get("items")) if "prefixItems" not in schema else math.inf
+        return one * schema.get("maxItems", math.inf) if one else 0
+    if kind == "object":
+        if schema.get("additionalProperties") is not False or (
+            "patternProperties" in schema
+        ):
+            return math.inf
+        return max((_room(p) for p in schema.get("properties", {}).values()), default=0)
+    return 0
+
+
+def takes_text(schema: Mapping[str, Any]) -> bool:
+    """Whether a request can carry words that the agent wrote."""
+    return _room(schema) > SHORT
+
+
 @dataclass(frozen=True)
 class OperationRule:
     operation_id: str
@@ -115,6 +161,7 @@ class OperationRule:
     moves: MovesRule | Literal[False] | None = None  # None: the file does not say
     # Whom a request is about: a kind of ID, and the fields that hold it.
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    text: bool = True  # an agent can write what it likes into one of its fields
 
     def mismatch(
         self,
@@ -177,6 +224,7 @@ class OperationMatch:
     moves: MovesRule | Literal[False] | None = None
     operation_ids: tuple[str, ...] = ()  # every operation that covers the request
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    text: bool = True
 
     def named(self, parameters: Any) -> dict[str, str]:
         """Whom this request is about, one ID of each kind the operation names,
@@ -281,6 +329,7 @@ class OperationRegistry:
                 moves=first.moves,
                 operation_ids=covering,
                 names=first.names,
+                text=any(rule.text for rule in matches),
             )
         return OperationMatch(
             False,
@@ -410,6 +459,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
         validator=Draft202012Validator(dict(schema)),
         moves=moves,
         names=_names(entry, moves, schema, where),
+        text=takes_text(schema),
     )
 
 
