@@ -6,7 +6,9 @@ every time, and the permits are real ones, also those that should never have bee
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import threading
 import time
 from collections import Counter
@@ -37,7 +39,7 @@ from tests.pg_support import requires_pg
 from tests.receiver._world import wire_for
 
 NOBODY_SIGNED = {"approval_artifact_digest": None}
-SECRETS = ("Meena", "MG Road", "1990", "ABCDE1234F", "9820012345", "divorced", "C-7")
+SECRETS = (MEENA["name"], "1990-01-01", "ABCDE1234F", "9820012345", "C-7")
 
 
 @pytest.fixture(params=["sqlite", pytest.param("postgresql", marks=requires_pg)])
@@ -571,6 +573,21 @@ def test_nothing_to_our_agent_while_its_words_are_free(world):
 # ---- the log is the count --------------------------------------------------------------
 
 
+_MADE_BY_THE_GATE = re.compile(
+    r"\d|sha256:[0-9a-f]{64}|[0-9a-f]{32}|[0-9a-f]{16}|eauth-[0-9a-f-]{36}"
+    r"|ed25519:[A-Za-z0-9+/]{86}==|20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+)
+
+
+def _single(value):
+    """Each single thing that an event says."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [one for inner in value for one in _single(inner)]
+    return [value]
+
+
 def test_no_value_and_no_number_is_in_the_log(world):
     """Not even one that the agent sent as the name of a field."""
     world.ask("swift-1", "address")
@@ -578,8 +595,16 @@ def test_no_value_and_no_number_is_in_the_log(world):
     world.ask("swift-1", "born 1990-01-01, PAN ABCDE1234F")
     world.ask("swift-1", "address", of="C-7 is Meena")
     world.ask("swift-1", parameters={"customer_id": "C-7", "fields": [], "Meena": 1})
-    log = json.dumps(world.events())
-    assert not [secret for secret in SECRETS if secret in log]
+    events = world.events()
+    # Not a search for "1990": one digest in a few hundred has that in it by chance.
+    names = {None, True, False, "RFC8785", "pv-data-event/0.1", "customer"}
+    names |= {"opened", "given", "refused", codes.FIELD_NOT_ALLOWED, codes.MALFORMED}
+    names |= {SWIFT, TAXES, "swift-1", "taxes-1", *world.kind["fields"]}
+    said = {one for event in events for one in _single(event)}
+    assert {s for s in said - names if not _MADE_BY_THE_GATE.fullmatch(str(s))} == set()
+    log = json.dumps(events)
+    for secret in SECRETS:  # nor its digest: a birthday is found by trying them all
+        assert hashlib.sha256(secret.encode()).hexdigest()[:16] not in log
     assert world.people.person("customer", "C-7") in log
     assert world.people.person("customer", "C-7") != world.people.person(
         "employee", "C-7"
