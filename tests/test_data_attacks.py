@@ -11,6 +11,7 @@ import threading
 import time
 from collections import Counter
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
 from nacl.signing import SigningKey
@@ -431,14 +432,38 @@ def test_every_no_is_the_same_no_at_the_same_moment(world):
 
 
 def test_a_gate_that_hangs_says_no_in_time(world, monkeypatch):
+    """The time is over when it stops waiting, so less than none is left. anyio 4.16
+    raises for that, and an error is an answer of its own."""
     world.file["answer_after_ms"] = 300
-    app = world.app()
+    app, slept, sleep = world.app(), [], anyio.sleep
+
+    async def noted(seconds: float) -> None:
+        slept.append(seconds)
+        await sleep(seconds)
+
+    monkeypatch.setattr("agent_dna.data_gate.asgi.anyio.sleep", noted)
     monkeypatch.setattr(app.gate, "hand_out", lambda *_, **__: time.sleep(2))
     with TestClient(app) as client:
         begin = time.monotonic()
         answer = client.post(PATH, content=b"{}")
         assert 0.3 <= time.monotonic() - begin < 1.5
     assert answer.status_code == 403 and len(answer.json()["ref"]) == 16
+    assert slept and min(slept) >= 0
+
+
+@pytest.mark.parametrize("part", ["check", "refuse_unread_body"])
+def test_a_fault_before_the_permit_is_read_is_the_same_no(world, monkeypatch, part):
+    world.file["answer_after_ms"] = 200
+    app = world.app()
+
+    def fault(**_):
+        raise RuntimeError("a fault of ours")
+
+    monkeypatch.setattr(app.gate.gate, part, fault)
+    body = b"x" * 2_000_000 if part == "refuse_unread_body" else b"{}"
+    with TestClient(app) as client:
+        answer = client.post(PATH, content=body)
+    assert (answer.status_code, answer.json()["answer"]) == (403, "no")
 
 
 def test_too_late_to_answer_is_too_late_to_count(world, monkeypatch):
