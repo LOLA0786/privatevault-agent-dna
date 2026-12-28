@@ -33,7 +33,9 @@ Names are small letters, digits and `. _ -`, in parts joined by `/`. So no two n
 the same. A person's approval costs attention: use `always` for few entries, such as bank
 accounts, limits, and who may approve.
 
-The agents need grants for `channel.write` and `channel.read`.
+The agents need grants for `channel.write` and `channel.read`, and both belong in
+`PV_BASELINE_CAPABILITIES`. For signed writes the secure profile also wants `channel.write` in
+`PV_OPERATIONS_FILE`, with `"moves": false`, and a rule for it in the approval policy.
 
 ## An agent's side
 
@@ -74,8 +76,11 @@ text in it, and PrivateVault looks at the old text before it looks at the signat
 can be shown another one. The signature is good once, for that place and those words
 ([ADR 0020](adr/0020-approval-bridge.md)). If the entry has changed since, it is refused.
 
-Nothing in this repository shows the person both texts yet. cbrain's phone page is the next
-step.
+Nothing in this repository shows the person both texts. cbrain does: its phone page has the
+old and the new text, and `cbrain-memory` is an agent's side that asks there and writes after
+the signature (its
+[`docs/memory.md`](https://github.com/LOLA0786/cbrain/blob/main/docs/memory.md)). `pv memory
+serve` asks nobody. It only tells the agent that the write is held.
 
 ## Who wrote what
 

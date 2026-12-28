@@ -90,7 +90,9 @@ Each is a small pull request with its attacks as tests.
 
 1. **In.** Entries, owners, "what it replaces", our own memory, the signed chain, the check on
    reading. An approval over the API lifts a hold. Guide: [MEMORY.md](../MEMORY.md).
-2. A person approves: old and new text on cbrain's phone page.
+2. **In.** A person approves: old and new text on cbrain's phone page. The agent's side that
+   asks and then writes is there too
+   ([guide](https://github.com/LOLA0786/cbrain/blob/main/docs/memory.md)).
 3. Other stores through `pv wrap`.
 4. A guard can report about an entry (`names`), and `pv memory verify` compares all of it.
 
