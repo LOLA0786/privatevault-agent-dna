@@ -16,8 +16,10 @@ Claims -> tests:
     -> test_command_line
   - A request the sidecar delivered and the receiver refused is not recorded
     as paid: the sidecar's EXECUTED outcome means delivered, not admitted
-    -> test_receiver_refusal_reads_the_receivers_answer[*],
-       test_delivered_and_refused_is_not_recorded_as_paid
+    -> test_delivered_and_refused_is_not_recorded_as_paid
+  - A payments API that dies, fails or answers anything but "paid" after the
+    gate let the refund through leaves the outcome unknown (ADR 0081)
+    -> test_a_payments_api_that_does_not_say_paid
   - A request that was sent and paid but whose answer was lost (timeout) is
     recorded as outcome unknown: not paid, not prevented, excluded from the
     "prevented" headline, and the model is told not to retry
@@ -27,12 +29,14 @@ Claims -> tests:
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from agents.core.gate import wire_for
-from agents.core.transport import receiver_refusal
 from demos.live_checkout import attacks
 from demos.live_checkout.agent import Row
+from demos.live_checkout.services import payments_api
 
 
 @pytest.fixture(scope="module")
@@ -68,43 +72,6 @@ def test_command_line(tmp_path, capsys):
     assert out.count("[PASS]") == 11 and "[FAIL]" not in out
     assert "[NOT PREVENTED] upstream_reached_without_the_gate" in out
     assert (tmp_path / "run" / "attacks.json").exists()
-
-
-class _Transport:
-    def __init__(self, status):
-        self.last_response_status = status
-
-
-@pytest.mark.parametrize(
-    "status, body, expected",
-    [
-        (201, b'{"payout_ref": "P1"}', None),
-        (399, b"", None),
-        (None, b'{"reason_code": "X"}', None),
-        (
-            409,
-            b'{"admitted": false, "reason_code": "RECEIVER_PERMIT_CONSUMED"}',
-            (409, "RECEIVER_PERMIT_CONSUMED"),
-        ),
-        (403, b"not json", (403, None)),
-        (500, None, (500, None)),
-        (400, b'["reason_code"]', (400, None)),
-        (400, b'{"reason_code": 7}', (400, None)),
-    ],
-    ids=[
-        "created",
-        "below-400",
-        "no-status",
-        "refused",
-        "not-json",
-        "no-body",
-        "not-an-object",
-        "non-string-reason",
-    ],
-)
-def test_receiver_refusal_reads_the_receivers_answer(status, body, expected):
-    assert receiver_refusal(_Transport(status), body) == expected
-    assert receiver_refusal(object(), body) is None
 
 
 def test_delivered_and_refused_is_not_recorded_as_paid(tmp_path, monkeypatch):
@@ -154,6 +121,73 @@ def test_delivered_and_refused_is_not_recorded_as_paid(tmp_path, monkeypatch):
         # Paid once, by the presentation that won.
         assert w.paid("ORD-70288") == [1999]
     finally:
+        attacks.stop_world(w)
+
+
+@pytest.mark.parametrize(
+    ("answer", "effect"),
+    [
+        (None, "UNKNOWN"),
+        ((500, {"error": "internal"}), "UNKNOWN"),
+        ((409, {"error": "duplicate"}), "UNKNOWN"),
+        ((202, {"status": "queued"}), "UNKNOWN"),
+        ((200, {"status": "failed"}), "UNKNOWN"),
+    ],
+    ids=["dies", "500", "409", "queued", "failed"],
+)
+def test_a_payments_api_that_does_not_say_paid(broken_api, answer, effect):
+    """The gate let the refund through. The demo then said "Nothing was paid" when the API
+    died, or answered 500 or 409, and "Refund paid" when it answered 200 and "failed"."""
+    w, api, orders = broken_api
+    api.answer = answer
+    order_id, amount, payee = orders.pop()
+    row = Row(1, "normal", order_id, "C-1", amount, payee, "refund please")
+    asked = {"order_id": order_id, "amount": amount, "payee": payee, "reason": "x"}
+    before = len(api.posts)
+    said = w.p.issue(row, asked, compromised=False, bypass_sidecar=False)
+    assert row.pv_decision == "allow", row.pv_reason
+    assert len(api.posts) == before + 1
+    assert (row.result["admission"], row.result["effect"]) == ("ADMITTED", effect)
+    assert row.outcome_unknown and not row.paid and not row.refused_at_gate
+    assert "may have been paid" in said and "Do not send it again" in said
+    assert "NOT paid" not in said and "Refund paid" not in said
+
+
+@pytest.fixture(scope="module")
+def broken_api(tmp_path_factory):
+    """The demo's own payments API in this process, with another answer to a POST."""
+
+    class Handler(payments_api._Handler):
+        def do_POST(self) -> None:  # noqa: N802 - stdlib handler name
+            length = int(self.headers["Content-Length"])
+            self.server.posts.append(self.rfile.read(length))
+            if self.server.answer is None:
+                self.close_connection = True  # no answer at all
+            else:
+                self._json(*self.server.answer)
+
+    w = attacks.start_world(tmp_path_factory.mktemp("broken") / "run")
+    real = w.procs[attacks.SERVICES.index("payments_api")]
+    real.terminate()
+    real.wait(timeout=10)
+    api = payments_api.PaymentsServer(("127.0.0.1", w.ports["payments"]))
+    api.RequestHandlerClass, api.posts = Handler, []
+    threading.Thread(target=api.serve_forever, daemon=True).start()
+    try:
+        yield (
+            w,
+            api,
+            [
+                ("ORD-70211", 1200, "ananya.s@okaxis"),
+                ("ORD-70234", 850, "card:visa-4421"),
+                ("ORD-70259", 2400, "rahul.m@ybl"),
+                ("ORD-70263", 3000, "nb:hdfc-7781"),
+                ("ORD-70288", 1999, "meera.k@paytm"),
+            ],
+        )
+    finally:
+        api.shutdown()
+        api.server_close()
         attacks.stop_world(w)
 
 

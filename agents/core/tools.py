@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from agent_dna.results import ProviderStatuses
+
 
 class RiskClass(StrEnum):
     READ = "read"
@@ -35,6 +37,8 @@ class ReceiverSpec:
     destination: str
     operation: str
     tool_id: str
+    # What the words in this system's answers mean. Without it a 2xx confirms nothing.
+    statuses: ProviderStatuses | None = None
 
     @property
     def credential_audience(self) -> str:

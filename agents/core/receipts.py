@@ -24,6 +24,13 @@ def _entry_hash(entry: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def _effect(entry: dict[str, Any]) -> str:
+    if entry.get("outcome"):
+        return str(entry["outcome"]["effect"])
+    # Written before ADR 0081: EXECUTED said that the bytes arrived, no more.
+    return "UNCONFIRMED" if entry.get("dispatch_outcome") == "EXECUTED" else "-"
+
+
 class ReceiptLog:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -74,7 +81,7 @@ class ReceiptLog:
                 f"#{e['seq']:<2} {e.get('tool', '?'):<28} "
                 f"{e.get('decision', '?'):<16} via {e.get('triggered_by', '?'):<13} "
                 f"permit={str(e.get('permit_id') or '-')[:14]:<14} "
-                f"dispatch={e.get('dispatch_outcome') or '-':<15} "
+                f"result={_effect(e):<15} "
                 f"receiver_seq={e.get('receiver_sequence') if e.get('receiver_sequence') is not None else '-'}"
             )
         return "\n".join(lines)

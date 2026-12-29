@@ -17,12 +17,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from agent_dna.results import Effect, Result, of_dispatch
 from agents.core.approval import Approver
 from agents.core.gate import DecisionOutcome, PermitBundle, PrivateVaultGate, wire_for
 from agents.core.model import Final, Model, ToolCall
 from agents.core.receipts import ReceiptLog
 from agents.core.tools import ClearanceRequiredError, RiskClass, ToolRegistry
-from agents.core.transport import receiver_refusal
+
+# The system of record took it, whatever becomes of it.
+_TAKEN = frozenset({Effect.CONFIRMED, Effect.PENDING, Effect.UNCONFIRMED})
 
 
 @dataclass
@@ -42,9 +45,9 @@ class StepResult:
     dispatch_reason: str | None = None
     receiver_receipt_digest: str | None = None
     receiver_sequence: int | None = None
-    # The receiver's HTTP status for a delivered request. EXECUTED with a
-    # status of 400 or more did nothing; ``error`` says why.
     receiver_status: int | None = None
+    # What became of it: delivered, admitted, done (ADR 0081).
+    outcome: Result | None = None
     result: Any = None
     error: str | None = None
 
@@ -64,6 +67,7 @@ class StepResult:
             "reason": self.reason,
             "dispatch_outcome": self.dispatch_outcome,
             "receiver_sequence": self.receiver_sequence,
+            "outcome": None if self.outcome is None else self.outcome.to_dict(),
             "result": self.result,
             "error": self.error,
         }
@@ -168,31 +172,20 @@ class AgentRunner:
             dispatched = self.gate.dispatch(permit, tool, arguments)
             result.dispatch_outcome = dispatched.outcome
             result.dispatch_reason = dispatched.reason_code
-            transport = getattr(self.gate.dispatcher, "transport", None)
-            headers = getattr(transport, "last_response_headers", {}) or {}
-            if dispatched.outcome == "INDETERMINATE":
-                # Sent; no confirmation. The effect may have happened.
-                result.error = (
-                    "outcome unknown: the request was sent and not confirmed "
-                    f"({dispatched.reason_code}); it may have executed. Do not "
-                    "retry; reconcile first."
-                )
-            if dispatched.outcome == "EXECUTED":
-                result.receiver_receipt_digest = headers.get("x-pv-receiver-receipt")
-                seq = headers.get("x-pv-receiver-sequence")
-                result.receiver_sequence = int(seq) if seq else None
-                refusal = receiver_refusal(transport, dispatched.transport_response)
-                if refusal is not None:
-                    # Delivered and refused: not a result, an error.
-                    result.receiver_status = refusal[0]
-                    result.error = (
-                        f"the receiver refused the request: {refusal[0]} {refusal[1]}"
-                    )
-                else:
-                    result.receiver_status = getattr(
-                        transport, "last_response_status", None
-                    )
-                    result.result = dispatched.transport_response
+            result.outcome = of_dispatch(
+                dispatched,
+                receiver=self.gate.receiver,
+                provider=None if tool.receiver is None else tool.receiver.statuses,
+            )
+            headers = dispatched.response_headers
+            result.receiver_receipt_digest = headers.get("x-pv-receiver-receipt")
+            seq = headers.get("x-pv-receiver-sequence")
+            result.receiver_sequence = int(seq) if seq else None
+            result.receiver_status = dispatched.http_status
+            if result.outcome.effect in _TAKEN:
+                result.result = dispatched.transport_response
+            else:
+                result.error = result.outcome.says
             return
         assert outcome.record is not None
         clearance = self.registry.clearance_for(
@@ -222,5 +215,6 @@ class AgentRunner:
                 "dispatch_reason": result.dispatch_reason,
                 "receiver_receipt_digest": result.receiver_receipt_digest,
                 "receiver_sequence": result.receiver_sequence,
+                "outcome": None if result.outcome is None else result.outcome.to_dict(),
             }
         )

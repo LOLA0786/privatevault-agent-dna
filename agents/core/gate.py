@@ -27,6 +27,7 @@ from agent_dna.connector.adapters.exact_byte_http import (
 )
 from agent_dna.execution_v01 import sha256_bytes_digest
 from agent_dna.receiver.permit_header import encode_permit_header
+from agent_dna.results import TrustedReceiver
 from agent_dna.wire_serialization_v01 import serialize_parameters_wire
 from agents.core.tools import RiskClass, Tool
 
@@ -92,6 +93,7 @@ class PrivateVaultGate:
         organisation_id: str,
         peer_identity: bytes,
         dispatcher: ExactByteHttpDispatcher | None,
+        receiver: TrustedReceiver | None = None,
     ) -> None:
         self.client = client
         self.api_key = api_key
@@ -99,6 +101,9 @@ class PrivateVaultGate:
         self.organisation_id = organisation_id
         self.peer_identity = peer_identity
         self.dispatcher = dispatcher
+        # Whose receipts count. Without it a refusal cannot be told from an
+        # answer of the system behind the receiver (ADR 0081).
+        self.receiver = receiver
 
     # ---------------------------------------------------------------- decide
 

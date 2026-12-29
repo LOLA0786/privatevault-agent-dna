@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from agent_dna.results import Effect, ProviderStatuses
 from agents.core.tools import ReceiverSpec, RiskClass, Tool
 from demos.treasury import config as cfg
 
@@ -30,6 +31,7 @@ def receiver_for(capability: str) -> ReceiverSpec:
         destination=cfg.DESTINATION,
         operation=cfg.OPERATIONS[capability],
         tool_id=cfg.TOOL_ID,
+        statuses=ProviderStatuses(("status",), {"executed": Effect.CONFIRMED}),
     )
 
 

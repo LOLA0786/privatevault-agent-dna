@@ -6,7 +6,7 @@ Nodes are directories; numbers are module counts. Solid arrow: imported at impor
 
 ```mermaid
 flowchart LR
-  n0["agent_dna (core modules)<br/>110 modules"]
+  n0["agent_dna (core modules)<br/>111 modules"]
   n1["agent_dna/a2a<br/>5 modules"]
   n2["agent_dna/adapters_framework<br/>2 modules"]
   n3["agent_dna/adapters_policy<br/>5 modules"]
@@ -40,7 +40,7 @@ flowchart LR
   n31["rust/pv_runtime (PyO3)"]
   n32["tools<br/>54 modules"]
   n0 -.->|1| n3
-  n0 -->|5| n6
+  n0 -->|6| n6
   n0 -->|1| n7
   n0 -.->|1| n8
   n0 -.->|1| n9
@@ -53,6 +53,7 @@ flowchart LR
   n0 -->|1| n20
   n0 -->|7| n21
   n0 -.->|7| n22
+  n0 -->|2| n23
   n0 -.->|1| n24
   n0 -->|3| n25
   n0 -->|1| n26
@@ -114,7 +115,7 @@ flowchart LR
   n29 -->|1| n30
   n30 -->|15| n0
   n30 -->|1| n7
-  n32 -->|64| n0
+  n32 -->|65| n0
   n32 -.->|4| n4
   n32 -->|2| n6
   n32 -->|3| n19
@@ -130,7 +131,7 @@ flowchart LR
 
 | Directory | Modules |
 |---|---:|
-| `agent_dna (core modules)` | 110 |
+| `agent_dna (core modules)` | 111 |
 | `experimental` | 62 |
 | `tools` | 54 |
 | `examples` | 38 |
@@ -167,7 +168,7 @@ flowchart LR
 
 | Module | Imported by | Imports |
 |---|---:|---:|
-| `agent_dna.authority_v01` | 61 | 1 |
+| `agent_dna.authority_v01` | 62 | 1 |
 | `agent_dna.decision` | 35 | 6 |
 | `agent_dna.trace` | 32 | 0 |
 | `agent_dna` | 31 | 21 |

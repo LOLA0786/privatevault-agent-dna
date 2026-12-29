@@ -18,6 +18,7 @@ so the canonical form can be reproduced without this package (see
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -28,17 +29,26 @@ from nacl.signing import SigningKey
 from agent_dna.authority_v01 import (
     CANONICALIZATION,
     AuthorityFormatError,
+    canonicalize,
     sha256_digest,
     sign_document,
     verify_document_signature,
 )
 from agent_dna.key_custody import Ed25519Signer
+from agent_dna.receiver.permit_header import decode_permit_header
 
 RECEIVER_RECEIPT_SPEC = "pv-receiver-receipt/0.1-experimental"
 GENESIS_DIGEST = "sha256:" + "0" * 64
 
 OUTCOME_ADMITTED = "ADMITTED"
 OUTCOME_REFUSED = "REFUSED"
+
+# The whole signed receipt, on every answer the gate evaluated (ADR 0081).
+# X-PV-Receiver-Receipt carries only its digest.
+SIGNED_RECEIPT_HEADER = "X-PV-Receiver-Signed-Receipt"
+# A proxy in front may refuse an answer whose headers are too long, and the
+# caller would lose the answer. A receipt has about 1,300 characters.
+MAX_RECEIPT_HEADER_CHARS = 4096
 
 RECEIPT_FIELDS = frozenset(
     {
@@ -133,6 +143,17 @@ def sign_receiver_receipt(
     signed = sign_document(unsigned, signing_key, signature_field="signature")
     validate_receiver_receipt(signed)
     return signed
+
+
+def encode_receipt_header(receipt: Mapping[str, Any]) -> str | None:
+    """The header value, or None when the receipt is too long for one."""
+    value = base64.urlsafe_b64encode(canonicalize(receipt)).decode().rstrip("=")
+    return value if len(value) <= MAX_RECEIPT_HEADER_CHARS else None
+
+
+def decode_receipt_header(value: Any) -> Mapping[str, Any]:
+    """The receipt in a header value. The signature is not looked at."""
+    return validate_receiver_receipt(decode_permit_header(value))
 
 
 def receiver_receipt_digest(receipt: Mapping[str, Any]) -> str:

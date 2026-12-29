@@ -10,7 +10,9 @@ Both read the full request body (bounded), evaluate the gate off the event
 loop, and on refusal answer without touching the downstream system. The
 permit header is stripped before forwarding. On admission the response
 carries ``X-PV-Receiver-Receipt`` (the signed receipt's digest) and
-``X-PV-Receiver-Sequence``.
+``X-PV-Receiver-Sequence``. Every answer the gate evaluated, refusals too,
+carries the signed receipt in ``X-PV-Receiver-Signed-Receipt``; nothing
+behind the gate can set any of the three (ADR 0081).
 
 A refused request is never forwarded. An admitted request whose upstream
 call then fails has still consumed its permit; it is not re-admitted
@@ -26,7 +28,7 @@ reconciles it.
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable, MutableMapping
+from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from http.client import HTTPConnection, HTTPSConnection
 from typing import Any
 from urllib.parse import urlsplit
@@ -36,6 +38,10 @@ import anyio
 from agent_dna.authority_v01 import sha256_digest
 from agent_dna.receiver.gate import ReceiverDecision, ReceiverGate
 from agent_dna.receiver.permit_header import PERMIT_HEADER_LOWER
+from agent_dna.receiver.receipts import (
+    SIGNED_RECEIPT_HEADER,
+    encode_receipt_header,
+)
 from agent_dna.receiver.tls import client_certificate
 
 Scope = MutableMapping[str, Any]
@@ -46,6 +52,11 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 RECEIPT_HEADER = "X-PV-Receiver-Receipt"
 SEQUENCE_HEADER = "X-PV-Receiver-Sequence"
+# Only the gate speaks for the receiver: these are taken off what comes from
+# behind it.
+_GATES_OWN = frozenset(
+    h.lower() for h in (RECEIPT_HEADER, SEQUENCE_HEADER, SIGNED_RECEIPT_HEADER)
+)
 
 _HOP_BY_HOP = frozenset(
     {
@@ -99,7 +110,12 @@ async def read_body(receive: Receive, limit: int) -> bytes | None:
     return None if over else b"".join(chunks)
 
 
-async def _respond_json(send: Send, status: int, payload: dict[str, Any]) -> None:
+async def _respond_json(
+    send: Send,
+    status: int,
+    payload: dict[str, Any],
+    extra: Iterable[tuple[bytes, bytes]] = (),
+) -> None:
     body = json.dumps(payload, sort_keys=True).encode("utf-8")
     await send(
         {
@@ -108,6 +124,7 @@ async def _respond_json(send: Send, status: int, payload: dict[str, Any]) -> Non
             "headers": [
                 (b"content-type", b"application/json"),
                 (b"content-length", str(len(body)).encode("ascii")),
+                *extra,
             ],
         }
     )
@@ -125,10 +142,16 @@ def _refusal_payload(decision: ReceiverDecision) -> dict[str, Any]:
     }
 
 
+def _signed_receipt(decision: ReceiverDecision) -> list[tuple[bytes, bytes]]:
+    value = decision.receipt and encode_receipt_header(decision.receipt)
+    return [(SIGNED_RECEIPT_HEADER.lower().encode(), value.encode())] if value else []
+
+
 def _receipt_headers(decision: ReceiverDecision) -> list[tuple[bytes, bytes]]:
     if decision.receipt is None:
         return []
     return [
+        *_signed_receipt(decision),
         (RECEIPT_HEADER.lower().encode(), sha256_digest(decision.receipt).encode()),
         (SEQUENCE_HEADER.lower().encode(), str(decision.receipt["sequence"]).encode()),
     ]
@@ -178,7 +201,12 @@ class ReceiverGateMiddleware:
             return
         decision, body = await _evaluate(self.gate, scope, receive)
         if not decision.admitted:
-            await _respond_json(send, decision.http_status, _refusal_payload(decision))
+            await _respond_json(
+                send,
+                decision.http_status,
+                _refusal_payload(decision),
+                _signed_receipt(decision),
+            )
             return
         await self._admitted(scope, receive, send, decision, body)
 
@@ -212,9 +240,12 @@ class ReceiverGateMiddleware:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = int(message["status"])
-                if extra:
-                    message = dict(message)
-                    message["headers"] = [*message.get("headers", []), *extra]
+                message = dict(message)
+                message["headers"] = [
+                    (k, v)
+                    for k, v in message.get("headers", [])
+                    if k.decode("latin-1").lower() not in _GATES_OWN
+                ] + extra
             await send(message)
 
         # ADR 0030: the app's status settles the transaction claim; an
@@ -323,7 +354,12 @@ class ReceiverGateProxy:
             return
         decision, body = await _evaluate(self.gate, scope, receive)
         if not decision.admitted:
-            await _respond_json(send, decision.http_status, _refusal_payload(decision))
+            await _respond_json(
+                send,
+                decision.http_status,
+                _refusal_payload(decision),
+                _signed_receipt(decision),
+            )
             return
         upstream_headers = request_headers(scope)
         reference = decision.transaction_reference
@@ -357,6 +393,7 @@ class ReceiverGateProxy:
                     if decision.receipt is None
                     else sha256_digest(decision.receipt),
                 },
+                _receipt_headers(decision),
             )
             return
         await anyio.to_thread.run_sync(
@@ -370,6 +407,7 @@ class ReceiverGateProxy:
                     *[
                         (k.lower().encode("latin-1"), v.encode("latin-1"))
                         for k, v in headers
+                        if k.lower() not in _GATES_OWN
                     ],
                     (b"content-length", str(len(data)).encode("ascii")),
                     *_receipt_headers(decision),

@@ -45,6 +45,7 @@ class SidecarSendResult:
     response_body: bytes
     send_began: bool
     http_status: int
+    response_headers: Mapping[str, str] = field(default_factory=dict)
 
 
 class SidecarSession(Protocol):
@@ -365,6 +366,7 @@ class TlsHttpsSidecarSession:
             response_body=body,
             send_began=True,
             http_status=int(resp.status),
+            response_headers=header_map,
         )
 
     def close(self) -> None:

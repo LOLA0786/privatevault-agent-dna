@@ -36,7 +36,8 @@ The gate terminates the request, evaluates it, and either answers with a
 refusal (403, 409 and the reason code, plus a signed receipt) or forwards
 the exact bytes once with the permit header stripped and the receipt
 digest added to the response (`X-PV-Receiver-Receipt`,
-`X-PV-Receiver-Sequence`). The order API never sees an unpermitted request
+`X-PV-Receiver-Sequence`). Either way the signed receipt itself is in
+`X-PV-Receiver-Signed-Receipt`. The order API never sees an unpermitted request
 and does not change.
 
 What exists: `ReceiverGateProxy` (`agent_dna/receiver/asgi.py`), the

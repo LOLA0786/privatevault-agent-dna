@@ -350,6 +350,9 @@ def test_tls_closure_status_from_observed_http(
     assert result.closure is not None
     assert result.closure["dispatch_outcome"] == outcome
     assert result.closure["response_status"] == response_status
+    # agent_dna.results reads these two (ADR 0081); the closure drops a 5xx.
+    assert result.http_status == status
+    assert result.response_headers["content-type"] == "application/octet-stream"
     assert all(session.closed for session in transport.sessions)
     chain = verify_closure_chain(
         w["authorization"],

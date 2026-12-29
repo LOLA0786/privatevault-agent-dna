@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 5876+ automated tests, run in CI on every commit
+- 5931+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1322,12 +1322,15 @@ is found only because it has no admitted receipt. **We do not claim** that
 the sidecar's `EXECUTED` outcome means the receiver admitted the request: it
 means the bytes were delivered. When the receiver answers 409 the outcome is
 still `EXECUTED`. The live refund demo, the treasury demo and the agent
-runner now read the receiver's status before recording an effect
-(`agents/core/transport.py::receiver_refusal`,
-`tests/demos/test_live_checkout_attacks.py::test_delivered_and_refused_is_not_recorded_as_paid`);
+runner ask `agent_dna.results.of_dispatch` before recording an effect
+(ADR 0081,
+`tests/demos/test_live_checkout_attacks.py::test_delivered_and_refused_is_not_recorded_as_paid`,
+`::test_a_payments_api_that_does_not_say_paid`);
 the dispatcher's outcome, its witness and its closure record are unchanged
 and still say `EXECUTED` for a delivered, refused request. Any other caller
-of the sidecar must make the same check.
+of the sidecar must ask it too. **We do not claim** that `CONFIRMED` there
+is a provider's signed word: it is a word in the answer that the operator
+declared to mean "done".
 
 A request the sidecar sent and that was not confirmed (a timeout, a dropped
 connection) is `INDETERMINATE`: it may have executed. The demos and the agent
