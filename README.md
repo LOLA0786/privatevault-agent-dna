@@ -9,6 +9,19 @@ PrivateVault sits between an AI agent and the systems it acts on, such as APIs a
 
 > **Models propose. They never authorize.**
 
+## Start with one payment route
+
+An agent may ask for a payment. The service that holds the payment key checks what was approved, byte for byte, before it sends anything. On that route one invoice number goes through once, whichever agent asks.
+
+| | |
+|---|---|
+| Watch it | The recording below |
+| Try it, 15 minutes | [The receiver on your own machine, with your own key](network/receiver_kit/QUICKSTART.md) |
+| Put it in front of your API | [Three ways, compared](demos/agent_checkout/INTEGRATION.md) |
+| Try it with us | [A pilot of four weeks](docs/PILOT-SCOPE.md) |
+
+Every payment system in this repository is a mock. If one does not answer, the invoice stays held until a person has looked: PrivateVault does not ask the provider by itself yet.
+
 ---
 
 ## Recorded demo: two Claude agents on a simulated treasury desk
@@ -149,7 +162,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 5939+ tests
+uv run python -m pytest -q             # 5944+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn agent_dna.api.server:app --port 8000
 ```
 

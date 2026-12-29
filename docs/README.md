@@ -100,7 +100,7 @@ verified.
 | Document | Status | What it covers |
 |---|---|---|
 | [EVALUATE.md](EVALUATE.md) | reference | Evaluating PrivateVault in one day |
-| [PILOT-SCOPE.md](PILOT-SCOPE.md) | reference | Pilot scope |
+| [PILOT-SCOPE.md](PILOT-SCOPE.md) | current | A pilot of four weeks on one payment route: scope, exercises, blanks to fill in and sign |
 | [pilot/CAMPFIRE-BLACKBOX.md](pilot/CAMPFIRE-BLACKBOX.md) | reference | Black-box partner sandbox |
 | [ROADMAP.md](ROADMAP.md) | current | Roadmap and known limitations |
 

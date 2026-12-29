@@ -39,6 +39,9 @@ product repo before the sales sentence and the tarball match.
 Keeping the verifier independent costs us a second implementation
 that must stay in lockstep with the spec.
 
+**29 December 2026:** the pilot scope no longer calls the runtime commercial. It states the
+licence as it is and what the fee pays for. The decision above is unchanged and still open.
+
 ## What would make us revisit
 A paid distribution with a non-Apache license and a test that the
 published verifier still has no runtime imports. Relicensing

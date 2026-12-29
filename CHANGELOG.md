@@ -5,6 +5,14 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### A pilot on one payment route
+
+- `docs/PILOT-SCOPE.md` is a pilot of four weeks on one payment route, with blanks for both
+  sides to fill in and sign. It named features as future that are here, and called the
+  runtime commercial, which it is not under its licence. Every exercise in it names its test.
+  `tests/test_pilot_scope.py`.
+- The README starts with that route.
+
 ### What is released, and what is not yet
 
 - The release record has v0.7.0 with the hashes of its files. It had called it not published
