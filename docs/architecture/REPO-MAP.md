@@ -119,7 +119,8 @@ network lives under `network/`.
 | `AGENTS.md`, `CONTRIBUTING.md` | How to work in this repository |
 | `SECURITY.md`, `.well-known/` | Vulnerability reporting |
 | `CHANGELOG.md` | What changed in each release |
-| `LICENSE` | Licence |
+| `LICENSE`, `LICENSING.md` | The licence, and what it means: what is free, what is paid, what stays open |
+| `LICENSES/` | The Apache License 2.0, for the open parts and for what was published before |
 | `THIRD_PARTY_NOTICES.md` | Code by others that the repository, the package or the image includes, with the notices its licences require |
 | `.github/` | CI (`ci.yml`, `rust.yml`, `codeql.yml`, `policy-gate.yml`), Dependabot, PR template |
 | `docs/` | Everything else: [../README.md](../README.md) |

@@ -56,6 +56,13 @@ takes an ADR. Beyond them, two rules of practice:
 - Do not retry an indeterminate dispatch unless independent evidence proves
   the first attempt did not execute.
 
+## The licence of what you contribute
+
+PrivateVault is sold ([LICENSING.md](LICENSING.md)). Code from outside is merged only when its
+author has signed that Pentaprime Solutions, Inc. may publish it under this licence and sell
+it under others. Open an issue before you write it. A change to one of the open parts comes
+in under that part's own licence, and needs nothing signed.
+
 ## Working with AI assistants
 
 We build PrivateVault with AI assistants, and say so. These rules keep a

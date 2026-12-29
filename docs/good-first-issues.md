@@ -3,7 +3,9 @@
 Each item is a gap that is already visible in the code. None of them
 is a claim that the work is small in calendar time. A useful change
 adds a test that fails if the gap comes back, and updates
-`docs/WHAT-WE-DO-NOT-CLAIM.md` if the limit it names goes away.
+`docs/WHAT-WE-DO-NOT-CLAIM.md` if the limit it names goes away. Read
+[the licence of what you contribute](../CONTRIBUTING.md#the-licence-of-what-you-contribute)
+first.
 
 1. **Cloud KMS envelope backend.** `agent_dna/pq_custody.py` refuses
    `gcpkms:` for ML-DSA. `agent_dna/envelope_custody.py` wraps with a

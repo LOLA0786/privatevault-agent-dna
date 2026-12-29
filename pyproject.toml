@@ -8,10 +8,15 @@ version = "0.7.0"
 description = "Decides what an AI agent may do before it does it, and signs a record of every decision"
 readme = "docs/PYPI.md"  # README.md links to files that PyPI does not have
 requires-python = ">=3.12"
-license = "Apache-2.0"
+license = "BUSL-1.1"  # LICENSING.md says what that means, and which parts are open
 # THIRD_PARTY_NOTICES.md travels with the package: the wheel ships
 # agent_dna/mcp_control/browser/crypto.js, which bundles MIT code.
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+license-files = [
+    "LICENSE",
+    "LICENSING.md",
+    "LICENSES/Apache-2.0.txt",
+    "THIRD_PARTY_NOTICES.md",
+]
 keywords = ["ai-agents", "mcp", "claude-code", "agent-security", "authorization", "audit"]
 classifiers = [
     "Development Status :: 4 - Beta",

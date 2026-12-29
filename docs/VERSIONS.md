@@ -17,6 +17,9 @@ The next release changes two things that stop a start: under `PV_SECURE_PROFILE`
 operation has to say what money it moves, and every one that moves money has to say where its
 bill stands, or that it has none ([changelog](../CHANGELOG.md#unreleased)).
 
+0.7.0 is under Apache-2.0, also in production. `master` and the next release are not: using
+them in production needs a paid licence ([LICENSING.md](../LICENSING.md)).
+
 To try `master` before it is released, for a test and not for production. Nobody has signed
 it or pulled it from a release:
 

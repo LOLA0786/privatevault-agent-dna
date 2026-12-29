@@ -1,6 +1,8 @@
 # Third-party notices
 
-PrivateVault's own code is under the Apache License 2.0 ([LICENSE](LICENSE)).
+PrivateVault's own code is under the Business Source License 1.1
+([LICENSE](LICENSE)), except for the parts that [LICENSING.md](LICENSING.md)
+lists as open.
 This file lists the code by others that this repository, the Python package
 or the container image includes, with the notices its licences require.
 

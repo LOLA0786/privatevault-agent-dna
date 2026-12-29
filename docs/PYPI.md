@@ -54,4 +54,5 @@ move production money unattended.
 [Source](https://github.com/LOLA0786/privatevault-agent-dna) ·
 [How a decision is made](https://github.com/LOLA0786/privatevault-agent-dna/blob/master/docs/architecture/DECISION-PATH.md) ·
 [Report a vulnerability](https://github.com/LOLA0786/privatevault-agent-dna/blob/master/SECURITY.md)
-· Apache-2.0
+· [Licence](https://github.com/LOLA0786/privatevault-agent-dna/blob/master/LICENSING.md):
+up to 0.7.0 Apache-2.0, from 0.8.0 free to read and test, and paid in production

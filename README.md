@@ -1,7 +1,7 @@
 # PrivateVault
 
 [![ci](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/ci.yml/badge.svg)](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue.svg)](LICENSING.md)
 
 **Fail-closed decision runtime and cryptographic execution gate for AI agent actions.**
 
@@ -162,7 +162,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 6128+ tests
+uv run python -m pytest -q             # 6137+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn agent_dna.api.server:app --port 8000
 ```
 
@@ -216,4 +216,4 @@ For architectural maps and specifications, see [docs/architecture/DECISION-PATH.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Everybody can read, change and test this code. Using it in production needs a paid licence from Pentaprime Solutions, Inc. [What is free, what is paid and what stays open](LICENSING.md); the [LICENSE](LICENSE) is the Business Source License 1.1. Version 0.7.0, the newest release, is still under Apache-2.0.

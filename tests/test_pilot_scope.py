@@ -47,10 +47,11 @@ def test_what_is_not_built_yet_is_said():
 
 def test_the_licence_is_the_one_in_the_repository():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert "Apache-2.0" in str(project["license"])
-    assert "Apache License" in (ROOT / "LICENSE").read_text()[:200]
-    assert "runtime included, is published under [Apache-2.0]" in PLAIN
-    assert "runtime is commercial" not in PLAIN
+    assert project["license"] == "BUSL-1.1"
+    assert "Using it in production needs a paid licence" in PLAIN
+    # The fee has to cover the use that the licence does not give.
+    assert "for using PrivateVault on this one route until the pilot ends" in PLAIN
+    assert "Apache" not in PLAIN
 
 
 def test_the_blanks_are_blank():

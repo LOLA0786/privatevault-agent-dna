@@ -6,6 +6,7 @@ import argparse
 import json
 import subprocess
 import tarfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -138,7 +139,10 @@ def verify_sbom(doc: dict) -> None:
 def verify_dist(dist: Path) -> None:
     (wheel,) = dist.glob("*.whl")
     (source,) = dist.glob("*.tar.gz")
-    assets = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+    licences = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"][
+        "license-files"
+    ]
+    assets = list(licences)
     for pattern in (
         "agent_dna/**/*.py",
         "agent_dna/quickstart/*.json",
@@ -150,7 +154,7 @@ def verify_dist(dist: Path) -> None:
         for name in assets:
             original = (ROOT / name).read_bytes()
             path = name
-            if "/" not in name:
+            if name in licences:
                 (path,) = [
                     p
                     for p in wh.namelist()
