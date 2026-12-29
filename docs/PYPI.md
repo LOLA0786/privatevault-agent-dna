@@ -10,8 +10,9 @@ pip install privatevault        # or in a virtual environment, Python 3.12 or la
 
 macOS or Linux.
 
-The commands are `privatevault` and, shorter, `pv`. The Python module is
-`agent_dna`. The PyPI project `agent-dna` is not ours.
+The commands are `privatevault` and, shorter, `pv`. If your machine has Pipe Viewer,
+which is called `pv` too, write `privatevault`: it is the same command. The Python
+module is `agent_dna`. The PyPI project `agent-dna` is not ours.
 
 ## Claude Code and MCP servers
 

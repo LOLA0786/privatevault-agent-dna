@@ -98,22 +98,28 @@ The files were also downloaded again after publication. Their hashes matched, an
 
 The files were also downloaded again after publication. Their hashes matched, and the wheel passed `tools/release_smoke.py`. The image was not pulled again. Buyer acceptance and an independent review are not recorded yet.
 
-## v0.7.0 · prepared, not published
-
-The source reads version `0.7.0`. That does not identify a published image. The [release notes](../../docs/releases/v0.7.0.md) list the changes and limits. Fill in this table from the published release. Until every row is filled, no v0.7.0 artefact is approved for a buyer.
+## Published v0.7.0 · 26 December 2026
 
 | Evidence | Recorded value |
 |---|---|
-| Source commit and its passing master CI run | Pending |
-| Image digest, from `image-digest.txt` | Pending |
-| Wheel, source distribution and `SHA256SUMS` hashes | Pending |
-| Wheel inventory `sbom.cdx.json` and image inventory `sbom-image.spdx.json` | Pending |
-| Release job, including the `published` job that installed and ran the downloaded files | Pending |
-| The wheel on PyPI, with the hash of the one here | Pending |
+| Source, with a passing master CI run | [8786403c74977e5a1b9d5fd697ee189d98d5d448](https://github.com/LOLA0786/privatevault-agent-dna/commit/8786403c74977e5a1b9d5fd697ee189d98d5d448) |
+| Changes and limits | [GitHub release](https://github.com/LOLA0786/privatevault-agent-dna/releases/tag/v0.7.0) · [release notes](../../docs/releases/v0.7.0.md) |
+| [Release job](https://github.com/LOLA0786/privatevault-agent-dna/actions/workflows/release.yml?query=branch%3Av0.7.0), including `published`, which installed and ran the downloaded files | The release is public, which only this job makes it |
+| Image, from [image-digest.txt](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.7.0/image-digest.txt) | `ghcr.io/lola0786/privatevault-agent-dna@sha256:b25c277ee9ce040d7e1abb20b8d3a3ccd0c1e0c2ecc579152cd852bd61893d94` |
+| [Wheel](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.7.0/privatevault-0.7.0-py3-none-any.whl) · SHA-256 | `dd3fbeef1f3fb966112892a36fa94ab5c278a51e54f37851d2cb165e5ffad749` |
+| [Source distribution](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.7.0/privatevault-0.7.0.tar.gz) · SHA-256 | `23e0b969e30a6692291be9a08d00eb960367f11ce1ad8acf0af23471543580ca` |
+| [Wheel inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.7.0/sbom.cdx.json) · SHA-256 | `9e4c4340abe5e5d995d0bf0f01f47f9490471188459796cc9674a56ed6f59dea` |
+| [Image inventory](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.7.0/sbom-image.spdx.json) · SHA-256 | `12e9c30daeeb8eec754cf99146bcea594e53b3907cc0d09c8aedafd81efb8eed` |
+| [SHA256SUMS](https://github.com/LOLA0786/privatevault-agent-dna/releases/download/v0.7.0/SHA256SUMS) · SHA-256 | `bfae5bce3e490e8128eb8d5aec1d3b62bb03b55f3fab836cbf4292535b662dbf` |
+| On [PyPI](https://pypi.org/project/privatevault/0.7.0/) | The same wheel and source distribution |
+| Receiver that this release supports | One host, with its ledger in a file, over mutual TLS |
+| What came after it | [Not in this release](../../docs/VERSIONS.md) |
+
+On 29 December 2026 `tools/published.py` downloaded the files again. PyPI and the GitHub release have the same two files, and the version from PyPI passed `tools/release_smoke.py` in an empty environment. PyPI's own provenance for both names this repository and `release.yml`, and no environment. The image was not pulled again. Buyer acceptance and an independent review are not recorded yet.
 
 ## For each future tag
 
-Copy this record to a page named for that tag. Fill every row using the actual release job. If evidence is missing leave the release blocked. Follow the [existing checklist](../../docs/RELEASE-CHECKLIST.md).
+Copy this record to a page named for that tag. `python tools/published.py --record` prints the rows with hashes from the published files. Fill every other row using the actual release job. If evidence is missing leave the release blocked. Follow the [existing checklist](../../docs/RELEASE-CHECKLIST.md).
 
 | Required field | Owner and proof |
 |---|---|
@@ -124,4 +130,4 @@ Copy this record to a page named for that tag. Fill every row using the actual r
 | Known limits, exceptions and patch window | Engineering and support sign which profiles and versions are actually covered. |
 | Buyer acceptance | Record timed clean install, restore, backwards compatibility, independent reviewer, outstanding exceptions and approval date. |
 
-**No release after v0.6.2 has been published.** Later changes have no signed tag, release digest or published inventories. No version has a published support window.
+**No release after v0.7.0 has been published.** Later changes have no signed tag, release digest or published inventories. [They are listed](../../docs/VERSIONS.md). No version has a published support window.

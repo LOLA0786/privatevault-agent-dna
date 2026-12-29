@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 5931+ automated tests, run in CI on every commit
+- 5939+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1017,8 +1017,9 @@ covered flows where enforcement is enabled and verified.
 What we still do NOT claim:
 
 - Presenter authentication where it is not configured: without
-  `PV_PRESENTER_BUNDLE` permits are spec 0.1 and name no presenter; the
-  receiver kit's default container command serves plain HTTP; the gate
+  `PV_PRESENTER_BUNDLE` permits are spec 0.1 and name no presenter. The
+  receiver kit starts only with mutual TLS, and
+  `PV_RECEIVER_ALLOW_PLAINTEXT=1` turns that off for a local demo; the gate
   checks no CRL/OCSP, so a key removed from the bundle keeps its
   outstanding permits until they expire.
 - That any bank API is gated. Coverage, and making the gate the only

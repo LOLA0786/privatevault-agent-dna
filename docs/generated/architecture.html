@@ -211,23 +211,23 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="5931">
+<body data-pytest-collected="5939">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-29T05:42:48Z",
-  "generatorSeconds": 5.75,
+  "generatedAt": "2026-12-29T06:56:49Z",
+  "generatorSeconds": 5.56,
   "pytest": {
-    "collected": 5931,
+    "collected": 5939,
     "ok": true,
-    "lastLine": "5931 tests collected in 3.66s",
-    "collectSeconds": 3.66
+    "lastLine": "5939 tests collected in 3.60s",
+    "collectSeconds": 3.6
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3455,
-  "testFiles": 415,
+  "astTestNames": 3461,
+  "testFiles": 416,
   "modules": 288,
   "zeroImportModules": 65,
   "spineCoverage": {
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 4881,
-    "files": 259,
+    "tests": 4888,
+    "files": 260,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -804,14 +804,14 @@ footer {
         "testFileImports": 24
       },
       {
-        "name": "agent_dna.decision_record",
-        "path": "agent_dna/decision_record.py",
+        "name": "agent_dna.cli",
+        "path": "agent_dna/cli.py",
         "testFileImports": 22
       },
       {
-        "name": "agent_dna.cli",
-        "path": "agent_dna/cli.py",
-        "testFileImports": 21
+        "name": "agent_dna.decision_record",
+        "path": "agent_dna/decision_record.py",
+        "testFileImports": 22
       },
       {
         "name": "agent_dna.composition",
@@ -1829,14 +1829,14 @@ footer {
       "testFileImports": 24
     },
     {
-      "name": "agent_dna.decision_record",
-      "path": "agent_dna/decision_record.py",
+      "name": "agent_dna.cli",
+      "path": "agent_dna/cli.py",
       "testFileImports": 22
     },
     {
-      "name": "agent_dna.cli",
-      "path": "agent_dna/cli.py",
-      "testFileImports": 21
+      "name": "agent_dna.decision_record",
+      "path": "agent_dna/decision_record.py",
+      "testFileImports": 22
     },
     {
       "name": "agent_dna.circuit_breaker",
@@ -3832,7 +3832,7 @@ footer {
         {
           "path": "tests/test_workflow_pins.py",
           "doc": "Every GitHub Action the workflows run is pinned to a full commit SHA.",
-          "collected": 7,
+          "collected": 8,
           "astNames": 2
         },
         {
@@ -4097,6 +4097,33 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.cli"
+      ],
+      "files": [
+        {
+          "path": "tests/test_policy_gate.py",
+          "doc": "Policy change gate: assertions, counterfactual, budgets, exit codes.",
+          "collected": 9,
+          "astNames": 9
+        },
+        {
+          "path": "tests/test_pypi_page.py",
+          "doc": "The page people see on PyPI: its links work there, and its commands exist.",
+          "collected": 11,
+          "astNames": 4
+        },
+        {
+          "path": "tests/test_versions_doc.py",
+          "doc": "docs/VERSIONS.md says what the newest release has and what it does not have yet.",
+          "collected": 7,
+          "astNames": 6
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.multi_agent"
       ],
       "files": [
@@ -4338,27 +4365,6 @@ footer {
           "doc": "The receiver receipt chain verifies without importing agent_dna.",
           "collected": 3,
           "astNames": 3
-        }
-      ]
-    },
-    {
-      "label": "",
-      "isolated": false,
-      "imports": [
-        "agent_dna.cli"
-      ],
-      "files": [
-        {
-          "path": "tests/test_policy_gate.py",
-          "doc": "Policy change gate: assertions, counterfactual, budgets, exit codes.",
-          "collected": 9,
-          "astNames": 9
-        },
-        {
-          "path": "tests/test_pypi_page.py",
-          "doc": "The page people see on PyPI: its links work there, and its commands exist.",
-          "collected": 11,
-          "astNames": 4
         }
       ]
     },

@@ -99,11 +99,15 @@ pv claude                  # Claude Code, with its shell commands in the OS sand
 pv verify                  # afterwards: check the signed log
 ```
 
+Is `pv` another program on your machine, such as Pipe Viewer? Write `privatevault up`: it is the same command.
+
 Ask Claude to write a file outside the project. In the default mode you are asked; in auto mode, where nobody would see the question, it is refused. What it covers and what it does not: [the plugin's page](integrations/claude-code/privatevault/README.md).
 
 ***
 
 ## Several agents: `pv multi-agent`, `pv swarm`, `pv cross-org`
+
+**Not in 0.7.0, the newest release:** [what is in which version](docs/VERSIONS.md), and how to try these.
 
 One agent can be checked by itself. Several can do together what none may do alone.
 
@@ -145,7 +149,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 5931+ tests
+uv run python -m pytest -q             # 5939+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn agent_dna.api.server:app --port 8000
 ```
 

@@ -5,6 +5,16 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### What is released, and what is not yet
+
+- The release record has v0.7.0 with the hashes of its files. It had called it not published
+  for three days. `docs/VERSIONS.md` lists what 0.7.0 does not have: the README offered
+  `pv multi-agent`, `pv swarm` and `pv cross-org` to people who had just installed it.
+  `tests/test_versions_doc.py`.
+- `tools/published.py` installs the newest release from PyPI, runs it, and compares it and
+  its files with these pages. GitHub runs it once a week.
+  `tests/test_versions_doc.py::test_what_the_weekly_check_would_say`.
+
 ### A result has three answers: delivered, admitted, done (ADR 0081)
 
 - **Fixed:** when the receiver had let a payment through and the system behind it died or
