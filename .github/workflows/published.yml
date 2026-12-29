@@ -1,0 +1,33 @@
+# What is published against what these pages say about it: docs/VERSIONS.md and the release
+# record. It installs from PyPI as a customer does, so it needs no secret and builds nothing.
+name: published
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - docs/VERSIONS.md
+      - docs/PYPI.md
+      - deploy/procurement/PACK-2-RELEASE.md
+      - tools/published.py
+      - tools/release_smoke.py
+      - .github/workflows/published.yml
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the newest release from PyPI and hold the pages against it
+        run: python tools/published.py

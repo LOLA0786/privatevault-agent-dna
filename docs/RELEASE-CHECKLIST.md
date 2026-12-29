@@ -20,7 +20,10 @@
    job `pypi` fails, rerun it: the release is already public and stays as it is. A tag
    with a pre-release part does not go to PyPI.
 6. Record the published digest and hashes in
-   [the release record](../deploy/procurement/PACK-2-RELEASE.md).
+   [the release record](../deploy/procurement/PACK-2-RELEASE.md), and move what is
+   released now in [VERSIONS.md](VERSIONS.md). `python tools/published.py --record`
+   prints the hashes, and without `--record` it checks both pages. GitHub runs it once a
+   week, so a page that was forgotten turns that run red.
 
 ### Once: tell PyPI to trust this workflow
 

@@ -7839,6 +7839,10 @@
    "group": "tools",
    "path": "tools/prove.py"
   },
+  "tools.published": {
+   "group": "tools",
+   "path": "tools/published.py"
+  },
   "tools.pv_authority_cli": {
    "group": "tools",
    "path": "tools/pv_authority_cli.py"

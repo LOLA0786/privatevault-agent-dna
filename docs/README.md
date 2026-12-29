@@ -93,6 +93,7 @@ verified.
 | [benchmarks/MULTI-INSTANCE.md](benchmarks/MULTI-INSTANCE.md) | current | Several instances on one PostgreSQL: what holds, measured |
 | [good-first-issues.md](good-first-issues.md) | current | Small gaps in the code, each with a file to start from |
 | [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) | reference | Release steps |
+| [VERSIONS.md](VERSIONS.md) | current | What the newest release has, and what is only in this repository so far |
 
 ## Evaluation and pilots
 
