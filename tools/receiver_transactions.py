@@ -13,7 +13,10 @@ of record, then record what it says:
         --as not-executed --by "ops: a.kumar" --note "no posting in core banking"
 
 ``--as executed`` keeps the key refused for good; ``--as not-executed``
-lets a new permit claim it. Each reconciliation is appended to the
+lets a new permit claim it. ``state`` says whether the key is held.
+``result`` says what is known about the payment (ADR 0081): a claim that is
+EXECUTED because the upstream answered 2xx is UNCONFIRMED there. Each
+reconciliation is appended to the
 ledger's event history with who and why. Run it on the receiver host while
 the gate is running or stopped: the ledger serialises writers.
 
@@ -38,6 +41,7 @@ from agent_dna.receiver.ledger import (  # noqa: E402
     TransactionStateError,
 )
 from agent_dna.receiver.transactions import EXECUTED, NOT_EXECUTED  # noqa: E402
+from agent_dna.results import of_transaction  # noqa: E402
 
 _AS = {"executed": EXECUTED, "not-executed": NOT_EXECUTED}
 
@@ -77,7 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "list":
         rows = ledger.transactions(open_only=args.open)
         for row in rows:
-            print(json.dumps(row, sort_keys=True))
+            result = of_transaction(row).to_dict()
+            print(json.dumps(row | {"result": result}, sort_keys=True))
         return 1 if args.open and rows else 0
     if args.command == "history":
         for event in ledger.transaction_events(args.org, args.operation, args.key):

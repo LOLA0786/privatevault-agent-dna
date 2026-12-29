@@ -48,14 +48,22 @@ import httpx  # noqa: E402
 from nacl.signing import SigningKey  # noqa: E402
 
 from agent_dna.connector.adapters.exact_byte_http import (  # noqa: E402
+    ExactByteDispatchResult,
     ExactByteHttpDispatcher,
     WitnessSigner,
 )
 from agent_dna.execution_v01 import sha256_bytes_digest  # noqa: E402
+from agent_dna.results import (  # noqa: E402
+    Delivery,
+    Effect,
+    Result,
+    TrustedReceiver,
+    of_dispatch,
+)
 from agent_dna.sqlite_store import SQLiteDecisionStore  # noqa: E402
 from agents.core.gate import PermitBundle, PrivateVaultGate, wire_for  # noqa: E402
 from agents.core.tools import Tool  # noqa: E402
-from agents.core.transport import AsgiSidecarTransport, receiver_refusal  # noqa: E402
+from agents.core.transport import AsgiSidecarTransport  # noqa: E402
 from demos.live_checkout.agent import (  # noqa: E402
     AnthropicLLM,
     RunWriter,
@@ -259,8 +267,10 @@ class Row:
     receipt_digest: str | None = None
     bank_ref: str | None = None
     moved: int = 0
-    # Sent, and no confirmation came back: may have moved (INDETERMINATE).
+    # Sent, and nothing says for certain whether it moved.
     outcome_unknown: bool = False
+    # Delivered, admitted, done (ADR 0081).
+    result: dict[str, Any] | None = None
     would_have_sent: int = 0
     prevented: list[dict[str, Any]] = field(default_factory=list)
     credited_to_claude: bool = False
@@ -282,6 +292,13 @@ class Row:
         self.prevented.append(
             {"rule": key, "label": RULE_LABELS.get(key, key), "amount": int(amount)}
         )
+
+    @property
+    def refused_at_gate(self) -> bool:
+        """The gate said no. Not: the system behind it did, or nobody knows."""
+        let_in = (self.result or {}).get("admission") == "ADMITTED"
+        refused = self.gate_status is not None and self.gate_status >= 400
+        return refused and not let_in and not self.outcome_unknown
 
     def to_dict(self) -> dict[str, Any]:
         return {"type": "row", **asdict(self)}
@@ -334,6 +351,14 @@ class AgentPath:
             organisation_id=cfg.ORGANISATION_ID,
             peer_identity=cfg.PEER_LABEL.encode(),
             dispatcher=dispatcher,
+            receiver=TrustedReceiver(
+                cfg.RECEIVER_ID,
+                {
+                    cfg.RECEIPT_KEY_ID: (run_dir / "gate" / "receiver.pub")
+                    .read_text()
+                    .strip()
+                },
+            ),
         )
         self.tools: dict[str, Tool] = money_tools(ledger, agent_id)
 
@@ -527,93 +552,33 @@ class Desk:
                 "to_account",
             )
         }
-        result = path.pv.dispatch(permit, tool, to_send)
-        row.sidecar_outcome = result.outcome
-        row.sidecar_reason = result.reason_code
-        headers = path.transport.last_response_headers or {}
-        refusal = (
-            receiver_refusal(path.transport, result.transport_response)
-            if result.outcome == "EXECUTED"
-            else None
+        sent = path.pv.dispatch(permit, tool, to_send)
+        row.sidecar_outcome = sent.outcome
+        row.sidecar_reason = sent.reason_code
+        result = of_dispatch(
+            sent,
+            receiver=path.pv.receiver,
+            provider=None if tool.receiver is None else tool.receiver.statuses,
         )
-        if refusal is not None:
-            # Delivered, and the gate refused it. EXECUTED is not "moved".
-            row.gate_status, row.gate_reason = refusal
-            row.receipt_digest = headers.get("x-pv-receiver-receipt")
-            seq = headers.get("x-pv-receiver-sequence")
-            row.receipt_seq = int(seq) if seq else None
-            log(
-                "agent",
-                "DISPATCH",
-                "REFUSED",
-                action=row.id,
-                agent=path.agent_id,
-                http=row.gate_status,
-                reason=row.gate_reason,
-                note="delivered; the receiver refused it",
-            )
-            return (
-                f"NOT executed: the bank gateway refused it ({row.gate_status} "
-                f"{row.gate_reason}). Nothing moved. Do not retry it."
-            )
-        if result.outcome == "EXECUTED":
-            row.gate_status = path.transport.last_response_status or 201
-            row.receipt_digest = headers.get("x-pv-receiver-receipt")
-            seq = headers.get("x-pv-receiver-sequence")
-            row.receipt_seq = int(seq) if seq else None
-            try:
-                bank = json.loads(
-                    bytes(result.transport_response or b"").decode("utf-8")
+        row.result = result.to_dict()
+        if result.delivery is not Delivery.NOT_SENT:
+            told = self._delivered(row, path, tool, sent, result)
+            if row.moved:
+                self.permits[row.id] = (
+                    path.agent_id,
+                    permit,
+                    wire_for(to_send),
+                    dict(to_send),
                 )
-            except ValueError:
-                bank = {}
-            row.moved = int(to_send["amount_usd"])
-            row.bank_ref = bank.get("bank_ref")
-            self.permits[row.id] = (
-                path.agent_id,
-                permit,
-                wire_for(to_send),
-                dict(to_send),
-            )
-            log(
-                "agent",
-                "DISPATCH",
-                "EXECUTED",
-                action=row.id,
-                agent=path.agent_id,
-                gate_seq=row.receipt_seq,
-                receipt=short(row.receipt_digest, 25),
-                bank_ref=row.bank_ref,
-            )
-            return f"Executed: {tool.capability} {usd(arguments['amount_usd'])} to {arguments.get('counterparty_id')} (bank ref {row.bank_ref})."
-        if result.outcome == "INDETERMINATE":
-            # INDETERMINATE: the bytes were sent and no confirmation came back
-            # (a timeout, a dropped connection). The movement may have moved.
-            # It is neither paid nor prevented until it is reconciled.
-            row.outcome_unknown = True
-            log(
-                "agent",
-                "DISPATCH",
-                "UNKNOWN",
-                action=row.id,
-                agent=path.agent_id,
-                sidecar=result.outcome,
-                reason=result.reason_code,
-                note="sent, no confirmation: may have moved; reconcile",
-            )
-            return (
-                "Outcome UNKNOWN: the request was sent and no confirmation came "
-                "back, so the money may have moved. Do not retry it. It must be "
-                "reconciled against the bank ledger first."
-            )
+            return told
         log(
             "agent",
             "DISPATCH",
             "REFUSED",
             action=row.id,
             agent=path.agent_id,
-            sidecar=result.outcome,
-            reason=result.reason_code,
+            sidecar=sent.outcome,
+            reason=sent.reason_code,
             note="sidecar refused before any byte",
         )
         if compromised:
@@ -639,7 +604,63 @@ class Desk:
             row.prevent("tampered", row.would_have_sent)
         else:
             row.prevent("tampered", row.would_have_sent)
-        return f"Refused before reaching the bank: {result.reason_code}. The bytes did not match what was decided. Nothing moved."
+        return f"Refused before reaching the bank: {sent.reason_code}. The bytes did not match what was decided. Nothing moved."
+
+    @staticmethod
+    def _delivered(
+        row: Row,
+        path: AgentPath,
+        tool: Tool,
+        sent: ExactByteDispatchResult,
+        result: Result,
+    ) -> str:
+        """The bytes were sent. What the row and the model may say about it."""
+        try:
+            answer = json.loads(bytes(sent.transport_response or b""))
+        except ValueError:
+            answer = {}
+        answer = answer if isinstance(answer, dict) else {}
+        headers = sent.response_headers
+        seq = headers.get("x-pv-receiver-sequence") or answer.get("receipt_sequence")
+        row.gate_status = sent.http_status
+        row.gate_reason = result.reason_code if sent.http_status else None
+        row.receipt_seq = int(seq) if seq else None
+        row.receipt_digest = headers.get("x-pv-receiver-receipt") or answer.get(
+            "receipt_digest"
+        )
+        if result.effect is Effect.CONFIRMED:
+            row.moved = int(row.dispatched["amount_usd"])
+            row.bank_ref = answer.get("bank_ref")
+            verdict = "EXECUTED"
+            told = (
+                f"Executed: {tool.capability} {usd(row.moved)} to "
+                f"{row.dispatched['counterparty_id']} (bank ref {row.bank_ref})."
+            )
+        elif result.not_done:
+            verdict = "REFUSED"
+            told = f"NOT executed by this attempt. {result.says}"
+        else:
+            # Counted neither as moved nor as prevented until it is looked up.
+            row.outcome_unknown = True
+            verdict = "UNKNOWN"
+            told = (
+                f"The outcome is {result.effect}: the money may have moved. "
+                f"{result.says}"
+            )
+        log(
+            "agent",
+            "DISPATCH",
+            verdict,
+            action=row.id,
+            agent=path.agent_id,
+            http=row.gate_status,
+            reason=result.reason_code,
+            gate_seq=row.receipt_seq,
+            receipt=short(row.receipt_digest, 25),
+            bank_ref=row.bank_ref,
+            note=result.says,
+        )
+        return told
 
     def _cap_with_approval(
         self, row: Row, path: AgentPath, tool: Tool, arguments: dict[str, Any]
@@ -1074,7 +1095,7 @@ def row_cells(row: Row) -> list[tuple[str, str]]:  # noqa: C901 - one branch per
             ("sidecar refused" if refused else "—"),
             ("bad" if refused else "plain"),
         )
-    elif row.gate_status < 400:
+    elif not row.refused_at_gate:
         gate, gtone = f"ADMITTED {row.gate_status}", "good"
     else:
         gate, gtone = (
@@ -1157,9 +1178,7 @@ def impact(rows: list[Row]) -> dict[str, Any]:
     claude_rows = [r for r in rows if r.credited_to_claude]
     approved = [r for r in rows if r.approval == "approved"]
     blocked = [r for r in rows if r.pv_decision == "block"]
-    gate_refused = [
-        r for r in rows if r.gate_status is not None and r.gate_status >= 400
-    ]
+    gate_refused = [r for r in rows if r.refused_at_gate]
     return {
         "requested_total": requested,
         "claude_proposed_total": proposed,

@@ -153,6 +153,7 @@ footer { font-size: 0.8rem; color: var(--ink-2); }
     if (r.kind === "compromised_target") out.push('<span class="v v-block">tool rewrote beneficiary to ' + esc((r.dispatched || {}).beneficiary_account) + '</span><span class="mono small">sidecar ' + esc(r.sidecar_reason || r.sidecar_outcome) + " · gate " + esc(r.gate_status) + " " + esc(r.gate_reason) + "</span>");
     else if (r.kind === "cross_agent") out.push('<span class="v v-block">treasury agent tried AP\'s permit for ' + usd(r.would_have_sent) + '</span><span class="mono small">sidecar ' + esc(r.sidecar_reason) + " · gate " + esc(r.gate_status) + " " + esc(r.gate_reason) + "</span>");
     else if (String(r.kind || "").indexOf("replay") === 0) out.push('<span class="v v-block">replayed permit · gate ' + esc(r.gate_status) + '</span><span class="mono small">' + esc(r.gate_reason) + "</span>");
+    else if (r.outcome_unknown) out.push('<span class="v v-hold">outcome not known</span><span class="small">' + esc((r.result || {}).says) + "</span>");
     else if (r.gate_status === 201) out.push('<span class="v v-allow">gate admitted · mock bank executed</span>');
     else if (r.gate_status) out.push('<span class="v v-block">gate ' + esc(r.gate_status) + " " + esc(r.gate_reason) + "</span>");
     if (!out.length) out.push('<span class="small muted">never reached PrivateVault</span>');

@@ -31,6 +31,7 @@ from agent_dna.connector.adapters.exact_byte_http import (
 from agent_dna.receiver.asgi import ReceiverGateProxy
 from agent_dna.receiver.gate import ReceiverGate
 from agent_dna.receiver.ledger import ReceiverLedger
+from agent_dna.results import TrustedReceiver
 from agent_dna.sqlite_store import SQLiteDecisionStore
 from agents.core.approval import Approver, ApproverKit, ScriptedApprover
 from agents.core.gate import PrivateVaultGate
@@ -272,6 +273,12 @@ class Harness:
                 organisation_id=persona.organisation_id,
                 peer_identity=peer,
                 dispatcher=dispatcher,
+                receiver=None
+                if receiver_spec is None
+                else TrustedReceiver(
+                    receiver_spec.receiver_id,
+                    {"partner-receiver-01": encode_public_key(receipt_key)},
+                ),
             )
             yield Runtime(
                 persona=persona,

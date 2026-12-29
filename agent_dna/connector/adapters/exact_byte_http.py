@@ -25,7 +25,9 @@ Outcomes
 ``NOT_SENT`` / ``CONTROL_FAILURE``
     Transport was never invoked; the permit is not burned.
 ``EXECUTED``
-    Verified sidecar witness and closure exist; ``tool_executed=True``.
+    The bytes arrived: verified sidecar witness and closure exist, and
+    ``tool_executed=True``. The peer may have refused them, or not have done
+    it yet. ``agent_dna.results.of_dispatch`` says which (ADR 0081).
 ``INDETERMINATE``
     Transport invocation began but completion is unverified.
     ``tool_executed=None``, ``retryable=False``. Never auto-retried.
@@ -39,7 +41,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -162,6 +164,10 @@ class ExactByteDispatchResult:
     reason_code: str | None = None
     detail: str | None = None
     wire_bytes: bytes | None = None
+    # The peer's answer, unsigned, header names in lower case.
+    # agent_dna.results reads it (ADR 0081).
+    http_status: int | None = None
+    response_headers: Mapping[str, str] = field(default_factory=dict)
 
 
 def _not_sent(
@@ -764,6 +770,8 @@ class ExactByteHttpDispatcher:
             closure=closure,
             transport_response=sent.response_body,
             wire_bytes=wire,
+            http_status=int(sent.http_status),
+            response_headers={k.lower(): v for k, v in sent.response_headers.items()},
         )
 
     def _sign_closure(

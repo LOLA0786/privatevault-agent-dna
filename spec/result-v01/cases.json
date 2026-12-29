@@ -1,0 +1,285 @@
+{
+ "spec": "pv-result/0.1",
+ "statuses": {
+  "fields": [
+   "status",
+   "code"
+  ],
+  "means": {
+   "SUCCESS/COMPLETED": "CONFIRMED",
+   "SUCCESS/SENT_TO_BENEFICIARY": "PENDING",
+   "RECEIVED/RECEIVED": "PENDING",
+   "FAILED/INVALID_ACCOUNT": "FAILED",
+   "REVERSED/RETURNED": "REVERSED"
+  }
+ },
+ "cases": [
+  {
+   "name": "success",
+   "answer": 201,
+   "body": {
+    "status": "SUCCESS",
+    "code": "COMPLETED"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "CONFIRMED",
+    "effect_from": "provider",
+    "reason_code": null,
+    "next": "NOTHING",
+    "says": "Done."
+   }
+  },
+  {
+   "name": "on_its_way",
+   "answer": 200,
+   "body": {
+    "status": "SUCCESS",
+    "code": "SENT_TO_BENEFICIARY"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "PENDING",
+    "effect_from": "provider",
+    "reason_code": null,
+    "next": "WAIT",
+    "says": "The system of record took the request. It is not done yet. Do not send it again. Wait for the outcome."
+   }
+  },
+  {
+   "name": "received",
+   "answer": 200,
+   "body": {
+    "status": "RECEIVED",
+    "code": "RECEIVED"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "PENDING",
+    "effect_from": "provider",
+    "reason_code": null,
+    "next": "WAIT",
+    "says": "The system of record took the request. It is not done yet. Do not send it again. Wait for the outcome."
+   }
+  },
+  {
+   "name": "ok_and_failed",
+   "answer": 200,
+   "body": {
+    "status": "FAILED",
+    "code": "INVALID_ACCOUNT"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "FAILED",
+    "effect_from": "provider",
+    "reason_code": null,
+    "next": "NEW_DECISION",
+    "says": "The system of record did not do it. Another attempt needs a new decision."
+   }
+  },
+  {
+   "name": "ok_and_reversed",
+   "answer": 200,
+   "body": {
+    "status": "REVERSED",
+    "code": "RETURNED"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "REVERSED",
+    "effect_from": "provider",
+    "reason_code": null,
+    "next": "REVIEW",
+    "says": "It was done and then taken back. Do not send it again. A person has to look."
+   }
+  },
+  {
+   "name": "ok_and_a_new_word",
+   "answer": 200,
+   "body": {
+    "status": "SUCCESS",
+    "code": "ON_HOLD_2"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "UNKNOWN",
+    "effect_from": null,
+    "reason_code": null,
+    "next": "LOOK_UP",
+    "says": "Nobody knows yet whether it was done. Do not send it again. Look this one up at the system of record."
+   }
+  },
+  {
+   "name": "ok_and_no_words",
+   "answer": 200,
+   "body": "<html>",
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "UNKNOWN",
+    "effect_from": null,
+    "reason_code": null,
+    "next": "LOOK_UP",
+    "says": "Nobody knows yet whether it was done. Do not send it again. Look this one up at the system of record."
+   }
+  },
+  {
+   "name": "bad_request",
+   "answer": 422,
+   "body": {
+    "error": "no such account"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "FAILED",
+    "effect_from": "answer",
+    "reason_code": null,
+    "next": "NEW_DECISION",
+    "says": "The system of record did not do it. Another attempt needs a new decision."
+   }
+  },
+  {
+   "name": "already_there",
+   "answer": 409,
+   "body": {
+    "error": "duplicate transfer"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "UNKNOWN",
+    "effect_from": null,
+    "reason_code": null,
+    "next": "LOOK_UP",
+    "says": "Nobody knows yet whether it was done. Do not send it again. Look this one up at the system of record."
+   }
+  },
+  {
+   "name": "error",
+   "answer": 500,
+   "body": {
+    "error": "internal"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "UNKNOWN",
+    "effect_from": null,
+    "reason_code": null,
+    "next": "LOOK_UP",
+    "says": "Nobody knows yet whether it was done. Do not send it again. Look this one up at the system of record."
+   }
+  },
+  {
+   "name": "looks_like_a_refusal",
+   "answer": 403,
+   "body": {
+    "admitted": false,
+    "reason_code": "RECEIVER_PERMIT_EXPIRED"
+   },
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "FAILED",
+    "effect_from": "answer",
+    "reason_code": null,
+    "next": "NEW_DECISION",
+    "says": "The system of record did not do it. Another attempt needs a new decision."
+   }
+  },
+  {
+   "name": "no_answer",
+   "answer": null,
+   "body": null,
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "ADMITTED",
+    "effect": "UNKNOWN",
+    "effect_from": null,
+    "reason_code": null,
+    "next": "LOOK_UP",
+    "says": "Nobody knows yet whether it was done. Do not send it again. Look this one up at the system of record."
+   }
+  },
+  {
+   "name": "used_permit",
+   "answer": "used_permit",
+   "body": null,
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "REFUSED",
+    "effect": "NO_SUBMISSION_FROM_THIS_ATTEMPT",
+    "effect_from": "receipt",
+    "reason_code": "RECEIVER_PERMIT_CONSUMED",
+    "next": "LOOK_UP",
+    "says": "The receiver refused this attempt (RECEIVER_PERMIT_CONSUMED), so it did nothing. An earlier attempt was let in, and may have been done. Do not send it again. Look the earlier one up at the system of record."
+   }
+  },
+  {
+   "name": "its_own_rules",
+   "answer": "its_own_rules",
+   "body": null,
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "DELIVERED",
+    "admission": "REFUSED",
+    "effect": "NO_SUBMISSION_FROM_THIS_ATTEMPT",
+    "effect_from": "receipt",
+    "reason_code": "RECEIVER_LOCAL_POLICY_REFUSED",
+    "next": "NEW_DECISION",
+    "says": "The receiver refused this attempt (RECEIVER_LOCAL_POLICY_REFUSED), so it did nothing. Another attempt needs a new decision."
+   }
+  },
+  {
+   "name": "lost",
+   "answer": "lost",
+   "body": null,
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "UNKNOWN",
+    "admission": "UNKNOWN",
+    "effect": "UNKNOWN",
+    "effect_from": null,
+    "reason_code": "DISPATCH_TRANSPORT_REFUSED",
+    "next": "LOOK_UP",
+    "says": "Nobody knows yet whether it was done. Do not send it again. Look this one up at the system of record."
+   }
+  },
+  {
+   "name": "not_sent",
+   "answer": "not_sent",
+   "body": null,
+   "result": {
+    "spec": "pv-result/0.1",
+    "delivery": "NOT_SENT",
+    "admission": null,
+    "effect": "NO_SUBMISSION_FROM_THIS_ATTEMPT",
+    "effect_from": "sidecar",
+    "reason_code": "EXECUTION_AUTHORIZATION_NON_CONFORMANT",
+    "next": "NEW_DECISION",
+    "says": "This attempt was not sent (EXECUTION_AUTHORIZATION_NON_CONFORMANT). Another attempt needs a new decision."
+   }
+  }
+ ]
+}

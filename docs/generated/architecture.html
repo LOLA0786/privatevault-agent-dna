@@ -211,24 +211,24 @@ footer {
 }
 </style>
 </head>
-<body data-pytest-collected="5876">
+<body data-pytest-collected="5931">
 <script type="application/json" id="map-data">{
-  "generatedAt": "2026-12-28T05:46:45Z",
-  "generatorSeconds": 6.0,
+  "generatedAt": "2026-12-29T05:42:48Z",
+  "generatorSeconds": 5.75,
   "pytest": {
-    "collected": 5876,
+    "collected": 5931,
     "ok": true,
-    "lastLine": "5876 tests collected in 3.41s",
-    "collectSeconds": 3.41
+    "lastLine": "5931 tests collected in 3.66s",
+    "collectSeconds": 3.66
   },
   "suite": {
     "passRatePercent": 100,
     "source": "configured",
     "note": "Pass rate is configured until live pytest JSON is wired. Not measured by this generator."
   },
-  "astTestNames": 3438,
-  "testFiles": 413,
-  "modules": 287,
+  "astTestNames": 3455,
+  "testFiles": 415,
+  "modules": 288,
   "zeroImportModules": 65,
   "spineCoverage": {
     "imported": 67,
@@ -581,8 +581,8 @@ footer {
     },
     {
       "id": "permit mint",
-      "tests": 1188,
-      "files": 71,
+      "tests": 1246,
+      "files": 72,
       "modules": [
         {
           "name": "agent_dna.authority_v01",
@@ -592,7 +592,7 @@ footer {
         {
           "name": "agent_dna.execution_v01",
           "path": "agent_dna/execution_v01.py",
-          "testFileImports": 30
+          "testFileImports": 31
         },
         {
           "name": "agent_dna.authorize_binding",
@@ -605,14 +605,14 @@ footer {
           "testFileImports": 6
         },
         {
-          "name": "agent_dna.execution_record",
-          "path": "agent_dna/execution_record.py",
+          "name": "agent_dna.closure_v01",
+          "path": "agent_dna/closure_v01.py",
           "testFileImports": 4
         },
         {
-          "name": "agent_dna.closure_v01",
-          "path": "agent_dna/closure_v01.py",
-          "testFileImports": 3
+          "name": "agent_dna.execution_record",
+          "path": "agent_dna/execution_record.py",
+          "testFileImports": 4
         },
         {
           "name": "agent_dna.connector.adapters.execution_trust",
@@ -625,28 +625,28 @@ footer {
     },
     {
       "id": "dispatch",
-      "tests": 460,
-      "files": 38,
+      "tests": 518,
+      "files": 40,
       "modules": [
+        {
+          "name": "agent_dna.connector.adapters.exact_byte_http",
+          "path": "agent_dna/connector/adapters/exact_byte_http.py",
+          "testFileImports": 10
+        },
         {
           "name": "agent_dna.connector",
           "path": "agent_dna/connector/__init__.py",
           "testFileImports": 9
         },
         {
-          "name": "agent_dna.connector.adapters.exact_byte_http",
-          "path": "agent_dna/connector/adapters/exact_byte_http.py",
-          "testFileImports": 9
+          "name": "agent_dna.dispatch_v01",
+          "path": "agent_dna/dispatch_v01.py",
+          "testFileImports": 7
         },
         {
           "name": "agent_dna.gateway.errors",
           "path": "agent_dna/gateway/errors.py",
           "testFileImports": 7
-        },
-        {
-          "name": "agent_dna.dispatch_v01",
-          "path": "agent_dna/dispatch_v01.py",
-          "testFileImports": 6
         },
         {
           "name": "agent_dna.gateway.runtime",
@@ -775,8 +775,8 @@ footer {
   ],
   "other": {
     "id": "other / supporting",
-    "tests": 4823,
-    "files": 257,
+    "tests": 4881,
+    "files": 259,
     "modules": [
       {
         "name": "agent_dna.decision",
@@ -846,7 +846,7 @@ footer {
       {
         "name": "agent_dna.receiver.ledger",
         "path": "agent_dna/receiver/ledger.py",
-        "testFileImports": 11
+        "testFileImports": 12
       },
       {
         "name": "agent_dna.multi_agent_security",
@@ -944,6 +944,16 @@ footer {
         "testFileImports": 5
       },
       {
+        "name": "agent_dna.receiver.asgi",
+        "path": "agent_dna/receiver/asgi.py",
+        "testFileImports": 5
+      },
+      {
+        "name": "agent_dna.receiver.receipts",
+        "path": "agent_dna/receiver/receipts.py",
+        "testFileImports": 5
+      },
+      {
         "name": "agent_dna.witness",
         "path": "agent_dna/witness.py",
         "testFileImports": 5
@@ -1001,16 +1011,6 @@ footer {
       {
         "name": "agent_dna.quickstart.wrap",
         "path": "agent_dna/quickstart/wrap.py",
-        "testFileImports": 4
-      },
-      {
-        "name": "agent_dna.receiver.asgi",
-        "path": "agent_dna/receiver/asgi.py",
-        "testFileImports": 4
-      },
-      {
-        "name": "agent_dna.receiver.receipts",
-        "path": "agent_dna/receiver/receipts.py",
         "testFileImports": 4
       },
       {
@@ -1291,6 +1291,11 @@ footer {
       {
         "name": "agent_dna.receiver.transactions",
         "path": "agent_dna/receiver/transactions.py",
+        "testFileImports": 2
+      },
+      {
+        "name": "agent_dna.results",
+        "path": "agent_dna/results.py",
         "testFileImports": 2
       },
       {
@@ -1759,7 +1764,7 @@ footer {
         "testFileImports": 0
       }
     ],
-    "moduleCount": 196,
+    "moduleCount": 197,
     "zeroImportCount": 41
   },
   "loadBearing": [
@@ -1799,14 +1804,14 @@ footer {
       "testFileImports": 38
     },
     {
-      "name": "agent_dna.signer_python",
-      "path": "agent_dna/signer_python.py",
+      "name": "agent_dna.execution_v01",
+      "path": "agent_dna/execution_v01.py",
       "testFileImports": 31
     },
     {
-      "name": "agent_dna.execution_v01",
-      "path": "agent_dna/execution_v01.py",
-      "testFileImports": 30
+      "name": "agent_dna.signer_python",
+      "path": "agent_dna/signer_python.py",
+      "testFileImports": 31
     },
     {
       "name": "agent_dna.grants",
@@ -1884,14 +1889,19 @@ footer {
       "testFileImports": 12
     },
     {
+      "name": "agent_dna.receiver.ledger",
+      "path": "agent_dna/receiver/ledger.py",
+      "testFileImports": 12
+    },
+    {
       "name": "agent_dna.authorize_binding",
       "path": "agent_dna/authorize_binding.py",
       "testFileImports": 11
     },
     {
-      "name": "agent_dna.receiver.ledger",
-      "path": "agent_dna/receiver/ledger.py",
-      "testFileImports": 11
+      "name": "agent_dna.connector.adapters.exact_byte_http",
+      "path": "agent_dna/connector/adapters/exact_byte_http.py",
+      "testFileImports": 10
     },
     {
       "name": "agent_dna.multi_agent_security",
@@ -1901,11 +1911,6 @@ footer {
     {
       "name": "agent_dna.connector",
       "path": "agent_dna/connector/__init__.py",
-      "testFileImports": 9
-    },
-    {
-      "name": "agent_dna.connector.adapters.exact_byte_http",
-      "path": "agent_dna/connector/adapters/exact_byte_http.py",
       "testFileImports": 9
     },
     {
@@ -1926,6 +1931,11 @@ footer {
     {
       "name": "agent_dna.consensus",
       "path": "agent_dna/consensus/__init__.py",
+      "testFileImports": 7
+    },
+    {
+      "name": "agent_dna.dispatch_v01",
+      "path": "agent_dna/dispatch_v01.py",
       "testFileImports": 7
     },
     {
@@ -1966,11 +1976,6 @@ footer {
     {
       "name": "agent_dna.decoys",
       "path": "agent_dna/decoys/__init__.py",
-      "testFileImports": 6
-    },
-    {
-      "name": "agent_dna.dispatch_v01",
-      "path": "agent_dna/dispatch_v01.py",
       "testFileImports": 6
     },
     {
@@ -2049,6 +2054,16 @@ footer {
       "testFileImports": 5
     },
     {
+      "name": "agent_dna.receiver.asgi",
+      "path": "agent_dna/receiver/asgi.py",
+      "testFileImports": 5
+    },
+    {
+      "name": "agent_dna.receiver.receipts",
+      "path": "agent_dna/receiver/receipts.py",
+      "testFileImports": 5
+    },
+    {
       "name": "agent_dna.uaal_layer",
       "path": "agent_dna/uaal_layer.py",
       "testFileImports": 5
@@ -2061,6 +2076,11 @@ footer {
     {
       "name": "agent_dna.amount",
       "path": "agent_dna/amount.py",
+      "testFileImports": 4
+    },
+    {
+      "name": "agent_dna.closure_v01",
+      "path": "agent_dna/closure_v01.py",
       "testFileImports": 4
     },
     {
@@ -2134,16 +2154,6 @@ footer {
       "testFileImports": 4
     },
     {
-      "name": "agent_dna.receiver.asgi",
-      "path": "agent_dna/receiver/asgi.py",
-      "testFileImports": 4
-    },
-    {
-      "name": "agent_dna.receiver.receipts",
-      "path": "agent_dna/receiver/receipts.py",
-      "testFileImports": 4
-    },
-    {
       "name": "agent_dna.scan.ingest",
       "path": "agent_dna/scan/ingest.py",
       "testFileImports": 4
@@ -2176,11 +2186,6 @@ footer {
     {
       "name": "agent_dna.checkpoint_exchange",
       "path": "agent_dna/checkpoint_exchange.py",
-      "testFileImports": 3
-    },
-    {
-      "name": "agent_dna.closure_v01",
-      "path": "agent_dna/closure_v01.py",
       "testFileImports": 3
     },
     {
@@ -2491,6 +2496,11 @@ footer {
     {
       "name": "agent_dna.receiver.transactions",
       "path": "agent_dna/receiver/transactions.py",
+      "testFileImports": 2
+    },
+    {
+      "name": "agent_dna.results",
+      "path": "agent_dna/results.py",
       "testFileImports": 2
     },
     {
@@ -3300,7 +3310,7 @@ footer {
         {
           "path": "tests/demos/test_live_checkout_attacks.py",
           "doc": "The money-path attack corpus runs clean (demos/live_checkout/attacks.py).",
-          "collected": 12,
+          "collected": 9,
           "astNames": 5
         },
         {
@@ -7421,6 +7431,27 @@ footer {
       "label": "",
       "isolated": false,
       "imports": [
+        "agent_dna.closure_v01",
+        "agent_dna.dispatch_v01",
+        "agent_dna.execution_v01",
+        "agent_dna.receiver.asgi",
+        "agent_dna.receiver.ledger",
+        "agent_dna.receiver.receipts",
+        "agent_dna.results"
+      ],
+      "files": [
+        {
+          "path": "tests/test_results.py",
+          "doc": "One result with three answers: delivered, admitted, done (ADR 0081).",
+          "collected": 58,
+          "astNames": 17
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
         "agent_dna.composition"
       ],
       "files": [
@@ -7556,6 +7587,22 @@ footer {
           "doc": "ADR-0018 PR-A: declared swarm groups reach the production breaker.",
           "collected": 22,
           "astNames": 8
+        }
+      ]
+    },
+    {
+      "label": "",
+      "isolated": false,
+      "imports": [
+        "agent_dna.connector.adapters.exact_byte_http",
+        "agent_dna.results"
+      ],
+      "files": [
+        {
+          "path": "tests/results_world.py",
+          "doc": "One payment through the real gate, and a system of record behind it that answers what a",
+          "collected": 0,
+          "astNames": 0
         }
       ]
     },
@@ -9012,6 +9059,15 @@ footer {
         "anomaly"
       ],
       "collected": 77
+    },
+    {
+      "path": "tests/test_results.py",
+      "doc": "One result with three answers: delivered, admitted, done (ADR 0081).",
+      "stages": [
+        "permit mint",
+        "dispatch"
+      ],
+      "collected": 58
     },
     {
       "path": "tests/test_procurement_pilot.py",

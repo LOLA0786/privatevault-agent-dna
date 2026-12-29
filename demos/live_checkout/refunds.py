@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agent_dna.results import Effect, ProviderStatuses
 from agents.core.tools import ReceiverSpec, RiskClass, Tool
 from demos.live_checkout import config as cfg
 
@@ -25,6 +26,8 @@ PAYMENTS = ReceiverSpec(
     destination=cfg.DESTINATION,
     operation=cfg.OPERATION,
     tool_id=cfg.TOOL_ID,
+    # The mock API pays at once and says "paid". A real one says more.
+    statuses=ProviderStatuses(("status",), {"paid": Effect.CONFIRMED}),
 )
 
 

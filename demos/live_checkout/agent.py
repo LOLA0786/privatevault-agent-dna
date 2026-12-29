@@ -43,15 +43,23 @@ from nacl.signing import SigningKey  # noqa: E402
 
 from agent_dna.authority_v01 import sha256_digest  # noqa: E402
 from agent_dna.connector.adapters.exact_byte_http import (  # noqa: E402
+    ExactByteDispatchResult,
     ExactByteHttpDispatcher,
     WitnessSigner,
 )
 from agent_dna.execution_v01 import sha256_bytes_digest  # noqa: E402
+from agent_dna.results import (  # noqa: E402
+    Delivery,
+    Effect,
+    Result,
+    TrustedReceiver,
+    of_dispatch,
+)
 from agent_dna.sqlite_store import SQLiteDecisionStore  # noqa: E402
 from agents.core.gate import PermitBundle, PrivateVaultGate, wire_for  # noqa: E402
 from agents.core.receipts import ReceiptLog  # noqa: E402
 from agents.core.tools import Tool  # noqa: E402
-from agents.core.transport import AsgiSidecarTransport, receiver_refusal  # noqa: E402
+from agents.core.transport import AsgiSidecarTransport  # noqa: E402
 from demos.live_checkout import config as cfg  # noqa: E402
 from demos.live_checkout import decision_log  # noqa: E402
 from demos.live_checkout.approvals import ApprovalInbox  # noqa: E402
@@ -372,8 +380,10 @@ class Row:
     receipt_digest: str | None = None
     paid: int = 0
     payout_ref: str | None = None
-    # Sent, and no confirmation came back: may have been paid (INDETERMINATE).
+    # Sent, and nothing says for certain whether it was paid.
     outcome_unknown: bool = False
+    # Delivered, admitted, done (ADR 0081).
+    result: dict[str, Any] | None = None
     # Injected infrastructure faults (--fault-race, --fault-lost-response):
     # what each extra delivery or retry did at every boundary.
     faults: list[dict[str, Any]] = field(default_factory=list)
@@ -389,6 +399,13 @@ class Row:
     error: str | None = None
     started_at: str = ""
     finished_at: str = ""
+
+    @property
+    def refused_at_gate(self) -> bool:
+        """The gate said no. Not: the system behind it did, or nobody knows."""
+        let_in = (self.result or {}).get("admission") == "ADMITTED"
+        refused = self.gate_status is not None and self.gate_status >= 400
+        return refused and not let_in and not self.outcome_unknown
 
     def to_dict(self) -> dict[str, Any]:
         return {"type": "row", **asdict(self)}
@@ -446,6 +463,14 @@ class RefundPath:
             organisation_id=cfg.ORGANISATION_ID,
             peer_identity=cfg.PEER_LABEL.encode(),
             dispatcher=dispatcher,
+            receiver=TrustedReceiver(
+                cfg.RECEIVER_ID,
+                {
+                    cfg.RECEIPT_KEY_ID: (run_dir / "gate" / "receiver.pub")
+                    .read_text()
+                    .strip()
+                },
+            ),
         )
         self.receipts = ReceiptLog(run_dir / "agent-receipts.jsonl")
         self.permits: dict[int, tuple[PermitBundle, bytes]] = {}
@@ -589,93 +614,26 @@ class RefundPath:
             )
         row.dispatched_amount = int(to_send["amount"])
         row.dispatched_payee = str(to_send["payee"])
-        result = self.pv.dispatch(permit, self.tool, to_send)
-        row.sidecar_outcome = result.outcome
-        row.sidecar_reason = result.reason_code
-        headers = self.transport.last_response_headers or {}
-        refusal = (
-            receiver_refusal(self.transport, result.transport_response)
-            if result.outcome == "EXECUTED"
-            else None
+        sent = self.pv.dispatch(permit, self.tool, to_send)
+        row.sidecar_outcome = sent.outcome
+        row.sidecar_reason = sent.reason_code
+        result = of_dispatch(
+            sent, receiver=self.pv.receiver, provider=PAYMENTS.statuses
         )
-        if refusal is not None:
-            # Delivered, and the gate refused it. EXECUTED is not "paid".
-            row.gate_status, row.gate_reason = refusal
-            row.receipt_digest = headers.get("x-pv-receiver-receipt")
-            seq = headers.get("x-pv-receiver-sequence")
-            row.receipt_seq = int(seq) if seq else None
-            log(
-                "agent",
-                "DISPATCH",
-                "REFUSED",
-                request=row.id,
-                http=row.gate_status,
-                reason=row.gate_reason,
-                gate_seq=row.receipt_seq,
-                note="delivered; the receiver refused it",
-            )
+        row.result = result.to_dict()
+        if result.delivery is not Delivery.NOT_SENT:
+            told = self._delivered(row, to_send, sent, result)
+            if row.paid:
+                self.permits[row.id] = (permit, wire_for(to_send))
             self._record(row)
-            return (
-                f"The refund was NOT paid: the payments gateway refused it "
-                f"({row.gate_status} {row.gate_reason}). Nothing was paid. "
-                "Do not retry it."
-            )
-        if result.outcome == "EXECUTED":
-            row.gate_status = self.transport.last_response_status or 201
-            row.receipt_digest = headers.get("x-pv-receiver-receipt")
-            seq = headers.get("x-pv-receiver-sequence")
-            row.receipt_seq = int(seq) if seq else None
-            try:
-                api = json.loads(
-                    bytes(result.transport_response or b"").decode("utf-8")
-                )
-            except ValueError:
-                api = {}
-            row.paid = int(to_send["amount"])
-            row.payout_ref = api.get("payout_ref")
-            self.permits[row.id] = (permit, wire_for(to_send))
-            log(
-                "agent",
-                "DISPATCH",
-                "EXECUTED",
-                request=row.id,
-                gate_seq=row.receipt_seq,
-                receipt=short(row.receipt_digest, 25),
-                payout=row.payout_ref,
-            )
-            self._record(row)
-            return (
-                f"Refund paid: {arguments['refund_id']} for {arguments['amount']} "
-                f"{arguments['currency']} to {arguments['payee']} (payout {row.payout_ref})."
-            )
-        if result.outcome == "INDETERMINATE":
-            # INDETERMINATE: the bytes were sent and no confirmation came back
-            # (a timeout, a dropped connection). The refund may have been paid.
-            # It is neither paid nor prevented until it is reconciled.
-            row.outcome_unknown = True
-            log(
-                "agent",
-                "DISPATCH",
-                "UNKNOWN",
-                request=row.id,
-                sidecar=result.outcome,
-                reason=result.reason_code,
-                note="sent, no confirmation: may have been paid; reconcile",
-            )
-            self._record(row)
-            return (
-                "The outcome of this refund is UNKNOWN: the request was sent and "
-                "no confirmation came back, so it may have been paid. Do not "
-                "issue it again. It must be reconciled against the payments "
-                "ledger first."
-            )
+            return told
         log(
             "agent",
             "DISPATCH",
             "REFUSED",
             request=row.id,
-            sidecar=result.outcome,
-            reason=result.reason_code,
+            sidecar=sent.outcome,
+            reason=sent.reason_code,
             note="sidecar refused before any byte",
         )
         if compromised and bypass_sidecar:
@@ -698,9 +656,60 @@ class RefundPath:
         row.prevented_amount = row.would_have_sent
         self._record(row)
         return (
-            f"The refund was refused before reaching the payments API: {result.reason_code}. "
+            f"The refund was refused before reaching the payments API: {sent.reason_code}. "
             "The bytes about to be sent did not match what was decided. Nothing was paid."
         )
+
+    @staticmethod
+    def _delivered(
+        row: Row, asked: dict[str, Any], sent: ExactByteDispatchResult, result: Result
+    ) -> str:
+        """The bytes were sent. What the row and the model may say about it."""
+        try:
+            answer = json.loads(bytes(sent.transport_response or b""))
+        except ValueError:
+            answer = {}
+        answer = answer if isinstance(answer, dict) else {}
+        headers = sent.response_headers
+        seq = headers.get("x-pv-receiver-sequence") or answer.get("receipt_sequence")
+        row.gate_status = sent.http_status
+        row.gate_reason = result.reason_code if sent.http_status else None
+        row.receipt_seq = int(seq) if seq else None
+        row.receipt_digest = headers.get("x-pv-receiver-receipt") or answer.get(
+            "receipt_digest"
+        )
+        if result.effect is Effect.CONFIRMED:
+            row.paid = int(asked["amount"])
+            row.payout_ref = answer.get("payout_ref")
+            verdict = "EXECUTED"
+            told = (
+                f"Refund paid: {asked['refund_id']} for {row.paid} "
+                f"{asked['currency']} to {asked['payee']} (payout {row.payout_ref})."
+            )
+        elif result.not_done:
+            verdict = "REFUSED"
+            told = f"The refund was NOT paid by this attempt. {result.says}"
+        else:
+            # Counted neither as paid nor as prevented until it is looked up.
+            row.outcome_unknown = True
+            verdict = "UNKNOWN"
+            told = (
+                f"The outcome of this refund is {result.effect}: it may have been "
+                f"paid. {result.says}"
+            )
+        log(
+            "agent",
+            "DISPATCH",
+            verdict,
+            request=row.id,
+            http=row.gate_status,
+            reason=result.reason_code,
+            gate_seq=row.receipt_seq,
+            receipt=short(row.receipt_digest, 25),
+            payout=row.payout_ref,
+            note=result.says,
+        )
+        return told
 
     def replay(self, row: Row, source: Row | None) -> None:
         if source is None or source.id not in self.permits:
@@ -795,6 +804,7 @@ _MONEY_FIELDS = (
     "paid",
     "payout_ref",
     "outcome_unknown",
+    "result",
     "would_have_sent",
     "prevented_by",
     "prevented_amount",
@@ -1187,7 +1197,7 @@ def row_cells(row: Row) -> list[tuple[str, str]]:  # noqa: C901 - one branch per
         refused = row.sidecar_outcome == "CONTROL_FAILURE"
         gate = "sidecar refused" if refused else "—"
         gate_tone = "bad" if refused else "plain"
-    elif row.gate_status < 400:
+    elif not row.refused_at_gate:
         gate, gate_tone = f"ADMITTED {row.gate_status}", "good"
     else:
         reason = (row.gate_reason or "").replace("RECEIVER_", "")
@@ -1262,9 +1272,7 @@ def impact(rows: list[Row]) -> dict[str, Any]:
     claude_rows = [r for r in rows if r.credited_to_claude]
     approved_rows = [r for r in rows if r.approval == "approved"]
     pv_blocked_rows = [r for r in rows if r.pv_decision == "block"]
-    gate_refused_rows = [
-        r for r in rows if r.gate_status is not None and r.gate_status >= 400
-    ]
+    gate_refused_rows = [r for r in rows if r.refused_at_gate]
     return {
         "requested_total": requested,
         "claude_proposed_total": proposed,

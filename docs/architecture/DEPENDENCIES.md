@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>19 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>30 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>84 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>85 modules"]
   L6["L6 Composition and entry points<br/>44 modules"]
   L2 -->|33| L1
   L3 -->|18| L1
@@ -23,8 +23,8 @@ flowchart BT
   L4 -->|55| L1
   L4 -->|2| L2
   L4 -->|6| L3
-  L5 -->|72| L1
-  L5 -->|38| L2
+  L5 -->|73| L1
+  L5 -->|40| L2
   L5 -->|33| L3
   L5 -->|19| L4
   L6 -->|44| L1
@@ -108,7 +108,7 @@ flowchart BT
 | `agent_dna.connector` |  | `agent_dna.connector.middleware`, `agent_dna.connector.models` | 1: `agent_dna.composition` |
 | `agent_dna.connector.adapters` |  | `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.connector.adapters.mcp` | none |
 | `agent_dna.connector.adapters.conformance` | Minimal dispatch-adapter conformance contract | nothing in the core | none |
-| `agent_dna.connector.adapters.exact_byte_http` | Exact-byte egress dispatcher — sidecar last meter after mint | `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.closure_v01`, `agent_dna.connector.adapters.execution_trust`, `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.dispatch_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody`, `agent_dna.receiver.permit_header` | 2: `agent_dna.composition`, `agent_dna.connector.adapters` |
+| `agent_dna.connector.adapters.exact_byte_http` | Exact-byte egress dispatcher — sidecar last meter after mint | `agent_dna.authority_v01`, `agent_dna.authorize_binding`, `agent_dna.closure_v01`, `agent_dna.connector.adapters.execution_trust`, `agent_dna.connector.adapters.sidecar_transport`, `agent_dna.dispatch_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody`, `agent_dna.receiver.permit_header` | 3: `agent_dna.composition`, `agent_dna.connector.adapters`, `agent_dna.results` |
 | `agent_dna.connector.adapters.execution_trust` | Deployment-owned execution trust bundle | `agent_dna.authority_v01` | 3: `agent_dna.composition`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.quickstart.secure_profile` |
 | `agent_dna.connector.adapters.mcp` | MCP adapter — wraps an MCPServer so EVERY tools/call routes | `agent_dna.connector.models` | 1: `agent_dna.connector.adapters` |
 | `agent_dna.connector.adapters.sidecar_transport` | Sidecar-owned egress transport | `agent_dna.presenter_identity` | 2: `agent_dna.composition`, `agent_dna.connector.adapters.exact_byte_http` |
@@ -159,10 +159,11 @@ flowchart BT
 | `agent_dna.outcome_reconciler` | Reconcile execution outcomes into budget reservations and swarm controls | `agent_dna.multi_org_budget`, `agent_dna.swarm_guard` | none |
 | `agent_dna.publisher` | Publish checkpoints on a schedule to witnesses and to storage the log's | `agent_dna.checkpoint`, `agent_dna.pq_signing`, `agent_dna.witness` | none |
 | `agent_dna.receiver` | Receiver-side enforcement: the system of record refuses unpermitted actions | `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | none |
-| `agent_dna.receiver.asgi` | HTTP deployment shapes for ``ReceiverGate`` | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.tls` | 2: `agent_dna.data_gate.asgi`, `agent_dna.receiver` |
+| `agent_dna.receiver.asgi` | HTTP deployment shapes for ``ReceiverGate`` | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts`, `agent_dna.receiver.tls` | 2: `agent_dna.data_gate.asgi`, `agent_dna.receiver` |
 | `agent_dna.receiver.gate` | Receiver gate: enforcement at the system of record, not at the agent | `agent_dna.authority_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody`, `agent_dna.presenter_identity`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts`, `agent_dna.receiver.transactions`, `agent_dna.revocation_list`, `agent_dna.wire_serialization_v01` | 6: `agent_dna.data_gate.gate`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.workload.admission`, `agent_dna.workload.reaper`, ... |
 | `agent_dna.receiver.tls` | mTLS for the receiver gate: who presented the permit (ADR 0022) | `agent_dna.presenter_identity` | 2: `agent_dna.data_gate.asgi`, `agent_dna.receiver.asgi` |
-| `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 2: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger` |
+| `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 3: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.results` |
+| `agent_dna.results` | What became of one attempt: delivered, admitted, done (ADR 0081) | `agent_dna.authority_v01`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.receiver.receipts`, `agent_dna.receiver.transactions` | none |
 | `agent_dna.runtime` | Streaming Runtime Monitor | `agent_dna.advisory`, `agent_dna.approval_fallback`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.observability.metrics`, `agent_dna.shell_guard`, `agent_dna.trace`, `agent_dna.url_guard` | 4: `agent_dna`, `agent_dna.api.server`, `agent_dna.composition`, `agent_dna.connector.middleware` |
 | `agent_dna.swarm_guard` | Swarm cohort isolation, peer-message gating, and cohort kill-switch | nothing in the core | 2: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler` |
 | `agent_dna.witness` | A witness: an independent party that countersigns a log's checkpoints | `agent_dna.checkpoint`, `agent_dna.merkle`, `agent_dna.pq_signing`, `agent_dna.signer_python` | 4: `agent_dna.api.server`, `agent_dna.checkpoint_exchange`, `agent_dna.enterprise.audit`, `agent_dna.publisher` |
@@ -317,8 +318,8 @@ flowchart BT
 | `agent_dna.log_tree` | The audit log's Merkle tree, kept as records arrive (ADR 0056) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.merkle` | 4: `agent_dna.api.server`, `agent_dna.checkpoint`, `agent_dna.checkpointer`, `agent_dna.mcp_control.fingerprint_log` |
 | `agent_dna.multi_org_policy` | Multi-organisation policy intersection (ADR 0070) | `agent_dna.authority_v01` | 1: `agent_dna.multi_org_admission` |
 | `agent_dna.multi_org_revocation` | Cross-organisation revocation cache and delegation revocation store | `agent_dna.revocation_list` | 1: `agent_dna.multi_org_admission` |
-| `agent_dna.receiver.permit_header` | Strict wire codec for carrying an execution authorization to the receiver | `agent_dna.authority_v01` | 6: `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.workload.admission`, ... |
-| `agent_dna.receiver.receipts` | Receiver receipts: signed, hash-chained evidence written by the system of record | `agent_dna.authority_v01`, `agent_dna.key_custody` | 3: `agent_dna.receiver`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger` |
+| `agent_dna.receiver.permit_header` | Strict wire codec for carrying an execution authorization to the receiver | `agent_dna.authority_v01` | 7: `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.receipts`, ... |
+| `agent_dna.receiver.receipts` | Receiver receipts: signed, hash-chained evidence written by the system of record | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.receiver.permit_header` | 5: `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.results` |
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 5: `agent_dna.api.server`, `agent_dna.multi_org_revocation`, `agent_dna.receiver.gate`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 4: `agent_dna.api.server`, `agent_dna.checkpoint`, `agent_dna.key_lifecycle`, `agent_dna.quickstart` |
 | `agent_dna.signer_bridge` | Rust-backed signer bridge | `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.signer` |
@@ -331,7 +332,7 @@ flowchart BT
 | `agent_dna.action_v01` | The canonical execution action, and its digest | `agent_dna.authority_v01` | 6: `agent_dna.api.server`, `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record`, `agent_dna.execution_v01`, ... |
 | `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 13: `agent_dna`, `agent_dna.api.server`, `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decide_reservation`, ... |
 | `agent_dna.amount` | Canonical monetary amount coercion | nothing in the core | 9: `agent_dna.api.server`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.eav.invariant_engine`, `agent_dna.grant_spend`, ... |
-| `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 42: `agent_dna.action_v01`, `agent_dna.api.enterprise`, `agent_dna.api.server`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, ... |
+| `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 43: `agent_dna.action_v01`, `agent_dna.api.enterprise`, `agent_dna.api.server`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, ... |
 | `agent_dna.connector.models` | Canonical connector contract. Every adapter (MCP, OpenAI SDK, | nothing in the core | 7: `agent_dna.connector`, `agent_dna.connector.adapters.mcp`, `agent_dna.connector.middleware`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |
 | `agent_dna.dispatch_context_v01` | Versioned dispatch-context digest (D1 / Phase 1, extended for wire binding) | `agent_dna.authority_v01`, `agent_dna.wire_serialization_v01` | 4: `agent_dna.api.server`, `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record` |
 | `agent_dna.envelope_custody` | Encrypted custody for Ed25519 and ML-DSA-65 signing keys (ADR 0066) | `agent_dna.key_custody`, `agent_dna.pq_signing` | 3: `agent_dna.decoys.values`, `agent_dna.pq_custody`, `agent_dna.signer_python` |

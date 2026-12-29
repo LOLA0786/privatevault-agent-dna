@@ -5,6 +5,25 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### A result has three answers: delivered, admitted, done (ADR 0081)
+
+- **Fixed:** when the receiver had let a payment through and the system behind it died or
+  answered 500 or 409, the refund demo, the treasury demo and the agent runner said that
+  nothing was paid. When it answered 202, or 200 with `failed`, they said that it was paid.
+  They now say that it is not known.
+  `tests/demos/test_live_checkout_attacks.py::test_a_payments_api_that_does_not_say_paid`.
+- `agent_dna.results` gives one result for one attempt, the same in the runner, the demos and
+  `tools/receiver_transactions.py list`. `spec/result-v01/cases.json` has the cases.
+  `tests/test_results.py::test_the_result_and_what_the_agent_runner_shows`.
+- The receiver sends its signed receipt with its answers, refusals too, in
+  `X-PV-Receiver-Signed-Receipt`. A refusal without one reads `UNKNOWN`. Nothing behind the
+  gate can set its headers. `tests/test_results.py::test_the_bank_cannot_speak_for_the_receiver`.
+- No signed format changes.
+  `tests/test_results.py::test_an_old_signed_record_verifies_and_confirms_nothing`.
+- Removed: `agents.core.transport.receiver_refusal`, which took every status from 400 up for
+  the receiver's refusal, and the transport's `last_response_status` and
+  `last_response_headers`. A dispatch result now has `http_status` and `response_headers`.
+
 ### Data goes out by name, and what has gone is counted (ADR 0080, step 1)
 
 - The receiver kit with `PV_DATA_FILE` stands beside a customer database. It hands out the

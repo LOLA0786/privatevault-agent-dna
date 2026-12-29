@@ -3531,6 +3531,11 @@
   ],
   [
    "agent_dna.receiver.asgi",
+   "agent_dna.receiver.receipts",
+   "top"
+  ],
+  [
+   "agent_dna.receiver.asgi",
    "agent_dna.receiver.tls",
    "top"
   ],
@@ -3620,6 +3625,11 @@
    "top"
   ],
   [
+   "agent_dna.receiver.receipts",
+   "agent_dna.receiver.permit_header",
+   "top"
+  ],
+  [
    "agent_dna.receiver.tls",
    "agent_dna.presenter_identity",
    "top"
@@ -3632,6 +3642,26 @@
   [
    "agent_dna.request_bounds",
    "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.results",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.results",
+   "agent_dna.connector.adapters.exact_byte_http",
+   "top"
+  ],
+  [
+   "agent_dna.results",
+   "agent_dna.receiver.receipts",
+   "top"
+  ],
+  [
+   "agent_dna.results",
+   "agent_dna.receiver.transactions",
    "top"
   ],
   [
@@ -5465,6 +5495,11 @@
    "top"
   ],
   [
+   "tools.receiver_transactions",
+   "agent_dna.results",
+   "top"
+  ],
+  [
    "tools.run_adversarial",
    "agent_dna.decision",
    "top"
@@ -5555,7 +5590,7 @@
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 61,
+  "agent_dna.authority_v01": 62,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.change_management": 1,
@@ -5568,7 +5603,7 @@
   "agent_dna.composition": 6,
   "agent_dna.confidence": 1,
   "agent_dna.connector": 2,
-  "agent_dna.connector.adapters.exact_byte_http": 3,
+  "agent_dna.connector.adapters.exact_byte_http": 4,
   "agent_dna.connector.adapters.execution_trust": 4,
   "agent_dna.connector.adapters.mcp": 1,
   "agent_dna.connector.adapters.sidecar_transport": 2,
@@ -5744,12 +5779,13 @@
   "agent_dna.receiver.asgi": 2,
   "agent_dna.receiver.gate": 7,
   "agent_dna.receiver.ledger": 4,
-  "agent_dna.receiver.permit_header": 6,
-  "agent_dna.receiver.receipts": 3,
+  "agent_dna.receiver.permit_header": 7,
+  "agent_dna.receiver.receipts": 5,
   "agent_dna.receiver.tls": 2,
-  "agent_dna.receiver.transactions": 3,
+  "agent_dna.receiver.transactions": 4,
   "agent_dna.reference_policies": 1,
   "agent_dna.request_bounds": 1,
+  "agent_dna.results": 1,
   "agent_dna.revocation_list": 5,
   "agent_dna.runtime": 8,
   "agent_dna.scan": 1,
@@ -5988,14 +6024,15 @@
   "agent_dna.quickstart.wrap": 16,
   "agent_dna.rate": 1,
   "agent_dna.receiver": 5,
-  "agent_dna.receiver.asgi": 4,
+  "agent_dna.receiver.asgi": 5,
   "agent_dna.receiver.gate": 10,
   "agent_dna.receiver.ledger": 4,
   "agent_dna.receiver.permit_header": 1,
-  "agent_dna.receiver.receipts": 2,
+  "agent_dna.receiver.receipts": 3,
   "agent_dna.receiver.tls": 1,
   "agent_dna.receiver.transactions": 1,
   "agent_dna.request_bounds": 1,
+  "agent_dna.results": 4,
   "agent_dna.revocation_list": 1,
   "agent_dna.runtime": 8,
   "agent_dna.scan": 2,
@@ -6111,7 +6148,7 @@
   "tools.pv_authority_cli": 1,
   "tools.pv_authority_reachability": 2,
   "tools.pvscan": 3,
-  "tools.receiver_transactions": 2,
+  "tools.receiver_transactions": 3,
   "tools.run_adversarial": 4,
   "tools.rust_parity_check": 2,
   "tools.smoke_authorize": 4,
@@ -7097,6 +7134,10 @@
   "agent_dna.request_bounds": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/request_bounds.py"
+  },
+  "agent_dna.results": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/results.py"
   },
   "agent_dna.revocation_list": {
    "group": "agent_dna (core modules)",
