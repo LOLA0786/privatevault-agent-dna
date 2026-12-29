@@ -274,7 +274,8 @@ PAY = {
         "required": ["amount"],
         "additionalProperties": False,
     },
-    "moves": {"amount": "amount", "unit": "major", "currencies": ["INR"]},
+    # These tests are about permits. With money, each would need a bill or a person.
+    "moves": False,
 }
 
 

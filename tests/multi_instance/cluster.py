@@ -98,6 +98,7 @@ class Cluster:
     database_url: str
     instances: int = 2
     budget: int = 100
+    settings: dict[str, str] = field(default_factory=dict)  # more of the environment
     workdir: Path = field(
         default_factory=lambda: Path(tempfile.mkdtemp(prefix="pvmi-"))
     )
@@ -176,6 +177,7 @@ class Cluster:
                 "PV_TRUSTED_PUBLIC_KEYS": receipt["public_key"],
                 "PV_LINEAGE": "enforce",
                 "PYTHONPATH": str(REPO),
+                **self.settings,
             }
         )
         return env
@@ -287,9 +289,9 @@ class Cluster:
 
     @staticmethod
     def payment(
-        amount: int, ref: str | None = None, agent: str = "payer-1"
+        amount: int, ref: str | None = None, agent: str = "payer-1", **more: Any
     ) -> tuple[dict[str, Any], bytes]:
-        args = {"amount": amount, "reference": ref or uuid.uuid4().hex}
+        args = {"amount": amount, "reference": ref or uuid.uuid4().hex, **more}
         wire = canon(args)
         body = decide_json(
             agent,
@@ -307,16 +309,20 @@ class Cluster:
 
     @staticmethod
     def authorize_body(
-        record: dict[str, Any], args: dict[str, Any], wire: bytes
+        record: dict[str, Any],
+        args: dict[str, Any],
+        wire: bytes,
+        agent: str = "payer-1",
+        bill: str = Z,
     ) -> dict[str, Any]:
         ctx = dispatch_context_for(operation=OPERATION, destination=DESTINATION)
         return {
             "request_id": f"req-{record['decision_id']}",
-            "agent_id": "payer-1",
+            "agent_id": agent,
             "organisation_id": ORG,
             "decision_id": record["decision_id"],
             "action": execution_action_for(
-                "payer-1", PAY, args, resource=DESTINATION, org=ORG
+                agent, PAY, args, resource=DESTINATION, org=ORG
             ),
             "dispatch": {
                 "transport": ctx["transport"],
@@ -328,7 +334,7 @@ class Cluster:
                 "tool_schema_digest": Z,
                 "tool_artifact_digest": ONE,
                 "credential_audience": ctx["destination"],
-                "idempotency_key_digest": Z,
+                "idempotency_key_digest": bill,
                 "retry_policy_digest": ONE,
                 "serialization": ctx["serialization"],
             },

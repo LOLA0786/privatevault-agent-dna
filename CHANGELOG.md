@@ -5,6 +5,29 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### One bill is paid once: the server's part (ADR 0082, step 1)
+
+- An operation that moves money says which field has the ID of its `bill`. The server asks
+  the bill book in `PV_BILL_BOOK_FILE` what that bill is. Receiver, amount and currency have
+  to be the same to the letter, or the payment is refused, whoever approves it.
+  `tests/test_bills.py::test_the_right_bill_with_anything_else_is_refused`, `docs/BILLS.md`.
+- Each bill has one attempt, over all payment systems, receivers and servers on one database.
+  Before, a second payment system, another spelling, or six minutes were enough for a second
+  permit.
+  `tests/multi_instance/test_two_processes.py::test_one_permit_per_bill_across_processes`,
+  `tests/test_bills.py::test_two_agents_at_the_same_moment_get_one_permit`,
+  `::test_a_second_route_is_not_a_second_payment`,
+  `::test_time_does_not_free_a_bill_that_has_a_permit`.
+- The permit names the bill in `dispatch.idempotency_key_digest`, which nothing had used. No
+  signed format changes.
+  `tests/test_bills.py::test_an_agent_cannot_name_another_bill_in_the_permit`.
+- **Breaking:** under `PV_SECURE_PROFILE` each operation that moves money says `"bill"`: a
+  field, or `false`. With `false` every payment waits for a person.
+  `tests/test_bills.py::test_the_strict_profile_wants_a_bill_or_a_no`,
+  `::test_every_salary_waits_for_a_person`.
+- **Not for real payments yet.** A permit that expires unused keeps its bill until the
+  receiver can say so (step 2), and there is no bill book here.
+
 ### A pilot on one payment route
 
 - `docs/PILOT-SCOPE.md` is a pilot of four weeks on one payment route, with blanks for both

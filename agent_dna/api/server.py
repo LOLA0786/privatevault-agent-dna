@@ -30,6 +30,7 @@ import tempfile
 import time as _time
 import uuid as _uuid
 import zipfile
+from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC
@@ -78,6 +79,7 @@ from agent_dna.authorize_binding import (
     AUTHORIZE_APPROVAL_MISMATCH,
     AUTHORIZE_AUTHORITY_EXPIRED,
     AUTHORIZE_AUTHORITY_UNKNOWN,
+    AUTHORIZE_BILL_REFUSED,
     AUTHORIZE_DECISION_NOT_FOUND,
     AUTHORIZE_DECISION_REQUIRED,
     AUTHORIZE_EVIDENCE_MISMATCH,
@@ -104,6 +106,10 @@ from agent_dna.authorize_binding import (
     bind_authorize_to_sealed_allow,
     mint_bindings_digest,
 )
+from agent_dna.bills import TRIGGERED_BY_BILL
+from agent_dna.bills.attempts import BillAttempts
+from agent_dna.bills.book import BILLS_ENV, NO_BILL, BillBook, BillRefusedError
+from agent_dna.bills.gate import BillGate, Taken, asks_the_book
 from agent_dna.channels import (
     CHANNEL_READ,
     CHANNEL_WRITE,
@@ -605,7 +611,7 @@ def _operation_registry(env: Any = None) -> OperationRegistry | None:
     try:
         registry = load_operation_registry(path)
         if _secure_profile_on(source):
-            registry.require_moves()
+            registry.require_all_said()
         return registry
     except OperationRegistryError as exc:
         raise RuntimeError(f"PV_OPERATIONS_FILE: {exc}") from exc
@@ -894,6 +900,42 @@ def _start_guards(runtime: Any) -> None:
     runtime.composition["guards"] = state["guards"].describe()
 
 
+def _start_bills(runtime: Any) -> None:
+    """ADR 0082: the bill book, and the one attempt that each bill may have."""
+    state["bills"] = None
+    registry: OperationRegistry | None = state["operation_registry"]
+    asks = asks_the_book(os.environ, registry)
+    if registry is None or asks is None:
+        runtime.composition["bills"] = {
+            "status": "not_configured",
+            "detail": "no operation says which bill it pays: a bill that is asked for "
+            "twice, by two routes or in two spellings, is paid twice",
+        }
+        return
+    location = _durable_location(runtime, "bills")
+    if location is None:
+        raise RuntimeError(
+            f"{BILLS_ENV} is set but the decision store has no durable location for "
+            "attempts"
+        )
+    try:
+        trust = _pv_json.loads(Path(os.environ["PV_TRUST_BUNDLE"]).read_text())
+        organisation = str(trust["organisation_id"])
+    except (KeyError, TypeError, OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"{BILLS_ENV} needs PV_TRUST_BUNDLE, which names the organisation: "
+            f"{type(exc).__name__}"
+        ) from exc
+    state["bills"] = BillGate(BillBook(asks, organisation), BillAttempts(location))
+    runtime.composition["bills"] = {
+        "status": "attached",
+        "detail": "one attempt for each bill over all routes; a bill whose permit was "
+        "given stays taken",
+        "operations": registry.billed,
+        "wait_for_a_person": registry.without_bill,
+    }
+
+
 def _start_decoys(runtime: Any) -> None:
     """ADR 0068: decoys on the agent's path. A registry or key that does
     not load refuses start-up, as does an unsealed registry, a decoy key
@@ -1050,6 +1092,7 @@ async def lifespan(app: FastAPI):
     _start_channels(runtime)
     _start_decoys(runtime)
     _start_guards(runtime)
+    _start_bills(runtime)
     _start_checkpoint_exchange(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
@@ -1110,6 +1153,7 @@ async def lifespan(app: FastAPI):
         "delegation_budgets",
         "decide_limits",
         "guard_ledger",
+        "bills",
     ):
         if state.get(decide_ledger) is not None:
             state[decide_ledger].close()
@@ -1590,6 +1634,12 @@ def _decide_or_block_undeclared(
                 return operation_block(req.capability, req.agent_id, unreadable), None
             evidence["bound"]["money"] = read.sealed()
         try:
+            _read_bill(match, execution_action["parameters"], evidence["bound"])
+        except BillRefusedError as exc:
+            return replace(
+                _early_block(req, str(exc)), triggered_by=TRIGGERED_BY_BILL
+            ), None
+        try:
             asked = request_of(req.agent_id, match, execution_action["parameters"])
         except MoneyUnreadableError as exc:
             unreadable = OperationMatch(False, NAMES_UNREADABLE, str(exc))
@@ -1606,6 +1656,68 @@ def _decide_or_block_undeclared(
         approval_context=_covering(approval_context, look),
     )
     return result, look
+
+
+def _read_bill(match: OperationMatch, parameters: Any, bound: dict[str, Any]) -> None:
+    """ADR 0082: what the bill book says that this request pays. ``bound`` keeps the
+    bill also when somebody else has it, so that the reply can say who."""
+    gate: BillGate | None = state.get("bills")
+    if gate is not None:
+        bill = gate.check(match, parameters)
+        if bill:
+            bound["bill"] = bill
+            gate.require_free(bill)
+    if match.bill is False:
+        bound["bill"] = False
+
+
+def _hold_without_bill(
+    result: DecisionResult,
+    evidence: dict[str, Any],
+    req: DecideRequest,
+    approval_context: ApprovalContext | None,
+) -> DecisionResult:
+    """ADR 0082, rule 5: nothing tells one salary from the same one again, so a person
+    decides on each. After the guards, whose findings the approval has to name."""
+    bound = evidence.get("bound") or {}
+    if result.decision is Decision.BLOCK or bound.get("bill") is not False:
+        return result
+    return _hold(
+        TRIGGERED_BY_BILL,
+        result,
+        req,
+        approval_context,
+        f"{NO_BILL}: this payment has no bill, so a person decides on each one",
+    )
+
+
+def _take_bill(
+    result: DecisionResult,
+    evidence: dict[str, Any],
+    holder: str,
+    uses: list[Releasable],
+) -> tuple[DecisionResult, Taken | None]:
+    """ADR 0082, rule 3: an ALLOW takes the bill, over all routes and servers."""
+    gate: BillGate | None = state.get("bills")
+    bill = (evidence.get("bound") or {}).get("bill")
+    if gate is None or not bill or result.decision is not Decision.ALLOW:
+        return result, None
+    try:
+        taken = gate.take(bill, holder=holder, seconds=_seconds_a_permit_can_follow())
+    except BillRefusedError as exc:
+        blocked = _escalated(
+            TRIGGERED_BY_BILL, result, Decision.BLOCK, str(exc), Severity.CRITICAL
+        )
+        return blocked, None
+    uses.append(taken)
+    return result, taken
+
+
+def _bill_shown(bill: dict[str, Any], result: DecisionResult) -> dict[str, Any]:
+    """For the caller: the digest its permit has to name, or who has the bill."""
+    refused = result.triggered_by == TRIGGERED_BY_BILL
+    first = state["bills"].first_attempt(bill) if refused else None
+    return {**bill, **({"first_attempt": first} if first is not None else {})}
 
 
 def _guards_look(request: Request, **how: Any) -> Look | None:
@@ -2059,6 +2171,16 @@ def _charge_delegation_budget(
     return result, outcome
 
 
+def _seconds_a_permit_can_follow() -> float:
+    window = state.get("authorization_window")
+    seconds = (
+        window.decision_window_seconds
+        if isinstance(window, AuthorizationWindow)
+        else DECISION_MINT_WINDOW_SECONDS_DEFAULT
+    )
+    return seconds + RESERVATION_CLOCK_MARGIN_SECONDS
+
+
 def _reserve_transaction(
     result: DecisionResult,
     execution_action: dict[str, Any] | None,
@@ -2083,17 +2205,11 @@ def _reserve_transaction(
         return result, None
     if isinstance(found, ReservationFinding):
         return escalate_with_reservation(result, found), None
-    window = state.get("authorization_window")
-    decision_window = (
-        window.decision_window_seconds
-        if isinstance(window, AuthorizationWindow)
-        else DECISION_MINT_WINDOW_SECONDS_DEFAULT
-    )
     claim = reservations.claim(
         found,
         holder=holder,
         now=_time.time(),
-        hold_seconds=decision_window + RESERVATION_CLOCK_MARGIN_SECONDS,
+        hold_seconds=_seconds_a_permit_can_follow(),
     )
     if claim.granted:
         return result, found
@@ -2303,7 +2419,12 @@ def _approval_needed(result: DecisionResult) -> dict[str, Any] | None:
     may give it. Not sealed: the record's reason says why it is held."""
     if result.decision is not Decision.REQUIRE_APPROVAL or not result.delegation_seal:
         return None
-    approvable = (*APPROVABLE_TRIGGERS, TRIGGERED_BY_CHANNEL, TRIGGERED_BY_GUARD)
+    approvable = (
+        *APPROVABLE_TRIGGERS,
+        TRIGGERED_BY_BILL,
+        TRIGGERED_BY_CHANNEL,
+        TRIGGERED_BY_GUARD,
+    )
     if any(t not in approvable for t in (result.triggered_by, *result.also_fired)):
         return None
     engine = state.get("engine")
@@ -2464,6 +2585,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     reservation_holder = f"hold-{_uuid.uuid4().hex}"
     tripped: _Tripped | None = None
     guards: Look | None = None
+    bill_taken: Taken | None = None
     try:
         with collect_spend() as grant_spend:
             early, tripped = _suspended_or_tripped(req, principal)
@@ -2495,8 +2617,12 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         result = _verify_facts(result, req, dispatch_context)
         # ADR 0078: before the claims below, so a held request reserves nothing.
         result = _apply_guards(result, guards, req, approval_context)
+        result = _hold_without_bill(result, evidence, req, approval_context)
         result, reserved_key = _reserve_transaction(
             result, execution_action, dispatch_context, reservation_holder
+        )
+        result, bill_taken = _take_bill(
+            result, evidence, reservation_holder, grant_spend
         )
         # ADR 0043: daily per-key limits; ADR 0042: the chain's budgets. Both are
         # released below, like the reservation, if the decide is not sealed ALLOW.
@@ -2554,6 +2680,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         runtime = state.get("runtime")
         result = _suspended_since(result, req)
         result = _claim_memory(result, memory_look, reservation_holder)
+        bill = (evidence.get("bound") or {}).get("bill")
         attach_control_posture(
             result,
             {
@@ -2568,6 +2695,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 # ADR 0026: what a permit for this decision may cite.
                 PERMIT_EVIDENCE_KEY: _decided_permit_evidence(result),
                 **({"guards": guards.sealed()} if guards is not None else {}),
+                **({"bill": bill} if bill else {}),
             },
         )
         channel_staging = _stage_channel_write(channel_check, result)
@@ -2595,6 +2723,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         raise
     if tripped is not None:
         _record_trip(tripped, req, principal, record)
+    if bill_taken is not None and result.decision is Decision.ALLOW:
+        bill_taken.sealed(record.decision_id)
 
     content: dict[str, Any] = {
         "decision": result.decision.value,
@@ -2604,6 +2734,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         "record": record.to_dict(),
     }
     _attach_envelope(content, record.record_hash)
+    if bill:
+        content["bill"] = _bill_shown(bill, result)
     approval_needed = _approval_needed(result)
     if approval_needed is not None:
         content["approval_needed"] = approval_needed
@@ -4443,6 +4575,34 @@ def _new_finding(
     return in_words(look.uncovered(approved_findings(sealed))) or None
 
 
+def _bill_before_permit(
+    record: dict[str, Any], req: AuthorizeRequest
+) -> Mapping[str, Any] | None:
+    """ADR 0082, rules 4 and 8: the bill that this permit pays, asked for once more."""
+    gate: BillGate | None = state.get("bills")
+    registry: OperationRegistry | None = state.get("operation_registry")
+    sealed = posture_from_evidence(record.get("evidence")) or {}
+    if gate is None or registry is None:
+        if sealed.get("bill"):
+            _authorize_refusal(
+                403,
+                AUTHORIZE_BILL_REFUSED,
+                f"this decision pays a bill, and {BILLS_ENV} is unset; decide again",
+            )
+        return None
+    match = registry.check(str(record.get("capability")), req.action, req.dispatch)
+    try:
+        return gate.before_permit(
+            match,
+            sealed.get("bill"),
+            decision_id=record["decision_id"],
+            action=req.action,
+            dispatch=req.dispatch,
+        )
+    except BillRefusedError as exc:
+        _authorize_refusal(403, AUTHORIZE_BILL_REFUSED, str(exc))
+
+
 @app.post("/v1/authorize")
 def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
     """Issue execution authority bound to a sealed ALLOW and exact bytes."""
@@ -4548,6 +4708,7 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
     finding = _new_finding(record, req, ask=True)
     if finding is not None:
         _authorize_refusal(403, AUTHORIZE_GUARD_FINDING, f"decide again: {finding}")
+    bill = _bill_before_permit(record, req)
     evidence, caller_asserted = _permit_evidence_for(record, req)
     # A permit never outlives the approval, grant or decision behind it.
     expires_at = _pv_rfc3339(
@@ -4726,6 +4887,22 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
             status_code=500,
             detail="mint claim returned no authorization",
         )
+    if bill is not None:
+        # The last step: from here on, no time frees this bill.
+        permit_id = str(authorization.get("execution_authorization_id"))
+        try:
+            state["bills"].permit_given(
+                bill, decision_id=record["decision_id"], permit_id=permit_id
+            )
+        except BillRefusedError as exc:
+            store.suspend(
+                "authorization",
+                permit_id,
+                reason="another decision took the bill during mint",
+                suspended_by="authorize",
+                suspended_at=minted_at,
+            )
+            _authorize_refusal(403, AUTHORIZE_BILL_REFUSED, str(exc))
 
     body: dict[str, Any] = {
         "authorization": authorization,

@@ -165,6 +165,12 @@ In the receiver's own database, next to `receiver_receipts`.
 |---|---|---|---|
 | `decide_reservations` | `agent_dna/decide_reservation.py::DecideReservations.claim` (when `PV_DECIDE_TRANSACTION_KEYS` is set) | `/v1/decide` (`agent_dna/api/server.py::_reserve_transaction`) | At most one live ALLOW per declared business transaction (ADR 0041) |
 
+## Bills (with `PV_BILL_BOOK_FILE`)
+
+| Table | Written by | Read by | Purpose |
+|---|---|---|---|
+| `bill_attempts` | `agent_dna/bills/attempts.py::BillAttempts.take`, `BillAttempts.name`, `BillAttempts.release`, `BillAttempts.permit_given` | `/v1/decide` and `/v1/authorize` (`agent_dna/bills/attempts.py::BillAttempts.live`) | The one attempt of each bill (ADR 0082): its ID, the decision that has it and until when, and its permit. A row with a permit is never removed |
+
 ## Decide-time daily limits (opt-in)
 
 | Table | Written by | Read by | Purpose |

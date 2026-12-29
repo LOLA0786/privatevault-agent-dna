@@ -238,6 +238,7 @@ def start(request, tmp_path, monkeypatch):
     people = ApproverWorld(ORG)
     named = {
         "payer": "full",
+        "payer-2": "full",
         "desk": "guards:read",
         "mail-guard": "guards:report",
         "log-guard": "guards:report",
@@ -276,6 +277,7 @@ def start(request, tmp_path, monkeypatch):
         **env: str,
     ) -> World:
         stop()
+        operations = operations or OPERATIONS
         files = {
             "PV_API_KEYS_FILE": keys_file
             or {
@@ -289,11 +291,11 @@ def start(request, tmp_path, monkeypatch):
                     "granted_by": "t",
                 }
                 for agent in grants
-                for o in OPERATIONS
+                for o in operations
             ],
             "PV_OPERATIONS_FILE": {
                 "spec": "pv-operations/0.1",
-                "operations": operations or OPERATIONS,
+                "operations": operations,
             },
             "PV_POLICY_FILE": POLICY,
             "PV_APPROVER_TRUST_BUNDLE": people.bundle,
@@ -311,7 +313,7 @@ def start(request, tmp_path, monkeypatch):
             "PV_EXECUTION_SIGNER_KEY": str(tmp_path / "exec.key"),
             "PV_RECEIPT_SIGNING_KEY": bytes(receipts).hex(),
             "PV_TRUSTED_PUBLIC_KEYS": bytes(receipts.verify_key).hex(),
-            "PV_BASELINE_CAPABILITIES": ",".join(o["capability"] for o in OPERATIONS),
+            "PV_BASELINE_CAPABILITIES": ",".join(o["capability"] for o in operations),
             **env,
         }.items():
             monkeypatch.setenv(name, value)

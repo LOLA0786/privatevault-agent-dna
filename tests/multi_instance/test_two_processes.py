@@ -9,6 +9,7 @@ PostgreSQL 16); skipped otherwise.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from tests.bill_world import TOKEN, Book, bill
 from tests.pg_support import ADMIN_URL, requires_pg
 
 psycopg = pytest.importorskip("psycopg")
@@ -24,7 +26,10 @@ pytestmark = requires_pg
 
 from tests.multi_instance.cluster import (  # noqa: E402
     APPROVE,
+    DESTINATION,
     INITIATE,
+    OPERATION,
+    PAY,
     Cluster,
     load,
     verdict_of,
@@ -102,6 +107,79 @@ def test_one_permit_per_decision_across_processes(cluster, dsn):
         record["decision_id"],
     )
     assert rows == [(1,)]
+
+
+def test_one_permit_per_bill_across_processes(dsn, tmp_path):
+    """ADR 0082, attack 1: two agents at two servers ask for one bill, 100 times."""
+    account, rounds = "50100222333444", 100
+    pays = {
+        "operation_id": "transfer",
+        "capability": PAY,
+        "transport": "https",
+        "destination": DESTINATION,
+        "operation": OPERATION,
+        "parameters_schema": {
+            "type": "object",
+            "properties": {
+                "amount": {"type": "integer"},
+                "reference": {"type": "string"},
+                "account": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+        "moves": {
+            "amount": "amount",
+            "unit": "major",
+            "currencies": ["INR"],
+            "to": ["account"],
+            "to_kind": "bank account",
+        },
+        "bill": "reference",
+    }
+    book = Book()
+    one_rupee = {"minor_units": 100, "to": {"bank account": [account]}}
+    book.bills = {n: bill(n, **one_rupee) for n in map("BILL-{}".format, range(rounds))}
+    (tmp_path / "token").write_text(TOKEN)
+    token = str(tmp_path / "token")
+    asks = {"url": book.url, "token_file": token, "timeout_seconds": 10}
+    files = {
+        "PV_OPERATIONS_FILE": {"spec": "pv-operations/0.1", "operations": [pays]},
+        "PV_BILL_BOOK_FILE": {"spec": "pv-bill-book/0.1", "asks": asks},
+    }
+    for name, content in files.items():
+        (tmp_path / name).write_text(json.dumps(content))
+    settings = {name: str(tmp_path / name) for name in files}
+    together = threading.Barrier(2)
+
+    with Cluster(dsn, instances=2, settings=settings) as cluster:
+
+        def permit(agent: str, node, bill_id: str, wait: bool = True) -> str:
+            body, wire = cluster.payment(1, bill_id, agent, account=account)
+            if wait:
+                together.wait()
+            decided = cluster.post("/v1/decide", agent, body, node=node).json()
+            if decided["decision"] != "allow":
+                return decided["reason"].split(":")[0]
+            wants = cluster.authorize_body(
+                decided["record"],
+                body["arguments"],
+                wire,
+                agent,
+                decided["bill"]["digest"],
+            )
+            given = cluster.post("/v1/authorize", agent, wants, node=node)
+            assert given.status_code == 200, given.text
+            return "permit"
+
+        who = list(zip(("payer-1", "payer-2"), cluster.nodes, strict=True))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for bill_id in book.bills:
+                got = [pool.submit(permit, *one, bill_id) for one in who]
+                assert sorted(g.result() for g in got) == ["BILL_TAKEN", "permit"]
+        cluster.kill(0)
+        assert permit(*who[1], "BILL-0", wait=False) == "BILL_TAKEN"
+    book.shutdown()
+    book.server_close()
 
 
 def test_self_approval_is_blocked_across_processes(cluster):

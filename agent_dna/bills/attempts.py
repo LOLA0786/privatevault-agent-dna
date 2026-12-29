@@ -1,0 +1,134 @@
+"""The one attempt that each bill may have (ADR 0082, rule 3).
+
+One row for each bill, next to the decision store, so that all servers and all routes see
+the same one. An ALLOW takes the bill for as long as a permit can follow from it. The
+permit makes it last: no time frees a bill whose permit was given, because nobody here can
+see whether it was paid. What frees it then is the receiver's signed word (step 2).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from agent_dna.pg_compat import PgCompatConnection
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS bill_attempts (
+    bill_digest  TEXT PRIMARY KEY,
+    bill_id      TEXT NOT NULL,
+    holder       TEXT NOT NULL,
+    decision_id  TEXT,
+    taken_at     REAL NOT NULL,
+    held_until   REAL NOT NULL,
+    permit_id    TEXT,
+    permit_at    REAL
+);
+"""
+
+
+@dataclass(frozen=True)
+class Attempt:
+    decision_id: str | None
+    held_until: float
+    permit_id: str | None
+    permit_at: float | None
+
+
+class BillAttempts:
+    def __init__(self, path: str | Path | PgCompatConnection) -> None:
+        self._pg = path if isinstance(path, PgCompatConnection) else None
+        self.path = None if self._pg is not None else Path(str(path))
+        self._local = threading.local()
+        self._conn.executescript(_SCHEMA)
+        self._conn.commit()
+
+    @property
+    def _conn(self) -> Any:  # sqlite3.Connection or PgCompatConnection
+        if self._pg is not None:
+            return self._pg
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(str(self.path), timeout=30)
+            conn.execute("PRAGMA journal_mode=WAL")
+            self._local.conn = conn
+        return conn
+
+    def close(self) -> None:
+        if self._pg is not None:  # the pool belongs to the decision store
+            self._pg.rollback()
+            return
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            conn.close()
+            self._local.conn = None
+
+    def live(self, digest: str, *, now: float) -> Attempt | None:
+        """The attempt that has this bill now, if any."""
+        row = self._conn.execute(
+            "SELECT decision_id, held_until, permit_id, permit_at "
+            "FROM bill_attempts WHERE bill_digest = ? "
+            "AND (permit_id IS NOT NULL OR held_until > ?)",
+            (digest, now),
+        ).fetchone()
+        return None if row is None else Attempt(*row)
+
+    def take(
+        self, digest: str, bill_id: str, *, holder: str, now: float, hold_seconds: float
+    ) -> bool:
+        """Take the bill for an ALLOW that is being sealed. One statement, so of two
+        that come together one gets it."""
+        taken: int = self._write(
+            "INSERT INTO bill_attempts "
+            "(bill_digest, bill_id, holder, taken_at, held_until) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (bill_digest) DO UPDATE SET "
+            "holder = excluded.holder, decision_id = NULL, "
+            "taken_at = excluded.taken_at, held_until = excluded.held_until "
+            "WHERE bill_attempts.permit_id IS NULL "
+            "AND bill_attempts.held_until <= excluded.taken_at",
+            (digest, bill_id, holder, now, now + hold_seconds),
+        )
+        return taken == 1
+
+    def name(self, digest: str, *, holder: str, decision_id: str) -> None:
+        """The ALLOW is sealed, and this is it."""
+        self._write(
+            "UPDATE bill_attempts SET decision_id = ? "
+            "WHERE bill_digest = ? AND holder = ?",
+            (decision_id, digest, holder),
+        )
+
+    def release(self, digest: str, *, holder: str) -> None:
+        """The ALLOW was not sealed. A sealed one is never released."""
+        self._write(
+            "DELETE FROM bill_attempts "
+            "WHERE bill_digest = ? AND holder = ? AND decision_id IS NULL",
+            (digest, holder),
+        )
+
+    def permit_given(
+        self, digest: str, *, decision_id: str, permit_id: str, now: float
+    ) -> bool:
+        """The last step before a permit leaves the server. False when this decision does
+        not have the bill any more: then the permit must not leave."""
+        kept: int = self._write(
+            "UPDATE bill_attempts SET permit_id = ?, permit_at = COALESCE(permit_at, ?) "
+            "WHERE bill_digest = ? AND decision_id = ? "
+            "AND (permit_id IS NULL OR permit_id = ?)",
+            (permit_id, now, digest, decision_id, permit_id),
+        )
+        return kept == 1
+
+    def _write(self, sql: str, params: tuple[Any, ...]) -> int:
+        conn = self._conn
+        try:
+            count: int = conn.execute(sql, params).rowcount
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return count
