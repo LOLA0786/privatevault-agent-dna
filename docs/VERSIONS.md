@@ -10,10 +10,12 @@ README and the guides describe `master`. What follows is not in 0.7.0.
 | The gate beside a customer database | `data` | [DATA-GATE.md](DATA-GATE.md) |
 | Guards, and the guard that asks the vendor book: `PV_GUARDS_FILE` | | [GUARDS.md](GUARDS.md) |
 | `moves` in the operations file, and one limit per vendor over all payment systems | | [ADR 0077](adr/0077-money-has-one-meaning.md) |
+| One attempt for each bill over all payment systems, the server's part only: `bill` in the operations file and `PV_BILL_BOOK_FILE` | | [BILLS.md](BILLS.md) |
 | Delivered, admitted, done: `agent_dna.results` and the receiver's `X-PV-Receiver-Signed-Receipt` | | [ADR 0081](adr/0081-a-result-has-three-answers.md) |
 
-The next release changes one thing that stops a start: under `PV_SECURE_PROFILE` every
-operation has to say what money it moves ([changelog](../CHANGELOG.md#unreleased)).
+The next release changes two things that stop a start: under `PV_SECURE_PROFILE` every
+operation has to say what money it moves, and every one that moves money has to say where its
+bill stands, or that it has none ([changelog](../CHANGELOG.md#unreleased)).
 
 To try `master` before it is released, for a test and not for production. Nobody has signed
 it or pulled it from a release:

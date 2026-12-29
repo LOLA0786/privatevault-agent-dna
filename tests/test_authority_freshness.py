@@ -90,6 +90,7 @@ PAY_INVOICE_OPERATION = {
         "currencies": ["INR"],
         "to": ["payee_id"],
     },
+    "bill": False,  # approved by a person
 }
 UNKNOWN = "AUTHORIZE_AUTHORITY_UNKNOWN"
 

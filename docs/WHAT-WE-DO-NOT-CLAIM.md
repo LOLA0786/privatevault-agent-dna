@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 5944+ automated tests, run in CI on every commit
+- 6128+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1376,6 +1376,13 @@ noticed while it keeps reporting. A finding does not call back a permit that is 
 issued. `pv wrap` takes no reports. Of what an approver saw, the server checks the
 findings only: `evidence_manifest_digest` and `presentation_digest` are signed, and
 compared with nothing.
+
+Since ADR 0082, step 1, a server with `PV_BILL_BOOK_FILE` set gives one permit for one
+bill, over all routes that it decides (`tests/test_bills.py`). **We do not claim** that the
+receiver checks this too: it still compares the field in the request, on one route. **We do
+not claim** that it is ready for real payments: a permit that expires unused keeps its bill,
+and nothing here frees it yet. This repository has no bill book. **We do not claim** that a
+bill is right because the book has it, or that a payment typed into net banking is seen.
 
 Since ADR 0045 a server with `PV_FACT_SOURCES` set checks the facts a refund
 is decided on against the system of record before allowing it or asking a

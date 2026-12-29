@@ -74,6 +74,7 @@ AUTHORIZE_GRANT_REVOKED = "AUTHORIZE_GRANT_REVOKED"
 # ADR 0068: the agent is suspended (a decoy incident, or an operator).
 AUTHORIZE_AGENT_SUSPENDED = "AUTHORIZE_AGENT_SUSPENDED"
 AUTHORIZE_GUARD_FINDING = "AUTHORIZE_GUARD_FINDING"
+AUTHORIZE_BILL_REFUSED = "AUTHORIZE_BILL_REFUSED"
 # The approval, grant or decision window behind the ALLOW has ended, or its
 # end cannot be established (agent_dna/authority_deadline.py).
 AUTHORIZE_AUTHORITY_EXPIRED = "AUTHORIZE_AUTHORITY_EXPIRED"

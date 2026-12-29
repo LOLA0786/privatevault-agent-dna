@@ -31,18 +31,15 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import ssl
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from agent_dna.apikeys import GUARDS_REPORT_SCOPE
+from agent_dna.ask_service import Asks, AsksConfigError, parse_asks
 from agent_dna.identity import fold_agent_id
 from agent_dna.operation_registry import AGENT_KIND, OperationRegistry
-
-from .asking import Asks
 
 GUARDS_ENV = "PV_GUARDS_FILE"
 GUARDS_SPEC = "pv-guards/0.1"
@@ -211,43 +208,6 @@ def _codes(
     return codes
 
 
-def _asks(value: Any, where: str) -> Asks:
-    where = f"{where}: asks"
-    if not isinstance(value, dict) or not {"url", "token_file"} <= set(value) <= {
-        "url",
-        "token_file",
-        "ca_file",
-        "timeout_seconds",
-    }:
-        raise GuardConfigError(
-            f"{where} has url and token_file, and may have ca_file and timeout_seconds"
-        )
-    url = value["url"] if isinstance(value["url"], str) else ""
-    parts = urlsplit(url)
-    nearby = parts.hostname in ("127.0.0.1", "::1", "localhost")
-    if (
-        parts.scheme not in (("https", "http") if nearby else ("https",))
-        or not parts.hostname
-        or parts.query
-        or parts.fragment
-        or "@" in parts.netloc
-    ):
-        raise GuardConfigError(
-            f"{where}.url is https://host/path (http only to this same computer)"
-        )
-    timeout = value.get("timeout_seconds", 2)
-    if type(timeout) not in (int, float) or not 0.1 <= timeout <= 10:
-        raise GuardConfigError(f"{where}.timeout_seconds is from 0.1 to 10")
-    try:
-        token = Path(value["token_file"]).read_text(encoding="ascii").strip()
-        tls = ssl.create_default_context(cafile=value.get("ca_file"))
-    except (OSError, TypeError, ValueError) as exc:
-        raise GuardConfigError(f"{where}: {type(exc).__name__}: {exc}") from exc
-    if len(token) < 32 or not token.isprintable() or " " in token:
-        raise GuardConfigError(f"{where}.token_file holds 32 characters or more")
-    return Asks(url.rstrip("/"), token, float(timeout), tls)
-
-
 def _guard(entry: Any, registry: OperationRegistry | None) -> Guard:
     asked = isinstance(entry, dict) and "asks" in entry
     needed = _NEEDED | ({"asks"} if asked else _REPORTING)
@@ -271,7 +231,10 @@ def _guard(entry: Any, registry: OperationRegistry | None) -> Guard:
     codes = _codes(entry["codes"], covers, registry, model, where)
     enforcing = entry["mode"] == "enforce"
     if asked:
-        asks = _asks(entry["asks"], where)
+        try:
+            asks = parse_asks(entry["asks"], f"{where}: asks")
+        except AsksConfigError as exc:
+            raise GuardConfigError(str(exc)) from exc
         return Guard(guard_id, enforcing, covers, codes, asks=asks)
     silent = entry["silent_after_seconds"]
     return Guard(

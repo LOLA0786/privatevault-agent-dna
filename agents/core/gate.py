@@ -47,6 +47,8 @@ class DecisionOutcome:
     triggered_by: str
     reason: str
     record: dict[str, Any] | None
+    # The bill this pays, as the bill book has it (ADR 0082); None when it names none.
+    bill: dict[str, Any] | None = None
 
     @property
     def allowed(self) -> bool:
@@ -157,11 +159,14 @@ class PrivateVaultGate:
             triggered_by=payload["triggered_by"],
             reason=payload["reason"],
             record=payload["record"],
+            bill=payload.get("bill"),
         )
 
     # ------------------------------------------------------------------ mint
 
-    def authorize_dispatch(self, tool: Tool) -> dict[str, str]:
+    def authorize_dispatch(
+        self, tool: Tool, bill: dict[str, Any] | None = None
+    ) -> dict[str, str]:
         assert tool.receiver is not None
         return {
             "transport": "https",
@@ -173,7 +178,7 @@ class PrivateVaultGate:
             "tool_schema_digest": ZERO,
             "tool_artifact_digest": ONE,
             "credential_audience": tool.receiver.credential_audience,
-            "idempotency_key_digest": ZERO,
+            "idempotency_key_digest": bill["digest"] if bill else ZERO,
             "retry_policy_digest": ONE,
             "serialization": SERIALIZATION,
         }
@@ -197,7 +202,7 @@ class PrivateVaultGate:
             "action": tool.execution_action(
                 self.agent_id, self.organisation_id, arguments
             ),
-            "dispatch": self.authorize_dispatch(tool),
+            "dispatch": self.authorize_dispatch(tool, outcome.bill),
             "expected_wire_bytes_digest": sha256_bytes_digest(wire),
             "expected_wire_bytes_length": len(wire),
             "expected_peer_identity_digest": sha256_bytes_digest(self.peer_identity),

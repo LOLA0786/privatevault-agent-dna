@@ -294,6 +294,15 @@ read, and the digest that the approval has to name. A guard with `asks` in the f
 called by the server about each request it covers. `POST /v1/authorize` refuses with
 `AUTHORIZE_GUARD_FINDING` when a finding came after the decision.
 
+## Bills
+
+Off until an operation in `PV_OPERATIONS_FILE` names its `bill` and `PV_BILL_BOOK_FILE` says
+which service knows it ([BILLS.md](BILLS.md)). An answer of `/v1/decide` for such an
+operation has `bill`: its `id`, `version` and `digest`, and `first_attempt` when another
+decision has it (`BILL_TAKEN`). `dispatch.idempotency_key_digest` of `/v1/authorize` has to
+be that digest, and `sha256:` with 64 zeros for a request that pays no bill; anything else is
+refused with `AUTHORIZE_BILL_REFUSED`.
+
 ## Memory
 
 Off until a channel in `PV_CHANNELS_FILE` has `entries` ([MEMORY.md](MEMORY.md)). Texts are

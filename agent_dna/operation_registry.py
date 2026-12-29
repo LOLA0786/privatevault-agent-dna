@@ -35,6 +35,13 @@ says so in the file.
 amount, the currency and the receiver (``agent_dna/money.py``). An operation that moves
 money names every field it takes. The secure profile wants ``moves`` on each entry.
 
+``bill`` (ADR 0082) says which field of a payment holds the ID that the company's own
+books gave the bill: ``"bill": "bill_id"``. The server asks the bill book for it and
+compares the amount and everybody whom the operation names, so ``moves`` then says ``to``
+and ``to_kind``. ``"bill": false`` is for payments that have no bill, such as salaries: each
+one waits for a person. The secure profile wants one or the other on each operation that
+moves money.
+
 ``names`` (ADR 0078) says whom a request is about where ``moves`` does not, so that a
 guard's finding can be held against it: ``{"bank account": ["account_number"]}``. Give the
 account number alone: with the IFSC next to it, the code of another branch would make it
@@ -96,6 +103,7 @@ _OPTIONAL = (
     "parameters_schema",
     "description",
     "moves",
+    "bill",
     "names",
 )
 _OPERATION = re.compile(r"^[A-Z]+ /\S*$")
@@ -159,6 +167,7 @@ class OperationRule:
     resources: frozenset[str] | None
     validator: Draft202012Validator
     moves: MovesRule | Literal[False] | None = None  # None: the file does not say
+    bill: str | Literal[False] | None = None  # the field with its ID, or False for none
     # Whom a request is about: a kind of ID, and the fields that hold it.
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     text: bool = True  # an agent can write what it likes into one of its fields
@@ -222,6 +231,7 @@ class OperationMatch:
     detail: str = ""
     operation_id: str | None = None
     moves: MovesRule | Literal[False] | None = None
+    bill: str | Literal[False] | None = None
     operation_ids: tuple[str, ...] = ()  # every operation that covers the request
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     text: bool = True
@@ -262,6 +272,8 @@ class OperationRegistry:
         self.size = len(rules)
         self.moving = [r.operation_id for r in rules if r.moves]
         self.silent = [r.operation_id for r in rules if r.moves is None]
+        self.billed = [r.operation_id for r in rules if r.bill]
+        self.without_bill = [r.operation_id for r in rules if r.bill is False]
         self.names = {r.operation_id: r.names for r in rules}
 
     def to_kind(self, operation_id: str) -> str | None:
@@ -273,13 +285,21 @@ class OperationRegistry:
             if rule.operation_id == operation_id and rule.moves
         )
 
-    def require_moves(self) -> None:
-        """The secure profile's rule: no operation leaves its money unsaid."""
+    def require_all_said(self) -> None:
+        """The secure profile's rules: no operation leaves its money unsaid (ADR 0077),
+        and each payment has a bill or waits for a person (ADR 0082)."""
         if self.silent:
             raise OperationRegistryError(
                 'under PV_SECURE_PROFILE each operation says what it "moves": false for '
                 "no money, or its amount, currency and receiver (ADR 0077). Missing in: "
                 + ", ".join(self.silent)
+            )
+        said = {*self.billed, *self.without_bill}
+        if unsaid := [name for name in self.moving if name not in said]:
+            raise OperationRegistryError(
+                "under PV_SECURE_PROFILE each operation that moves money says which field "
+                'has the ID of its "bill", or false when it has none (ADR 0082). Missing '
+                "in: " + ", ".join(unsaid)
             )
 
     def check(
@@ -327,6 +347,7 @@ class OperationRegistry:
                 True,
                 operation_id=first.operation_id,
                 moves=first.moves,
+                bill=first.bill,
                 operation_ids=covering,
                 names=first.names,
                 text=any(rule.text for rule in matches),
@@ -356,6 +377,37 @@ def _moves(
         return parse_moves(entry["moves"], schema, where)
     except MoneyError as exc:
         raise OperationRegistryError(str(exc)) from exc
+
+
+def _bill(
+    entry: Mapping[str, Any],
+    moves: MovesRule | Literal[False] | None,
+    schema: Mapping[str, Any],
+    where: str,
+) -> str | Literal[False] | None:
+    if "bill" not in entry:
+        return None
+    path = entry["bill"]
+    if not moves:
+        raise OperationRegistryError(
+            f"{where}: bill belongs to an operation that moves money"
+        )
+    if path is False:
+        return False
+    if not isinstance(path, str) or not path or not all(path.split(".")):
+        raise OperationRegistryError(
+            f"{where}: bill is false, or names its field as dotted text"
+        )
+    if moves.to_kind is None:
+        raise OperationRegistryError(
+            f"{where}: with a bill, moves says to and to_kind, so that the receiver can "
+            "be compared with the bill book"
+        )
+    try:
+        has_field(schema, path, where)
+    except MoneyError as exc:
+        raise OperationRegistryError(str(exc)) from exc
+    return path
 
 
 def _names(
@@ -458,6 +510,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
         resources=frozenset(resources) if resources is not None else None,
         validator=Draft202012Validator(dict(schema)),
         moves=moves,
+        bill=_bill(entry, moves, schema, where),
         names=_names(entry, moves, schema, where),
         text=takes_text(schema),
     )

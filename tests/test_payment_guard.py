@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from agent_dna import ask_service
 from agent_dna.guards import asking
 from agent_dna.guards.config import GuardConfigError, parse_guards
 from tests.guard_world import MAIL_CODES, guard, guards_file, start  # noqa: F401
@@ -319,9 +320,9 @@ def test_a_book_that_answers_byte_by_byte_has_no_longer(world, book):
 
 
 def test_a_book_that_hangs_does_not_take_every_thread(world, book, monkeypatch):
-    monkeypatch.setattr(asking, "WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(ask_service, "WAIT_SECONDS", 0.05)
     (asker,) = world.server.state["guards"]._askers.values()
-    for _ in range(asking.AT_ONCE):
+    for _ in range(ask_service.AT_ONCE):
         assert asker._places.acquire(blocking=False)
     held = world.pay(KNOWN)
     assert held["decision"] == "require_approval" and book.heard == []

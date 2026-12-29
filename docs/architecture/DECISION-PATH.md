@@ -36,6 +36,7 @@ sequenceDiagram
     C->>A: POST /v1/decide with API key
     A->>A: require_api_key and _enforce_identity (403 if the key does not own agent_id)
     A->>A: _validate_decide_binding (422 on an inconsistent DRP 0.2 binding)
+    A->>A: _read_bill (ADR 0082): asks the bill book, a request that is not a free bill exactly is a BLOCK here
     A->>A: _guards_look (ADR 0078): looks up reports and asks the guards that are asked, a finding that stops is a BLOCK here
     A->>M: process(action, evidence)
     M->>G: decide(action, prev_capability, evidence)
@@ -57,7 +58,8 @@ sequenceDiagram
     A->>X: escalate_with_cross_agent (can only tighten)
     A->>A: _verify_facts against the system of record (ADR 0045)
     A->>A: _apply_guards: a finding that holds turns an ALLOW into a hold (ADR 0078)
-    A->>A: _reserve_transaction, _claim_decide_limit, _charge_delegation_budget (ADR 0041, 0043, 0042)
+    A->>A: _hold_without_bill: a payment that has no bill waits for a person (ADR 0082)
+    A->>A: _reserve_transaction, _take_bill, _claim_decide_limit, _charge_delegation_budget (ADR 0041, 0082, 0043, 0042)
     Note over A: each can only refuse, and a refusal releases every claim, grant spend included (ADR 0046)
     A->>R: record(action, result, execution_action, dispatch_context)
     R->>S: sign the sealed record
@@ -81,6 +83,7 @@ sequenceDiagram
 | Facts against the system of record (ADR 0045) | `agent_dna/api/server.py::_verify_facts` |
 | Guards' findings (ADR 0078) | `agent_dna/api/server.py::_guards_look`, `agent_dna/guards/asking.py::Asker.ask`, `agent_dna/api/server.py::_apply_guards`; again before a permit in `agent_dna/api/server.py::_new_finding` |
 | One live ALLOW per business transaction (ADR 0041) | `agent_dna/api/server.py::_reserve_transaction` |
+| One attempt for each bill (ADR 0082) | `agent_dna/api/server.py::_read_bill`, `agent_dna/bills/book.py::BillBook.check`, `agent_dna/api/server.py::_take_bill`; again before a permit in `agent_dna/api/server.py::_bill_before_permit` |
 | Daily count and amount limits (ADR 0043) | `agent_dna/api/server.py::_claim_decide_limit` |
 | Delegation chain budgets (ADR 0042) | `agent_dna/api/server.py::_charge_delegation_budget` |
 | Keep every claim only for a sealed ALLOW (ADR 0046) | `agent_dna/api/server.py::_seal_decision`, `agent_dna/api/server.py::_release_claims` (ADR 0047: also on a fault before the seal) |
