@@ -89,6 +89,7 @@ explicit statement that no such test exists.
 | [0080](0080-data-goes-out-by-name.md) | Data goes out by name, and what has gone is counted | accepted | `tests/test_data_attacks.py::test_only_what_was_named_goes_out` |
 | [0081](0081-a-result-has-three-answers.md) | A result has three answers: delivered, admitted, done | accepted | `tests/test_results.py::test_the_result_and_what_the_agent_runner_shows` |
 | [0082](0082-one-bill-is-paid-once.md) | One bill is paid once, whichever way it is asked for (step 1: the server) | accepted | `tests/test_bills.py::test_two_agents_at_the_same_moment_get_one_permit` |
+| [0083](0083-production-use-is-paid.md) | Production use is paid, and the code stays visible | accepted | `tests/test_licence.py::test_every_place_names_the_same_licence` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

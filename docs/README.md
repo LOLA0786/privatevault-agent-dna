@@ -26,7 +26,7 @@ verified.
 | Operating a deployment | [architecture/DEPLOYMENT.md](architecture/DEPLOYMENT.md), [architecture/DATA.md](architecture/DATA.md), [operations/BACKUP.md](operations/BACKUP.md), [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) |
 | Security reviewer | [architecture/TRUST-AND-KEYS.md](architecture/TRUST-AND-KEYS.md), [SECURITY.md](SECURITY.md), [THREAT-MODEL.md](THREAT-MODEL.md), [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md), [PRODUCTION-HARDENING.md](PRODUCTION-HARDENING.md) |
 | Auditor or risk team | [WHAT-WE-DO-NOT-CLAIM.md](WHAT-WE-DO-NOT-CLAIM.md), [compliance/soc2/control_mapping.md](compliance/soc2/control_mapping.md), [AGENTIC-TRUST-CONTROLS-MAPPING.md](AGENTIC-TRUST-CONTROLS-MAPPING.md), [owasp-llm-top10-2025-coverage.md](owasp-llm-top10-2025-coverage.md) |
-| Evaluating or piloting | [EVALUATE.md](EVALUATE.md), [PILOT-SCOPE.md](PILOT-SCOPE.md), [pilot/CAMPFIRE-BLACKBOX.md](pilot/CAMPFIRE-BLACKBOX.md) |
+| Evaluating or piloting | [EVALUATE.md](EVALUATE.md), [../LICENSING.md](../LICENSING.md), [PILOT-SCOPE.md](PILOT-SCOPE.md), [pilot/CAMPFIRE-BLACKBOX.md](pilot/CAMPFIRE-BLACKBOX.md) |
 
 ## Architecture
 
