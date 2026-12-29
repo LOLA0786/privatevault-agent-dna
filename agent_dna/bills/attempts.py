@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -111,17 +113,37 @@ class BillAttempts:
         )
 
     def permit_given(
-        self, digest: str, *, decision_id: str, permit_id: str, now: float
+        self,
+        digest: str,
+        *,
+        decision_id: str,
+        permit_id: str,
+        permit_ends: float,
+        clock: Callable[[], float] = time.time,
     ) -> bool:
         """The last step before a permit leaves the server. False when this decision does
-        not have the bill any more: then the permit must not leave."""
-        kept: int = self._write(
-            "UPDATE bill_attempts SET permit_id = ?, permit_at = COALESCE(permit_at, ?) "
-            "WHERE bill_digest = ? AND decision_id = ? "
-            "AND (permit_id IS NULL OR permit_id = ?)",
-            (permit_id, now, digest, decision_id, permit_id),
-        )
-        return kept == 1
+        not have the bill any more, or when the permit has ended: then it must not leave.
+        A dead permit would keep its bill for good, and nobody could use it."""
+        conn = self._conn
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            now = clock()  # when it is our turn to write, and not before the wait
+            given: bool = (
+                now < permit_ends
+                and conn.execute(
+                    "UPDATE bill_attempts SET permit_id = ?, "
+                    "permit_at = COALESCE(permit_at, ?) "
+                    "WHERE bill_digest = ? AND decision_id = ? "
+                    "AND (permit_id = ? OR (permit_id IS NULL AND held_until > ?))",
+                    (permit_id, now, digest, decision_id, permit_id, now),
+                ).rowcount
+                == 1
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return given
 
     def _write(self, sql: str, params: tuple[Any, ...]) -> int:
         conn = self._conn

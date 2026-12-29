@@ -18,6 +18,9 @@ and a named test that runs in CI.
   `tests/test_bills.py::test_two_agents_at_the_same_moment_get_one_permit`,
   `::test_a_second_route_is_not_a_second_payment`,
   `::test_time_does_not_free_a_bill_that_has_a_permit`.
+- **Fixed** after a review of #372: a permit that took longer to make than it lives was still
+  handed out. Nobody could use it, and its bill stayed taken for good.
+  `tests/test_bills.py::test_a_permit_that_ended_on_the_way_leaves_its_bill_free`.
 - The permit names the bill in `dispatch.idempotency_key_digest`, which nothing had used. No
   signed format changes.
   `tests/test_bills.py::test_an_agent_cannot_name_another_bill_in_the_permit`.

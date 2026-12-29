@@ -16,7 +16,8 @@ Pinned by:  tests/test_bills.py::test_two_agents_at_the_same_moment_get_one_perm
             tests/test_bills.py::test_every_salary_waits_for_a_person;
             tests/test_bills.py::test_no_clear_answer_is_no_payment;
             tests/test_bills.py::test_an_ordinary_bill_is_paid;
-            tests/test_bills.py::test_a_permit_that_took_too_long_does_not_leave
+            tests/test_bills.py::test_a_permit_that_took_too_long_does_not_leave;
+            tests/test_bills.py::test_a_permit_that_ended_on_the_way_leaves_its_bill_free
 
 ## What forces the decision
 A receiver lets one invoice number in once (ADR 0030), and the server allows it once at a time
@@ -64,6 +65,8 @@ the service that answers for them. An **attempt** is one permit to pay a bill.
      end a permit can never get in, so that is final. Or "it got in, and was not done": the
      payment system said so (the statuses of ADR 0030, such as 422), or an operator looked and
      said so by name, with today's command.
+   - A permit counts when it leaves the server. One that has ended by then stays in, and the
+     bill is free again when the decision is.
    - Everything else leaves it taken: paid, on its way, and above all "not known".
    - Whoever asks meanwhile gets `BILL_TAKEN` and what is known about the first attempt, in
      the words of ADR 0081.

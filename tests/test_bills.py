@@ -283,9 +283,22 @@ def test_the_table_by_itself(pay):
     attempts.name(digest, holder="one", decision_id="first")
     assert attempts.live(digest, now=111).decision_id is None
     attempts.name(digest, holder="two", decision_id="second")
-    given = {"permit_id": "p", "now": 112}
-    assert not attempts.permit_given(digest, decision_id="first", **given)
-    assert attempts.permit_given(digest, decision_id="second", **given)
+
+    def give(decision: str, now: float, ends: float = 10**9) -> bool:
+        def clock() -> float:  # read when the table is ours, not before a long wait
+            assert attempts._conn.in_transaction
+            return now
+
+        known = {"decision_id": decision, "permit_id": "p", "permit_ends": ends}
+        return attempts.permit_given(digest, **known, clock=clock)
+
+    assert not give("first", 112)
+    assert not give("second", 112, ends=112)  # the permit has ended
+    assert not give("second", 120)  # the hold has, and nobody else came
+    assert attempts.live(digest, now=119).permit_id is None
+    assert give("second", 119, ends=120)
+    assert give("second", 130)  # the same permit again
+    assert not give("second", 130, ends=130)
     assert not take("three", 10**9)
     assert attempts.live(digest, now=10**9).permit_id == "p"
 
@@ -564,6 +577,36 @@ def test_a_permit_that_took_too_long_does_not_leave(pay, monkeypatch):
     assert other.permit(second, "wallet").status_code == 200
 
 
+@pytest.mark.parametrize("late", [59, 61, 400], ids="{}s".format)
+def test_a_permit_that_ended_on_the_way_leaves_its_bill_free(pay, monkeypatch, late):
+    """Nobody else wants the bill. 61 seconds are more than the permit lives, and 400
+    more than its decision."""
+    store, allowed = pay.world.server.state["store"], pay.ask()
+    mint, made = store.claim_or_replay_mint, []
+
+    def slow(**how):
+        done = mint(**how)
+        made.append(done[1]["execution_authorization_id"])
+        clock = SimpleNamespace(time=lambda: time.time() + late)
+        monkeypatch.setattr("agent_dna.bills.gate.time", clock)
+        return done
+
+    monkeypatch.setattr(store, "claim_or_replay_mint", slow)
+    answer = pay.permit(allowed)
+    monkeypatch.undo()
+    if late < 60:
+        assert answer.status_code == 200
+        pay.later(DAY)
+        blocked(pay.ask(), "BILL_TAKEN")
+        return
+    assert refused(answer).startswith("BILL_PERMIT_ENDED: ")
+    assert made[0] not in answer.text
+    assert store.suspension_of("authorization", made[0]) is not None
+    pay.later(6 * MINUTE)
+    again = pay.ask("wallet")
+    assert pay.permit(again, "wallet").status_code == 200
+
+
 def test_a_server_that_dies_with_the_permit_in_hand(pay, monkeypatch):
     allowed = pay.ask()
     gate = pay.world.server.state["bills"]
@@ -589,7 +632,7 @@ def test_the_same_permit_is_marked_once(pay):
     digest = allowed["bill"]["digest"]
     assert pay.permit(allowed).status_code == 200
     first = attempts.live(digest, now=time.time())
-    given = {"decision_id": decision, "now": time.time() + 9}
+    given = {"decision_id": decision, "permit_ends": time.time() + 60}
     assert attempts.permit_given(digest, permit_id=first.permit_id, **given)
     assert not attempts.permit_given(digest, permit_id="another", **given)
     assert attempts.live(digest, now=time.time()) == first

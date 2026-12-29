@@ -17,6 +17,7 @@ from .attempts import Attempt, BillAttempts
 from .book import (
     BILL_CHANGED,
     BILL_DIFFERS,
+    BILL_PERMIT_ENDED,
     BILL_TAKEN,
     BILLS_ENV,
     BillBook,
@@ -153,13 +154,29 @@ class BillGate:
         return sealed
 
     def permit_given(
-        self, bill: Mapping[str, Any], *, decision_id: str, permit_id: str
+        self,
+        bill: Mapping[str, Any],
+        *,
+        decision_id: str,
+        permit_id: str,
+        permit_ends: str,
     ) -> None:
-        digest, now = bill["digest"], time.time()
-        if not self._attempts.permit_given(
-            digest, decision_id=decision_id, permit_id=permit_id, now=now
+        digest = bill["digest"]
+        if self._attempts.permit_given(
+            digest,
+            decision_id=decision_id,
+            permit_id=permit_id,
+            permit_ends=datetime.fromisoformat(permit_ends).timestamp(),
+            clock=time.time,
         ):
-            raise _taken(bill, self._attempts.live(digest, now=now))
+            return
+        first = self._attempts.live(digest, now=time.time())
+        if first is not None and first.decision_id != decision_id:
+            raise _taken(bill, first)
+        raise BillRefusedError(
+            BILL_PERMIT_ENDED,
+            f"the permit for {bill['id']} took too long and has ended; decide again",
+        )
 
 
 def asks_the_book(

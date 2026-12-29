@@ -4892,13 +4892,16 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
         permit_id = str(authorization.get("execution_authorization_id"))
         try:
             state["bills"].permit_given(
-                bill, decision_id=record["decision_id"], permit_id=permit_id
+                bill,
+                decision_id=record["decision_id"],
+                permit_id=permit_id,
+                permit_ends=str(authorization["expires_at"]),
             )
         except BillRefusedError as exc:
             store.suspend(
                 "authorization",
                 permit_id,
-                reason="another decision took the bill during mint",
+                reason="it was made too late to pay its bill",
                 suspended_by="authorize",
                 suspended_at=minted_at,
             )
