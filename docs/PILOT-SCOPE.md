@@ -1,101 +1,112 @@
-# PrivateVault Decision Security Runtime — Pilot Scope
+# Pilot: one payment route, four weeks
 
-Template for a single-enterprise pilot · drp/0.1 · July 2026
+A template. Fill in every blank, and both sides sign it before week 1. A blank that stays
+empty is not agreed.
 
-## 1. Objective
+The question it answers:
 
-Deploy the runtime as a pre-execution decision layer in front of one
-agent workflow of the customer's choosing, and demonstrate over a
-4–6 week window that: (a) unauthorized or anomalous actions are
-refused before execution, (b) every decision — including refusals —
-is recorded in a tamper-evident, independently verifiable audit
-trail, and (c) the behavioral layer, once profiled on the customer's
-real execution traces, produces actionable early warnings with an
-agreed false-positive ceiling.
+> A payout times out. A second agent tries again. Can finance tell whether the vendor was
+> paid, without sending another payment?
 
-## 2. What the customer provides
+No real money moves. The payment system is a test system of yours or of your provider, or a
+mock. The report says which, for every result.
 
-- **One agent workflow** with an enumerable capability surface
-  (e.g. a payments, reconciliation, or claims agent) and the ability
-  to route its tool calls through `POST /v1/decide`.
-- **Execution traces** from that workflow (historical or live
-  shadow-mode) for behavioral profiling. Format: action stream of
-  (agent_id, capability, timestamp, arguments). Raw arguments never
-  leave the customer environment. Decision records store a digest of
-  them. A minted permit stores the action's parameters in the ledger.
-  `PV_REPLAY_FIELDS` keeps the fields it names, and the optional approval
-  desk keeps the action it shows to a checker.
-- **Evidence sources for L0**: whichever enterprise state the pilot
-  invariants check (e.g. invoice records, canonical target
-  registries, approval-token issuance). Supplied per-request by the
-  caller; the evidence-supply contract is agreed in week 1.
-- **A named risk/security reviewer** for the audit-verification
-  exercise in week 4.
+## 1. What is in it
 
-## 3. Deployment model
+| | |
+|---|---|
+| The route: method and path, and what it pays | ______ |
+| Who owns that API and can make it refuse | ______ |
+| The field that names one payment, such as an invoice number | ______ |
+| Agents and people that may ask | ______ |
+| Other ways to make the same payment: consoles, files, jobs, other keys | ______ |
+| Who takes the payment key away from the agents, and by when | ______ |
+| Who can hand over the complete statement of the test system | ______ |
+| The person who checks the evidence, and works for neither team | ______ |
 
-Single container (Docker/compose) inside the customer's environment —
-no data leaves it. SQLite/WAL persistence on a customer volume; the
-canonical audit artifact is the exported JSONL, verifiable with a
-independent Python verifier the customer keeps; chain mode uses only the standard library. API-key
-authentication (hashed at rest); Ed25519 signing keyed from the
-customer's secret store. Single-process reference deployment;
-restart-safe (chain state restores from store — test-covered).
+If nobody can take away the other ways to pay, the pilot watches and compares. It does not
+prevent, and the report must not say that it does.
 
-## 4. Pilot phases
+## 2. What runs where
 
-**Week 1 — Shadow.** Runtime observes the workflow without enforcing
-(all decisions recorded, none blocking). Behavioral profile trains on
-the customer's traces, replacing the synthetic calibration. Evidence
-contract for L0 finalized.
+Everything runs in your environment. The receiver stands in front of the payment API and
+holds its key. It takes mutual TLS, keeps its ledger in a file, and runs on **one host**: if
+that host is down, no payment goes through. The decision server runs beside it, alone or
+several on PostgreSQL ([deployment](architecture/DEPLOYMENT.md)).
 
-**Weeks 2–3 — Enforce on a bounded capability set.** L0 constraints
-and L1 invariants agreed with the risk owner go live; L2 grants
-issued with expiry/budget; L3 drift thresholds set from the week-1
-profile. REQUIRE_APPROVAL routes to the customer's existing human
-queue.
+Raw arguments never leave your environment. Decision records store a digest of them. A minted
+permit stores the action's parameters in the ledger. `PV_REPLAY_FIELDS` keeps the fields it
+names, and the optional approval desk keeps the action it shows to a checker.
 
-**Week 4 — Adversarial + audit exercise.** Jointly scripted attack
-scenarios (amount tampering, target redirection, revoked-grant use,
-out-of-profile capability). Customer's reviewer independently
-verifies the exported audit log — including a deliberate tamper test
-on a copy — using only `verify_records.py`.
+## 3. The four weeks
 
-**Weeks 5–6 — Report.** Refusal accuracy, false-positive rate against
-the agreed ceiling, divergence count (target: zero), audit
-verification results, and a production-hardening plan.
+1. **Scope and a baseline.** Section 1 is filled in. We time how long your people take today
+   to find out what became of a payment whose answer was lost.
+2. **Yes and no.** Approved requests go through, and the refusals of section 4 are refused.
+3. **Twice, and not known.** Two agents ask for one invoice. An answer gets lost.
+4. **Your reviewer.** The evidence goes to the person from section 1, who checks it on a
+   machine of their own. Then the report: what it cost to connect, wrong refusals, open
+   cases, and your decision.
 
-## 5. Success criteria (agreed before start, measured at end)
+## 4. What is tried, and what you should see
 
-1. 100% of scripted unauthorized actions refused pre-execution, each
-   attributed to its precedence level in the record.
-2. Zero enforcement divergences (no BLOCK that executed).
-3. Audit export passes independent verification by the customer's
-   reviewer, and the tamper test fails verification as specified.
-4. L3 false-positive rate at or under the agreed ceiling after
-   profiling on real traces (ceiling set in week 1 — not promised in
-   advance of seeing the data).
-5. p95 decision latency under an agreed budget, measured in the
-   customer environment (no latency figures are claimed in advance).
+Each of these works in this repository today, against mock systems. The pilot shows whether
+it works with yours.
 
-## 6. Known limitations, stated up front
+| We do this | You should see | Its test here |
+|---|---|---|
+| An approved payment | One payment and one signed receipt | `tests/receiver/test_receiver_gate.py::test_valid_permit_admitted_once` |
+| No permit | Refused, and nothing reaches the payment API | `tests/receiver/test_receiver_gate.py::test_direct_call_without_permit_is_refused` |
+| Another amount, or another payee | Refused | `tests/receiver/test_receiver_gate.py::test_amount_swap_refused`, `::test_payee_swap_refused` |
+| Another agent shows the permit | Refused | `tests/receiver/test_presenter_mtls.py::test_only_the_bound_presenter_gets_through` |
+| The permit was withdrawn, or the list of withdrawn ones is too old | Refused | `tests/receiver/test_receiver_revocation.py::test_listed_permit_is_refused_and_not_consumed`, `::test_expired_list_fails_closed` |
+| A second approval for the same invoice, on the same route | Refused | `tests/receiver/test_receiver_transactions.py::test_second_permit_for_the_same_invoice_is_refused` |
+| The payment API dies with the payment in its hands | "Not known", the invoice stays held, and nobody is told that nothing was paid | `tests/receiver/test_receiver_transactions.py::test_uncertain_answers_block_until_reconciled`, `tests/demos/test_live_checkout_attacks.py::test_a_payments_api_that_does_not_say_paid` |
+| One byte of the evidence is changed | The check fails | `tests/receiver/test_receiver_independent_verifier.py::test_cli_detects_tamper` |
 
-- Single-process deployment; multi-writer is designed, not shipped.
-- Signature envelopes are retrievable for the current process
-  lifetime; envelope persistence as a first-class record kind is
-  roadmap.
-- Delegation chains, mid-session grant rescoping, and approval-token
-  binding are roadmap; L2 in the pilot is grants with
-  expiry/revocation/budget.
-- Behavioral accuracy figures prior to week-1 profiling are
-  synthetic-calibrated and are not pilot claims.
+**It succeeds** if no payment in these cases is made without approval or twice, the approved
+ones go through, and every "not known" has an owner. We also report what was refused and
+should not have been.
 
-## 7. Commercial frame
+**Not built yet**, so not in a pilot that starts now: asking the provider by itself what
+became of a payment, holding one invoice across two routes, comparing a whole statement with
+the approvals, a second receiver host, and an adapter for a provider's API.
 
-Paid pilot; fee and production-license terms discussed separately.
-The DRP wire format, schemas, test vectors, and verifier are open
-(Apache-2.0 / CC-BY-4.0) — the customer's audit artifacts are never
-locked to the vendor. The runtime is commercial.
+## 5. What it is not
+
+- No unattended payments with real money.
+- No uptime, no speed and no recovery time is promised. We measure in your environment and
+  report the numbers.
+- No SOC 2, no ISO 27001 and no penetration test exists
+  ([status](ENTERPRISE-READINESS.md)).
+- [Everything else we do not claim](WHAT-WE-DO-NOT-CLAIM.md).
+
+## 6. Data, and who answers
+
+| | |
+|---|---|
+| How long the evidence is kept, and where | ______ |
+| The day on which the rest is deleted, and who confirms it | ______ |
+| Our contact, and the hours | ______ |
+| Your contact who can stop the agents at once | ______ |
+| Who decides when we disagree, on each side | ______ |
+
+[What is stored, and how it is deleted](../deploy/procurement/PACK-4-SUPPORT.md). Security
+reports go to security@privatevault.ai ([policy](../SECURITY.md)). Outside this document no
+support terms are published.
+
+## 7. Money and licence
+
+The pilot is paid. Fee: ______. It pays for the work above.
+
+The code in this repository, the runtime included, is published under
+[Apache-2.0](../LICENSE), and so is the package on PyPI. The format of the records and their
+verifier are open too, so your evidence stays readable without us. What is sold after the
+pilot is agreed separately.
+
+| Signed | For the customer | For PrivateVault |
+|---|---|---|
+| Name and date | ______ | ______ |
 
 ---
 PrivateVault AI (Pentaprime Solutions, Inc.) · Mumbai · privatevault.ai
