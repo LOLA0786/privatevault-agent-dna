@@ -151,15 +151,18 @@ Against real programs, on SQLite and PostgreSQL where the server or the ledger i
 | 24 | An ordinary bill, asked for once | paid |
 
 ## Steps
-Each is a small pull request with its attacks as tests. Steps 3 and 4 are not built.
+Each is a small pull request with its attacks as tests. Step 4 is not built.
 
 1. **The server**, built ([BILLS.md](../BILLS.md)). The question to the book, the exact
    comparison, one attempt for each bill over all routes. Attacks 1 to 6, 8, 13 to 15, 19,
    20, 22 and 24, with a small book for tests.
 2. **The receiver**, built. The digest over all its routes, and its two signed words. Attacks
    7, 9 to 12 and 23.
-3. **The bill book in cbrain**, beside the vendor book: import from a file, attacks 16 to 18
-   and 21, and the question on the phone.
+3. **The bill book in cbrain**, built, beside the vendor book
+   ([its guide](https://github.com/LOLA0786/cbrain/blob/main/docs/bills.md)): import from a
+   file, attacks 16 to 18 and 21, and the question on the phone. The book does not see what
+   was paid, so a version that it has once called payable counts from then on for rules 6 and
+   7, whatever is corrected later.
 4. **Payment files.** The payment check of cbrain takes the bills of a file at the same server,
    so that a file for net banking and a payment API cannot pay one bill twice.
 

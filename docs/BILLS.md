@@ -2,11 +2,12 @@
 
 One bill is paid once, whichever way it is asked for: by two agents, by two payment systems,
 or in another spelling. The decision is
-[ADR 0082](adr/0082-one-bill-is-paid-once.md). Its first two steps are here, the server and
-the receiver.
+[ADR 0082](adr/0082-one-bill-is-paid-once.md). The server and the receiver are here. The bill
+book is in cbrain ([its guide](https://github.com/LOLA0786/cbrain/blob/main/docs/bills.md)),
+and any other service that answers the question below will do.
 
-**Not for real payments yet.** This repository has no bill book, only what the server asks
-one. That is step 3.
+**Not for real payments yet.** A payment file for net banking does not take its bills at this
+server (step 4), and nothing asks a bank by itself what became of a payment.
 
 ## Words
 
@@ -46,7 +47,8 @@ one. That is step 3.
 3. **Copy the digest into the permit.** An allowed `/v1/decide` has
    `"bill": {"id", "version", "digest"}`. `dispatch.idempotency_key_digest` of
    `/v1/authorize` has to be that digest. For a request without a bill it is
-   `sha256:` and 64 zeros. `agents/core/gate.py` does both.
+   `sha256:` and 64 zeros, and that is every other permit of this server, also one that moves
+   no money. `agents/core/gate.py` does both.
 4. **Name the operations that pay bills at the receiver**, in the receiver kit with
    `PV_RECEIVER_BILL_OPERATIONS="POST /v1/transfers; POST /v1/payouts"`. They take a permit
    only when it names a bill or a person's approval. Each bill gets in once, over all

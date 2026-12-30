@@ -1380,12 +1380,13 @@ compared with nothing.
 Since ADR 0082, steps 1 and 2, a server with `PV_BILL_BOOK_FILE` set gives one permit for
 one bill, over all routes that it decides (`tests/test_bills.py`), and a receiver with
 `bill_operations` lets each bill in once, over all routes of its ledger
-(`tests/receiver/test_receiver_bills.py`). Only the receiver's signed word frees a bill whose
-permit was given (`tests/test_bill_words.py`). **We do not claim** that it is ready for real
-payments: this repository has no bill book. **We do not claim** that a receiver's word is
-true. It is the word of the system that pays, and where no answer came it is the word of an
-operator, who is named and has not signed. **We do not claim** that a bill is right because
-the book has it, or that a payment typed into net banking is seen.
+(`tests/receiver/test_receiver_bills.py`). Only the receiver's signed word frees a bill
+whose permit was given (`tests/test_bill_words.py`). **We do not claim** that it is ready
+for real payments: a file for net banking does not take its bills here yet. **We do not
+claim** that a receiver's word is true. It is the word of the system that pays, and where no
+answer came it is the word of an operator, who is named and has not signed. **We do not
+claim** that a bill is right because the book has it, or that a payment typed into net
+banking is seen.
 
 Since ADR 0045 a server with `PV_FACT_SOURCES` set checks the facts a refund
 is decided on against the system of record before allowing it or asking a
