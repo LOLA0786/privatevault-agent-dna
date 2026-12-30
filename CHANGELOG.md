@@ -39,8 +39,11 @@ and a named test that runs in CI.
   `tests/test_bill_words.py::test_no_other_word_frees_a_bill`,
   `::test_the_operator_asks_about_all_of_them`. No signed format changes: the word is a
   receipt.
-- **Not for real payments yet**: files for net banking do not take their bills here (step 4).
-  The bill book is in cbrain.
+- `tools/verify_receiver_receipts.py` takes several `--receiver-id`, for a ledger that serves
+  several receivers.
+  `tests/receiver/test_receiver_independent_verifier.py::test_two_receivers_on_one_ledger`.
+- **Not for real payments yet**: no bank was connected. The bill book and the files for net
+  banking (steps 3 and 4) are in cbrain.
 
 ### One bill is paid once: the server's part (ADR 0082, step 1)
 

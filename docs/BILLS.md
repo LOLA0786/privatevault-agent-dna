@@ -6,8 +6,8 @@ or in another spelling. The decision is
 book is in cbrain ([its guide](https://github.com/LOLA0786/cbrain/blob/main/docs/bills.md)),
 and any other service that answers the question below will do.
 
-**Not for real payments yet.** A payment file for net banking does not take its bills at this
-server (step 4), and nothing asks a bank by itself what became of a payment.
+**Not for real payments yet.** No bank and no payment company was connected so far, and
+nothing asks one by itself what became of a payment.
 
 ## Words
 
@@ -142,6 +142,9 @@ its digest, and with it the permit:
         --operation bill --key sha256:... --as not-executed \
         --by "ops: a.kumar" --note "no payment in the bank statement"
 
+cbrain's sidecar is such a receiver too, for all of its targets with one ledger. There a
+person signs on the phone that something was not paid, and no command is needed.
+
 ## While a payment waits
 
 A payment that needs a person takes nothing while it waits. If two agents ask about one bill,
@@ -159,7 +162,8 @@ the second yes is refused.
   the gate starts again. Nothing notices when you forget it. The bills of older permits then
   stay taken. Compare each one of `pv bills list` with the bank, and take the setting out
   only when none of them was paid.
-- The word of an operator is a name, and no signature yet.
+- The word of an operator who uses the command is a name, and no signature. Behind cbrain's
+  sidecar it is a signature.
 - After the signer of a permit has left the receiver's trust bundle, the receiver answers
   nothing about that permit.
 - An operation that says nothing about `bill` is judged as before.

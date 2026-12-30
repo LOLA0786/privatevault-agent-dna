@@ -15,6 +15,9 @@ Usage:
       [--receiver-key bank-receiver-01=BASE64PUBKEY ...]
   verify_receiver_receipts.py --jsonl receipts.jsonl --receiver-id ...
 
+One ledger may serve several receivers, such as a sidecar with several targets. Name
+each with a --receiver-id of its own: they are links of one chain.
+
 Exit 0 when every check passes, 1 otherwise.
 """
 
@@ -84,8 +87,12 @@ def _load(args: argparse.Namespace) -> list[dict]:
 
 
 def verify(  # noqa: C901 - ordered checklist mirrors the gate
-    receipts: Iterable[dict], *, receiver_id: str, keys: dict[str, str] | None
+    receipts: Iterable[dict],
+    *,
+    receiver_id: str | Iterable[str],
+    keys: dict[str, str] | None,
 ) -> list[str]:
+    known = {receiver_id} if isinstance(receiver_id, str) else set(receiver_id)
     verify_key = None
     if keys is not None:
         from nacl.exceptions import BadSignatureError
@@ -116,7 +123,7 @@ def verify(  # noqa: C901 - ordered checklist mirrors the gate
         if set(receipt) != FIELDS or receipt.get("spec") != SPEC:
             failures.append(f"{where}: shape or spec invalid")
             break
-        if receipt["receiver_id"] != receiver_id:
+        if receipt["receiver_id"] not in known:
             failures.append(f"{where}: receiver_id differs")
         if receipt["sequence"] != expected:
             failures.append(f"{where}: sequence {receipt['sequence']} != {expected}")
@@ -142,7 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--db")
     source.add_argument("--jsonl")
-    parser.add_argument("--receiver-id", required=True)
+    parser.add_argument(
+        "--receiver-id", action="append", required=True, help="repeatable"
+    )
     parser.add_argument(
         "--receiver-key",
         action="append",
