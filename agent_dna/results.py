@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +21,7 @@ from nacl.exceptions import CryptoError
 
 from agent_dna.authority_v01 import AuthorityFormatError, verify_document_signature
 from agent_dna.receiver.receipts import (
+    ENDS_LATER_HEADER,
     OUTCOME_ADMITTED,
     SIGNED_RECEIPT_HEADER,
     decode_receipt_header,
@@ -29,7 +30,6 @@ from agent_dna.receiver.transactions import (
     EXECUTED,
     NOT_EXECUTED,
     NOT_EXECUTED_STATUSES,
-    classify_upstream,
 )
 
 if TYPE_CHECKING:
@@ -322,7 +322,7 @@ def of_dispatch(
         let_in = receipt["outcome"] == OUTCOME_ADMITTED
         admission = Admission.ADMITTED if let_in else Admission.REFUSED
     taken = 200 <= sent.http_status < 300
-    return project(
+    result = project(
         delivery=Delivery.DELIVERED,
         status=sent.http_status,
         admission=admission,
@@ -331,19 +331,29 @@ def of_dispatch(
         else (),
         reason_code=None if receipt is None else receipt["reason_code"],
     )
+    later = ENDS_LATER_HEADER.lower() in sent.response_headers
+    return _not_the_end(result) if later else result
 
 
 def of_transaction(row: Mapping[str, Any]) -> Result:
     """The result of a claim in the receiver's own ledger (ADR 0030)."""
-    state, status = row["state"], row["upstream_status"]
+    state = row["state"]
     result = project(
-        delivery=Delivery.DELIVERED, status=status, admission=Admission.ADMITTED
+        delivery=Delivery.DELIVERED,
+        status=row["upstream_status"],
+        admission=Admission.ADMITTED,
     )
-    if state in (EXECUTED, NOT_EXECUTED) and classify_upstream(status) != state:
-        # The answer had left it open, and a person closed it.
+    if row["by_operator"]:
         effect = Effect.CONFIRMED if state == EXECUTED else Effect.FAILED
-        return Result(result.delivery, result.admission, effect, "operator")
-    return result
+        return replace(result, effect=effect, effect_from="operator")
+    return result if state == NOT_EXECUTED else _not_the_end(result)
+
+
+def _not_the_end(result: Result) -> Result:
+    """The answer says that nothing was done, and the gate does not take its word."""
+    if result.effect is not Effect.FAILED or result.effect_from != "answer":
+        return result
+    return replace(result, effect=Effect.UNKNOWN, effect_from=None)
 
 
 def of_closure(closure: Mapping[str, Any]) -> Result:

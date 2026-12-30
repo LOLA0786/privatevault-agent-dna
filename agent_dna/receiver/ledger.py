@@ -519,6 +519,7 @@ class ReceiverLedger:
         upstream_status: int | None,
         *,
         at: str,
+        ends_later: bool = False,
     ) -> str | None:
         """Record the upstream's answer for the permit's claims.
 
@@ -526,7 +527,7 @@ class ReceiverLedger:
         (``classify_upstream``). Returns the new state, or None when the
         permit claimed nothing or its claims already left CLAIMED.
         """
-        state = classify_upstream(upstream_status)
+        state = classify_upstream(upstream_status, ends_later=ends_later)
         with self._session() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
@@ -636,17 +637,24 @@ class ReceiverLedger:
 
     def transactions(self, *, open_only: bool = False) -> list[dict[str, Any]]:
         """Transaction claims, oldest first; ``open_only``: CLAIMED and
-        INDETERMINATE, the ones to reconcile."""
+        INDETERMINATE, the ones to reconcile. ``by_operator``: a person closed it. Only an
+        operator's event has a note."""
         sql = (
-            "SELECT organisation_id, operation, transaction_key, state, "
-            "execution_authorization_id, claimed_at, receipt_sequence, "
-            "updated_at, upstream_status FROM receiver_transactions"
+            "SELECT t.organisation_id, t.operation, t.transaction_key, t.state, "
+            "t.execution_authorization_id, t.claimed_at, t.receipt_sequence, "
+            "t.updated_at, t.upstream_status, p.execution_authorization_id "
+            "FROM receiver_transactions t LEFT JOIN (SELECT DISTINCT organisation_id, "
+            "operation, transaction_key, execution_authorization_id "
+            "FROM receiver_transaction_events WHERE note IS NOT NULL) p "
+            "ON p.organisation_id = t.organisation_id AND p.operation = t.operation "
+            "AND p.transaction_key = t.transaction_key "
+            "AND p.execution_authorization_id = t.execution_authorization_id"
         )
         params: tuple[Any, ...] = ()
         if open_only:
-            sql += " WHERE state IN (?, ?)"
+            sql += " WHERE t.state IN (?, ?)"
             params = tuple(sorted(OPEN_STATES))
-        sql += " ORDER BY claimed_at, receipt_sequence"
+        sql += " ORDER BY t.claimed_at, t.receipt_sequence"
         names = (
             "organisation_id",
             "operation",
@@ -660,7 +668,10 @@ class ReceiverLedger:
         )
         with self._session() as conn:
             rows = conn.execute(sql, params).fetchall()
-        return [dict(zip(names, row, strict=True)) for row in rows]
+        return [
+            dict(zip(names, row[:-1], strict=True)) | {"by_operator": bool(row[-1])}
+            for row in rows
+        ]
 
     def transaction_events(
         self, organisation_id: str, operation: str, transaction_key: str

@@ -20,9 +20,11 @@ call then fails has still consumed its permit; it is not re-admitted
 
 For an operation with a declared business transaction key (ADR 0030) both
 record the downstream answer against the key's claim: 2xx is EXECUTED, a
-status meaning "not acted on" frees the key, and anything else (5xx, a
+status meaning "not acted on" frees the key, and anything else (202, 5xx, a
 timeout, an exception, no answer) leaves it INDETERMINATE until an operator
-reconciles it. The same goes for the bill of a permit (ADR 0082).
+reconciles it. The same goes for the bill of a permit (ADR 0082). For an
+operation that ends later (ADR 0084) every answer leaves it INDETERMINATE, and
+carries ``X-PV-Receiver-Ends-Later: 1``.
 
 ``POST /.well-known/privatevault/permit-outcome`` with a permit in its header asks the gate
 itself what became of that permit. Nothing behind the gate sees the question.
@@ -42,6 +44,7 @@ from agent_dna.authority_v01 import sha256_digest
 from agent_dna.receiver.gate import ReceiverDecision, ReceiverGate
 from agent_dna.receiver.permit_header import PERMIT_HEADER_LOWER
 from agent_dna.receiver.receipts import (
+    ENDS_LATER_HEADER,
     OUTCOME_METHOD,
     OUTCOME_PATH,
     SIGNED_RECEIPT_HEADER,
@@ -60,7 +63,13 @@ SEQUENCE_HEADER = "X-PV-Receiver-Sequence"
 # Only the gate speaks for the receiver: these are taken off what comes from
 # behind it.
 _GATES_OWN = frozenset(
-    h.lower() for h in (RECEIPT_HEADER, SEQUENCE_HEADER, SIGNED_RECEIPT_HEADER)
+    h.lower()
+    for h in (
+        RECEIPT_HEADER,
+        SEQUENCE_HEADER,
+        SIGNED_RECEIPT_HEADER,
+        ENDS_LATER_HEADER,
+    )
 )
 
 _HOP_BY_HOP = frozenset(
@@ -152,10 +161,14 @@ def _signed_receipt(decision: ReceiverDecision) -> list[tuple[bytes, bytes]]:
     return [(SIGNED_RECEIPT_HEADER.lower().encode(), value.encode())] if value else []
 
 
-def _receipt_headers(decision: ReceiverDecision) -> list[tuple[bytes, bytes]]:
+def _receipt_headers(
+    gate: ReceiverGate, decision: ReceiverDecision
+) -> list[tuple[bytes, bytes]]:
     if decision.receipt is None:
         return []
+    later = gate.is_open_ended(decision)
     return [
+        *([(ENDS_LATER_HEADER.lower().encode(), b"1")] if later else []),
         *_signed_receipt(decision),
         (RECEIPT_HEADER.lower().encode(), sha256_digest(decision.receipt).encode()),
         (SEQUENCE_HEADER.lower().encode(), str(decision.receipt["sequence"]).encode()),
@@ -259,7 +272,7 @@ class ReceiverGateMiddleware:
                 return {"type": "http.request", "body": body, "more_body": False}
             return await receive()
 
-        extra = _receipt_headers(decision)
+        extra = _receipt_headers(self.gate, decision)
         status: int | None = None
 
         async def send_with_receipt(message: Message) -> None:
@@ -414,7 +427,7 @@ class ReceiverGateProxy:
                     if decision.receipt is None
                     else sha256_digest(decision.receipt),
                 },
-                _receipt_headers(decision),
+                _receipt_headers(self.gate, decision),
             )
             return
         await anyio.to_thread.run_sync(
@@ -431,7 +444,7 @@ class ReceiverGateProxy:
                         if k.lower() not in _GATES_OWN
                     ],
                     (b"content-length", str(len(data)).encode("ascii")),
-                    *_receipt_headers(decision),
+                    *_receipt_headers(self.gate, decision),
                 ],
             }
         )

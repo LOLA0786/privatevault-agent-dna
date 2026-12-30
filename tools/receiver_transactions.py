@@ -2,7 +2,8 @@
 
 A claim that is CLAIMED (admitted, no upstream answer recorded: the gate
 crashed or is still waiting) or INDETERMINATE (the upstream failed, timed
-out or answered ambiguously) blocks its transaction key. Check the system
+out, answered ambiguously or 202, or the operation ends later: ADR 0084)
+blocks its transaction key. Check the system
 of record, then record what it says:
 
     python tools/receiver_transactions.py --ledger receiver.db list --open

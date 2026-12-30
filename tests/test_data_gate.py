@@ -502,6 +502,7 @@ def test_two_companies_with_their_certificates(world, tmp_path):
     [
         ({"PV_UPSTREAM": "https://crm.example"}, "unset PV_UPSTREAM"),
         ({"PV_UNPROTECTED_OPERATIONS": "GET /health"}, "unset PV_UNPROTECTED"),
+        ({"PV_RECEIVER_ENDS_LATER": "POST /v1/pay"}, "unset PV_RECEIVER_ENDS_LATER"),
         ({"PV_DATA_PERSON_KEY_FILE": ""}, "PV_DATA_PERSON_KEY_FILE is required"),
         ({"PV_DATA_PERSON_KEY_FILE": "/nowhere"}, "is not a file"),
         ({"PV_DATA_FILE": "/nowhere"}, "PV_DATA_FILE: /nowhere is not a file"),

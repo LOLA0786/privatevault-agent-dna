@@ -297,6 +297,9 @@ class ReceiverGate:
     # ADR 0082: the "METHOD PATH" of each operation that pays bills. With one or more,
     # the bill of every permit is claimed, whichever operation it is for.
     bill_operations: frozenset[str] = field(default_factory=frozenset)
+    # ADR 0084: the "METHOD PATH" of each operation whose answer is not the end of it, such
+    # as a payment company's. No HTTP status finishes or frees what it claimed.
+    ends_later: frozenset[str] = field(default_factory=frozenset)
     # Set after the ledger was started from a backup. It has forgotten what it let in since,
     # so it never says of a permit from before that it did not get in.
     ledger_restored_at: datetime | None = None
@@ -361,6 +364,13 @@ class ReceiverGate:
                 raise ValueError(
                     f"an operation that pays bills is a METHOD PATH that writes: "
                     f"{operation!r}"
+                )
+        for operation in self.ends_later:
+            # Without a claim there would be nothing to hold until the end.
+            if operation not in {*self.transaction_keys, *self.bill_operations}:
+                raise ValueError(
+                    f"an operation that ends later needs a transaction key or pays "
+                    f"bills: {operation!r}"
                 )
         self._bundle_digest = sha256_digest(self.trust_bundle)
 
@@ -514,9 +524,15 @@ class ReceiverGate:
                 ea["execution_authorization_id"],
                 upstream_status,
                 at=_rfc3339(at or datetime.now(UTC)),
+                ends_later=self.is_open_ended(decision),
             )
         except Exception:
             return None
+
+    def is_open_ended(self, decision: ReceiverDecision) -> bool:
+        """Whether the answer to this request is not the end of it (ADR 0084)."""
+        ea = decision.authorization
+        return ea is not None and ea["dispatch"]["operation"] in self.ends_later
 
     def _bill(self, ea: Mapping[str, Any]) -> str | None:
         """The bill that the permit names. An operation that pays bills takes a permit

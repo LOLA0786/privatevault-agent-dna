@@ -38,6 +38,10 @@ Bills (ADR 0082): ``PV_RECEIVER_BILL_OPERATIONS`` lists the operations that pay 
 as ``POST /api/v1/transfers; POST /v1/payouts``. They take a permit only when it names a bill
 or a person's approval, and each bill gets in once over all operations of this gate. That is
 a key too, so ``PV_RECEIVER_TRANSACTION_KEYS`` may then be left out.
+
+``PV_RECEIVER_ENDS_LATER`` (ADR 0084) lists the operations whose answer is not the end of it,
+such as those of a payment company, which says "received" and hours later how it ended. No
+HTTP status finishes or frees what they claimed. An operator does, after a look there.
 ``PV_RECEIVER_LEDGER_RESTORED_AT`` (such as ``2026-12-30T10:00:00Z``) belongs there after the
 ledger was started from a backup: the gate then never says of an older permit that it did not
 get in, because it may have forgotten.
@@ -109,6 +113,7 @@ PASSING_VARS = (
     "PV_UNPROTECTED_OPERATIONS",
     "PV_RECEIVER_TRANSACTION_KEYS",
     "PV_RECEIVER_BILL_OPERATIONS",
+    "PV_RECEIVER_ENDS_LATER",
     "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY",
     "PV_RECEIVER_IDEMPOTENCY_HEADER",
 )
@@ -335,6 +340,8 @@ class GateSettings:
     idempotency_header: str | None = None
     # ADR 0082
     bill_operations: tuple[str, ...] = ()
+    # ADR 0084: the operations whose answer is not the end of it.
+    ends_later: tuple[str, ...] = ()
     ledger_restored_at: datetime | None = None
     # ADR 0040: True only with PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY=1.
     allow_no_transaction_key: bool = False
@@ -497,9 +504,9 @@ def _revocation_settings(env: Mapping[str, str]) -> dict[str, Any]:
     }
 
 
-def _bill_operations(env: Mapping[str, str]) -> tuple[str, ...]:
-    raw = env.get("PV_RECEIVER_BILL_OPERATIONS", "").strip()
-    return _split_list(raw, "PV_RECEIVER_BILL_OPERATIONS") if raw else ()
+def _operations(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    raw = env.get(name, "").strip()
+    return _split_list(raw, name) if raw else ()
 
 
 def _ledger_restored_at(env: Mapping[str, str]) -> datetime | None:
@@ -525,7 +532,7 @@ def _transaction_keys(env: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
             "PV_RECEIVER_TRANSACTION_KEYS; set one"
         )
     if not raw:
-        if not allow_none and not _bill_operations(env):
+        if not allow_none and not _operations(env, "PV_RECEIVER_BILL_OPERATIONS"):
             raise ConfigError(
                 "PV_RECEIVER_TRANSACTION_KEYS is required: a JSON object from each "
                 "write operation to the body field naming the transaction, e.g. "
@@ -658,7 +665,10 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         or DEFAULT_PINNED_AT,
         max_body_bytes=_int(source, "PV_MAX_BODY_BYTES", 1_048_576, 0),
         transaction_keys=() if data else _transaction_keys(source),
-        bill_operations=() if data else _bill_operations(source),
+        bill_operations=()
+        if data
+        else _operations(source, "PV_RECEIVER_BILL_OPERATIONS"),
+        ends_later=() if data else _operations(source, "PV_RECEIVER_ENDS_LATER"),
         ledger_restored_at=_ledger_restored_at(source),
         idempotency_header=source.get("PV_RECEIVER_IDEMPOTENCY_HEADER", "").strip()
         or None,
@@ -724,6 +734,7 @@ def build_gate(settings: GateSettings) -> ReceiverGate:
         require_presenter=settings.require_presenter,
         transaction_keys=dict(settings.transaction_keys),
         bill_operations=frozenset(settings.bill_operations),
+        ends_later=frozenset(settings.ends_later),
         ledger_restored_at=settings.ledger_restored_at,
         clock_skew=timedelta(seconds=settings.clock_skew_seconds),
         # Fail closed: with a list source configured, nothing is admitted
@@ -845,7 +856,11 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
         *(
             []
             if settings.data
-            else [transaction_keys_line(settings), bills_line(settings)]
+            else [
+                transaction_keys_line(settings),
+                bills_line(settings),
+                ends_later_line(settings),
+            ]
         ),
         "  clock skew           "
         + (
@@ -864,6 +879,14 @@ def bills_line(settings: GateSettings) -> str:
         f"{'; '.join(settings.bill_operations)}; each bill once, over all operations"
         if settings.bill_operations
         else "not checked (PV_RECEIVER_BILL_OPERATIONS)"
+    )
+
+
+def ends_later_line(settings: GateSettings) -> str:
+    return "  ends later           " + (
+        f"{'; '.join(settings.ends_later)}; held until an operator says how it ended"
+        if settings.ends_later
+        else "none: a 2xx finishes and a 4xx frees (PV_RECEIVER_ENDS_LATER)"
     )
 
 

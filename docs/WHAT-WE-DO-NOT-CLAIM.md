@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6256+ automated tests, run in CI on every commit
+- 6310+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1387,6 +1387,12 @@ that a receiver's word is true. It is the word of the system that pays, and wher
 came it is the word of an operator, who is named and has not signed. **We do not claim**
 that a bill is right because the book has it, or that a payment typed into net banking is
 seen.
+
+Since ADR 0084, step 1, a receiver takes no HTTP status for the end of an operation that is
+declared to end later (`tests/receiver/test_ends_later.py`). **We do not claim** that it finds
+out how a payment ended: a person looks at the payment company and says so. **We do not claim**
+that it notices a route that should have been declared and was not. There a 400 frees the bill,
+also when the company has the payment already.
 
 Since ADR 0045 a server with `PV_FACT_SOURCES` set checks the facts a refund
 is decided on against the system of record before allowing it or asking a

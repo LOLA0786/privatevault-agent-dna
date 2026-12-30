@@ -55,6 +55,9 @@ LAST_WORDS = frozenset({RECEIVER_NEVER_ADMITTED, RECEIVER_NOT_EXECUTED})
 # The whole signed receipt, on every answer the gate evaluated (ADR 0081).
 # X-PV-Receiver-Receipt carries only its digest.
 SIGNED_RECEIPT_HEADER = "X-PV-Receiver-Signed-Receipt"
+# The answer is not the end of it (ADR 0084). Nobody signs this: it can only make a caller
+# more careful.
+ENDS_LATER_HEADER = "X-PV-Receiver-Ends-Later"
 # A proxy in front may refuse an answer whose headers are too long, and the
 # caller would lose the answer. A receipt has about 1,300 characters.
 MAX_RECEIPT_HEADER_CHARS = 4096

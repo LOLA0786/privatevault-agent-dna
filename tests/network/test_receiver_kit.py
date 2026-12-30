@@ -743,6 +743,30 @@ def test_trust_bundle_file_refuses_malformed_or_mismatched(tmp_path):
         config.settings_from_env(env)
 
 
+def test_an_operation_that_ends_later(tmp_path):
+    """ADR 0084: read, shown at the start, given to the gate, and refused without a claim."""
+    route = "POST /v1/payouts"
+    env = _env(
+        tmp_path,
+        SigningKey.generate(),
+        SigningKey.generate(),
+        PV_RECEIVER_TRANSACTION_KEYS=json.dumps({route: "transfer_id"}),
+        PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY="",
+    )
+
+    def start(**over: str) -> tuple[Any, str]:
+        settings = config.settings_from_env({**env, **over})
+        gate = config.build_gate(settings)
+        return gate.ends_later, config.describe(settings, gate)
+
+    declared, shown = start(PV_RECEIVER_ENDS_LATER=route)
+    assert declared == {route} and f"ends later           {route}; held" in shown
+    declared, shown = start()
+    assert declared == frozenset() and "ends later           none" in shown
+    with pytest.raises(ValueError, match="an operation that ends later"):
+        start(PV_RECEIVER_ENDS_LATER="POST /v1/not-claimed")
+
+
 def test_mtls_settings_are_all_or_nothing(tmp_path):
     env = _env(tmp_path, SigningKey.generate(), SigningKey.generate())
     cert = tmp_path / "tls.pem"
