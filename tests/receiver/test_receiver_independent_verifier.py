@@ -6,10 +6,13 @@ Claims → tests:
   - The CLI, run in a subprocess with an empty PYTHONPATH and no agent_dna
     import, verifies a real ledger with signatures, and detects tampering
     → test_cli_verifies_real_ledger_in_isolation, test_cli_detects_tamper
+  - Two receivers on one ledger are one chain, and each has to be named
+    → test_two_receivers_on_one_ledger
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sqlite3
@@ -83,6 +86,21 @@ def test_cli_verifies_real_ledger_in_isolation(tmp_path):
     assert "OK 4 receipts (1 admitted, 3 refused), mode=chain+signatures" in (
         result.stdout
     )
+
+
+def test_two_receivers_on_one_ledger(tmp_path):
+    first = World(tmp_path)
+    second = dataclasses.replace(first.gate, receiver_id="other.example")
+    _populate(first)
+    second.check(method=METHOD, path=PATH, headers=[], body=b"", received_at=NOW)
+    _populate(first)
+    named = ["--db", str(first.ledger_path), "--receiver-id", RECEIVER]
+    key = f"bank-receiver-01={first.gate.receipt_public_key}"
+    alone = _run(*named, "--receiver-key", key)
+    assert alone.returncode == 1 and "receipt[4]: receiver_id differs" in alone.stdout
+    both = _run(*named, "--receiver-id", "other.example", "--receiver-key", key)
+    assert both.returncode == 0, both.stdout + both.stderr
+    assert "OK 9 receipts" in both.stdout
 
 
 def test_cli_detects_tamper(tmp_path):

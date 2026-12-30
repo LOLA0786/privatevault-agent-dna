@@ -151,7 +151,7 @@ Against real programs, on SQLite and PostgreSQL where the server or the ledger i
 | 24 | An ordinary bill, asked for once | paid |
 
 ## Steps
-Each is a small pull request with its attacks as tests. Step 4 is not built.
+Each is a small pull request with its attacks as tests. All four are built.
 
 1. **The server**, built ([BILLS.md](../BILLS.md)). The question to the book, the exact
    comparison, one attempt for each bill over all routes. Attacks 1 to 6, 8, 13 to 15, 19,
@@ -163,8 +163,12 @@ Each is a small pull request with its attacks as tests. Step 4 is not built.
    file, attacks 16 to 18 and 21, and the question on the phone. The book does not see what
    was paid, so a version that it has once called payable counts from then on for rules 6 and
    7, whatever is corrected later.
-4. **Payment files.** The payment check of cbrain takes the bills of a file at the same server,
-   so that a file for net banking and a payment API cannot pay one bill twice.
+4. **Payment files**, built in cbrain. Its payment check takes the bills of a file at the same
+   server, so that a file for net banking and a payment API cannot pay one bill twice. Each
+   bill has a permit of its own, for the book: "this goes by file". The book lets a file pass
+   only with those, and a bill goes with one file. cbrain's sidecar is the receiver of these
+   permits. Whether the bank paid a file, nobody here sees. If it did not, a person signs that
+   on the phone, and then the sidecar has its second word.
 
 ## What this does not do
 - It does not see a payment that somebody types into net banking.
@@ -173,8 +177,8 @@ Each is a small pull request with its attacks as tests. Step 4 is not built.
   invoice is another control.
 - It does not find the same invoice under a different vendor with a different account, or one
   that was given a wholly different number.
-- It does not ask the bank by itself what became of a payment (PV-05). A person looks, and that
-  person's word at the receiver is a name and no signature yet (PV-06).
+- It does not ask the bank by itself what became of a payment (PV-05). A person looks. At
+  PrivateVault's own receiver that person's word is a name and no signature yet (PV-06).
 - Two decision servers with separate databases do not know of each other. Behind one receiver
   its own check still holds.
 - Two agents can both ask a person about one bill. The second yes is refused.

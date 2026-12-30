@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6255+ automated tests, run in CI on every commit
+- 6256+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1382,11 +1382,11 @@ one bill, over all routes that it decides (`tests/test_bills.py`), and a receive
 `bill_operations` lets each bill in once, over all routes of its ledger
 (`tests/receiver/test_receiver_bills.py`). Only the receiver's signed word frees a bill
 whose permit was given (`tests/test_bill_words.py`). **We do not claim** that it is ready
-for real payments: a file for net banking does not take its bills here yet. **We do not
-claim** that a receiver's word is true. It is the word of the system that pays, and where no
-answer came it is the word of an operator, who is named and has not signed. **We do not
-claim** that a bill is right because the book has it, or that a payment typed into net
-banking is seen.
+for real payments: no bank and no payment company was connected yet. **We do not claim**
+that a receiver's word is true. It is the word of the system that pays, and where no answer
+came it is the word of an operator, who is named and has not signed. **We do not claim**
+that a bill is right because the book has it, or that a payment typed into net banking is
+seen.
 
 Since ADR 0045 a server with `PV_FACT_SOURCES` set checks the facts a refund
 is decided on against the system of record before allowing it or asking a
