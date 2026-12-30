@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from agent_dna.advisory import Severity
 from agent_dna.bills.attempts import BillAttempts
-from agent_dna.bills.book import BillConfigError, bill_digest, book_asks_from_env
+from agent_dna.bills.book import BillConfigError, bill_digest, book_file_from_env
 from agent_dna.decision import Decision, DecisionResult
 from agent_dna.operation_registry import (
     OperationRegistryError,
@@ -706,7 +706,7 @@ def test_a_book_file_that_is_wrong(tmp_path, document, says):
     path = tmp_path / "book.json"
     path.write_text(document)
     with pytest.raises(BillConfigError, match=says):
-        book_asks_from_env({"PV_BILL_BOOK_FILE": str(path)})
+        book_file_from_env({"PV_BILL_BOOK_FILE": str(path)})
 
 
 def test_one_file_without_the_other_does_not_start(start, book_file):

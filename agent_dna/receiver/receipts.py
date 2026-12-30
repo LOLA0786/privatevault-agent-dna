@@ -43,6 +43,15 @@ GENESIS_DIGEST = "sha256:" + "0" * 64
 OUTCOME_ADMITTED = "ADMITTED"
 OUTCOME_REFUSED = "REFUSED"
 
+# What became of a permit (ADR 0082). Whoever has the permit sends it here, with no body.
+OUTCOME_METHOD = "POST"
+OUTCOME_PATH = "/.well-known/privatevault/permit-outcome"
+# The two answers that are final, as the reason_code of a signed receipt for that question:
+# the permit has ended and never got in, or it got in and the system behind did nothing.
+RECEIVER_NEVER_ADMITTED = "RECEIVER_NEVER_ADMITTED"
+RECEIVER_NOT_EXECUTED = "RECEIVER_NOT_EXECUTED"
+LAST_WORDS = frozenset({RECEIVER_NEVER_ADMITTED, RECEIVER_NOT_EXECUTED})
+
 # The whole signed receipt, on every answer the gate evaluated (ADR 0081).
 # X-PV-Receiver-Receipt carries only its digest.
 SIGNED_RECEIPT_HEADER = "X-PV-Receiver-Signed-Receipt"

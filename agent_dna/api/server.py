@@ -108,8 +108,15 @@ from agent_dna.authorize_binding import (
 )
 from agent_dna.bills import TRIGGERED_BY_BILL
 from agent_dna.bills.attempts import BillAttempts
-from agent_dna.bills.book import BILLS_ENV, NO_BILL, BillBook, BillRefusedError
-from agent_dna.bills.gate import BillGate, Taken, asks_the_book
+from agent_dna.bills.book import (
+    BILLS_ENV,
+    NO_BILL,
+    BillBook,
+    BillRefusedError,
+    require_keys_of_their_own,
+)
+from agent_dna.bills.gate import BillGate, Taken, the_book
+from agent_dna.bills.word import WordRefusedError
 from agent_dna.channels import (
     CHANNEL_READ,
     CHANNEL_WRITE,
@@ -904,8 +911,8 @@ def _start_bills(runtime: Any) -> None:
     """ADR 0082: the bill book, and the one attempt that each bill may have."""
     state["bills"] = None
     registry: OperationRegistry | None = state["operation_registry"]
-    asks = asks_the_book(os.environ, registry)
-    if registry is None or asks is None:
+    book = the_book(os.environ, registry)
+    if registry is None or book is None:
         runtime.composition["bills"] = {
             "status": "not_configured",
             "detail": "no operation says which bill it pays: a bill that is asked for "
@@ -926,11 +933,15 @@ def _start_bills(runtime: Any) -> None:
             f"{BILLS_ENV} needs PV_TRUST_BUNDLE, which names the organisation: "
             f"{type(exc).__name__}"
         ) from exc
-    state["bills"] = BillGate(BillBook(asks, organisation), BillAttempts(location))
+    require_keys_of_their_own(book.receivers, trust)
+    state["bills"] = BillGate(
+        BillBook(book.asks, organisation), BillAttempts(location), book.receivers
+    )
     runtime.composition["bills"] = {
         "status": "attached",
         "detail": "one attempt for each bill over all routes; a bill whose permit was "
-        "given stays taken",
+        "given stays taken until its receiver signs that nothing was done",
+        "receivers": sorted(book.receivers),
         "operations": registry.billed,
         "wait_for_a_person": registry.without_bill,
     }
@@ -2805,6 +2816,29 @@ def outcome(req: OutcomeRequest, principal: FullPrincipal):
     except (KeyError, ValueError) as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     return {"event": event.to_dict()}
+
+
+class BillWord(BaseModel):
+    """A receiver's signed receipt that says what became of a permit (ADR 0082)."""
+
+    model_config = ConfigDict(extra="forbid")
+    receipt: dict[str, Any]
+
+
+@app.post("/v1/bills/free")
+def free_bill(req: BillWord, principal: FullPrincipal):
+    """Free a bill whose permit did nothing. Any caller may bring the receipt; it counts
+    when the receiver of that permit has signed it."""
+    gate: BillGate | None = state.get("bills")
+    if gate is None:
+        raise HTTPException(status_code=404, detail="no bills are configured")
+    try:
+        return gate.free(req.receipt, brought_by=principal.agent_id or "no key")
+    except WordRefusedError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"reason_code": "BILL_WORD_REFUSED", "detail": str(exc)},
+        ) from exc
 
 
 @app.get("/v1/runtime", dependencies=[Depends(require_api_key)])

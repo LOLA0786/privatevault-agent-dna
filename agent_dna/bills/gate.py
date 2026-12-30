@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from agent_dna.ask_service import Asks
 from agent_dna.money import MoneyUnreadableError, MovesRule
 from agent_dna.operation_registry import OperationMatch, OperationRegistry
 from agent_dna.results import Admission, Delivery, Effect, Result
@@ -23,8 +22,10 @@ from .book import (
     BillBook,
     BillConfigError,
     BillRefusedError,
-    book_asks_from_env,
+    BookFile,
+    book_file_from_env,
 )
+from .word import Receivers, WordRefusedError, check_word
 
 # What a permit that pays no bill has in ``idempotency_key_digest``.
 NO_BILL_DIGEST = "sha256:" + "0" * 64
@@ -82,8 +83,10 @@ class Taken:
 
 
 class BillGate:
-    def __init__(self, book: BillBook, attempts: BillAttempts) -> None:
-        self._book, self._attempts = book, attempts
+    def __init__(
+        self, book: BillBook, attempts: BillAttempts, receivers: Receivers
+    ) -> None:
+        self._book, self._attempts, self._receivers = book, attempts, receivers
 
     def close(self) -> None:
         self._attempts.close()
@@ -178,20 +181,51 @@ class BillGate:
             f"the permit for {bill['id']} took too long and has ended; decide again",
         )
 
+    def free(self, receipt: Any, *, brought_by: str) -> dict[str, Any]:
+        return free_by_word(
+            self._attempts, self._receivers, receipt, brought_by=brought_by
+        )
 
-def asks_the_book(
+
+def free_by_word(
+    attempts: BillAttempts, receivers: Receivers, receipt: Any, *, brought_by: str
+) -> dict[str, Any]:
+    """Free a bill with its receiver's signed word. WordRefusedError when it is no such
+    word, or the bill is not that permit's."""
+    permit_id = (
+        receipt.get("execution_authorization_id") if isinstance(receipt, dict) else None
+    )
+    permit = attempts.permit(permit_id) if isinstance(permit_id, str) else None
+    if permit is None:
+        raise WordRefusedError("it names no permit of this server")
+    word = check_word(receipt, permit, receivers)
+    freed = attempts.free(
+        permit["dispatch"]["idempotency_key_digest"],
+        permit_id=str(permit_id),
+        word=word,
+        receipt=receipt,
+        brought_by=brought_by,
+        now=time.time(),
+    )
+    if freed is None:
+        raise WordRefusedError("that permit has no bill")
+    bill_id, just_now = freed
+    return {"bill": bill_id, "word": word, "freed": "now" if just_now else "before"}
+
+
+def the_book(
     env: Mapping[str, str], registry: OperationRegistry | None
-) -> Asks | None:
-    """The book's address when operations name a bill. One without the other would leave
+) -> BookFile | None:
+    """The book's file when operations name a bill. One without the other would leave
     one of them without effect, so the server does not start."""
     billed = registry.billed if registry is not None else []
-    asks = book_asks_from_env(env)
-    if billed and asks is None:
+    book = book_file_from_env(env)
+    if billed and book is None:
         raise BillConfigError(
             f"{BILLS_ENV} is unset, and these operations name a bill: {', '.join(billed)}"
         )
-    if asks is not None and not billed:
+    if book is not None and not billed:
         raise BillConfigError(
             f'{BILLS_ENV} is set, and no operation says which field has its "bill"'
         )
-    return asks
+    return book

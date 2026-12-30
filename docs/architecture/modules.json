@@ -326,6 +326,11 @@
   ],
   [
    "agent_dna.api.server",
+   "agent_dna.bills.word",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
    "agent_dna.channels",
    "top"
   ],
@@ -741,6 +746,11 @@
   ],
   [
    "agent_dna.bills.book",
+   "agent_dna.bills.word",
+   "top"
+  ],
+  [
+   "agent_dna.bills.book",
    "agent_dna.money",
    "top"
   ],
@@ -750,8 +760,28 @@
    "top"
   ],
   [
+   "agent_dna.bills.cli",
+   "agent_dna.bills.attempts",
+   "top"
+  ],
+  [
+   "agent_dna.bills.cli",
+   "agent_dna.bills.book",
+   "top"
+  ],
+  [
+   "agent_dna.bills.cli",
    "agent_dna.bills.gate",
-   "agent_dna.ask_service",
+   "top"
+  ],
+  [
+   "agent_dna.bills.cli",
+   "agent_dna.bills.word",
+   "top"
+  ],
+  [
+   "agent_dna.bills.cli",
+   "agent_dna.pg_compat",
    "top"
   ],
   [
@@ -762,6 +792,11 @@
   [
    "agent_dna.bills.gate",
    "agent_dna.bills.book",
+   "top"
+  ],
+  [
+   "agent_dna.bills.gate",
+   "agent_dna.bills.word",
    "top"
   ],
   [
@@ -777,6 +812,21 @@
   [
    "agent_dna.bills.gate",
    "agent_dna.results",
+   "top"
+  ],
+  [
+   "agent_dna.bills.word",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.bills.word",
+   "agent_dna.receiver.permit_header",
+   "top"
+  ],
+  [
+   "agent_dna.bills.word",
+   "agent_dna.receiver.receipts",
    "top"
   ],
   [
@@ -892,6 +942,11 @@
   [
    "agent_dna.cli",
    "agent_dna.authority_v01",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
+   "agent_dna.bills.cli",
    "lazy"
   ],
   [
@@ -5666,18 +5721,20 @@
   "agent_dna.approval_fallback": 3,
   "agent_dna.approval_policy": 2,
   "agent_dna.approval_v01": 2,
-  "agent_dna.ask_service": 4,
+  "agent_dna.ask_service": 3,
   "agent_dna.audit_connector.client": 4,
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 63,
+  "agent_dna.authority_v01": 64,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.bills": 1,
-  "agent_dna.bills.attempts": 2,
-  "agent_dna.bills.book": 2,
-  "agent_dna.bills.gate": 1,
+  "agent_dna.bills.attempts": 3,
+  "agent_dna.bills.book": 3,
+  "agent_dna.bills.cli": 1,
+  "agent_dna.bills.gate": 2,
+  "agent_dna.bills.word": 4,
   "agent_dna.change_management": 1,
   "agent_dna.channels": 10,
   "agent_dna.checkpoint": 17,
@@ -5835,7 +5892,7 @@
   "agent_dna.open_authorizer": 3,
   "agent_dna.operation_registry": 6,
   "agent_dna.permit_evidence": 1,
-  "agent_dna.pg_compat": 16,
+  "agent_dna.pg_compat": 17,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 3,
   "agent_dna.policy.checker": 6,
@@ -5864,8 +5921,8 @@
   "agent_dna.receiver.asgi": 2,
   "agent_dna.receiver.gate": 7,
   "agent_dna.receiver.ledger": 4,
-  "agent_dna.receiver.permit_header": 7,
-  "agent_dna.receiver.receipts": 5,
+  "agent_dna.receiver.permit_header": 8,
+  "agent_dna.receiver.receipts": 6,
   "agent_dna.receiver.tls": 2,
   "agent_dna.receiver.transactions": 4,
   "agent_dna.reference_policies": 1,
@@ -5940,7 +5997,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
   "agent_dna.api.enterprise": 4,
-  "agent_dna.api.server": 65,
+  "agent_dna.api.server": 66,
   "agent_dna.apikeys": 1,
   "agent_dna.approval_bridge": 5,
   "agent_dna.approval_fallback": 1,
@@ -5956,15 +6013,17 @@
   "agent_dna.authorize_binding": 5,
   "agent_dna.backup": 4,
   "agent_dna.bills.attempts": 1,
-  "agent_dna.bills.book": 4,
+  "agent_dna.bills.book": 5,
+  "agent_dna.bills.cli": 5,
   "agent_dna.bills.gate": 6,
+  "agent_dna.bills.word": 3,
   "agent_dna.change_management": 1,
   "agent_dna.channels": 3,
   "agent_dna.checkpoint": 6,
   "agent_dna.checkpoint_exchange": 2,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 6,
-  "agent_dna.cli": 23,
+  "agent_dna.cli": 24,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
@@ -6403,9 +6462,17 @@
    "group": "agent_dna/bills",
    "path": "agent_dna/bills/book.py"
   },
+  "agent_dna.bills.cli": {
+   "group": "agent_dna/bills",
+   "path": "agent_dna/bills/cli.py"
+  },
   "agent_dna.bills.gate": {
    "group": "agent_dna/bills",
    "path": "agent_dna/bills/gate.py"
+  },
+  "agent_dna.bills.word": {
+   "group": "agent_dna/bills",
+   "path": "agent_dna/bills/word.py"
   },
   "agent_dna.change_management": {
    "group": "agent_dna (core modules)",

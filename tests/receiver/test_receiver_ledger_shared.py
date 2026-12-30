@@ -19,12 +19,17 @@ import pytest
 
 from agent_dna.authority_v01 import sha256_digest
 from agent_dna.receiver.ledger import (
+    CLAIM_BILL_TAKEN,
     CLAIM_DUPLICATE_APPROVAL,
     CLAIM_DUPLICATE_DECISION,
     CLAIM_DUPLICATE_TRANSACTION,
     ReceiverLedger,
 )
-from agent_dna.receiver.receipts import GENESIS_DIGEST
+from agent_dna.receiver.receipts import (
+    GENESIS_DIGEST,
+    RECEIVER_NEVER_ADMITTED,
+    RECEIVER_NOT_EXECUTED,
+)
 from agent_dna.receiver.transactions import EXECUTED, INDETERMINATE, NOT_EXECUTED
 from tests.pg_support import requires_pg
 
@@ -37,6 +42,7 @@ def _receipt(claimed: Any, sequence: int, previous: str) -> dict[str, Any]:
         "sequence": sequence,
         "previous_receipt_digest": previous,
         "claimed": claimed,
+        "reason_code": claimed,
     }
 
 
@@ -65,6 +71,9 @@ def hosts(dsn) -> Iterator[list[ReceiverLedger]]:
 def _script(ledger: ReceiverLedger) -> list[Any]:
     def record(**kwargs: Any) -> Any:
         return ledger.record(make_receipt=_receipt, **kwargs)[0]
+
+    def last_word(ea_id: str, *, ended: bool = True) -> Any:
+        return ledger.last_word(ORG, ea_id, ended=ended, at=AT, make_receipt=_receipt)
 
     return [
         record(
@@ -95,6 +104,16 @@ def _script(ledger: ReceiverLedger) -> list[Any]:
         ledger.transactions(),
         ledger.transactions(open_only=True),
         ledger.transaction_events(ORG, "refund", "ORD-1"),
+        record(claim=(ORG, "ea-6", AT), transaction=("refund", "ORD-2"), bill="b1"),
+        record(claim=(ORG, "ea-7", AT), bill="b1"),
+        ledger.record_outcome(ORG, "ea-6", 422, at=AT),
+        last_word("ea-6"),
+        last_word("ea-7", ended=False),
+        last_word("ea-7"),
+        last_word("ea-7", ended=False),
+        record(claim=(ORG, "ea-7", AT), bill="b1"),
+        ledger.transactions(),
+        ledger.transaction_events(ORG, "bill", "b1"),
         list(ledger.iter_receipts()),
     ]
 
@@ -116,10 +135,13 @@ def test_postgresql_ledger_matches_sqlite_operation_for_operation(dsn, tmp_path)
         # A 502 leaves the claim INDETERMINATE; resolving it returns the state it
         # resolved; the freed key is claimed again and that payment executes.
         assert expected[6:10] == [INDETERMINATE, INDETERMINATE, True, EXECUTED]
+        assert expected[16:19] == [True, CLAIM_BILL_TAKEN, NOT_EXECUTED]
+        words = [answer[0] for answer in expected[19:23]]
+        never, not_done = RECEIVER_NEVER_ADMITTED, RECEIVER_NOT_EXECUTED
+        assert words == [not_done, None, never, never] and expected[23] is False
         assert _script(shared) == expected
-        assert (
-            len(_verified_chain(shared)) == 7
-        )  # one receipt per record(); outcomes and resolutions add none
+        # One receipt for each record() and each final word; the rest adds none.
+        assert len(_verified_chain(shared)) == 12
     finally:
         shared.close()
 

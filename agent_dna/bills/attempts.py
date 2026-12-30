@@ -3,15 +3,16 @@
 One row for each bill, next to the decision store, so that all servers and all routes see
 the same one. An ALLOW takes the bill for as long as a permit can follow from it. The
 permit makes it last: no time frees a bill whose permit was given, because nobody here can
-see whether it was paid. What frees it then is the receiver's signed word (step 2).
+see whether it was paid. What frees it then is the receiver's signed word, which is kept.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,16 @@ CREATE TABLE IF NOT EXISTS bill_attempts (
     held_until   REAL NOT NULL,
     permit_id    TEXT,
     permit_at    REAL
+);
+CREATE TABLE IF NOT EXISTS bill_words (
+    permit_id    TEXT PRIMARY KEY,
+    bill_digest  TEXT NOT NULL,
+    bill_id      TEXT NOT NULL,
+    decision_id  TEXT NOT NULL,
+    word         TEXT NOT NULL,
+    receipt_json TEXT NOT NULL,
+    freed_at     REAL NOT NULL,
+    brought_by   TEXT NOT NULL
 );
 """
 
@@ -144,6 +155,67 @@ class BillAttempts:
             conn.rollback()
             raise
         return given
+
+    def permits(self) -> list[tuple[str, dict[str, Any]]]:
+        """Each bill that is taken by a permit, with that permit, oldest first."""
+        rows = self._conn.execute(
+            "SELECT a.bill_id, m.authorization_json FROM bill_attempts a "
+            "JOIN execution_authorization_mint m "
+            "ON m.execution_authorization_id = a.permit_id ORDER BY a.permit_at"
+        ).fetchall()
+        return [(str(bill_id), json.loads(permit)) for bill_id, permit in rows]
+
+    def permit(self, permit_id: str) -> dict[str, Any] | None:
+        """A permit that this server made."""
+        row = self._conn.execute(
+            "SELECT authorization_json FROM execution_authorization_mint "
+            "WHERE execution_authorization_id = ?",
+            (permit_id,),
+        ).fetchone()
+        return None if row is None else dict(json.loads(row[0]))
+
+    def free(
+        self,
+        digest: str,
+        *,
+        permit_id: str,
+        word: str,
+        receipt: Mapping[str, Any],
+        brought_by: str,
+        now: float,
+    ) -> tuple[str, bool] | None:
+        """Free the bill that this permit has, and keep the word that did it. The bill's
+        ID, and False when a word about this permit has freed it before: it may belong to
+        another permit by now. None when the bill never was this permit's."""
+        conn = self._conn
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT bill_id FROM bill_words WHERE permit_id = ?", (permit_id,)
+            ).fetchone()
+            before = row is not None
+            if not before:
+                row = conn.execute(
+                    "SELECT bill_id, decision_id FROM bill_attempts "
+                    "WHERE bill_digest = ? AND permit_id = ?",
+                    (digest, permit_id),
+                ).fetchone()
+                if row is not None:
+                    conn.execute(
+                        "DELETE FROM bill_attempts WHERE bill_digest = ?", (digest,)
+                    )
+                    said = json.dumps(receipt, sort_keys=True)
+                    conn.execute(
+                        "INSERT INTO bill_words (permit_id, bill_digest, bill_id, "
+                        "decision_id, word, receipt_json, freed_at, brought_by) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (permit_id, digest, *row, word, said, now, brought_by),
+                    )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return None if row is None else (str(row[0]), not before)
 
     def _write(self, sql: str, params: tuple[Any, ...]) -> int:
         conn = self._conn

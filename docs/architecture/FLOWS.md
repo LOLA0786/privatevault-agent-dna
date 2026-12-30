@@ -53,6 +53,7 @@ a route is added without a row here.
 | `POST /v1/decide` | `agent_dna/api/server.py::decide` | full | Decide one action, seal and sign the record |
 | `POST /v1/outcome` | `agent_dna/api/server.py::outcome` | full | Append what happened after an ALLOW |
 | `POST /v1/authorize` | `agent_dna/api/server.py::authorize` | full | Mint a single-use permit for a sealed, bound ALLOW |
+| `POST /v1/bills/free` | `agent_dna/api/server.py::free_bill` | full | Free a bill whose permit did nothing, with its receiver's signed word (ADR 0082) |
 | `GET /v1/runtime` | `agent_dna/api/server.py::runtime_composition` | full | Which enforcement levels are attached, and why the rest are not |
 | `GET /v1/records/{agent_id}` | `agent_dna/api/server.py::records` | full (own agent) | That agent's records, one page (ADR 0029) |
 | `GET /v1/blocked` | `agent_dna/api/server.py::blocked` | full (own agent) | Blocked records, one page |
@@ -315,6 +316,8 @@ flowchart TD
 | Presenter (mTLS) | `agent_dna/receiver/gate.py::ReceiverGate._verify_presenter` |
 | Revocation list | `agent_dna/receiver/gate.py::ReceiverGate._verify_not_revoked` |
 | Single-use claim and receipt | `agent_dna/receiver/gate.py::ReceiverGate._admit`, `agent_dna/receiver/ledger.py::ReceiverLedger.record` |
+| The bill of a permit, once over all operations (ADR 0082) | `agent_dna/receiver/gate.py::ReceiverGate._bill`, `agent_dna/receiver/ledger.py::ReceiverLedger.record` |
+| What became of a permit, for whoever has it (ADR 0082) | `agent_dna/receiver/gate.py::ReceiverGate.permit_outcome`, `agent_dna/receiver/ledger.py::ReceiverLedger.last_word` |
 | HTTP server around the gate (mTLS; the image's command) | `network/receiver_kit/serve.py` |
 | Plain-HTTP demo entry point | `network/receiver_kit/app.py` |
 | Revocation list refresh, fail closed (ADR 0027) | `network/receiver_kit/revocations.py` |

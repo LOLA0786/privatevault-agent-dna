@@ -34,6 +34,10 @@ With ``require_presenter`` the gate refuses permits that name no presenter.
 Every evaluated request yields a signed, hash-chained receiver receipt, so
 refusals are evidence too. Any internal error refuses (fail closed).
 
+Bills (ADR 0082): with ``bill_operations`` the gate takes the digest of the bill
+that a permit names once, over all of its operations. ``permit_outcome`` says
+what became of a permit, and signs it when that is final.
+
 What this does not do: it protects only operations routed through a gate.
 Coverage of a bank's APIs is a deployment property. See ADR 0019.
 """
@@ -68,14 +72,21 @@ from agent_dna.presenter_identity import (
     presenter_identity_digest,
 )
 from agent_dna.receiver.ledger import (
+    CLAIM_BILL_TAKEN,
     CLAIM_DUPLICATE_APPROVAL,
     CLAIM_DUPLICATE_DECISION,
     CLAIM_DUPLICATE_TRANSACTION,
+    ClaimResult,
+    ReceiptFactory,
     ReceiverLedger,
 )
 from agent_dna.receiver.permit_header import PERMIT_HEADER_LOWER, decode_permit_header
 from agent_dna.receiver.receipts import (
+    GENESIS_DIGEST,
+    LAST_WORDS,
     OUTCOME_ADMITTED,
+    OUTCOME_METHOD,
+    OUTCOME_PATH,
     OUTCOME_REFUSED,
     RECEIVER_RECEIPT_SPEC,
     sign_receiver_receipt,
@@ -127,7 +138,20 @@ RECEIVER_DUPLICATE_TRANSACTION = "RECEIVER_DUPLICATE_TRANSACTION"
 # database was altered or restored), it does not execute here.
 RECEIVER_DUPLICATE_DECISION = "RECEIVER_DUPLICATE_DECISION"
 RECEIVER_DUPLICATE_APPROVAL = "RECEIVER_DUPLICATE_APPROVAL"
-_DUPLICATE_SOURCE = {
+# ADR 0082: every payment has a bill or a person's approval, and a bill gets in once.
+RECEIVER_BILL_REQUIRED = "RECEIVER_BILL_REQUIRED"
+RECEIVER_BILL_TAKEN = "RECEIVER_BILL_TAKEN"
+_HELD = {
+    CLAIM_DUPLICATE_TRANSACTION: (
+        RECEIVER_DUPLICATE_TRANSACTION,
+        "this business transaction was already admitted under another "
+        "permit; it is refused until reconciled as not executed",
+    ),
+    CLAIM_BILL_TAKEN: (
+        RECEIVER_BILL_TAKEN,
+        "this bill was already let in under another permit, by this operation or "
+        "another; it is refused until that one is known not to have been done",
+    ),
     CLAIM_DUPLICATE_DECISION: (
         RECEIVER_DUPLICATE_DECISION,
         "another permit for the same decision was already admitted by this "
@@ -139,6 +163,9 @@ _DUPLICATE_SOURCE = {
         "by this receiver; an approval is used at most once",
     ),
 }
+
+# A digest that names nothing: what a permit without a bill, or without an approval, has.
+_NONE_DIGEST = GENESIS_DIGEST
 
 _ENUMERATED_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"})
 _READ_ONLY_METHODS = frozenset({"GET", "HEAD"})
@@ -195,6 +222,8 @@ class ReceiverDecision:
     # ADR 0030: the business transaction this admission claimed, if the
     # operation declares a key: (operation, key).
     transaction: tuple[str, str] | None = None
+    # ADR 0082: the digest of the bill that this admission claimed.
+    bill: str | None = None
 
     @property
     def transaction_reference(self) -> str | None:
@@ -265,6 +294,12 @@ class ReceiverGate:
     # identifies the business transaction (an invoice number). Each key is
     # admitted once; see agent_dna/receiver/transactions.py.
     transaction_keys: Mapping[str, str] = field(default_factory=dict)
+    # ADR 0082: the "METHOD PATH" of each operation that pays bills. With one or more,
+    # the bill of every permit is claimed, whichever operation it is for.
+    bill_operations: frozenset[str] = field(default_factory=frozenset)
+    # Set after the ledger was started from a backup. It has forgotten what it let in since,
+    # so it never says of a permit from before that it did not get in.
+    ledger_restored_at: datetime | None = None
     _keys: dict[str, Mapping[str, Any]] = field(init=False, repr=False)
     _bundle_digest: str = field(init=False, repr=False)
     _unprotected: frozenset[tuple[str, str]] = field(init=False, repr=False)
@@ -320,6 +355,13 @@ class ReceiverGate:
                     f"a read cannot carry a transaction key: {operation!r}"
                 )
             validate_field_path(field_path)
+        for operation in self.bill_operations:
+            split = _split_operation(operation)
+            if split is None or split[0] in _READ_ONLY_METHODS:
+                raise ValueError(
+                    f"an operation that pays bills is a METHOD PATH that writes: "
+                    f"{operation!r}"
+                )
         self._bundle_digest = sha256_digest(self.trust_bundle)
 
     @property
@@ -359,6 +401,7 @@ class ReceiverGate:
         transaction: tuple[str, str] | None = None
         try:
             ea = self._verify(method, path, headers, body, now, presenter_certificate)
+            bill = self._bill(ea)
             transaction = self._transaction(ea, body)
         except _RefusalError as refusal:
             return self._refuse(refusal, method, path, body, now, ea_hint=refusal.ea)
@@ -371,7 +414,80 @@ class ReceiverGate:
                 now,
                 ea_hint=None,
             )
-        return self._admit(ea, method, path, body, now, transaction)
+        return self._admit(ea, method, path, body, now, transaction, bill)
+
+    def permit_outcome(
+        self,
+        *,
+        headers: Iterable[tuple[str, str]] | Mapping[str, str],
+        asked_at: datetime | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        """What became of the permit in these headers: an HTTP status and an answer
+        (ADR 0082). Never raises, and lets nothing through.
+
+        ``receipt`` is there when the answer is final. The permit is the right to ask: it
+        need not come from its presenter, and it may name an older trust bundle, as long
+        as its signer is still in the pinned one."""
+        now = asked_at or datetime.now(UTC)
+        nothing: dict[str, Any] = {"word": None, "state": None, "receipt": None}
+        try:
+            ea = self._permit_from_headers(headers)
+            self._verify_signature(ea)
+            if ea["dispatch"]["credential_audience"] != self.receiver_id:
+                raise _RefusalError(
+                    RECEIVER_AUDIENCE_MISMATCH, "permit audience is another system"
+                )
+            forgotten = (
+                self.ledger_restored_at is not None
+                and _parse_timestamp(ea["not_before"], "not_before")
+                < self.ledger_restored_at
+            )
+            ended = now - self.clock_skew >= _parse_timestamp(
+                ea["expires_at"], "expires_at"
+            )
+            state, receipt = self.ledger.last_word(
+                ea["organisation_id"],
+                ea["execution_authorization_id"],
+                ended=ended and not forgotten,
+                at=_rfc3339(now),
+                make_receipt=self._word(ea, now),
+            )
+        except _RefusalError as refusal:
+            return refusal.http_status, nothing | {
+                "reason_code": refusal.reason_code,
+                "detail": refusal.detail,
+            }
+        except Exception as exc:
+            return 503, nothing | {
+                "reason_code": RECEIVER_LEDGER_UNAVAILABLE,
+                "detail": type(exc).__name__,
+            }
+        if receipt is not None:
+            return 200, {"word": state, "state": None, "receipt": receipt}
+        unknown = "LEDGER_RESTORED" if forgotten else "NOT_ADMITTED_YET"
+        return 200, nothing | {"state": state or unknown}
+
+    def _word(self, ea: Mapping[str, Any], now: datetime) -> ReceiptFactory:
+        def make(word: ClaimResult, sequence: int, previous: str) -> dict[str, Any]:
+            if word not in LAST_WORDS:
+                raise RuntimeError(f"{word!r} is not final")
+            return sign_receiver_receipt(
+                self._unsigned(
+                    sequence=sequence,
+                    previous=previous,
+                    now=now,
+                    # Nothing was let through for this question.
+                    outcome=OUTCOME_REFUSED,
+                    reason_code=str(word),
+                    method=OUTCOME_METHOD,
+                    path=OUTCOME_PATH,
+                    body=b"",
+                    ea=ea,
+                ),
+                self.receipt_signing_key,
+            )
+
+        return make
 
     def record_outcome(
         self,
@@ -384,10 +500,10 @@ class ReceiverGate:
 
         ``upstream_status`` is the HTTP status, or None when the upstream
         failed or did not answer. Returns the transaction's new state, or
-        None when the admission claimed no transaction key. Never raises: a
+        None when the admission claimed no transaction key and no bill. Never raises: a
         failure to record leaves the claim CLAIMED, which blocks the key
         until it is reconciled (the safe direction)."""
-        if not decision.admitted or decision.transaction is None:
+        if not decision.admitted or (decision.transaction or decision.bill) is None:
             return None
         ea = decision.authorization
         if ea is None:
@@ -401,6 +517,27 @@ class ReceiverGate:
             )
         except Exception:
             return None
+
+    def _bill(self, ea: Mapping[str, Any]) -> str | None:
+        """The bill that the permit names. An operation that pays bills takes a permit
+        without one only when a person has approved the payment, and that approval gets in
+        once too (ADR 0039)."""
+        if not self.bill_operations:
+            return None
+        digest = str(ea["dispatch"]["idempotency_key_digest"])
+        if digest != _NONE_DIGEST:
+            return digest
+        approval = ea.get("approval_artifact_digest")
+        if ea["dispatch"]["operation"] in self.bill_operations and approval in (
+            None,
+            _NONE_DIGEST,
+        ):
+            raise _RefusalError(
+                RECEIVER_BILL_REQUIRED,
+                "this operation pays bills, and the permit names no bill and no approval",
+                ea=ea,
+            )
+        return None
 
     def _transaction(
         self, ea: Mapping[str, Any], body: bytes
@@ -520,6 +657,13 @@ class ReceiverGate:
             )
 
     def _verify_trust(self, ea: Mapping[str, Any]) -> None:
+        self._verify_signature(ea)
+        if ea["trust_bundle_digest"] != self._bundle_digest:
+            raise _RefusalError(
+                RECEIVER_TRUST_BUNDLE_MISMATCH, "permit names another bundle", ea=ea
+            )
+
+    def _verify_signature(self, ea: Mapping[str, Any]) -> None:
         if ea["organisation_id"] != self.trust_bundle["organisation_id"]:
             raise _RefusalError(
                 RECEIVER_ORGANISATION_MISMATCH, "permit organisation differs", ea=ea
@@ -541,10 +685,6 @@ class ReceiverGate:
             raise _RefusalError(
                 RECEIVER_PERMIT_SIGNATURE_INVALID, "signature invalid", ea=ea
             ) from exc
-        if ea["trust_bundle_digest"] != self._bundle_digest:
-            raise _RefusalError(
-                RECEIVER_TRUST_BUNDLE_MISMATCH, "permit names another bundle", ea=ea
-            )
 
     def _verify_destination(
         self, ea: Mapping[str, Any], method: str, path: str
@@ -772,17 +912,15 @@ class ReceiverGate:
         body: bytes,
         now: datetime,
         transaction: tuple[str, str] | None = None,
+        bill: str | None = None,
     ) -> ReceiverDecision:
         def make(
             claimed: bool | str | None, sequence: int, previous: str
         ) -> dict[str, Any]:
             admitted = claimed is True
-            if claimed == CLAIM_DUPLICATE_TRANSACTION:
-                refusal = RECEIVER_DUPLICATE_TRANSACTION
-            elif isinstance(claimed, str) and claimed in _DUPLICATE_SOURCE:
-                refusal = _DUPLICATE_SOURCE[claimed][0]
-            else:
-                refusal = RECEIVER_PERMIT_CONSUMED
+            refusal = RECEIVER_PERMIT_CONSUMED
+            if isinstance(claimed, str):
+                refusal = _HELD[claimed][0]
             return sign_receiver_receipt(
                 self._unsigned(
                     sequence=sequence,
@@ -807,6 +945,7 @@ class ReceiverGate:
                 ),
                 make_receipt=make,
                 transaction=transaction,
+                bill=bill,
                 sources=_sources(ea),
             )
         except Exception as exc:
@@ -818,20 +957,9 @@ class ReceiverGate:
                 None,
                 ea,
             )
-        if claimed == CLAIM_DUPLICATE_TRANSACTION:
-            return ReceiverDecision(
-                False,
-                RECEIVER_DUPLICATE_TRANSACTION,
-                "this business transaction was already admitted under another "
-                "permit; it is refused until reconciled as not executed",
-                409,
-                receipt,
-                ea,
-                transaction,
-            )
-        if isinstance(claimed, str) and claimed in _DUPLICATE_SOURCE:
-            code, detail = _DUPLICATE_SOURCE[claimed]
-            return ReceiverDecision(False, code, detail, 409, receipt, ea)
+        if isinstance(claimed, str):
+            code, detail = _HELD[claimed]
+            return ReceiverDecision(False, code, detail, 409, receipt, ea, transaction)
         if claimed is not True:
             return ReceiverDecision(
                 False,
@@ -841,4 +969,4 @@ class ReceiverGate:
                 receipt,
                 ea,
             )
-        return ReceiverDecision(True, None, None, 200, receipt, ea, transaction)
+        return ReceiverDecision(True, None, None, 200, receipt, ea, transaction, bill)
