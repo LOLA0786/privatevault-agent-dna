@@ -80,15 +80,17 @@ It is asked at the decision and again before the permit. A bill ID has letters, 
 
 All but the last are a BLOCK (403), and no approval lifts them. `/v1/authorize` looks again
 and refuses with `AUTHORIZE_BILL_REFUSED`. Its detail begins with one of these codes:
-`BILL_DIFFERS` also when the digest is not the bill's, and `BILL_CHANGED` when the bill was
-corrected since the decision.
+`BILL_DIFFERS` also when the digest is not the bill's, `BILL_CHANGED` when the bill was
+corrected since the decision, and `BILL_PERMIT_ENDED` when making the permit took longer than
+the permit lives.
 
 ## One attempt
 
 An ALLOW takes the bill, in the database that all servers share. Without a permit it is free
 again when none can follow any more: after the decision window, 300 seconds by default, and
 5 more. With a permit it stays taken, however long ago that was, and also when the book
-corrects the bill.
+corrects the bill. A permit that ended before it could leave the server is not handed out and
+does not count.
 
 A payment that needs a person takes nothing while it waits. If two agents ask about one bill,
 the second yes is refused.
