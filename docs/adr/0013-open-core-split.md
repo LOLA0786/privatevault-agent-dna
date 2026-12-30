@@ -3,7 +3,7 @@
 Status:     accepted
 Date:       2026-07-08
 Commit:     532dcc3a440d883363d96e6d4ae6e8a9d0310516
-Pinned by:  no pinning test for the commercial license. tests/test_verifier_independence.py::test_independent_verifiers_have_no_repository_imports pins only that the public verifier does not import this runtime.
+Pinned by:  tests/test_licence.py::test_every_place_names_the_same_licence for the license (ADR 0083). tests/test_verifier_independence.py::test_independent_verifiers_have_no_repository_imports pins only that the public verifier does not import this runtime.
 
 ## What forced the decision
 If the audit format is proprietary, a customer who leaves still
@@ -41,6 +41,9 @@ that must stay in lockstep with the spec.
 
 **29 December 2026:** the pilot scope no longer calls the runtime commercial. It states the
 licence as it is and what the fee pays for. The decision above is unchanged and still open.
+
+**Later that day:** [ADR 0083](0083-production-use-is-paid.md) closes it. The runtime is under
+the Business Source License 1.1 from version 0.8.0, and the formats and verifiers stay open.
 
 ## What would make us revisit
 A paid distribution with a non-Apache license and a test that the

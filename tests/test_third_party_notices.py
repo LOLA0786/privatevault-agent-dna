@@ -246,9 +246,16 @@ def test_the_package_and_the_image_ship_the_notices():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
         "project"
     ]
-    assert {"LICENSE", "THIRD_PARTY_NOTICES.md"} <= set(project["license-files"])
+    shipped = {
+        "LICENSE",
+        "LICENSING.md",
+        "LICENSES/Apache-2.0.txt",
+        "THIRD_PARTY_NOTICES.md",
+    }
+    assert set(project["license-files"]) == shipped
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     copies = [
         line.split() for line in dockerfile.splitlines() if line.startswith("COPY ")
     ]
-    assert any({"LICENSE", "THIRD_PARTY_NOTICES.md"} <= set(words) for words in copies)
+    copied = {word.rstrip("/") for words in copies for word in words}
+    assert {path.split("/")[0] for path in shipped} <= copied

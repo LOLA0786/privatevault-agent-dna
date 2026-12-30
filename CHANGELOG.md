@@ -5,6 +5,18 @@ and a named test that runs in CI.
 
 ## Unreleased
 
+### Production use is paid, and the code stays visible (ADR 0083)
+
+- **Breaking:** from version 0.8.0, and from this commit on `master`, the code is under the
+  Business Source License 1.1. Everybody can read, change and test it. Production use needs a
+  paid licence from Pentaprime Solutions, Inc. Four years after a version is published it
+  comes under Apache-2.0. `LICENSING.md`,
+  `tests/test_licence.py::test_every_place_names_the_same_licence`.
+- 0.7.0 and all code before this commit stay under Apache-2.0.
+  `tests/test_licence.py::test_what_was_published_before_stays_as_it_was`.
+- The formats, test vectors and verifiers stay under Apache-2.0, and the npm packages under
+  MIT. `tests/test_licence.py::test_what_is_open_stands_alone`.
+
 ### One bill is paid once: the server's part (ADR 0082, step 1)
 
 - An operation that moves money says which field has the ID of its `bill`. The server asks

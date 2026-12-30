@@ -97,12 +97,14 @@ support terms are published.
 
 ## 7. Money and licence
 
-The pilot is paid. Fee: ______. It pays for the work above.
+The pilot is paid. Fee: ______. It pays for the work above, and for using PrivateVault on
+this one route until the pilot ends.
 
-The code in this repository, the runtime included, is published under
-[Apache-2.0](../LICENSE), and so is the package on PyPI. The format of the records and their
-verifier are open too, so your evidence stays readable without us. What is sold after the
-pilot is agreed separately.
+Everybody can read and test the code. Using it in production needs a paid licence
+([what that means](../LICENSING.md)). The licence for the time after the pilot is agreed
+separately.
+The format of the records and their verifiers are open, so your evidence stays readable
+without us and without a licence.
 
 | Signed | For the customer | For PrivateVault |
 |---|---|---|
