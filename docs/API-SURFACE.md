@@ -303,6 +303,10 @@ decision has it (`BILL_TAKEN`). `dispatch.idempotency_key_digest` of `/v1/author
 be that digest, and `sha256:` with 64 zeros for a request that pays no bill; anything else is
 refused with `AUTHORIZE_BILL_REFUSED`.
 
+`POST /v1/bills/free` takes `{"receipt": {...}}`, the receiver's signed word that a permit
+never got in or did nothing, and answers `{"bill", "word", "freed": "now" | "before"}`. Any
+key with scope `full` may bring it. Everything else is `BILL_WORD_REFUSED` (403).
+
 ## Memory
 
 Off until a channel in `PV_CHANNELS_FILE` has `entries` ([MEMORY.md](MEMORY.md)). Texts are

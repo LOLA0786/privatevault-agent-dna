@@ -13,7 +13,8 @@ of record, then record what it says:
         --as not-executed --by "ops: a.kumar" --note "no posting in core banking"
 
 ``--as executed`` keeps the key refused for good; ``--as not-executed``
-lets a new permit claim it. ``state`` says whether the key is held.
+lets a new permit claim it. A bill (ADR 0082) is listed with the operation ``bill`` and its
+digest as the key; the other claims of the same permit end with it. ``state`` says whether the key is held.
 ``result`` says what is known about the payment (ADR 0081): a claim that is
 EXECUTED because the upstream answered 2xx is UNCONFIRMED there. Each
 reconciliation is appended to the

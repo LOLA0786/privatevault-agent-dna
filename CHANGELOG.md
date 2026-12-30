@@ -17,6 +17,30 @@ and a named test that runs in CI.
 - The formats, test vectors and verifiers stay under Apache-2.0, and the npm packages under
   MIT. `tests/test_licence.py::test_what_is_open_stands_alone`.
 
+### One bill is paid once: the receiver's part (ADR 0082, step 2)
+
+- A receiver with `bill_operations` (`PV_RECEIVER_BILL_OPERATIONS` in the kit) lets each bill
+  in once, over all of its operations. Before, a second route or a decision server started
+  from an old backup was enough for a second payment.
+  `tests/receiver/test_receiver_bills.py::test_a_bill_gets_in_once_over_all_routes`,
+  `tests/test_bill_words.py::test_a_server_from_yesterdays_backup_pays_no_bill_twice`.
+- There it takes a permit without a bill only when a person approved the payment.
+  `tests/receiver/test_receiver_bills.py::test_a_permit_without_a_bill_is_refused`.
+- Whoever has a permit can ask its receiver what became of it, at
+  `POST /.well-known/privatevault/permit-outcome`. When the permit never got in and has ended,
+  or got in and was not done, the receiver signs that. "Nobody knows" is never signed.
+  `tests/receiver/test_receiver_bills.py::test_it_is_let_in_or_said_to_be_unused_and_never_both`,
+  `::test_not_known_is_never_a_word_until_a_person_has_looked`.
+- A receiver whose ledger was started from a backup has forgotten what it let in since. With
+  `PV_RECEIVER_LEDGER_RESTORED_AT` it signs "never" of no older permit.
+  `tests/receiver/test_receiver_bills.py::test_a_ledger_from_a_backup_does_not_say_never`.
+- That signed word frees the bill at the server, with `POST /v1/bills/free` or `pv bills ask`.
+  Nothing else does. The keys of the receivers are in `PV_BILL_BOOK_FILE`.
+  `tests/test_bill_words.py::test_no_other_word_frees_a_bill`,
+  `::test_the_operator_asks_about_all_of_them`. No signed format changes: the word is a
+  receipt.
+- **Not for real payments yet**: there is no bill book here (step 3).
+
 ### One bill is paid once: the server's part (ADR 0082, step 1)
 
 - An operation that moves money says which field has the ID of its `bill`. The server asks
@@ -40,8 +64,6 @@ and a named test that runs in CI.
   field, or `false`. With `false` every payment waits for a person.
   `tests/test_bills.py::test_the_strict_profile_wants_a_bill_or_a_no`,
   `::test_every_salary_waits_for_a_person`.
-- **Not for real payments yet.** A permit that expires unused keeps its bill until the
-  receiver can say so (step 2), and there is no bill book here.
 
 ### A pilot on one payment route
 

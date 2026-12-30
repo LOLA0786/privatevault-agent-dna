@@ -34,6 +34,14 @@ gate with none, for a local demo or an upstream that deduplicates itself. ``PV_R
 example ``Idempotency-Key``) also sends the transaction's opaque reference
 upstream.
 
+Bills (ADR 0082): ``PV_RECEIVER_BILL_OPERATIONS`` lists the operations that pay bills, such
+as ``POST /api/v1/transfers; POST /v1/payouts``. They take a permit only when it names a bill
+or a person's approval, and each bill gets in once over all operations of this gate. That is
+a key too, so ``PV_RECEIVER_TRANSACTION_KEYS`` may then be left out.
+``PV_RECEIVER_LEDGER_RESTORED_AT`` (such as ``2026-12-30T10:00:00Z``) belongs there after the
+ledger was started from a backup: the gate then never says of an older permit that it did not
+get in, because it may have forgotten.
+
 With ``PV_DATA_FILE`` the gate hands out personal data field by field (ADR 0080)
 instead of passing requests on. It then needs ``PV_DATA_PERSON_KEY_FILE`` (``pv data
 key`` makes one), and ``PV_DATA_GUARD_URL`` with ``PV_DATA_GUARD_KEY_FILE`` when an
@@ -51,7 +59,7 @@ import stat
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -63,6 +71,7 @@ from agent_dna.authority_v01 import (
     CANONICALIZATION,
     TRUST_SPEC,
     AuthorityFormatError,
+    _parse_timestamp,
     sha256_digest,
     validate_trust_bundle,
 )
@@ -99,6 +108,7 @@ PASSING_VARS = (
     "PV_UPSTREAM",
     "PV_UNPROTECTED_OPERATIONS",
     "PV_RECEIVER_TRANSACTION_KEYS",
+    "PV_RECEIVER_BILL_OPERATIONS",
     "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY",
     "PV_RECEIVER_IDEMPOTENCY_HEADER",
 )
@@ -323,6 +333,9 @@ class GateSettings:
     # ADR 0030
     transaction_keys: tuple[tuple[str, str], ...] = ()
     idempotency_header: str | None = None
+    # ADR 0082
+    bill_operations: tuple[str, ...] = ()
+    ledger_restored_at: datetime | None = None
     # ADR 0040: True only with PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY=1.
     allow_no_transaction_key: bool = False
     # Tolerated clock difference with the permit issuer, applied to both
@@ -484,11 +497,26 @@ def _revocation_settings(env: Mapping[str, str]) -> dict[str, Any]:
     }
 
 
+def _bill_operations(env: Mapping[str, str]) -> tuple[str, ...]:
+    raw = env.get("PV_RECEIVER_BILL_OPERATIONS", "").strip()
+    return _split_list(raw, "PV_RECEIVER_BILL_OPERATIONS") if raw else ()
+
+
+def _ledger_restored_at(env: Mapping[str, str]) -> datetime | None:
+    raw = env.get("PV_RECEIVER_LEDGER_RESTORED_AT", "").strip()
+    if not raw:
+        return None
+    try:
+        return _parse_timestamp(raw, "PV_RECEIVER_LEDGER_RESTORED_AT")
+    except AuthorityFormatError as exc:
+        raise ConfigError(f"{exc}: write it like 2026-12-30T10:00:00Z") from exc
+
+
 def _transaction_keys(env: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
     """The business key per write operation (ADR 0030). Required unless
     PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY=1 (ADR 0040): permits are single-use,
     but two decisions for one refund are two permits, and without a key the
-    gate admits both."""
+    gate admits both. The bill of a permit (ADR 0082) is a key as well."""
     raw = env.get("PV_RECEIVER_TRANSACTION_KEYS", "").strip()
     allow_none = _flag(env, "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY")
     if raw and allow_none:
@@ -497,7 +525,7 @@ def _transaction_keys(env: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
             "PV_RECEIVER_TRANSACTION_KEYS; set one"
         )
     if not raw:
-        if not allow_none:
+        if not allow_none and not _bill_operations(env):
             raise ConfigError(
                 "PV_RECEIVER_TRANSACTION_KEYS is required: a JSON object from each "
                 "write operation to the body field naming the transaction, e.g. "
@@ -630,6 +658,8 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         or DEFAULT_PINNED_AT,
         max_body_bytes=_int(source, "PV_MAX_BODY_BYTES", 1_048_576, 0),
         transaction_keys=() if data else _transaction_keys(source),
+        bill_operations=() if data else _bill_operations(source),
+        ledger_restored_at=_ledger_restored_at(source),
         idempotency_header=source.get("PV_RECEIVER_IDEMPOTENCY_HEADER", "").strip()
         or None,
         allow_no_transaction_key=_flag(source, "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY"),
@@ -693,6 +723,8 @@ def build_gate(settings: GateSettings) -> ReceiverGate:
         max_body_bytes=settings.max_body_bytes,
         require_presenter=settings.require_presenter,
         transaction_keys=dict(settings.transaction_keys),
+        bill_operations=frozenset(settings.bill_operations),
+        ledger_restored_at=settings.ledger_restored_at,
         clock_skew=timedelta(seconds=settings.clock_skew_seconds),
         # Fail closed: with a list source configured, nothing is admitted
         # until a fresh signed list is installed (network/receiver_kit/
@@ -810,7 +842,11 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
             if settings.revocation_url
             else "off (revoked permits are admitted until they expire)"
         ),
-        *([] if settings.data else [transaction_keys_line(settings)]),
+        *(
+            []
+            if settings.data
+            else [transaction_keys_line(settings), bills_line(settings)]
+        ),
         "  clock skew           "
         + (
             f"{settings.clock_skew_seconds}s tolerated at each end of a permit's window"
@@ -823,6 +859,14 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
     return "\n".join(lines)
 
 
+def bills_line(settings: GateSettings) -> str:
+    return "  bills                " + (
+        f"{'; '.join(settings.bill_operations)}; each bill once, over all operations"
+        if settings.bill_operations
+        else "not checked (PV_RECEIVER_BILL_OPERATIONS)"
+    )
+
+
 def transaction_keys_line(settings: GateSettings) -> str:
     return "  transaction keys     " + (
         "; ".join(f"{op} -> {field}" for op, field in settings.transaction_keys)
@@ -832,6 +876,8 @@ def transaction_keys_line(settings: GateSettings) -> str:
             else ""
         )
         if settings.transaction_keys
+        else "none, and bills take their place"
+        if settings.bill_operations
         else "off: LOCAL DEMO ONLY (a new permit for the same transaction "
         "is admitted and paid again)"
     )

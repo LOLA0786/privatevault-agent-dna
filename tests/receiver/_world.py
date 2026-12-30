@@ -87,6 +87,7 @@ def mint(
     decision_receipt_digest: str | None = None,
     approval_artifact_digest: str | None | object = ...,
     agent: str = "servicing-agent",
+    bill: str = Z,
 ) -> dict[str, Any]:
     """``presenter``: bind a presenter identity digest (spec 0.2).
 
@@ -112,7 +113,7 @@ def mint(
         "tool_schema_digest": Z,
         "tool_artifact_digest": ONE,
         "credential_audience": audience,
-        "idempotency_key_digest": Z,
+        "idempotency_key_digest": bill,
         "retry_policy_digest": ONE,
         "serialization": SERIALIZATION,
     }
@@ -154,12 +155,14 @@ def mint(
 
 
 class World:
-    def __init__(self, tmp_path, **gate_kwargs: Any) -> None:
+    def __init__(
+        self, tmp_path, ledger: ReceiverLedger | None = None, **gate_kwargs: Any
+    ) -> None:
         self.signer = SigningKey.generate()
         self.bundle = trust_bundle_for(self.signer)
         self.receipt_key = SigningKey.generate()
         self.ledger_path = tmp_path / "receiver.db"
-        self.ledger = ReceiverLedger(self.ledger_path)
+        self.ledger = ledger or ReceiverLedger(self.ledger_path)
         self.gate = ReceiverGate(
             receiver_id=RECEIVER,
             destinations=frozenset({DESTINATION}),

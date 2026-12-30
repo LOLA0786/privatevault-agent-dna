@@ -10,7 +10,7 @@ README and the guides describe `master`. What follows is not in 0.7.0.
 | The gate beside a customer database | `data` | [DATA-GATE.md](DATA-GATE.md) |
 | Guards, and the guard that asks the vendor book: `PV_GUARDS_FILE` | | [GUARDS.md](GUARDS.md) |
 | `moves` in the operations file, and one limit per vendor over all payment systems | | [ADR 0077](adr/0077-money-has-one-meaning.md) |
-| One attempt for each bill over all payment systems, the server's part only: `bill` in the operations file and `PV_BILL_BOOK_FILE` | | [BILLS.md](BILLS.md) |
+| One attempt for each bill over all payment systems, at the server and at the receiver. Without a bill book | `bills` | [BILLS.md](BILLS.md) |
 | Delivered, admitted, done: `agent_dna.results` and the receiver's `X-PV-Receiver-Signed-Receipt` | | [ADR 0081](adr/0081-a-result-has-three-answers.md) |
 
 The next release changes two things that stop a start: under `PV_SECURE_PROFILE` every

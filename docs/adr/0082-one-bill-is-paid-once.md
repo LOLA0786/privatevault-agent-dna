@@ -17,7 +17,15 @@ Pinned by:  tests/test_bills.py::test_two_agents_at_the_same_moment_get_one_perm
             tests/test_bills.py::test_no_clear_answer_is_no_payment;
             tests/test_bills.py::test_an_ordinary_bill_is_paid;
             tests/test_bills.py::test_a_permit_that_took_too_long_does_not_leave;
-            tests/test_bills.py::test_a_permit_that_ended_on_the_way_leaves_its_bill_free
+            tests/test_bills.py::test_a_permit_that_ended_on_the_way_leaves_its_bill_free;
+            tests/receiver/test_receiver_bills.py::test_a_bill_gets_in_once_over_all_routes;
+            tests/receiver/test_receiver_bills.py::test_a_permit_without_a_bill_is_refused;
+            tests/receiver/test_receiver_bills.py::test_it_is_let_in_or_said_to_be_unused_and_never_both;
+            tests/receiver/test_receiver_bills.py::test_not_known_is_never_a_word_until_a_person_has_looked;
+            tests/test_bill_words.py::test_a_permit_that_was_never_sent_frees_its_bill_after_its_end;
+            tests/test_bill_words.py::test_the_bank_said_no;
+            tests/test_bill_words.py::test_no_other_word_frees_a_bill;
+            tests/test_bill_words.py::test_a_server_from_yesterdays_backup_pays_no_bill_twice
 
 ## What forces the decision
 A receiver lets one invoice number in once (ADR 0030), and the server allows it once at a time
@@ -76,6 +84,14 @@ the service that answers for them. An **attempt** is one permit to pay a bill.
    puts the digest of the bill there and refuses any other value. A receiver takes that digest
    once, over all of its routes, in the same step as the permit. What it does today with the
    field in the request stays. No signed format changes.
+   An operation that pays bills takes a permit without one only when the permit names a
+   person's approval, as rule 5 has it. The server puts one there only when there was one,
+   and it gets in once as well (ADR 0039).
+   The two words of rule 3 are receipts in the receiver's chain, with a `reason_code` of
+   their own, for a question that anybody with the permit may ask. Saying "it never got in"
+   uses the permit up at the receiver, so a clock that is set back changes nothing. A ledger
+   that was started from a backup has forgotten what it let in since. Its operator tells the
+   gate so, and it then never says "never" of a permit from before.
 
 5. **Every payment has a bill, or a person.** In the operations file each operation that moves
    money says where the bill ID stands: `"bill": "bill_id"`. Salaries, taxes and refunds have
@@ -115,7 +131,7 @@ Against real programs, on SQLite and PostgreSQL where the server or the ledger i
 | 4 | Six spellings of the bill ID | `BILL_UNKNOWN` |
 | 5 | The right bill with another amount, account or currency, or one paisa more | `BILL_DIFFERS` |
 | 6 | The agent sends its own `idempotency_key_digest` | refused |
-| 7 | A permit without a bill at a receiver that wants one | refused, nothing sent |
+| 7 | A permit without a bill and without a person's approval at a receiver that wants one | refused, nothing sent |
 | 8 | Six minutes, six hours and six days after a lost answer | `BILL_TAKEN` |
 | 9 | "It never got in", unsigned, signed by another receiver, for another permit, or before the permit has expired | the bill stays taken |
 | 10 | The permit was never sent, and has expired | the receiver signs that, and the bill can be paid |
@@ -135,14 +151,13 @@ Against real programs, on SQLite and PostgreSQL where the server or the ledger i
 | 24 | An ordinary bill, asked for once | paid |
 
 ## Steps
-Each is a small pull request with its attacks as tests. Steps 2 to 4 are not built.
+Each is a small pull request with its attacks as tests. Steps 3 and 4 are not built.
 
 1. **The server**, built ([BILLS.md](../BILLS.md)). The question to the book, the exact
    comparison, one attempt for each bill over all routes. Attacks 1 to 6, 8, 13 to 15, 19,
    20, 22 and 24, with a small book for tests.
-   Until step 2 is in, nothing frees a bill that has a permit.
-2. **The receiver.** The digest over all its routes, and its two signed words. Attacks 7, 9 to
-   12 and 23.
+2. **The receiver**, built. The digest over all its routes, and its two signed words. Attacks
+   7, 9 to 12 and 23.
 3. **The bill book in cbrain**, beside the vendor book: import from a file, attacks 16 to 18
    and 21, and the question on the phone.
 4. **Payment files.** The payment check of cbrain takes the bills of a file at the same server,

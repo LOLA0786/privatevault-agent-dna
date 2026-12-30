@@ -169,7 +169,8 @@ In the receiver's own database, next to `receiver_receipts`.
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `bill_attempts` | `agent_dna/bills/attempts.py::BillAttempts.take`, `BillAttempts.name`, `BillAttempts.release`, `BillAttempts.permit_given` | `/v1/decide` and `/v1/authorize` (`agent_dna/bills/attempts.py::BillAttempts.live`) | The one attempt of each bill (ADR 0082): its ID, the decision that has it and until when, and its permit. A row with a permit is never removed |
+| `bill_attempts` | `agent_dna/bills/attempts.py::BillAttempts.take`, `BillAttempts.name`, `BillAttempts.release`, `BillAttempts.permit_given` | `/v1/decide` and `/v1/authorize` (`agent_dna/bills/attempts.py::BillAttempts.live`) | The one attempt of each bill (ADR 0082): its ID, the decision that has it and until when, and its permit. A row with a permit goes only with its receiver's signed word (`BillAttempts.free`) |
+| `bill_words` | `agent_dna/bills/attempts.py::BillAttempts.free` | the same | The receipt that freed a bill, for which permit, when, and who brought it |
 
 ## Decide-time daily limits (opt-in)
 
@@ -195,10 +196,11 @@ Owned by the system of record, not by PrivateVault.
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
-| `receiver_consume` | `agent_dna/receiver/ledger.py::ReceiverLedger.record` | `agent_dna/receiver/ledger.py::ReceiverLedger.is_consumed` | A permit is admitted at most once at the receiver |
-| `receiver_receipts` | `agent_dna/receiver/ledger.py::ReceiverLedger.record` | `network/receiver_kit/export_receipts.py`, `tools/verify_receiver_receipts.py` | Signed, hash-chained receipt of every evaluated request |
+| `receiver_consume` | `agent_dna/receiver/ledger.py::ReceiverLedger.record`, `last_word` | `agent_dna/receiver/ledger.py::ReceiverLedger.is_consumed` | A permit is admitted at most once at the receiver, and never after the receiver has said that it was not |
+| `receiver_last_words` | `agent_dna/receiver/ledger.py::ReceiverLedger.last_word` | the same | Which receipt says for good what became of a permit (ADR 0082) |
+| `receiver_receipts` | `agent_dna/receiver/ledger.py::ReceiverLedger.record`, `last_word` | `network/receiver_kit/export_receipts.py`, `tools/verify_receiver_receipts.py` | Signed, hash-chained receipt of every evaluated request |
 | `receiver_sources` | `agent_dna/receiver/ledger.py::ReceiverLedger.record` | `ReceiverLedger.record` (duplicate check), `ReceiverLedger.source_holder` | The decision and the approval each admitted permit was minted from, claimed once and never released: a second, different permit for either is refused (ADR 0039) |
-| `receiver_transactions` | `agent_dna/receiver/ledger.py::ReceiverLedger.record`, `record_outcome`, `resolve_transaction` | `ReceiverLedger.record` (duplicate check), `tools/receiver_transactions.py` | One claim per declared business transaction key and its state (ADR 0030) |
+| `receiver_transactions` | `agent_dna/receiver/ledger.py::ReceiverLedger.record`, `record_outcome`, `resolve_transaction` | `ReceiverLedger.record` (duplicate check), `tools/receiver_transactions.py` | One claim per declared business transaction key, and per bill over all operations (ADR 0082), and its state (ADR 0030) |
 | `receiver_transaction_events` | the same three methods | `tools/receiver_transactions.py history` | Append-only history of every claim, upstream answer and reconciliation |
 | `workloads` | `agent_dna/workload/store.py::WorkloadStore.reserve`, `admit`, `extend`, `stopping`, `ended` | `agent_dna/workload/admission.py`, `agent_dna/workload/reaper.py` | Each cluster Job a permit started, until when, and its state (ADR 0073) |
 | `workload_pods` | `agent_dna/workload/store.py::WorkloadStore.pod_seen`, `pod_lost`, `pod_stopped` | `agent_dna/workload/reaper.py` | Which node runs each Pod, and whether that node confirmed its end (ADR 0075) |

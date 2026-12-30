@@ -38,26 +38,38 @@ With business transaction keys (ADR 0030) the same transaction also claims
 ``(organisation_id, operation, transaction_key)``: a key held by an earlier
 permit, in any state but NOT_EXECUTED, refuses the request without
 consuming its permit. Outcomes and reconciliations update the claim and
-append to ``receiver_transaction_events``.
+append to ``receiver_transaction_events``. A bill (ADR 0082) is claimed there
+too, over all operations.
+
+``last_word`` says what became of a permit for good. A permit that ended
+without getting in is entered as consumed, so no clock that is set back can
+let it in after the receiver has said so.
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, nullcontext
 from pathlib import Path
 from typing import Any
 
 from agent_dna.authority_v01 import sha256_digest, strict_json_loads
 from agent_dna.pg_compat import PgCompatConnection, connect_url, is_database_url
-from agent_dna.receiver.receipts import GENESIS_DIGEST
+from agent_dna.receiver.receipts import (
+    GENESIS_DIGEST,
+    RECEIVER_NEVER_ADMITTED,
+    RECEIVER_NOT_EXECUTED,
+)
 from agent_dna.receiver.transactions import (
+    BILL,
     CLAIMED,
+    INDETERMINATE,
     NOT_EXECUTED,
     OPEN_STATES,
     RESOLUTIONS,
+    STATES,
     classify_upstream,
 )
 
@@ -122,12 +134,21 @@ _SCHEMA = (
         note TEXT
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS receiver_last_words (
+        organisation_id TEXT NOT NULL,
+        execution_authorization_id TEXT NOT NULL,
+        receipt_sequence INTEGER NOT NULL,
+        PRIMARY KEY (organisation_id, execution_authorization_id)
+    )
+    """,
 )
 
 # Result of a claim request, passed to the receipt factory.
 CLAIM_ADMITTED = True
 CLAIM_PERMIT_CONSUMED = False
 CLAIM_DUPLICATE_TRANSACTION = "duplicate_transaction"
+CLAIM_BILL_TAKEN = "bill_taken"
 CLAIM_DUPLICATE_DECISION = "duplicate_decision"
 CLAIM_DUPLICATE_APPROVAL = "duplicate_approval"
 _SOURCE_CLAIMS = {
@@ -139,8 +160,10 @@ _SOURCE_CLAIMS = {
 # ``claimed`` is None when no claim was requested; True when the permit (and
 # its transaction key, if any) was claimed; False when the permit was
 # already consumed; CLAIM_DUPLICATE_TRANSACTION when another permit holds
-# the transaction key; CLAIM_DUPLICATE_DECISION or CLAIM_DUPLICATE_APPROVAL
+# the transaction key; CLAIM_BILL_TAKEN when another permit has the bill;
+# CLAIM_DUPLICATE_DECISION or CLAIM_DUPLICATE_APPROVAL
 # when another permit was already admitted for the same decision or approval.
+# In last_word ``claimed`` is the word: RECEIVER_NEVER_ADMITTED or RECEIVER_NOT_EXECUTED.
 ClaimResult = bool | str | None
 ReceiptFactory = Callable[[ClaimResult, int, str], Mapping[str, Any]]
 
@@ -200,6 +223,7 @@ class ReceiverLedger:
         claim: tuple[str, str, str] | None,
         make_receipt: ReceiptFactory,
         transaction: tuple[str, str] | None = None,
+        bill: str | None = None,
         sources: Sequence[tuple[str, str]] = (),
     ) -> tuple[ClaimResult, dict[str, Any]]:
         """Atomically (claim?) and append one receipt.
@@ -207,7 +231,8 @@ class ReceiverLedger:
         ``claim`` is ``(organisation_id, execution_authorization_id, consumed_at)``.
         ``transaction`` is ``(operation, transaction_key)``, claimed for the
         same organisation before the permit; a key already held refuses
-        without consuming the permit. ``sources`` are ``(kind, digest)``
+        without consuming the permit. ``bill`` is the digest of a bill, claimed
+        likewise over all operations. ``sources`` are ``(kind, digest)``
         pairs, kind "decision" or "approval": one held by a DIFFERENT permit
         refuses without consuming this one. Returns ``(claimed, receipt)``.
         Any exception rolls back everything.
@@ -215,29 +240,27 @@ class ReceiverLedger:
         for kind, digest in sources:
             if kind not in _SOURCE_CLAIMS or not isinstance(digest, str) or not digest:
                 raise ValueError(f"invalid source claim {kind!r}")
+        wanted: dict[tuple[str, str], str] = {}
+        if bill is not None:
+            wanted[(BILL, bill)] = CLAIM_BILL_TAKEN
+        if transaction is not None:
+            wanted[transaction] = CLAIM_DUPLICATE_TRANSACTION
 
         with self._session() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 claimed: ClaimResult = None
-                row = conn.execute(
-                    "SELECT sequence, receipt_digest FROM receiver_receipts "
-                    "ORDER BY sequence DESC LIMIT 1"
-                ).fetchone()
-                sequence = 1 if row is None else int(row[0]) + 1
-                previous = GENESIS_DIGEST if row is None else str(row[1])
+                sequence, previous = self._next_link(conn)
                 if claim is not None:
                     organisation_id, ea_id, consumed_at = claim
-                    held = None
-                    if transaction is not None:
-                        held = conn.execute(
-                            "SELECT state FROM receiver_transactions WHERE "
-                            "organisation_id = ? AND operation = ? AND "
-                            "transaction_key = ?",
-                            (organisation_id, *transaction),
-                        ).fetchone()
-                    if held is not None and held[0] != NOT_EXECUTED:
-                        claimed = CLAIM_DUPLICATE_TRANSACTION
+                    before = {
+                        key: self._state(conn, organisation_id, key) for key in wanted
+                    }
+                    held = [
+                        k for k, v in before.items() if v not in (None, NOT_EXECUTED)
+                    ]
+                    if held:
+                        claimed = wanted[held[0]]
                     elif (
                         source := self._source_held(
                             conn, organisation_id, ea_id, sources
@@ -269,57 +292,166 @@ class ReceiverLedger:
                                     sequence,
                                 ),
                             )
-                    if claimed is True and transaction is not None:
-                        conn.execute(
-                            "INSERT INTO receiver_transactions (organisation_id, "
-                            "operation, transaction_key, state, "
-                            "execution_authorization_id, claimed_at, "
-                            "receipt_sequence, updated_at, upstream_status) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL) "
-                            "ON CONFLICT (organisation_id, operation, "
-                            "transaction_key) DO UPDATE SET state = excluded.state, "
-                            "execution_authorization_id = "
-                            "excluded.execution_authorization_id, "
-                            "claimed_at = excluded.claimed_at, "
-                            "receipt_sequence = excluded.receipt_sequence, "
-                            "updated_at = excluded.updated_at, upstream_status = NULL",
-                            (
+                    if claimed is True:
+                        for key, state in before.items():
+                            self._claim(
+                                conn,
                                 organisation_id,
-                                *transaction,
-                                CLAIMED,
-                                ea_id,
-                                consumed_at,
-                                sequence,
-                                consumed_at,
-                            ),
-                        )
-                        self._event(
-                            conn,
-                            organisation_id,
-                            transaction,
-                            at=consumed_at,
-                            from_state=None if held is None else str(held[0]),
-                            to_state=CLAIMED,
-                            ea_id=ea_id,
-                            actor="gate",
-                        )
-                receipt = dict(make_receipt(claimed, sequence, previous))
-                if (
-                    receipt.get("sequence") != sequence
-                    or receipt.get("previous_receipt_digest") != previous
-                ):
-                    raise RuntimeError("receipt factory ignored allocated linkage")
-                digest = sha256_digest(receipt)
-                conn.execute(
-                    "INSERT INTO receiver_receipts (sequence, receipt_digest, "
-                    "receipt_json) VALUES (?, ?, ?)",
-                    (sequence, digest, json.dumps(receipt, sort_keys=True)),
-                )
+                                key,
+                                state,
+                                ea_id=ea_id,
+                                at=consumed_at,
+                                sequence=sequence,
+                            )
+                receipt = self._append(conn, make_receipt, claimed, sequence, previous)
                 conn.commit()
             except BaseException:
                 conn.rollback()
                 raise
         return claimed, receipt
+
+    def last_word(
+        self,
+        organisation_id: str,
+        execution_authorization_id: str,
+        *,
+        ended: bool,
+        at: str,
+        make_receipt: ReceiptFactory,
+    ) -> tuple[str | None, dict[str, Any] | None]:
+        """What became of a permit: ``(state, receipt)`` (ADR 0082).
+
+        The receipt is there when the answer is final, and it is the same one whenever
+        somebody asks again. ``ended``: the permit's time is over. Without a receipt the
+        state is that of its claim, or None when it can still get in."""
+        permit = (organisation_id, execution_authorization_id)
+        with self._session() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                said = conn.execute(
+                    "SELECT r.receipt_json FROM receiver_last_words w "
+                    "JOIN receiver_receipts r ON r.sequence = w.receipt_sequence "
+                    "WHERE w.organisation_id = ? AND w.execution_authorization_id = ?",
+                    permit,
+                ).fetchone()
+                if said is not None:
+                    conn.commit()
+                    receipt = json.loads(said[0])
+                    return str(receipt["reason_code"]), receipt
+                let_in = conn.execute(
+                    "SELECT 1 FROM receiver_consume WHERE organisation_id = ? AND "
+                    "execution_authorization_id = ?",
+                    permit,
+                ).fetchone()
+                if let_in is None and not ended:
+                    conn.commit()
+                    return None, None
+                word = RECEIVER_NEVER_ADMITTED
+                if let_in is not None:
+                    word = RECEIVER_NOT_EXECUTED
+                    states = {s for _, s in self._claims(conn, *permit, STATES)}
+                    if states != {NOT_EXECUTED}:
+                        conn.commit()
+                        # Without a claim of its own nobody can say.
+                        known = states.pop() if len(states) == 1 else INDETERMINATE
+                        return known, None
+                sequence, previous = self._next_link(conn)
+                if let_in is None:
+                    conn.execute(
+                        "INSERT INTO receiver_consume (organisation_id, "
+                        "execution_authorization_id, consumed_at, receipt_sequence) "
+                        "VALUES (?, ?, ?, ?)",
+                        (*permit, at, sequence),
+                    )
+                receipt = self._append(conn, make_receipt, word, sequence, previous)
+                conn.execute(
+                    "INSERT INTO receiver_last_words (organisation_id, "
+                    "execution_authorization_id, receipt_sequence) VALUES (?, ?, ?)",
+                    (*permit, sequence),
+                )
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+        return word, receipt
+
+    @staticmethod
+    def _next_link(conn: Any) -> tuple[int, str]:
+        """The next receipt's sequence, and the digest that it links to."""
+        row = conn.execute(
+            "SELECT sequence, receipt_digest FROM receiver_receipts "
+            "ORDER BY sequence DESC LIMIT 1"
+        ).fetchone()
+        return (1, GENESIS_DIGEST) if row is None else (int(row[0]) + 1, str(row[1]))
+
+    @staticmethod
+    def _append(
+        conn: Any,
+        make_receipt: ReceiptFactory,
+        claimed: ClaimResult,
+        sequence: int,
+        previous: str,
+    ) -> dict[str, Any]:
+        receipt = dict(make_receipt(claimed, sequence, previous))
+        if (
+            receipt.get("sequence") != sequence
+            or receipt.get("previous_receipt_digest") != previous
+        ):
+            raise RuntimeError("receipt factory ignored allocated linkage")
+        conn.execute(
+            "INSERT INTO receiver_receipts (sequence, receipt_digest, "
+            "receipt_json) VALUES (?, ?, ?)",
+            (sequence, sha256_digest(receipt), json.dumps(receipt, sort_keys=True)),
+        )
+        return receipt
+
+    @staticmethod
+    def _state(
+        conn: Any, organisation_id: str, transaction: tuple[str, str]
+    ) -> str | None:
+        row = conn.execute(
+            "SELECT state FROM receiver_transactions WHERE "
+            "organisation_id = ? AND operation = ? AND transaction_key = ?",
+            (organisation_id, *transaction),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
+    def _claim(
+        self,
+        conn: Any,
+        organisation_id: str,
+        transaction: tuple[str, str],
+        from_state: str | None,
+        *,
+        ea_id: str,
+        at: str,
+        sequence: int,
+    ) -> None:
+        conn.execute(
+            "INSERT INTO receiver_transactions (organisation_id, "
+            "operation, transaction_key, state, "
+            "execution_authorization_id, claimed_at, "
+            "receipt_sequence, updated_at, upstream_status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL) "
+            "ON CONFLICT (organisation_id, operation, "
+            "transaction_key) DO UPDATE SET state = excluded.state, "
+            "execution_authorization_id = "
+            "excluded.execution_authorization_id, "
+            "claimed_at = excluded.claimed_at, "
+            "receipt_sequence = excluded.receipt_sequence, "
+            "updated_at = excluded.updated_at, upstream_status = NULL",
+            (organisation_id, *transaction, CLAIMED, ea_id, at, sequence, at),
+        )
+        self._event(
+            conn,
+            organisation_id,
+            transaction,
+            at=at,
+            from_state=from_state,
+            to_state=CLAIMED,
+            ea_id=ea_id,
+            actor="gate",
+        )
 
     @staticmethod
     def _event(
@@ -388,48 +520,54 @@ class ReceiverLedger:
         *,
         at: str,
     ) -> str | None:
-        """Record the upstream's answer for the permit's transaction claim.
+        """Record the upstream's answer for the permit's claims.
 
         Moves a CLAIMED claim to EXECUTED, NOT_EXECUTED or INDETERMINATE
         (``classify_upstream``). Returns the new state, or None when the
-        permit claimed no transaction key or its claim already left CLAIMED.
+        permit claimed nothing or its claims already left CLAIMED.
         """
         state = classify_upstream(upstream_status)
         with self._session() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                row = conn.execute(
-                    "SELECT operation, transaction_key FROM receiver_transactions "
-                    "WHERE organisation_id = ? AND execution_authorization_id = ? "
-                    "AND state = ?",
-                    (organisation_id, execution_authorization_id, CLAIMED),
-                ).fetchone()
-                if row is None:
-                    conn.commit()
-                    return None
-                transaction = (str(row[0]), str(row[1]))
-                conn.execute(
-                    "UPDATE receiver_transactions SET state = ?, updated_at = ?, "
-                    "upstream_status = ? WHERE organisation_id = ? AND "
-                    "operation = ? AND transaction_key = ?",
-                    (state, at, upstream_status, organisation_id, *transaction),
+                claims = self._claims(
+                    conn, organisation_id, execution_authorization_id, {CLAIMED}
                 )
-                self._event(
-                    conn,
-                    organisation_id,
-                    transaction,
-                    at=at,
-                    from_state=CLAIMED,
-                    to_state=state,
-                    ea_id=execution_authorization_id,
-                    actor="upstream",
-                    upstream_status=upstream_status,
-                )
+                for transaction, _ in claims:
+                    conn.execute(
+                        "UPDATE receiver_transactions SET state = ?, updated_at = ?, "
+                        "upstream_status = ? WHERE organisation_id = ? AND "
+                        "operation = ? AND transaction_key = ?",
+                        (state, at, upstream_status, organisation_id, *transaction),
+                    )
+                    self._event(
+                        conn,
+                        organisation_id,
+                        transaction,
+                        at=at,
+                        from_state=CLAIMED,
+                        to_state=state,
+                        ea_id=execution_authorization_id,
+                        actor="upstream",
+                        upstream_status=upstream_status,
+                    )
                 conn.commit()
             except BaseException:
                 conn.rollback()
                 raise
-        return state
+        return state if claims else None
+
+    @staticmethod
+    def _claims(
+        conn: Any, organisation_id: str, ea_id: str, states: Collection[str]
+    ) -> list[tuple[tuple[str, str], str]]:
+        """The claims of one permit in these states, each with its state."""
+        rows = conn.execute(
+            "SELECT operation, transaction_key, state FROM receiver_transactions "
+            "WHERE organisation_id = ? AND execution_authorization_id = ?",
+            (organisation_id, ea_id),
+        ).fetchall()
+        return [((str(o), str(k)), str(s)) for o, k, s in rows if s in states]
 
     def resolve_transaction(
         self,
@@ -444,7 +582,8 @@ class ReceiverLedger:
     ) -> str:
         """An operator's reconciliation of an open claim against the system
         of record: EXECUTED keeps the key refused for good, NOT_EXECUTED
-        frees it for a new permit. Returns the previous state."""
+        frees it for a new permit. The other claims of the same permit are about
+        the same request, and end with it. Returns the previous state."""
         if resolution not in RESOLUTIONS:
             raise TransactionStateError(
                 f"resolution must be one of {sorted(RESOLUTIONS)}"
@@ -468,23 +607,27 @@ class ReceiverLedger:
                     raise TransactionStateError(
                         f"claim is {previous}; only {sorted(OPEN_STATES)} are reconciled"
                     )
-                conn.execute(
-                    "UPDATE receiver_transactions SET state = ?, updated_at = ? "
-                    "WHERE organisation_id = ? AND operation = ? AND "
-                    "transaction_key = ?",
-                    (resolution, at, organisation_id, *transaction),
-                )
-                self._event(
-                    conn,
-                    organisation_id,
-                    transaction,
-                    at=at,
-                    from_state=previous,
-                    to_state=resolution,
-                    ea_id=str(row[1]),
-                    actor=actor,
-                    note=note,
-                )
+                ea_id = str(row[1])
+                for claim, state in self._claims(
+                    conn, organisation_id, ea_id, OPEN_STATES
+                ):
+                    conn.execute(
+                        "UPDATE receiver_transactions SET state = ?, updated_at = ? "
+                        "WHERE organisation_id = ? AND operation = ? AND "
+                        "transaction_key = ?",
+                        (resolution, at, organisation_id, *claim),
+                    )
+                    self._event(
+                        conn,
+                        organisation_id,
+                        claim,
+                        at=at,
+                        from_state=state,
+                        to_state=resolution,
+                        ea_id=ea_id,
+                        actor=actor,
+                        note=note,
+                    )
                 conn.commit()
             except BaseException:
                 conn.rollback()

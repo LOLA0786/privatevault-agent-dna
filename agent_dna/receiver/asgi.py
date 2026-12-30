@@ -22,7 +22,10 @@ For an operation with a declared business transaction key (ADR 0030) both
 record the downstream answer against the key's claim: 2xx is EXECUTED, a
 status meaning "not acted on" frees the key, and anything else (5xx, a
 timeout, an exception, no answer) leaves it INDETERMINATE until an operator
-reconciles it.
+reconciles it. The same goes for the bill of a permit (ADR 0082).
+
+``POST /.well-known/privatevault/permit-outcome`` with a permit in its header asks the gate
+itself what became of that permit. Nothing behind the gate sees the question.
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ from agent_dna.authority_v01 import sha256_digest
 from agent_dna.receiver.gate import ReceiverDecision, ReceiverGate
 from agent_dna.receiver.permit_header import PERMIT_HEADER_LOWER
 from agent_dna.receiver.receipts import (
+    OUTCOME_METHOD,
+    OUTCOME_PATH,
     SIGNED_RECEIPT_HEADER,
     encode_receipt_header,
 )
@@ -183,6 +188,32 @@ async def _evaluate(
     return decision, body
 
 
+async def _let_in(
+    gate: ReceiverGate, scope: Scope, receive: Receive, send: Send
+) -> tuple[ReceiverDecision, bytes] | None:
+    """The admitted request and its body. None when it ends here: it is refused, or it was
+    the question what became of a permit. Either way it is answered."""
+    if scope["method"] == OUTCOME_METHOD and request_target(scope) == OUTCOME_PATH:
+        if await read_body(receive, 0) is None:
+            status, answer = 400, {"word": None, "detail": "the question has no body"}
+        else:
+            status, answer = await anyio.to_thread.run_sync(
+                lambda: gate.permit_outcome(headers=request_headers(scope))
+            )
+        await _respond_json(send, status, answer)
+        return None
+    decision, body = await _evaluate(gate, scope, receive)
+    if decision.admitted:
+        return decision, body
+    await _respond_json(
+        send,
+        decision.http_status,
+        _refusal_payload(decision),
+        _signed_receipt(decision),
+    )
+    return None
+
+
 class ReceiverGateMiddleware:
     """Gate every HTTP request to ``app``; refused requests never reach it."""
 
@@ -199,15 +230,10 @@ class ReceiverGateMiddleware:
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
             return
-        decision, body = await _evaluate(self.gate, scope, receive)
-        if not decision.admitted:
-            await _respond_json(
-                send,
-                decision.http_status,
-                _refusal_payload(decision),
-                _signed_receipt(decision),
-            )
+        let_in = await _let_in(self.gate, scope, receive, send)
+        if let_in is None:
             return
+        decision, body = let_in
         await self._admitted(scope, receive, send, decision, body)
 
     async def _admitted(
@@ -352,15 +378,10 @@ class ReceiverGateProxy:
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
             return
-        decision, body = await _evaluate(self.gate, scope, receive)
-        if not decision.admitted:
-            await _respond_json(
-                send,
-                decision.http_status,
-                _refusal_payload(decision),
-                _signed_receipt(decision),
-            )
+        let_in = await _let_in(self.gate, scope, receive, send)
+        if let_in is None:
             return
+        decision, body = let_in
         upstream_headers = request_headers(scope)
         reference = decision.transaction_reference
         if self.idempotency_header and reference is not None:

@@ -5,7 +5,11 @@
     {"spec": "pv-bill-book/0.1",
      "asks": {"url": "https://book.internal/v1/firms/acme/bills",
               "token_file": "/run/secrets/bills-token", "ca_file": "/etc/pv/book-ca.pem",
-              "timeout_seconds": 2}}
+              "timeout_seconds": 2},
+     "receivers": {"bank-gate": {"gate-key-1": "<public key, base64>"}}}
+
+``receivers`` may be left out. It has the receipt keys of each receiver, as its operator gave
+them, and only their signed word frees a bill whose permit was given (``word.py``).
 
 The server sends ``POST {url}``
 
@@ -46,9 +50,15 @@ from agent_dna.ask_service import (
     Service,
     parse_asks,
 )
-from agent_dna.authority_v01 import sha256_digest
+from agent_dna.authority_v01 import (
+    AuthorityFormatError,
+    _public_key_bytes,
+    sha256_digest,
+)
 from agent_dna.money import Money, MoneyUnreadableError, field_at
 from agent_dna.observability.logger import get_logger
+
+from .word import Receivers
 
 BILLS_ENV = "PV_BILL_BOOK_FILE"
 BOOK_SPEC = "pv-bill-book/0.1"
@@ -226,7 +236,13 @@ def _read(said: Any, question: str) -> Bill | None:
     )
 
 
-def book_asks_from_env(env: Mapping[str, str]) -> Asks | None:
+@dataclass(frozen=True)
+class BookFile:
+    asks: Asks
+    receivers: Receivers
+
+
+def book_file_from_env(env: Mapping[str, str]) -> BookFile | None:
     path = str(env.get(BILLS_ENV, "") or "").strip()
     if not path:
         return None
@@ -236,13 +252,49 @@ def book_asks_from_env(env: Mapping[str, str]) -> Asks | None:
         raise BillConfigError(f"{BILLS_ENV}: cannot read {path}: {exc}") from exc
     if (
         not isinstance(document, dict)
-        or set(document) != {"spec", "asks"}
+        or not {"spec", "asks"} <= set(document) <= {"spec", "asks", "receivers"}
         or document["spec"] != BOOK_SPEC
     ):
         raise BillConfigError(
-            f"{BILLS_ENV}: an object with spec {BOOK_SPEC!r} and asks"
+            f"{BILLS_ENV}: an object with spec {BOOK_SPEC!r} and asks, and it may have "
+            "receivers"
         )
     try:
-        return parse_asks(document["asks"], f"{BILLS_ENV}: asks")
+        asks = parse_asks(document["asks"], f"{BILLS_ENV}: asks")
     except AsksConfigError as exc:
         raise BillConfigError(str(exc)) from exc
+    return BookFile(asks, _receivers(document.get("receivers", {})))
+
+
+def _receivers(value: Any) -> Receivers:
+    if not isinstance(value, dict) or not all(
+        isinstance(keys, dict)
+        and keys
+        and all(isinstance(key, str) and _is_key(key) for key in keys.values())
+        for keys in value.values()
+    ):
+        raise BillConfigError(
+            f"{BILLS_ENV}: receivers has for each receiver ID its receipt key IDs, each "
+            "with an Ed25519 public key in base64"
+        )
+    return value
+
+
+def _is_key(text: str) -> bool:
+    try:
+        return bool(_public_key_bytes(text))
+    except AuthorityFormatError:
+        return False
+
+
+def require_keys_of_their_own(
+    receivers: Receivers, trust_bundle: Mapping[str, Any]
+) -> None:
+    """A receiver whose key is one of ours could be made to say anything by us."""
+    ours = {_public_key_bytes(key["public_key"]) for key in trust_bundle["keys"]}
+    for receiver, keys in receivers.items():
+        if ours & {_public_key_bytes(key) for key in keys.values()}:
+            raise BillConfigError(
+                f"{BILLS_ENV}: a key of {receiver} is in the trust bundle, and a "
+                "receiver signs with a key of its own"
+            )
