@@ -39,7 +39,8 @@ and a named test that runs in CI.
   `tests/test_bill_words.py::test_no_other_word_frees_a_bill`,
   `::test_the_operator_asks_about_all_of_them`. No signed format changes: the word is a
   receipt.
-- **Not for real payments yet**: there is no bill book here (step 3).
+- **Not for real payments yet**: files for net banking do not take their bills here (step 4).
+  The bill book is in cbrain.
 
 ### One bill is paid once: the server's part (ADR 0082, step 1)
 
