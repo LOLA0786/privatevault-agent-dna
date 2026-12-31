@@ -4,7 +4,8 @@
 
 Each asks the running server which of its controls are on (``GET /v1/runtime``)
 and names the setting that turns on the others. What the repository has only as a
-library is listed apart: no server uses it, so it protects nobody yet.
+library is listed apart: no server uses it, so it protects nobody yet. ``pv swarm stopped``,
+``stop`` and ``start`` are in ``stops.py``.
 
 - ``multi-agent``: a few agents that vote, hand over work or write to each other.
 - ``swarm``: many agents at once, each small, together too much.
@@ -21,6 +22,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from . import stops
 from .verify import _get
 
 Entry = Mapping[str, Any]
@@ -98,6 +100,12 @@ TEAMS = {
                 lambda e: "group_volume_caps" in str(e.get("detail")),
             ),
             Control(
+                "When one of a team is stopped, all of it stops",
+                "circuit_breaker",
+                "PV_BREAKER_GROUPS_FILE and stop_together in it",
+                lambda e: "stop_together" in str(e.get("detail")),
+            ),
+            Control(
                 "An agent that runs away is suspended",
                 "circuit_breaker",
                 "PV_BREAKER_MAX_DECISIONS",
@@ -109,7 +117,6 @@ TEAMS = {
                 "PV_DECOYS_FILE and PV_DECOY_KEY",
             ),
         ),
-        (Library("Stopping a whole group at once", "agent_dna.swarm_guard"),),
     ),
     "cross-org": Team(
         "agents of two companies that do not trust each other's word",
@@ -168,13 +175,13 @@ def cmd_team(args: argparse.Namespace) -> int:
     except urllib.error.HTTPError as exc:
         # The name is not printed: a key typed there by mistake would show.
         why = "it needs a key, see --api-key-env" if exc.code == 401 else "see its log"
-        print(f"pv {args.team}: {url} answered {exc.code}; {why}")
+        print(f"pv {args.asks_about}: {url} answered {exc.code}; {why}")
         return 2
     except (OSError, ValueError, KeyError) as exc:
-        print(f"pv {args.team}: no PrivateVault answers at {url} ({exc})")
+        print(f"pv {args.asks_about}: no PrivateVault answers at {url} ({exc})")
         print("  start one with: pv up")
         return 2
-    print(report(args.team, composition, url))
+    print(report(args.asks_about, composition, url))
     return 0
 
 
@@ -187,4 +194,6 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
             default="PV_API_KEY",
             help="environment variable with a key, for a server with API keys",
         )
-        parser.set_defaults(func=cmd_team, team=name)
+        parser.set_defaults(func=cmd_team, asks_about=name)
+        if name == "swarm":
+            stops.add_parsers(parser)

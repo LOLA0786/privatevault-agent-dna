@@ -327,6 +327,45 @@ def test_a_decoy_suspends_the_agent_with_an_ordinary_reply(bank):
         assert record["timestamp"] <= moments[3]
 
 
+def test_a_decoy_stops_the_whole_team(bank, monkeypatch):
+    """ADR 0085. The others are told what any suspended agent is told."""
+    groups = bank["tmp"] / "groups.json"
+    groups.write_text(
+        json.dumps(
+            {
+                "groups": {"collections": ["collections-agent", "probe-1", "probe-2"]},
+                "group_volume_caps": {},
+                "stop_together": ["collections"],
+            }
+        )
+    )
+    monkeypatch.setenv("PV_BREAKER_GROUPS_FILE", str(groups))
+    lead = {"to": bank["rows"][1]["mobile"]}
+    with bank["client"]() as (c, server):
+        assert _decide(c, bank, "probe-1", "sms.send", {"to": "x"}).status_code == 200
+        _is_suspended_reply(
+            _decide(c, bank, "collections-agent", "sms.send", lead), "collections-agent"
+        )
+        for agent in ("probe-1", "probe-2"):
+            _is_suspended_reply(_decide(c, bank, agent, "sms.send", {"to": "x"}), agent)
+        assert _decide(c, bank, "probe-3", "sms.send", {"to": "x"}).status_code == 200
+        rows = {row[0]: row[1:3] for row in server.state["store"].suspended_agents()}
+        assert rows["collections-agent"][1] == "tripwire"
+        assert rows["probe-1"] == (
+            "group_trip:collections: stopped with collections-agent",
+            "team:collections",
+        )
+        # The breaker cannot be written: whoever met the decoy is stopped all the same.
+        breaker = server.state["runtime"].breaker
+        monkeypatch.setattr(
+            type(breaker), "stop", lambda *_, **__: (_ for _ in ()).throw(OSError())
+        )
+        _is_suspended_reply(_decide(c, bank, "probe-4", "sms.send", lead), "probe-4")
+        _is_suspended_reply(
+            _decide(c, bank, "probe-4", "sms.send", {"to": "x"}), "probe-4"
+        )
+
+
 def test_reads_by_readers_pass_and_reads_by_others_fire(bank):
     lead = bank["rows"][0]["lead_id"]
     with bank["client"]() as (c, _):

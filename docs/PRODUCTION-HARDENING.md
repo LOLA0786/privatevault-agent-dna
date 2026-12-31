@@ -96,7 +96,7 @@ points at the test file that proves it.
 | MCP transport-level enforcement | **SHIPPED** | `tests/connector/test_mcp_adapter.py` — real client/server, allowed call executes, suspended agent refused with signed hash in-band |
 | Per-session HTTP identity | **SHIPPED** | `tests/connector/test_mcp_http_identity.py` — real streamable HTTP, sessions on one server are distinct agents |
 | Multi-agent isolation under concurrency | **SHIPPED** | `tests/connector/test_multi_agent_isolation.py` — found and forced the fix of a real middleware bug under multi_writer_safe recorders |
-| Group (swarm) circuit breaker | **SHIPPED** | `tests/test_group_breaker.py` — distributed drain across declared groups, group-atomic gated reset |
+| Group (swarm) circuit breaker | **SHIPPED** | `tests/test_group_breaker.py` — distributed drain across declared groups, group-atomic gated reset. With `stop_together` one stopped agent stops its team, for decisions, permits and receivers, until `pv swarm start` (ADR 0085, `tests/test_team_stop.py`) |
 | Cross-agent invariants at the transport | **SHIPPED** | `tests/connector/test_cross_agent.py` — escalation-only, declared execution windows |
 | No-mocks-on-enforcement-path CI guard | **SHIPPED** | `tests/connector/test_standard_no_mocks.py` (docs/ENGINEERING-STANDARD.md rule 1) |
 | Private SDK surface bounds | **DECLARED** | `MCPServer._tool_manager` — mcp>=2.2,<3, locked to 2.2.0; integration tests cover legacy and modern protocol modes |

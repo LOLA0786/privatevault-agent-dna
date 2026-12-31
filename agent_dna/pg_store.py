@@ -510,6 +510,26 @@ class PostgresDecisionStore:
             )
             return bool(cur.rowcount == 1)
 
+    def lift_agent(self, agent_id: str) -> bool:
+        """As in SQLiteDecisionStore."""
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            _lock(cur, _scope_lock_key("agent", agent_id))
+            cur.execute(
+                "DELETE FROM suspensions WHERE scope_kind = 'agent' AND scope_id = %s",
+                (agent_id,),
+            )
+            return bool(cur.rowcount == 1)
+
+    def suspended_agents(self) -> list[tuple[str, str, str, str]]:
+        """(agent, reason, by, at), oldest first."""
+        return [
+            (str(agent), str(reason), str(by), str(at))
+            for agent, reason, by, at in self._fetchall(
+                "SELECT scope_id, reason, suspended_by, suspended_at FROM suspensions "
+                "WHERE scope_kind = 'agent' ORDER BY suspended_at, scope_id"
+            )
+        ]
+
     def suspension_of(self, scope_kind: str, scope_id: str) -> str | None:
         """Why this scope is suspended, or None. Decide and mint refuse a
         suspended agent before anything else (ADR 0068)."""

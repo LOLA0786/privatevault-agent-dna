@@ -1,0 +1,136 @@
+# 0085: Several agents, and several companies, have to add up
+
+Status:     accepted (steps 1 and 2 are built)
+Date:       2026-12-31
+Pinned by:  tests/test_team_stop.py::test_one_runs_away_and_its_team_stops;
+            tests/test_team_stop.py::test_a_stopped_agent_gets_no_permit_for_what_it_was_allowed_before;
+            tests/test_team_stop.py::test_only_a_person_starts_them_again;
+            tests/test_team_stop.py::test_another_server_and_a_restart;
+            tests/test_team_stop.py::test_who_joins_a_stopped_team_is_stopped;
+            tests/test_decoys_api.py::test_a_decoy_stops_the_whole_team
+
+## What forces the decision
+The controls for several agents ask "did enough of them say yes?" and "is one of them too fast?".
+Real work goes wrong in another way: each agent does its own part correctly, and together it is
+wrong. Tried on `6806a4e` (PrivateVault, a running server and the real gate) and `1a55526`
+(cbrain), with synthetic data:
+
+| Business | What happens | Today | Should be |
+|---|---|---|---|
+| Factory | Purchase and finance vote yes. The stores agent never said that the goods came | **allowed** | waits for stores |
+| Trader | 80 of 100 pieces came. The bill in the books is for 100 | **allowed in full** | paid for 80, or a person |
+| Group of companies | One vendor invoice is booked in two companies of one owner | **both can be paid** | the second one waits |
+| Payment platform | Two agents refund Rs 6,000 each on one order of Rs 10,000, before the first is booked | **both allowed** | the second one refused |
+| Field team | One agent runs away and is stopped | **its team goes on** | the team stops |
+| Bank and NBFC, one loan | The bank pays its 80 percent. The NBFC has signed nothing | **let in**, and the gate has no setting for it | waits for both |
+| Two lenders | One invoice is financed by both | **both let it in** | see "What this does not do" |
+
+These held:
+
+| Business | What happens | Today |
+|---|---|---|
+| Field team | 60 agents pay Rs 9,999 each to one account, with a limit of Rs 1,00,000 a day | 10 allowed, 50 refused |
+| Field team | the same to 60 accounts, with one limit for all | 10 allowed, 50 refused |
+| Trader | Two agents, one bill, two payment systems | paid once (ADR 0082) |
+
+A reason for the cross-company row: `multi_org_admission.py`, `multi_org_policy.py`,
+`multi_org_revocation.py` and `swarm_guard.py` are a library with tests. Neither the decision
+server nor the gate asks them about a payment, and `pv cross-org` says so. Only the budget ledger
+of `multi_org_budget.py` is in use, by the workload gate.
+
+Step 2 found one more. An agent that the breaker had stopped still got a permit for what it was
+allowed before, and the signed list for receivers did not name it. And no command could start it
+again: only a change in the database did.
+
+## Words
+A **thing** is what the payments are about: a bill, an order, a loan, a claim. Its ID comes from
+the books. A **statement** is one signed sentence of one agent or company about one thing, with
+the most that may be paid because of it: "order PO-77: goods for up to Rs 36,000 have come". A
+**role** is who may say it: stores, purchase, the partner bank. A **total** is the most that may
+go out for one thing.
+
+## Rules
+
+1. **By role, not by count.** An operation lists the roles whose statement it needs. Two others
+   cannot stand in for stores. A role has pinned keys, and one agent has one role for a thing.
+   Whoever pays cannot make a statement for that payment.
+
+2. **A statement has a number.** The payment may not be more than the smallest of them. Whole
+   paise and a currency, as in ADR 0077.
+
+3. **A statement is about one thing, for a time.** It names the thing, its version, and when it
+   ends. A newer one of the same role replaces it, and the role can take it back. It counts for
+   no other thing and no other company. That of a stopped agent does not count.
+
+4. **One total for each thing, over all agents and all routes.** The server counts it in the
+   database that all servers share, at the ALLOW. It is given back only when the receiver has
+   signed that nothing was done, as for a bill (ADR 0082). Refunds of one order, instalments of
+   one order, an advance and the balance.
+
+5. **Another company is a role.** It signs with a key of its own, and the gate that pays checks
+   that signature itself. The permit names the statements in `obligations_digest`. That field is
+   signed today and is all zeros, so no signed format changes. If one of the two companies takes
+   its yes back before the payment, there is none.
+
+6. **A team can stop together.** A group in `PV_BREAKER_GROUPS_FILE` can be listed in
+   `stop_together`. When one of it is stopped, by the breaker, a decoy or a person, all are. A
+   stop counts everywhere: new decisions, permits, the dispatcher and the list for receivers.
+   Only a person starts them again, first the team and then the one that caused it. What is
+   stopped is in the database, not in the settings, so a restart changes nothing.
+
+7. **One owner, one look.** The bill book compares a new bill with those of all the owner's
+   companies, not only with its own. If it looks the same, a person says whether it is.
+
+8. **It only gets stricter.** A statement never turns a no into a yes. Limits, guards, bills and
+   the person's approval stay as they are.
+
+## What each business sets up
+
+| Business | Roles | The thing | Its total |
+|---|---|---|---|
+| Factory, trader | purchase, stores | order | the value of the order |
+| Payment platform | the ledger | payment | what was captured |
+| Bank and NBFC | the partner company | loan | the share of each |
+| Hospital and insurer | the insurer | claim | what was approved |
+| Transport | the branch that saw the delivery note | trip | the agreed freight |
+| Group of companies | none | bill | one bill, one payment |
+
+Each is a file in the repository with its attacks as tests. The last three have not been tried
+yet. They use the same rules.
+
+## Steps, one pull request each
+1. **Group of companies** (cbrain, `tests/test_bills_process.py`), built. Rule 7.
+2. **A team stops together**, built. Rule 6.
+3. **Totals.** Rule 4, with the payment platform and transport.
+4. **Statements.** Rules 1 to 3 and 8, with factory and trader, and on the phone what stores
+   has said.
+5. **Two companies.** Rule 5, with bank and NBFC, hospital and insurer: two servers, two
+   databases, two sets of keys. After this step the library that nobody calls is either used by it
+   or removed.
+
+## Attacks that must fail, each a test
+1. Every row of the first table but the last.
+2. A statement of a role that is not listed, with another role's key, or of the payer itself.
+3. A statement for another order, for an older version, after its end, or after it was taken back.
+4. Rs 36,000 stated, Rs 36,000.01 asked for. Paise and rupees mixed up.
+5. 100 agents take from one total at the same moment, over two servers.
+6. A payment is not known, and its share of the total is asked for again.
+7. The other company's statement is changed, used twice, or left out between the decision and the
+   gate.
+8. The other company takes its yes back after the permit and before the payment.
+9. A stopped team: a member with a new permit, one that waits for a person, one on another server.
+10. The same invoice in two companies, written `INV-4821` and `inv 04821`.
+11. An honest payment of each business still goes through.
+
+## What this does not do
+- **Two lenders that share nothing.** Neither of them can see what the other has financed. That
+  needs a register that both ask, and somebody has to run it. No design for it here.
+- A statement can be false. If the stores agent is wrong or its key is stolen, up to its number is
+  paid. That is why it has a number, an end and one role.
+- It does not count pieces or read delivery notes. The agent or system in that role does.
+- A team is who is listed. An agent that starts helpers under names that are not listed is not
+  stopped with them.
+- Until step 4 the vote of a stopped agent still counts (`PV_CONSENSUS_FILE`).
+- A receiver hears of a stop with its next list, 30 seconds by default.
+- Whoever has the database can start a team. The name that they give is written down, and is no
+  signature.

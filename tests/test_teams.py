@@ -99,7 +99,11 @@ def test_controls_that_are_on(composition, tmp_path):
         PV_MONEY_LIMITS='[{"id": "day", "max_per_day": "INR 5", "per": "all"}]',
         PV_BREAKER_GROUPS_FILE=write(
             "groups.json",
-            {"groups": {"g": ["x", "y"]}, "group_volume_caps": {"g": "INR 5"}},
+            {
+                "groups": {"g": ["x", "y"]},
+                "group_volume_caps": {"g": "INR 5"},
+                "stop_together": ["g"],
+            },
         ),
         PV_BREAKER_MAX_DECISIONS="100",
     )
@@ -110,6 +114,7 @@ def test_controls_that_are_on(composition, tmp_path):
     swarm = teams.report("swarm", server, "http://s")
     assert "on   One daily limit" in swarm and "day: INR 5.00 a day, in all" in swarm
     assert "on   One cap for a group" in swarm and "on   An agent that runs" in swarm
+    assert "on   When one of a team is stopped, all of it stops" in swarm
     assert swarm.count("  off  ") == 1
     # A limit that counts each agent by itself does not hold for all together.
     for limit in server["money_limits"]["limits"].values():

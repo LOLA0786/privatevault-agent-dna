@@ -18,6 +18,10 @@ Reset is explicit, capability-gated (breaker.reset), and itself a
 hash-chained record. There is no silent auto-reset; an optional
 cooldown may be configured but defaults to manual-only.
 
+A trip also suspends the agent in the decision store (``suspensions``), so that it gets no
+permit for what was allowed before, and receivers hear of it. In a group of
+``stop_together`` one that stops, for whatever reason, stops all (ADR 0085).
+
 A volume cap is written with its currency, "INR 2000000" (ADR 0077). It then counts
 what the operation declares it moves, blocks a request whose operation does not
 say, and lets one through that moves nothing. A bare number counts ``arguments.amount``
@@ -32,11 +36,12 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from .amount import INVALID_AMOUNT_REASON, InvalidAmountError, coerce_amount
 from .decision import Decision, DecisionResult, Severity, fault_reason
@@ -80,6 +85,39 @@ def as_cap(value: object) -> Money | Decimal:
     return coerce_amount(value)
 
 
+class Suspensions(Protocol):
+    """What a stop has to reach beside the breaker: the decision store."""
+
+    def suspend(
+        self,
+        scope_kind: str,
+        scope_id: str,
+        *,
+        reason: str,
+        suspended_by: str,
+        suspended_at: str,
+    ) -> bool: ...
+
+    def lift_agent(self, agent_id: str) -> bool: ...
+
+
+def team_of(group_id: str) -> str:
+    """Who stopped an agent that was stopped with its group."""
+    return f"team:{group_id}"
+
+
+def _group_reason(group_id: str) -> str:
+    return f"group_trip:{group_id}: "
+
+
+def _stopped_with(agent_id: str) -> str:
+    return f": stopped with {agent_id}"
+
+
+def _in_group(reason: str, group_id: str) -> bool:
+    return reason.startswith(_group_reason(group_id))
+
+
 def _currency(cap: Money | Decimal) -> str | None:
     return cap.currency if isinstance(cap, Money) else None
 
@@ -103,14 +141,16 @@ class BreakerConfig:
     #
     groups: dict[str, list[str]] | None = None
     group_volume_caps: Mapping[str, float | str | Money] | None = None
+    # The groups that stop as one, and only a person starts again.
+    stop_together: frozenset[str] = frozenset()
 
 
-# Portable upsert (SQLite >= 3.24 and PostgreSQL), not INSERT OR REPLACE.
+# The first reason stays. Portable upsert (SQLite >= 3.24 and PostgreSQL), not INSERT OR REPLACE.
 _UPSERT_STATE = (
     "INSERT INTO breaker_state (agent_id, tripped, reason, tripped_at) "
     "VALUES (?, 1, ?, ?) ON CONFLICT (agent_id) DO UPDATE SET "
     "tripped = excluded.tripped, reason = excluded.reason, "
-    "tripped_at = excluded.tripped_at"
+    "tripped_at = excluded.tripped_at WHERE breaker_state.tripped = 0"
 )
 
 
@@ -139,6 +179,9 @@ class CircuitBreaker:
         self.capped = cap is not None or bool(groups)
         self._max_cumulative_amount = None if cap is None else _in_major(cap)
         self._group_volume_caps = {g: _in_major(c) for g, c in groups.items()}
+        self._teams = self._stopping_teams(config)
+        # Set by whoever has the decision store.
+        self.suspensions: Suspensions | None = None
         self._clock = clock
         self._pg = path if isinstance(path, PgCompatConnection) else None
         self._path = "" if self._pg is not None else str(path)
@@ -179,6 +222,27 @@ class CircuitBreaker:
         )
         self._add_currency_column()
         self._conn.commit()
+
+    @staticmethod
+    def _stopping_teams(config: BreakerConfig) -> dict[str, str]:
+        """agent: the group it stops with."""
+        teams: dict[str, str] = {}
+        for group in sorted(config.stop_together):
+            members = (config.groups or {}).get(group)
+            if not members:
+                raise ValueError(f"stop_together names an unknown group {group!r}")
+            if ":" in group:
+                raise ValueError(f"a group that stops together has no ':': {group!r}")
+            for agent in members:
+                if agent in teams:
+                    raise ValueError(
+                        f"{agent!r} stops with {teams[agent]!r} and with {group!r}; "
+                        "it can be in one of them"
+                    )
+                teams[agent] = group
+        if teams and config.cooldown_seconds is not None:
+            raise ValueError("a group that stops together is started by a person")
+        return teams
 
     def _add_currency_column(self) -> None:
         """For a table from before ADR 0077. Its amounts are in the major unit, as
@@ -337,13 +401,81 @@ class CircuitBreaker:
     # trip / reset — both are chained records
     # ------------------------------------------------------------------
 
-    def _trip(self, agent_id: str, reason: str, now: float) -> None:
-        self._conn.execute(
-            _UPSERT_STATE,
-            (agent_id, reason, now),
+    def stop(self, agent_id: str, *, reason: str, by: str) -> None:
+        """Stop this agent, and its group if that stops together."""
+        self._trip(agent_id, reason, self._clock(), actor=by)
+
+    def has_seen(self, agent_id: str) -> bool:
+        return (
+            self._conn.execute(
+                "SELECT 1 FROM breaker_events WHERE agent_id = ? LIMIT 1", (agent_id,)
+            ).fetchone()
+            is not None
         )
-        self._append_log(agent_id, "trip", reason, actor="system:breaker", ts=now)
+
+    def stop_group(self, group_id: str, *, reason: str, by: str) -> None:
+        members = (self.config.groups or {}).get(group_id)
+        if not members:
+            raise ValueError(f"unknown group '{group_id}'")
+        text = _group_reason(group_id) + reason
+        self._trip_group(group_id, members, text, self._clock(), actor=by)
+
+    def _trip(
+        self, agent_id: str, reason: str, now: float, actor: str = "system:breaker"
+    ) -> None:
+        self._conn.execute(_UPSERT_STATE, (agent_id, reason, now))
+        self._append_log(agent_id, "trip", reason, actor=actor, ts=now)
         self._conn.commit()
+        try:
+            self._suspend([agent_id], reason, now, by=actor)
+        finally:
+            group = self._teams.get(agent_id)
+            if group is not None:
+                self._trip_group(
+                    group,
+                    (self.config.groups or {})[group],
+                    f"group_trip:{group}{_stopped_with(agent_id)}",
+                    now,
+                )
+
+    def _suspend(
+        self, agents: Iterable[str], reason: str, now: float, *, by: str
+    ) -> None:
+        """After the breaker's own state is written: that alone ends new decisions."""
+        if self.suspensions is None:
+            return
+        at = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        for agent in agents:
+            self.suspensions.suspend(
+                "agent", agent, reason=reason, suspended_by=by, suspended_at=at
+            )
+
+    def _stopped(self) -> list[tuple[str, str, float]]:
+        return [
+            (str(agent), str(reason), float(at))
+            for agent, reason, at in self._conn.execute(
+                "SELECT agent_id, reason, tripped_at FROM breaker_state "
+                "WHERE tripped = 1 ORDER BY agent_id"
+            ).fetchall()
+        ]
+
+    def _members_stopped(self, group_id: str) -> list[str]:
+        return [agent for agent, why, _ in self._stopped() if _in_group(why, group_id)]
+
+    def catch_up(self) -> None:
+        """At the start of a server: whoever has joined a stopped group since is stopped,
+        and every stop is in the decision store, those of older versions too."""
+        for group in sorted(self.config.stop_together):
+            members = (self.config.groups or {})[group]
+            if self._members_stopped(group) and any(
+                self.pre_gate(agent) is None for agent in members
+            ):
+                reason = f"{_group_reason(group)}it was stopped already"
+                self._trip_group(group, members, reason, self._clock())
+        for agent, reason, at in self._stopped():
+            its = [g for g in self.config.groups or {} if _in_group(reason, g)]
+            by = team_of(its[0]) if its else "system:breaker"
+            self._suspend([agent], reason, at, by=by)
 
     def _find_group_breach(self, agent_id: str, now: float):
         """Return (gid, members, reason) for the first breached group
@@ -486,36 +618,47 @@ class CircuitBreaker:
         self._conn.commit()
 
     def _trip_group(
-        self, gid: str, members: list[str], reason: str, now: float
+        self,
+        gid: str,
+        members: Sequence[str],
+        reason: str,
+        now: float,
+        actor: str = "system:breaker",
     ) -> None:
         """One chained group_trip record naming the collective cause;
         every member suspended at the existing per-agent pre-gate --
-        zero new enforcement machinery."""
+        zero new enforcement machinery. One that is stopped already keeps its own
+        reason, and is started by itself."""
         for m in members:
             self._conn.execute(
                 _UPSERT_STATE,
                 (m, reason, now),
             )
-        self._append_log(gid, "group_trip", reason, actor="system:breaker", ts=now)
+        self._append_log(gid, "group_trip", reason, actor=actor, ts=now)
         self._conn.commit()
+        self._suspend(self._members_stopped(gid), reason, now, by=team_of(gid))
 
     def reset_group(
         self,
         group_id: str,
         actor_id: str,
         authorize: Callable[[str, str], bool],
+        note: str = "authorized group reset",
     ) -> dict:
         """Group-atomic reset: all members or none, one chained
         record. Requires breaker.reset_group -- deliberately distinct
         from breaker.reset: dissolving a swarm suspension is a bigger
-        decision than resetting one noisy agent."""
+        decision than resetting one noisy agent. A member that was stopped for a
+        reason of its own stays stopped."""
         if not authorize(actor_id, RESET_GROUP_CAPABILITY):
             raise PermissionError(
                 f"actor '{actor_id}' lacks capability '{RESET_GROUP_CAPABILITY}'"
             )
-        members = (self.config.groups or {}).get(group_id)
-        if not members:
+        members = self._members_stopped(group_id)
+        if not members and group_id not in (self.config.groups or {}):
             raise ValueError(f"unknown group '{group_id}'")
+        # Lifted first: if this breaks off, the breaker still holds them.
+        self._lift(members)
         now = self._clock()
         for m in members:
             self._conn.execute(
@@ -525,18 +668,24 @@ class CircuitBreaker:
         record = self._append_log(
             group_id,
             "group_reset",
-            f"authorized group reset ({len(members)} members)",
+            f"{note} ({len(members)} members)",
             actor=actor_id,
             ts=now,
         )
         self._conn.commit()
         return record
 
+    def _lift(self, agents: Iterable[str]) -> None:
+        if self.suspensions is not None:
+            for agent in agents:
+                self.suspensions.lift_agent(agent)
+
     def reset(
         self,
         agent_id: str,
         actor_id: str,
         authorize: Callable[[str, str], bool],
+        note: str = "authorized manual reset",
     ) -> dict:
         """Explicit reset. `authorize(actor_id, RESET_CAPABILITY)` must
         return True — wire this to the real Authorizer/CapabilityRegistry.
@@ -556,11 +705,14 @@ class CircuitBreaker:
                 "must not dissolve a swarm suspension one member at a "
                 "time -- use reset_group (capability breaker.reset_group)"
             )
-        return self._write_reset(
-            agent_id, actor=actor_id, reason="authorized manual reset"
-        )
+        if any(why.endswith(_stopped_with(agent_id)) for _, why, _ in self._stopped()):
+            raise PermissionError(
+                f"others are stopped with '{agent_id}'; start the group first"
+            )
+        return self._write_reset(agent_id, actor=actor_id, reason=note)
 
     def _write_reset(self, agent_id: str, actor: str, reason: str) -> dict:
+        self._lift([agent_id])
         now = self._clock()
         self._conn.execute(
             "UPDATE breaker_state SET tripped = 0 WHERE agent_id = ?",
