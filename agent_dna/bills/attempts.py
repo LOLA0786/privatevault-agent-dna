@@ -4,6 +4,10 @@ One row for each bill, next to the decision store, so that all servers and all r
 the same one. An ALLOW takes the bill for as long as a permit can follow from it. The
 permit makes it last: no time frees a bill whose permit was given, because nobody here can
 see whether it was paid. What frees it then is the receiver's signed word, which is kept.
+
+An attempt may be a part of something: of an order, a trip, a loan (ADR 0085). It then has a
+share of that total for exactly as long as it lasts, and is refused when the parts together
+would be more. The two are written in one transaction.
 """
 
 from __future__ import annotations
@@ -40,7 +44,33 @@ CREATE TABLE IF NOT EXISTS bill_words (
     freed_at     REAL NOT NULL,
     brought_by   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS total_shares (
+    bill_digest  TEXT PRIMARY KEY,
+    thing_digest TEXT NOT NULL,
+    part         TEXT NOT NULL,
+    minor_units  BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS total_shares_by_thing ON total_shares (thing_digest);
 """
+_LIVE = "(a.permit_id IS NOT NULL OR a.held_until > ?)"
+
+
+@dataclass(frozen=True)
+class Share:
+    """What one attempt takes from a total, and what the book said about that."""
+
+    thing: str  # digest
+    part: str
+    minor_units: int
+    most: int
+    # What the book knows has gone out already: each part and how much.
+    out: Mapping[str, int]
+
+
+class TotalExceededError(Exception):
+    def __init__(self, used: int) -> None:
+        super().__init__(used)
+        self.used = used
 
 
 @dataclass(frozen=True)
@@ -90,22 +120,70 @@ class BillAttempts:
         return None if row is None else Attempt(*row)
 
     def take(
-        self, digest: str, bill_id: str, *, holder: str, now: float, hold_seconds: float
+        self,
+        digest: str,
+        bill_id: str,
+        *,
+        holder: str,
+        now: float,
+        hold_seconds: float,
+        share: Share | None = None,
     ) -> bool:
-        """Take the bill for an ALLOW that is being sealed. One statement, so of two
-        that come together one gets it."""
-        taken: int = self._write(
-            "INSERT INTO bill_attempts "
-            "(bill_digest, bill_id, holder, taken_at, held_until) "
-            "VALUES (?, ?, ?, ?, ?) "
-            "ON CONFLICT (bill_digest) DO UPDATE SET "
-            "holder = excluded.holder, decision_id = NULL, "
-            "taken_at = excluded.taken_at, held_until = excluded.held_until "
-            "WHERE bill_attempts.permit_id IS NULL "
-            "AND bill_attempts.held_until <= excluded.taken_at",
-            (digest, bill_id, holder, now, now + hold_seconds),
-        )
-        return taken == 1
+        """Take the bill for an ALLOW that is being sealed, and its share of a total. Of
+        two that come together one gets it. TotalExceededError when it does not fit."""
+        conn = self._conn
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            taken: bool = (
+                conn.execute(
+                    "INSERT INTO bill_attempts "
+                    "(bill_digest, bill_id, holder, taken_at, held_until) "
+                    "VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT (bill_digest) DO UPDATE SET "
+                    "holder = excluded.holder, decision_id = NULL, "
+                    "taken_at = excluded.taken_at, held_until = excluded.held_until "
+                    "WHERE bill_attempts.permit_id IS NULL "
+                    "AND bill_attempts.held_until <= excluded.taken_at",
+                    (digest, bill_id, holder, now, now + hold_seconds),
+                ).rowcount
+                == 1
+            )
+            if taken:
+                conn.execute(
+                    "DELETE FROM total_shares WHERE bill_digest = ?", (digest,)
+                )
+                if share is not None:
+                    self._require_fits(conn, digest, share, now)
+                    conn.execute(
+                        "INSERT INTO total_shares "
+                        "(bill_digest, thing_digest, part, minor_units) "
+                        "VALUES (?, ?, ?, ?)",
+                        (digest, share.thing, share.part, share.minor_units),
+                    )
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        return taken
+
+    def require_fits(self, digest: str, share: Share, *, now: float) -> None:
+        """TotalExceededError when this part does not fit beside all the others."""
+        self._require_fits(self._conn, digest, share, now)
+
+    @staticmethod
+    def _require_fits(conn: Any, digest: str, share: Share, now: float) -> None:
+        rows = conn.execute(
+            "SELECT s.part, s.minor_units FROM total_shares s "
+            "JOIN bill_attempts a ON a.bill_digest = s.bill_digest "
+            f"WHERE s.thing_digest = ? AND s.bill_digest <> ? AND {_LIVE}",
+            (share.thing, digest, now),
+        ).fetchall()
+        used = dict(share.out)
+        for part, units in rows:
+            # The same part in the book and here is one part, with the more of the two.
+            used[part] = max(int(units), used.get(part, 0))
+        if (before := sum(used.values())) + share.minor_units > share.most:
+            raise TotalExceededError(before)
 
     def name(self, digest: str, *, holder: str, decision_id: str) -> None:
         """The ALLOW is sealed, and this is it."""
@@ -121,6 +199,11 @@ class BillAttempts:
             "DELETE FROM bill_attempts "
             "WHERE bill_digest = ? AND holder = ? AND decision_id IS NULL",
             (digest, holder),
+        )
+        self._write(  # it counts for nothing without its attempt
+            "DELETE FROM total_shares WHERE bill_digest = ? AND NOT EXISTS "
+            "(SELECT 1 FROM bill_attempts WHERE bill_digest = ?)",
+            (digest, digest),
         )
 
     def permit_given(
@@ -201,9 +284,10 @@ class BillAttempts:
                     (digest, permit_id),
                 ).fetchone()
                 if row is not None:
-                    conn.execute(
-                        "DELETE FROM bill_attempts WHERE bill_digest = ?", (digest,)
-                    )
+                    for table in ("bill_attempts", "total_shares"):
+                        conn.execute(
+                            f"DELETE FROM {table} WHERE bill_digest = ?", (digest,)
+                        )
                     said = json.dumps(receipt, sort_keys=True)
                     conn.execute(
                         "INSERT INTO bill_words (permit_id, bill_digest, bill_id, "

@@ -39,8 +39,13 @@ money names every field it takes. The secure profile wants ``moves`` on each ent
 books gave the bill: ``"bill": "bill_id"``. The server asks the bill book for it and
 compares the amount and everybody whom the operation names, so ``moves`` then says ``to``
 and ``to_kind``. ``"bill": false`` is for payments that have no bill, such as salaries: each
-one waits for a person. The secure profile wants one or the other on each operation that
-moves money.
+one waits for a person.
+
+``total`` (ADR 0085) says what a payment is a part of: ``{"of": "order", "id": "order_id",
+"part": "refund_id"}``. All parts of one thing together, over every operation that names it by
+the same ``of``, are never more than the book says, and each part goes once. An operation with
+a ``bill`` leaves out ``part``: the bill is the part. The secure profile wants a bill, a total
+or ``"bill": false`` on each operation that moves money.
 
 ``names`` (ADR 0078) says whom a request is about where ``moves`` does not, so that a
 guard's finding can be held against it: ``{"bank account": ["account_number"]}``. Give the
@@ -104,9 +109,11 @@ _OPTIONAL = (
     "description",
     "moves",
     "bill",
+    "total",
     "names",
 )
 _OPERATION = re.compile(r"^[A-Z]+ /\S*$")
+_KIND = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 
 class OperationRegistryError(ValueError):
@@ -154,6 +161,16 @@ def takes_text(schema: Mapping[str, Any]) -> bool:
 
 
 @dataclass(frozen=True)
+class TotalRule:
+    """What a payment is a part of (ADR 0085): a thing of the kind ``of``, the field with
+    its ID, and the field with the ID of this part. With a bill, the bill is the part."""
+
+    of: str
+    id: str
+    part: str | None
+
+
+@dataclass(frozen=True)
 class OperationRule:
     operation_id: str
     capability: str
@@ -168,6 +185,7 @@ class OperationRule:
     validator: Draft202012Validator
     moves: MovesRule | Literal[False] | None = None  # None: the file does not say
     bill: str | Literal[False] | None = None  # the field with its ID, or False for none
+    total: TotalRule | None = None
     # Whom a request is about: a kind of ID, and the fields that hold it.
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     text: bool = True  # an agent can write what it likes into one of its fields
@@ -232,6 +250,7 @@ class OperationMatch:
     operation_id: str | None = None
     moves: MovesRule | Literal[False] | None = None
     bill: str | Literal[False] | None = None
+    total: TotalRule | None = None
     operation_ids: tuple[str, ...] = ()  # every operation that covers the request
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     text: bool = True
@@ -274,6 +293,7 @@ class OperationRegistry:
         self.silent = [r.operation_id for r in rules if r.moves is None]
         self.billed = [r.operation_id for r in rules if r.bill]
         self.without_bill = [r.operation_id for r in rules if r.bill is False]
+        self.totalled = [r.operation_id for r in rules if r.total is not None]
         self.names = {r.operation_id: r.names for r in rules}
 
     def to_kind(self, operation_id: str) -> str | None:
@@ -287,19 +307,20 @@ class OperationRegistry:
 
     def require_all_said(self) -> None:
         """The secure profile's rules: no operation leaves its money unsaid (ADR 0077),
-        and each payment has a bill or waits for a person (ADR 0082)."""
+        and each payment has a bill, is a part of a total, or waits for a person
+        (ADR 0082, 0085)."""
         if self.silent:
             raise OperationRegistryError(
                 'under PV_SECURE_PROFILE each operation says what it "moves": false for '
                 "no money, or its amount, currency and receiver (ADR 0077). Missing in: "
                 + ", ".join(self.silent)
             )
-        said = {*self.billed, *self.without_bill}
+        said = {*self.billed, *self.totalled, *self.without_bill}
         if unsaid := [name for name in self.moving if name not in said]:
             raise OperationRegistryError(
                 "under PV_SECURE_PROFILE each operation that moves money says which field "
-                'has the ID of its "bill", or false when it has none (ADR 0082). Missing '
-                "in: " + ", ".join(unsaid)
+                'has the ID of its "bill", what "total" it is a part of, or "bill": false '
+                "when it has neither (ADR 0082, 0085). Missing in: " + ", ".join(unsaid)
             )
 
     def check(
@@ -348,6 +369,7 @@ class OperationRegistry:
                 operation_id=first.operation_id,
                 moves=first.moves,
                 bill=first.bill,
+                total=first.total,
                 operation_ids=covering,
                 names=first.names,
                 text=any(rule.text for rule in matches),
@@ -408,6 +430,52 @@ def _bill(
     except MoneyError as exc:
         raise OperationRegistryError(str(exc)) from exc
     return path
+
+
+def _total(
+    entry: Mapping[str, Any],
+    moves: MovesRule | Literal[False] | None,
+    bill: str | Literal[False] | None,
+    schema: Mapping[str, Any],
+    where: str,
+) -> TotalRule | None:
+    if "total" not in entry:
+        return None
+    said = entry["total"]
+    example = '{"of": "order", "id": "order_id", "part": "refund_id"}'
+    if not isinstance(said, Mapping) or not {"of", "id"} <= set(said) <= {
+        "of",
+        "id",
+        "part",
+    }:
+        raise OperationRegistryError(f"{where}: total is an object such as {example}")
+    if not all(isinstance(text, str) for text in said.values()) or not all(
+        path and all(path.split(".")) for key, path in said.items() if key != "of"
+    ):
+        raise OperationRegistryError(
+            f"{where}: total names its fields as dotted text, such as {example}"
+        )
+    if not _KIND.fullmatch(said["of"]):
+        raise OperationRegistryError(
+            f"{where}: total.of is a short word, such as order, trip or loan"
+        )
+    if not moves or moves.to_kind is None:
+        raise OperationRegistryError(
+            f"{where}: with a total, moves says to and to_kind, so that the receiver can "
+            "be compared with the book"
+        )
+    if bill is False or (bill is None) is ("part" not in said):
+        raise OperationRegistryError(
+            f"{where}: total has a part, the field with this payment's own ID, or the "
+            "operation has a bill, which is the part then"
+        )
+    try:
+        for key in ("id", "part"):
+            if key in said:
+                has_field(schema, said[key], where)
+    except MoneyError as exc:
+        raise OperationRegistryError(str(exc)) from exc
+    return TotalRule(said["of"], said["id"], said.get("part"))
 
 
 def _names(
@@ -497,6 +565,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
         if key in entry
     }
     moves = _moves(entry, schema, where)
+    bill = _bill(entry, moves, schema, where)
     return OperationRule(
         operation_id=fields["operation_id"],
         capability=fields["capability"],
@@ -510,7 +579,8 @@ def _rule(entry: Any, where: str) -> OperationRule:
         resources=frozenset(resources) if resources is not None else None,
         validator=Draft202012Validator(dict(schema)),
         moves=moves,
-        bill=_bill(entry, moves, schema, where),
+        bill=bill,
+        total=_total(entry, moves, bill, schema, where),
         names=_names(entry, moves, schema, where),
         text=takes_text(schema),
     )

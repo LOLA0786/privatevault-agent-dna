@@ -106,8 +106,8 @@ from agent_dna.authorize_binding import (
     bind_authorize_to_sealed_allow,
     mint_bindings_digest,
 )
-from agent_dna.bills import TRIGGERED_BY_BILL
-from agent_dna.bills.attempts import BillAttempts
+from agent_dna.bills import TRIGGERED_BY_BILL, TRIGGERED_BY_TOTAL
+from agent_dna.bills.attempts import BillAttempts, Share
 from agent_dna.bills.book import (
     BILLS_ENV,
     NO_BILL,
@@ -115,7 +115,14 @@ from agent_dna.bills.book import (
     BillRefusedError,
     require_keys_of_their_own,
 )
-from agent_dna.bills.gate import BillGate, Taken, the_book
+from agent_dna.bills.gate import (
+    BillGate,
+    Taken,
+    claim_of,
+    receivers_of,
+    the_books,
+)
+from agent_dna.bills.totals import TOTALS_ENV, TotalBook, TotalRefusedError
 from agent_dna.bills.word import WordRefusedError
 from agent_dna.channels import (
     CHANNEL_READ,
@@ -908,43 +915,65 @@ def _start_guards(runtime: Any) -> None:
 
 
 def _start_bills(runtime: Any) -> None:
-    """ADR 0082: the bill book, and the one attempt that each bill may have."""
+    """ADR 0082: the bill book, and the one attempt that each bill may have. ADR 0085: the
+    total book, and what all parts of one thing have taken."""
     state["bills"] = None
     registry: OperationRegistry | None = state["operation_registry"]
-    book = the_book(os.environ, registry)
-    if registry is None or book is None:
-        runtime.composition["bills"] = {
-            "status": "not_configured",
-            "detail": "no operation says which bill it pays: a bill that is asked for "
-            "twice, by two routes or in two spellings, is paid twice",
-        }
+    book, totals = the_books(os.environ, registry)
+    runtime.composition["bills"] = {
+        "status": "not_configured",
+        "detail": "no operation says which bill it pays: a bill that is asked for "
+        "twice, by two routes or in two spellings, is paid twice",
+    }
+    runtime.composition["totals"] = {
+        "status": "not_configured",
+        "detail": "no operation says what it is a part of: agents that each pay a part of "
+        "one order can pay more than the order",
+    }
+    if registry is None or (book is None and totals is None):
         return
+    names = " and ".join(
+        name for name, one in ((BILLS_ENV, book), (TOTALS_ENV, totals)) if one
+    )
     location = _durable_location(runtime, "bills")
     if location is None:
         raise RuntimeError(
-            f"{BILLS_ENV} is set but the decision store has no durable location for "
-            "attempts"
+            f"{names} is set but the decision store has no durable location for attempts"
         )
     try:
         trust = _pv_json.loads(Path(os.environ["PV_TRUST_BUNDLE"]).read_text())
         organisation = str(trust["organisation_id"])
     except (KeyError, TypeError, OSError, ValueError) as exc:
         raise RuntimeError(
-            f"{BILLS_ENV} needs PV_TRUST_BUNDLE, which names the organisation: "
+            f"{names} needs PV_TRUST_BUNDLE, which names the organisation: "
             f"{type(exc).__name__}"
         ) from exc
-    require_keys_of_their_own(book.receivers, trust)
+    receivers = receivers_of(book, totals)
+    require_keys_of_their_own(receivers, trust)
     state["bills"] = BillGate(
-        BillBook(book.asks, organisation), BillAttempts(location), book.receivers
+        None if book is None else BillBook(book.asks, organisation),
+        BillAttempts(location),
+        receivers,
+        None if totals is None else TotalBook(totals.asks, organisation),
     )
-    runtime.composition["bills"] = {
-        "status": "attached",
-        "detail": "one attempt for each bill over all routes; a bill whose permit was "
-        "given stays taken until its receiver signs that nothing was done",
-        "receivers": sorted(book.receivers),
-        "operations": registry.billed,
-        "wait_for_a_person": registry.without_bill,
-    }
+    if book is not None:
+        runtime.composition["bills"] = {
+            "status": "attached",
+            "detail": "one attempt for each bill over all routes; a bill whose permit was "
+            "given stays taken until its receiver signs that nothing was done",
+            "receivers": sorted(receivers),
+            "operations": registry.billed,
+            "wait_for_a_person": registry.without_bill,
+        }
+    if totals is not None:
+        runtime.composition["totals"] = {
+            "status": "attached",
+            "detail": "all parts of one thing together are never more than the book says, "
+            "over all agents and routes; a part whose permit was given counts until its "
+            "receiver signs that nothing was done",
+            "receivers": sorted(receivers),
+            "operations": registry.totalled,
+        }
 
 
 def _start_decoys(runtime: Any) -> None:
@@ -1616,6 +1645,7 @@ def _decide_or_block_undeclared(
     approval_context: ApprovalContext | None,
     execution_action: dict[str, Any] | None,
     dispatch_context: dict[str, Any] | None,
+    shares: list[Share],
 ) -> tuple[DecisionResult, Look | None]:
     """ADR 0025: a bound request its capability does not declare is a sealed
     BLOCK, decided before the engine runs, so it spends no grant budget and
@@ -1645,11 +1675,9 @@ def _decide_or_block_undeclared(
                 return operation_block(req.capability, req.agent_id, unreadable), None
             evidence["bound"]["money"] = read.sealed()
         try:
-            _read_bill(match, execution_action["parameters"], evidence["bound"])
+            _read_bill(match, execution_action["parameters"], evidence["bound"], shares)
         except BillRefusedError as exc:
-            return replace(
-                _early_block(req, str(exc)), triggered_by=TRIGGERED_BY_BILL
-            ), None
+            return replace(_early_block(req, str(exc)), triggered_by=_by(exc)), None
         try:
             asked = request_of(req.agent_id, match, execution_action["parameters"])
         except MoneyUnreadableError as exc:
@@ -1669,15 +1697,34 @@ def _decide_or_block_undeclared(
     return result, look
 
 
-def _read_bill(match: OperationMatch, parameters: Any, bound: dict[str, Any]) -> None:
-    """ADR 0082: what the bill book says that this request pays. ``bound`` keeps the
-    bill also when somebody else has it, so that the reply can say who."""
+def _by(refusal: BillRefusedError) -> str:
+    return (
+        TRIGGERED_BY_TOTAL
+        if isinstance(refusal, TotalRefusedError)
+        else TRIGGERED_BY_BILL
+    )
+
+
+def _read_bill(
+    match: OperationMatch,
+    parameters: Any,
+    bound: dict[str, Any],
+    shares: list[Share],
+) -> None:
+    """ADR 0082, 0085: what the books say that this request pays, and what it is a part of.
+    ``bound`` keeps them also when somebody else has it, so that the reply can say who.
+    ``shares`` gets what it wants of the total."""
     gate: BillGate | None = state.get("bills")
     if gate is not None:
-        bill = gate.check(match, parameters)
-        if bill:
+        bill = gate.check(match, parameters) or None
+        if bill is not None:
             bound["bill"] = bill
-            gate.require_free(bill)
+        look = gate.check_total(match, parameters, bill)
+        if look is not None:
+            bound["total"] = look[0]
+            shares.append(look[1])
+        if (claim := claim_of(bound)) is not None:
+            gate.require_free(claim, *(look or ()))
     if match.bill is False:
         bound["bill"] = False
 
@@ -1707,17 +1754,26 @@ def _take_bill(
     evidence: dict[str, Any],
     holder: str,
     uses: list[Releasable],
+    shares: list[Share],
 ) -> tuple[DecisionResult, Taken | None]:
-    """ADR 0082, rule 3: an ALLOW takes the bill, over all routes and servers."""
+    """ADR 0082, rule 3: an ALLOW takes the bill, over all routes and servers. ADR 0085,
+    rule 4: and its share of what it is a part of."""
     gate: BillGate | None = state.get("bills")
-    bill = (evidence.get("bound") or {}).get("bill")
-    if gate is None or not bill or result.decision is not Decision.ALLOW:
+    bound = evidence.get("bound") or {}
+    claim = claim_of(bound)
+    if gate is None or claim is None or result.decision is not Decision.ALLOW:
         return result, None
     try:
-        taken = gate.take(bill, holder=holder, seconds=_seconds_a_permit_can_follow())
+        taken = gate.take(
+            claim,
+            holder=holder,
+            seconds=_seconds_a_permit_can_follow(),
+            total=bound.get("total"),
+            share=shares[0] if shares else None,
+        )
     except BillRefusedError as exc:
         blocked = _escalated(
-            TRIGGERED_BY_BILL, result, Decision.BLOCK, str(exc), Severity.CRITICAL
+            _by(exc), result, Decision.BLOCK, str(exc), Severity.CRITICAL
         )
         return blocked, None
     uses.append(taken)
@@ -1725,7 +1781,8 @@ def _take_bill(
 
 
 def _bill_shown(bill: dict[str, Any], result: DecisionResult) -> dict[str, Any]:
-    """For the caller: the digest its permit has to name, or who has the bill."""
+    """For the caller: the digest its permit has to name, or who has the bill (or the
+    part)."""
     refused = result.triggered_by == TRIGGERED_BY_BILL
     first = state["bills"].first_attempt(bill) if refused else None
     return {**bill, **({"first_attempt": first} if first is not None else {})}
@@ -2606,6 +2663,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     tripped: _Tripped | None = None
     guards: Look | None = None
     bill_taken: Taken | None = None
+    shares: list[Share] = []
     try:
         with collect_spend() as grant_spend:
             early, tripped = _suspended_or_tripped(req, principal)
@@ -2620,6 +2678,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                     approval_context,
                     execution_action,
                     dispatch_context,
+                    shares,
                 )
         result = escalate_with_cross_agent(
             state.get("cross_agent"),
@@ -2642,7 +2701,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
             result, execution_action, dispatch_context, reservation_holder
         )
         result, bill_taken = _take_bill(
-            result, evidence, reservation_holder, grant_spend
+            result, evidence, reservation_holder, grant_spend, shares
         )
         # ADR 0043: daily per-key limits; ADR 0042: the chain's budgets. Both are
         # released below, like the reservation, if the decide is not sealed ALLOW.
@@ -2701,6 +2760,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         result = _suspended_since(result, req)
         result = _claim_memory(result, memory_look, reservation_holder)
         bill = (evidence.get("bound") or {}).get("bill")
+        total = (evidence.get("bound") or {}).get("total")
         attach_control_posture(
             result,
             {
@@ -2716,6 +2776,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 PERMIT_EVIDENCE_KEY: _decided_permit_evidence(result),
                 **({"guards": guards.sealed()} if guards is not None else {}),
                 **({"bill": bill} if bill else {}),
+                **({"total": total} if total else {}),
             },
         )
         channel_staging = _stage_channel_write(channel_check, result)
@@ -2756,6 +2817,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
     _attach_envelope(content, record.record_hash)
     if bill:
         content["bill"] = _bill_shown(bill, result)
+    if total:
+        content["total"] = total if bill else _bill_shown(total, result)
     approval_needed = _approval_needed(result)
     if approval_needed is not None:
         content["approval_needed"] = approval_needed
@@ -2836,11 +2899,11 @@ class BillWord(BaseModel):
 
 @app.post("/v1/bills/free")
 def free_bill(req: BillWord, principal: FullPrincipal):
-    """Free a bill whose permit did nothing. Any caller may bring the receipt; it counts
+    """Free a bill, or a part of a total, whose permit did nothing. Any caller may bring the receipt; it counts
     when the receiver of that permit has signed it."""
     gate: BillGate | None = state.get("bills")
     if gate is None:
-        raise HTTPException(status_code=404, detail="no bills are configured")
+        raise HTTPException(status_code=404, detail="no bills or totals are configured")
     try:
         return gate.free(req.receipt, brought_by=principal.agent_id or "no key")
     except WordRefusedError as exc:
@@ -4626,18 +4689,19 @@ def _bill_before_permit(
     registry: OperationRegistry | None = state.get("operation_registry")
     sealed = posture_from_evidence(record.get("evidence")) or {}
     if gate is None or registry is None:
-        if sealed.get("bill"):
-            _authorize_refusal(
-                403,
-                AUTHORIZE_BILL_REFUSED,
-                f"this decision pays a bill, and {BILLS_ENV} is unset; decide again",
-            )
+        for name, env in (("bill", BILLS_ENV), ("total", TOTALS_ENV)):
+            if sealed.get(name):
+                _authorize_refusal(
+                    403,
+                    AUTHORIZE_BILL_REFUSED,
+                    f"this decision has a {name}, and {env} is unset; decide again",
+                )
         return None
     match = registry.check(str(record.get("capability")), req.action, req.dispatch)
     try:
         return gate.before_permit(
             match,
-            sealed.get("bill"),
+            sealed,
             decision_id=record["decision_id"],
             action=req.action,
             dispatch=req.dispatch,

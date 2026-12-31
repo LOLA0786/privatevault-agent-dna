@@ -47,7 +47,8 @@ class DecisionOutcome:
     triggered_by: str
     reason: str
     record: dict[str, Any] | None
-    # The bill this pays, as the bill book has it (ADR 0082); None when it names none.
+    # The bill this pays (ADR 0082) or the part of a total that it is (ADR 0085), as the book
+    # has it; None when it names none. The permit names its digest.
     bill: dict[str, Any] | None = None
 
     @property
@@ -159,7 +160,7 @@ class PrivateVaultGate:
             triggered_by=payload["triggered_by"],
             reason=payload["reason"],
             record=payload["record"],
-            bill=payload.get("bill"),
+            bill=payload.get("bill") or payload.get("total"),
         )
 
     # ------------------------------------------------------------------ mint

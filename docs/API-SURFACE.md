@@ -307,6 +307,15 @@ refused with `AUTHORIZE_BILL_REFUSED`.
 never got in or did nothing, and answers `{"bill", "word", "freed": "now" | "before"}`. Any
 key with scope `full` may bring it. Everything else is `BILL_WORD_REFUSED` (403).
 
+## Totals
+
+Off until an operation in `PV_OPERATIONS_FILE` says what it is a part of (`total`) and
+`PV_TOTAL_BOOK_FILE` says which service knows what that comes to ([TOTALS.md](TOTALS.md)). An
+answer of `/v1/decide` for such an operation has `total`: what it is `of`, the `id`, the `part`,
+the most that all parts may come to, and `digest`, which `dispatch.idempotency_key_digest` of
+`/v1/authorize` has to be. `triggered_by` is `total` when it does not fit. `POST /v1/bills/free`
+frees a part as it frees a bill.
+
 ## Memory
 
 Off until a channel in `PV_CHANNELS_FILE` has `entries` ([MEMORY.md](MEMORY.md)). Texts are

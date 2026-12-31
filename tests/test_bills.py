@@ -373,7 +373,7 @@ def test_the_strict_profile_wants_a_bill_or_a_no(tmp_path, monkeypatch, capsys):
             with TestClient(server.app) as client:
                 assert client.get("/ready").status_code == 200
             continue
-        says = 'the ID of its "bill", or false .* Missing in: bank'
+        says = 'the ID of its "bill", what "total" .* Missing in: bank'
         with pytest.raises(RuntimeError, match=says), TestClient(server.app):
             pass
 

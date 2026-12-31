@@ -1,13 +1,21 @@
 # 0085: Several agents, and several companies, have to add up
 
-Status:     accepted (steps 1 and 2 are built)
+Status:     accepted (steps 1 to 3 are built)
 Date:       2026-12-31
 Pinned by:  tests/test_team_stop.py::test_one_runs_away_and_its_team_stops;
             tests/test_team_stop.py::test_a_stopped_agent_gets_no_permit_for_what_it_was_allowed_before;
             tests/test_team_stop.py::test_only_a_person_starts_them_again;
             tests/test_team_stop.py::test_another_server_and_a_restart;
             tests/test_team_stop.py::test_who_joins_a_stopped_team_is_stopped;
-            tests/test_decoys_api.py::test_a_decoy_stops_the_whole_team
+            tests/test_decoys_api.py::test_a_decoy_stops_the_whole_team;
+            tests/test_totals.py::test_two_agents_cannot_refund_more_than_the_order;
+            tests/test_totals.py::test_another_route_takes_from_the_same_total;
+            tests/test_totals.py::test_forty_agents_at_the_same_moment;
+            tests/test_totals.py::test_a_refund_on_the_dashboard_counts;
+            tests/test_totals.py::test_the_order_of_somebody_else;
+            tests/test_totals.py::test_an_advance_and_the_balance;
+            tests/test_totals.py::test_two_yeses_are_not_more_than_the_total;
+            tests/test_totals.py::test_the_receivers_word_gives_a_share_back
 
 ## What forces the decision
 The controls for several agents ask "did enough of them say yes?" and "is one of them too fast?".
@@ -65,7 +73,10 @@ go out for one thing.
 4. **One total for each thing, over all agents and all routes.** The server counts it in the
    database that all servers share, at the ALLOW. It is given back only when the receiver has
    signed that nothing was done, as for a bill (ADR 0082). Refunds of one order, instalments of
-   one order, an advance and the balance.
+   one order, an advance and the balance. The total, whom it may go to, and what has gone out
+   without PrivateVault come from a book that the server asks, never from the agent. Each part
+   has an ID and goes once: in the permit it stands where a bill would, so a receiver needs
+   nothing new. A person's yes does not make a total larger.
 
 5. **Another company is a role.** It signs with a key of its own, and the gate that pays checks
    that signature itself. The permit names the statements in `obligations_digest`. That field is
@@ -101,7 +112,8 @@ yet. They use the same rules.
 ## Steps, one pull request each
 1. **Group of companies** (cbrain, `tests/test_bills_process.py`), built. Rule 7.
 2. **A team stops together**, built. Rule 6.
-3. **Totals.** Rule 4, with the payment platform and transport.
+3. **Totals**, built. Rule 4, with the payment platform, transport and the bills of a purchase
+   order ([TOTALS.md](../TOTALS.md)).
 4. **Statements.** Rules 1 to 3 and 8, with factory and trader, and on the phone what stores
    has said.
 5. **Two companies.** Rule 5, with bank and NBFC, hospital and insurer: two servers, two

@@ -165,12 +165,13 @@ In the receiver's own database, next to `receiver_receipts`.
 |---|---|---|---|
 | `decide_reservations` | `agent_dna/decide_reservation.py::DecideReservations.claim` (when `PV_DECIDE_TRANSACTION_KEYS` is set) | `/v1/decide` (`agent_dna/api/server.py::_reserve_transaction`) | At most one live ALLOW per declared business transaction (ADR 0041) |
 
-## Bills (with `PV_BILL_BOOK_FILE`)
+## Bills and totals (with `PV_BILL_BOOK_FILE` or `PV_TOTAL_BOOK_FILE`)
 
 | Table | Written by | Read by | Purpose |
 |---|---|---|---|
 | `bill_attempts` | `agent_dna/bills/attempts.py::BillAttempts.take`, `BillAttempts.name`, `BillAttempts.release`, `BillAttempts.permit_given` | `/v1/decide` and `/v1/authorize` (`agent_dna/bills/attempts.py::BillAttempts.live`) | The one attempt of each bill (ADR 0082): its ID, the decision that has it and until when, and its permit. A row with a permit goes only with its receiver's signed word (`BillAttempts.free`) |
 | `bill_words` | `agent_dna/bills/attempts.py::BillAttempts.free` | the same | The receipt that freed a bill, for which permit, when, and who brought it |
+| `total_shares` | `agent_dna/bills/attempts.py::BillAttempts.take`, in one transaction with `bill_attempts` | `agent_dna/bills/attempts.py::BillAttempts.require_fits` | What an attempt takes from the total of an order, a trip or a loan (ADR 0085). It counts for as long as its attempt lasts |
 
 ## Decide-time daily limits (opt-in)
 

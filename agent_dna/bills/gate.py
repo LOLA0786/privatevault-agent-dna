@@ -1,4 +1,9 @@
-"""What the server does with a bill: at the decision, and before the permit (ADR 0082)."""
+"""What the server does with a bill, and with a part of a total: at the decision, and before
+the permit (ADR 0082, 0085).
+
+Both are a **claim** here: the sealed ``bill`` of a decision, or its ``total`` when it has no
+bill. Each has the ``digest`` that the permit has to name, and gets one attempt.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +17,7 @@ from agent_dna.money import MoneyUnreadableError, MovesRule
 from agent_dna.operation_registry import OperationMatch, OperationRegistry
 from agent_dna.results import Admission, Delivery, Effect, Result
 
-from .attempts import Attempt, BillAttempts
+from .attempts import Attempt, BillAttempts, Share, TotalExceededError
 from .book import (
     BILL_CHANGED,
     BILL_DIFFERS,
@@ -24,6 +29,12 @@ from .book import (
     BillRefusedError,
     BookFile,
     book_file_from_env,
+)
+from .totals import (
+    TOTAL_BOOK_SPEC,
+    TOTALS_ENV,
+    TotalBook,
+    exceeded,
 )
 from .word import Receivers, WordRefusedError, check_word
 
@@ -52,16 +63,29 @@ def _shown(first: Attempt) -> dict[str, Any]:
     }
 
 
-def _taken(bill: Mapping[str, Any], first: Attempt | None) -> BillRefusedError:
+def claim_of(sealed: Mapping[str, Any]) -> dict[str, Any] | None:
+    """What a decision has taken, by what was sealed about it."""
+    return sealed.get("bill") or sealed.get("total") or None
+
+
+def _called(claim: Mapping[str, Any]) -> str:
+    """How people call it, also in ``pv bills list``."""
+    if "part" not in claim:
+        return str(claim["id"])
+    return f"{claim['part']} of {claim['of']} {claim['id']}"
+
+
+def _taken(claim: Mapping[str, Any], first: Attempt | None) -> BillRefusedError:
+    called = _called(claim)
     if first is None:
-        return BillRefusedError(BILL_TAKEN, f"{bill['id']} is not held; decide again")
+        return BillRefusedError(BILL_TAKEN, f"{called} is not held; decide again")
     by = f"decision {first.decision_id or '(being sealed)'}"
     shown = _shown(first)
     if "permit_at" not in shown:
-        says = f"{by} has {bill['id']} until {shown['permit_until']}"
+        says = f"{by} has {called} until {shown['permit_until']}"
     else:
         says = (
-            f"{by} has a permit for {bill['id']} since {shown['permit_at']}. "
+            f"{by} has a permit for {called} since {shown['permit_at']}. "
             f"{_AFTER_A_PERMIT.says}"
         )
     return BillRefusedError(BILL_TAKEN, says)
@@ -84,9 +108,14 @@ class Taken:
 
 class BillGate:
     def __init__(
-        self, book: BillBook, attempts: BillAttempts, receivers: Receivers
+        self,
+        book: BillBook | None,
+        attempts: BillAttempts,
+        receivers: Receivers,
+        totals: TotalBook | None = None,
     ) -> None:
         self._book, self._attempts, self._receivers = book, attempts, receivers
+        self._totals = totals
 
     def close(self) -> None:
         self._attempts.close()
@@ -99,62 +128,126 @@ class BillGate:
         if not match.bill:
             return False if match.bill is False else None
         moves = match.moves
-        if not isinstance(moves, MovesRule):  # the operations file sees to this
-            raise TypeError("a bill without money")
+        # The operations file sees to the first, and the start of the server to the second.
+        if not isinstance(moves, MovesRule) or self._book is None:
+            raise TypeError("a bill without money, or without a book")
         money = moves.read(parameters, str(match.operation_id)).money
         return self._book.check(parameters, match.bill, match.names, money)
 
-    def require_free(self, bill: Mapping[str, Any]) -> None:
-        """Before a person is asked for a payment that cannot be made any more."""
-        first = self._attempts.live(bill["digest"], now=time.time())
-        if first is not None:
-            raise _taken(bill, first)
+    def check_total(
+        self, match: OperationMatch, parameters: Any, bill: Mapping[str, Any] | None
+    ) -> tuple[dict[str, Any], Share] | None:
+        """What a request is a part of, as it is sealed, and its share. None when its
+        operation is a part of nothing."""
+        if match.total is None:
+            return None
+        moves = match.moves
+        if not isinstance(moves, MovesRule) or self._totals is None:
+            raise TypeError("a total without money, or without a book")
+        money = moves.read(parameters, str(match.operation_id)).money
+        return self._totals.check(parameters, match.total, match.names, money, bill)
 
-    def take(self, bill: Mapping[str, Any], *, holder: str, seconds: float) -> Taken:
+    def require_free(
+        self,
+        claim: Mapping[str, Any],
+        total: Mapping[str, Any] | None = None,
+        share: Share | None = None,
+    ) -> None:
+        """Before a person is asked for a payment that cannot be made any more."""
+        now = time.time()
+        first = self._attempts.live(claim["digest"], now=now)
+        if first is not None:
+            raise _taken(claim, first)
+        self._require_fits(claim, total, share, now)
+
+    def _require_fits(
+        self,
+        claim: Mapping[str, Any],
+        total: Mapping[str, Any] | None,
+        share: Share | None,
+        now: float,
+    ) -> None:
+        if total is None or share is None:
+            return
+        try:
+            self._attempts.require_fits(claim["digest"], share, now=now)
+        except TotalExceededError as exc:
+            raise exceeded(total, share, exc) from exc
+
+    def take(
+        self,
+        claim: Mapping[str, Any],
+        *,
+        holder: str,
+        seconds: float,
+        total: Mapping[str, Any] | None = None,
+        share: Share | None = None,
+    ) -> Taken:
         """For an ALLOW, for as long as a permit can follow from it."""
-        digest, now = bill["digest"], time.time()
-        if not self._attempts.take(
-            digest, bill["id"], holder=holder, now=now, hold_seconds=seconds
-        ):
-            raise _taken(bill, self._attempts.live(digest, now=now))
+        digest, now = claim["digest"], time.time()
+        try:
+            got = self._attempts.take(
+                digest,
+                _called(claim),
+                holder=holder,
+                now=now,
+                hold_seconds=seconds,
+                share=share,
+            )
+        except TotalExceededError as exc:
+            if total is None or share is None:
+                raise
+            raise exceeded(total, share, exc) from exc
+        if not got:
+            raise _taken(claim, self._attempts.live(digest, now=now))
         return Taken(self._attempts, digest, holder)
 
-    def first_attempt(self, bill: Mapping[str, Any]) -> dict[str, Any] | None:
-        first = self._attempts.live(bill["digest"], now=time.time())
+    def first_attempt(self, claim: Mapping[str, Any]) -> dict[str, Any] | None:
+        first = self._attempts.live(claim["digest"], now=time.time())
         return None if first is None else _shown(first)
 
     def before_permit(
         self,
         match: OperationMatch,
-        sealed: Mapping[str, Any] | None,
+        sealed: Mapping[str, Any],
         *,
         decision_id: str,
         action: Mapping[str, Any],
         dispatch: Mapping[str, Any],
     ) -> Mapping[str, Any] | None:
         """Rules 4 and 8: the book is asked again, and the permit names this bill and no
-        other. An operation without a bill names none."""
-        wanted = sealed["digest"] if sealed else NO_BILL_DIGEST
+        other. An operation without a bill names none. ``sealed`` is what the decision has
+        about its ``bill`` and its ``total``."""
+        claim = claim_of(sealed)
+        wanted = claim["digest"] if claim else NO_BILL_DIGEST
         if dispatch.get("idempotency_key_digest") != wanted:
             named = (
-                f"the digest of {sealed['id']}" if sealed else "zeros: it pays no bill"
+                f"the digest of {_called(claim)}" if claim else "zeros: it pays no bill"
             )
             raise BillRefusedError(
                 BILL_DIFFERS, f"dispatch.idempotency_key_digest has to be {named}"
             )
+        parameters = action.get("parameters")
         try:
-            now = self.check(match, action.get("parameters"))
+            bill = self.check(match, parameters) or None
+            look = self.check_total(match, parameters, bill)
         except MoneyUnreadableError as exc:
             raise BillRefusedError(BILL_CHANGED, str(exc)) from exc
-        if (now or None) != sealed:
+        if bill != sealed.get("bill") or (look is None) is (
+            sealed.get("total") is not None
+        ):
             raise BillRefusedError(
                 BILL_CHANGED, "the bill is not as it was at the decision; decide again"
             )
-        if sealed is not None:
-            first = self._attempts.live(sealed["digest"], now=time.time())
+        if claim is not None:
+            moment = time.time()
+            first = self._attempts.live(claim["digest"], now=moment)
             if first is None or first.decision_id != decision_id:
-                raise _taken(sealed, first)
-        return sealed
+                raise _taken(claim, first)
+            if look is not None:
+                # The total may have changed, and more may have gone out elsewhere.
+                self._require_fits(claim, *look, moment)
+        return claim
 
     def permit_given(
         self,
@@ -178,7 +271,7 @@ class BillGate:
             raise _taken(bill, first)
         raise BillRefusedError(
             BILL_PERMIT_ENDED,
-            f"the permit for {bill['id']} took too long and has ended; decide again",
+            f"the permit for {_called(bill)} took too long and has ended; decide again",
         )
 
     def free(self, receipt: Any, *, brought_by: str) -> dict[str, Any]:
@@ -213,19 +306,42 @@ def free_by_word(
     return {"bill": bill_id, "word": word, "freed": "now" if just_now else "before"}
 
 
-def the_book(
+def the_books(
     env: Mapping[str, str], registry: OperationRegistry | None
-) -> BookFile | None:
-    """The book's file when operations name a bill. One without the other would leave
-    one of them without effect, so the server does not start."""
+) -> tuple[BookFile | None, BookFile | None]:
+    """The files of the bill book and of the total book, when operations name a bill or a
+    total. One without the other would leave one of them without effect, so the server does
+    not start."""
+    bills, totals = (
+        book_file_from_env(env),
+        book_file_from_env(env, TOTALS_ENV, TOTAL_BOOK_SPEC),
+    )
     billed = registry.billed if registry is not None else []
-    book = book_file_from_env(env)
-    if billed and book is None:
-        raise BillConfigError(
-            f"{BILLS_ENV} is unset, and these operations name a bill: {', '.join(billed)}"
-        )
-    if book is not None and not billed:
-        raise BillConfigError(
-            f'{BILLS_ENV} is set, and no operation says which field has its "bill"'
-        )
-    return book
+    totalled = registry.totalled if registry is not None else []
+    for name, book, named, field, a_bill in (
+        (BILLS_ENV, bills, billed, "bill", "a bill"),
+        (TOTALS_ENV, totals, totalled, "total", "a total"),
+    ):
+        if named and book is None:
+            raise BillConfigError(
+                f"{name} is unset, and these operations name {a_bill}: {', '.join(named)}"
+            )
+        if book is not None and not named:
+            raise BillConfigError(
+                f'{name} is set, and no operation says which field has its "{field}"'
+            )
+    return bills, totals
+
+
+def receivers_of(*books: BookFile | None) -> dict[str, dict[str, str]]:
+    """The receipt keys in all of these files together."""
+    known: dict[str, dict[str, str]] = {}
+    for book in books:
+        for receiver, keys in (book.receivers if book is not None else {}).items():
+            before = known.setdefault(receiver, {})
+            for key_id, key in keys.items():
+                if before.setdefault(key_id, key) != key:
+                    raise BillConfigError(
+                        f"receivers: {receiver} has two keys by the name {key_id}"
+                    )
+    return known

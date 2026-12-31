@@ -94,6 +94,11 @@ TEAMS = {
                 lambda e: any(x["per"] != "agent" for x in _limits(e).values()),
             ),
             Control(
+                "All parts of one order, trip or loan together stay within its total",
+                "totals",
+                "PV_TOTAL_BOOK_FILE and total in PV_OPERATIONS_FILE",
+            ),
+            Control(
                 "One cap for a group of agents that you name",
                 "circuit_breaker",
                 "PV_BREAKER_GROUPS_FILE",

@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6347+ automated tests, run in CI on every commit
+- 6487+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -1390,6 +1390,12 @@ came it is the word of an operator, who is named and has not signed. **We do not
 that a bill is right because the book has it, or that a payment typed into net banking is
 seen.
 
+Since ADR 0085, step 3, a server with `PV_TOTAL_BOOK_FILE` set allows no more for one order,
+trip or loan than its book says, over all agents and routes that it decides
+(`tests/test_totals.py`). **We do not claim** that the book is right, or that the server sees a
+payment that somebody makes without it after the permit was given. **We do not claim** that it
+holds for payments made on an ALLOW without a permit.
+
 Since ADR 0084, step 1, a receiver takes no HTTP status for the end of an operation that is
 declared to end later (`tests/receiver/test_ends_later.py`). **We do not claim** that it finds
 out how a payment ended: a person looks at the payment company and says so. **We do not claim**
@@ -1401,7 +1407,8 @@ is decided on against the system of record before allowing it or asking a
 human, and refuses on a mismatch or when the source cannot be read
 (`tests/demos/test_live_checkout_facts.py`). **We do not claim** the source is
 right: a system of record that lies or lags is believed. **We do not claim**
-that a refund made elsewhere between that read and the payment is seen.
+that a refund made elsewhere between that read and the payment is seen. Two agents that both
+read "nothing refunded yet" are stopped only by a total ([TOTALS.md](TOTALS.md)).
 
 Since ADR 0039 the receiver also claims the decision and the approval each
 permit was minted from, and refuses a second, different permit for either

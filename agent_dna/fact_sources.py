@@ -36,7 +36,8 @@ ones the caller must carry and get right.
 
 What this does not do: it trusts the source. A fact can still change between
 this read and the payment; the receiver's transaction key (ADR 0040) and the
-reservation (ADR 0041) handle a second payment for the same refund, nothing
+reservation (ADR 0041) handle a second payment for the same refund, and a total
+(ADR 0085) two refunds of one order by agents that both read it before. Nothing
 handles a refund made elsewhere in that window.
 """
 
