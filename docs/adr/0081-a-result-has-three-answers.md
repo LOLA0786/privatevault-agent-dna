@@ -72,8 +72,9 @@ cases. Every interface that shows a result is tested against them.
   authenticated connection had a word declared to mean that.
 - It keeps no history. Several reports about one attempt can be given to `project()`, and
   nothing stores them yet.
-- The receiver still holds a transaction key for good after any 2xx (ADR 0030). If the
-  answer said `failed`, no command frees it yet.
+- The receiver still holds a transaction key for good after a 2xx other than 202 (ADR 0030).
+  If the answer said `failed`, no command frees it, unless the operation is declared to end
+  later ([ADR 0084](0084-a-payment-company-says-later-how-it-ended.md)).
 - An operator's word is not signed.
 - Behind a gate from before this change a refusal reads `UNKNOWN`.
 

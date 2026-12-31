@@ -15,13 +15,14 @@ A claim then moves through these states:
     Admitted and handed to the upstream; no answer recorded yet. A crash
     between admission and the upstream's answer leaves the claim here.
 ``EXECUTED``
-    The upstream answered 2xx.
+    The upstream answered 2xx, other than 202, or an operator reconciled it so.
 ``NOT_EXECUTED``
     The upstream answered with a status that means the request was not
     acted on (``NOT_EXECUTED_STATUSES``), or an operator reconciled it so.
     Only this state lets a new permit claim the key again.
 ``INDETERMINATE``
-    The upstream failed, timed out, or answered anything else. Like
+    The upstream failed, timed out, or answered anything else. 202 is one of these: taken
+    in, and not done yet. For an operation that ends later (ADR 0084) every answer is. Like
     ``CLAIMED`` it blocks the key until an operator reconciles it against
     the system of record (``tools/receiver_transactions.py``).
 
@@ -59,6 +60,9 @@ RESOLUTIONS = frozenset({EXECUTED, NOT_EXECUTED})
 # effect, so they leave the claim INDETERMINATE.
 NOT_EXECUTED_STATUSES = frozenset({400, 401, 403, 404, 405, 415, 422})
 
+# RFC 9110: accepted, and processing is not completed.
+ACCEPTED = 202
+
 MAX_KEY_LENGTH = 256
 _SAFE_INT = 2**53 - 1
 
@@ -67,9 +71,11 @@ class TransactionKeyError(ValueError):
     """The body does not carry a usable transaction key."""
 
 
-def classify_upstream(status: int | None) -> str:
-    """The claim state an upstream answer leaves. ``None``: no answer."""
-    if status is None:
+def classify_upstream(status: int | None, *, ends_later: bool = False) -> str:
+    """The claim state an upstream answer leaves. ``None``: no answer.
+
+    ``ends_later``: whoever answers does not know yet how it ends, whatever the status."""
+    if status is None or status == ACCEPTED or ends_later:
         return INDETERMINATE
     if 200 <= status < 300:
         return EXECUTED

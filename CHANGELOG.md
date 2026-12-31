@@ -17,6 +17,23 @@ and a named test that runs in CI.
 - The formats, test vectors and verifiers stay under Apache-2.0, and the npm packages under
   MIT. `tests/test_licence.py::test_what_is_open_stands_alone`.
 
+### "Received" is not "done" (ADR 0084, step 1)
+
+- **Changed:** a receiver no longer takes 202 for the end. The transaction key and the bill stay
+  taken, and `tools/receiver_transactions.py list --open` shows them, until an operator says how
+  it ended. Before, they were closed as done, and a later "failed" could not be recorded.
+  Also in 0.7.0 and before. `tests/receiver/test_ends_later.py::test_received_is_not_done`.
+- New: `PV_RECEIVER_ENDS_LATER` (`ends_later` of the gate) names the operations whose answer is
+  not the end of it, such as those of a payment company. No HTTP status finishes or frees what
+  they claimed. A 400 "exists already", after something on the way has sent a payment twice, no
+  longer frees the bill for a second payment.
+  `tests/receiver/test_ends_later.py::test_a_double_send_on_the_way_is_no_second_payment`,
+  `::test_no_status_ends_what_ends_later`. The answer carries `X-PV-Receiver-Ends-Later: 1`, and
+  no agent is told that nothing was done.
+  `tests/test_results.py::test_a_no_that_is_not_the_end_frees_nothing`.
+- A claim that 202 had closed in an older version stays closed. The list shows it as `PENDING`.
+  `tests/receiver/test_ends_later.py::test_an_old_202_is_not_a_persons_word`.
+
 ### One bill is paid once: the receiver's part (ADR 0082, step 2)
 
 - A receiver with `bill_operations` (`PV_RECEIVER_BILL_OPERATIONS` in the kit) lets each bill

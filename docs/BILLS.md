@@ -53,6 +53,11 @@ nothing asks one by itself what became of a payment.
    `PV_RECEIVER_BILL_OPERATIONS="POST /v1/transfers; POST /v1/payouts"`. They take a permit
    only when it names a bill or a person's approval. Each bill gets in once, over all
    operations of that gate, listed or not.
+5. **Name those whose answer is not the end of it**, such as the ones of a payment company, with
+   `PV_RECEIVER_ENDS_LATER="POST /v1/payouts"`. It says "received" now and hours later how it
+   ended, and a 400 can mean that it has the payment already. Then no answer finishes or frees
+   the bill. A person looks there and says how it ended, as below. If you leave this out, a 400
+   frees the bill.
 
 ## What the book is asked
 

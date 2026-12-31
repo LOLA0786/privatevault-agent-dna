@@ -12,6 +12,7 @@ README and the guides describe `master`. What follows is not in 0.7.0.
 | `moves` in the operations file, and one limit per vendor over all payment systems | | [ADR 0077](adr/0077-money-has-one-meaning.md) |
 | One attempt for each bill over all payment systems, at the server and at the receiver. The bill book, and the files for net banking, are in cbrain | `bills` | [BILLS.md](BILLS.md) |
 | Delivered, admitted, done: `agent_dna.results` and the receiver's `X-PV-Receiver-Signed-Receipt` | | [ADR 0081](adr/0081-a-result-has-three-answers.md) |
+| 202 leaves a transaction open, and `PV_RECEIVER_ENDS_LATER` for routes whose answer is not the end of it | | [ADR 0084](adr/0084-a-payment-company-says-later-how-it-ended.md) |
 
 The next release changes two things that stop a start: under `PV_SECURE_PROFILE` every
 operation has to say what money it moves, and every one that moves money has to say where its

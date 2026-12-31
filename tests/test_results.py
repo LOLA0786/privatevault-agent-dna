@@ -20,6 +20,7 @@ from agent_dna.execution_v01 import execution_authorization_digest
 from agent_dna.receiver import asgi
 from agent_dna.receiver.ledger import ReceiverLedger
 from agent_dna.receiver.receipts import (
+    ENDS_LATER_HEADER,
     MAX_RECEIPT_HEADER_CHARS,
     SIGNED_RECEIPT_HEADER,
     decode_receipt_header,
@@ -141,7 +142,7 @@ def test_the_operators_list(world, tmp_path, capsys):
     }
     assert shown == {
         "ok": ("EXECUTED", "UNCONFIRMED", "answer"),
-        "later": ("EXECUTED", "PENDING", "answer"),
+        "later": ("INDETERMINATE", "PENDING", "answer"),
         "no": ("NOT_EXECUTED", "FAILED", "answer"),
         "error": ("INDETERMINATE", "UNKNOWN", None),
         "crashed": ("CLAIMED", "UNKNOWN", None),
@@ -181,6 +182,14 @@ def test_a_refusal_that_nobody_signed(world, monkeypatch):
     # An older gate, which does not send the receipt.
     older = {k: v for k, v in sent.response_headers.items() if k != HEADER}
     assert seen(sent, world, response_headers=older) == nobody
+
+
+def test_a_no_that_is_not_the_end_frees_nothing(world, monkeypatch):
+    """The gate says that this 422 does not end it (ADR 0084)."""
+    sent = world.attempt("bad_request", monkeypatch)
+    assert seen(sent, world) == ("ADMITTED", "FAILED")
+    more = {**sent.response_headers, ENDS_LATER_HEADER.lower(): "1"}
+    assert seen(sent, world, response_headers=more) == ("ADMITTED", "UNKNOWN")
 
 
 def test_a_receipt_that_is_not_about_this(world, monkeypatch):
@@ -225,7 +234,7 @@ def test_a_receipt_that_is_not_about_this(world, monkeypatch):
 def test_the_bank_cannot_speak_for_the_receiver(world, monkeypatch):
     """It has paid, and sends back a refusal that the receiver once signed."""
     old = world.attempt("used_permit", monkeypatch).response_headers[HEADER]
-    names = (SIGNED_RECEIPT_HEADER, asgi.RECEIPT_HEADER, asgi.SEQUENCE_HEADER)
+    names = asgi._GATES_OWN
     monkeypatch.setattr(world.bank, "headers", dict.fromkeys(names, old))
     sent = world.attempt("already_there", monkeypatch)
     receipt = decode_receipt_header(sent.response_headers[HEADER])

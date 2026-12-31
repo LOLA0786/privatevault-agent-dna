@@ -32,7 +32,9 @@ exactly-once execution.
   without consuming its permit, whichever decision or agent minted it.
 - The upstream's answer settles the claim (`ReceiverGateProxy` and
   `ReceiverGateMiddleware` record it):
-  - 2xx: `EXECUTED`; the key stays refused.
+  - 2xx: `EXECUTED`; the key stays refused. Since
+    [ADR 0084](0084-a-payment-company-says-later-how-it-ended.md) not 202, and nothing at all
+    for an operation that is declared to end later.
   - 400, 401, 403, 404, 405, 415, 422: `NOT_EXECUTED`; the key is free
     for a new permit.
   - anything else (5xx, 408, 409, 425, 429, 3xx), an exception or no
