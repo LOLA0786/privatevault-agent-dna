@@ -115,7 +115,8 @@ def test_controls_that_are_on(composition, tmp_path):
     assert "on   One daily limit" in swarm and "day: INR 5.00 a day, in all" in swarm
     assert "on   One cap for a group" in swarm and "on   An agent that runs" in swarm
     assert "on   When one of a team is stopped, all of it stops" in swarm
-    assert swarm.count("  off  ") == 1
+    assert "off  All parts of one order, trip or loan together" in swarm
+    assert swarm.count("  off  ") == 2
     # A limit that counts each agent by itself does not hold for all together.
     for limit in server["money_limits"]["limits"].values():
         limit["per"] = "agent"

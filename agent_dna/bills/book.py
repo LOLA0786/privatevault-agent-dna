@@ -130,12 +130,7 @@ class BillBook(Service):
                 BILL_DIFFERS,
                 f"the bill book has no {' and no '.join(unknown)} for {bill.bill_id}",
             )
-        # Letter for letter: to a payment system, two spellings can be two receivers.
-        different = [
-            kind
-            for kind, fields in names.items()
-            if bill.to[kind] != tuple(_written(parameters, f) for f in fields)
-        ]
+        different = another_receiver(bill, parameters, names)
         if bill.money.currency != money.currency:
             different.append("currency")
         if bill.money.minor != money.minor:
@@ -159,10 +154,10 @@ class BillBook(Service):
 
     def _find(self, parameters: Any, bill_field: str) -> Bill:
         try:
-            bill_id = field_at(parameters, bill_field)
+            bill_id = id_at(parameters, bill_field)
         except MoneyUnreadableError as exc:
             raise BillRefusedError(BILL_UNKNOWN, str(exc)) from exc
-        if not isinstance(bill_id, str) or not _ID.fullmatch(bill_id):
+        if bill_id is None:
             raise BillRefusedError(
                 BILL_UNKNOWN, f"{bill_field!r} is not written like the ID of a bill"
             )
@@ -170,7 +165,8 @@ class BillBook(Service):
         asked = {"spec": QUESTION_SPEC, "question": question, "bill": bill_id}
         try:
             said = json.loads(self._call("POST", self._asks.url, asked))
-            bill = _read(said, question)
+            entry = entry_of(said, question, spec=ANSWER_SPEC, name="bill")
+            bill = None if entry is None else read_bill(entry)
         except (*NO_ANSWER, KeyError, TypeError) as exc:
             why = f"{type(exc).__name__}: {exc}"
             _log.warning("the bill book gave no answer: %s", why)
@@ -197,25 +193,44 @@ def _written(parameters: Any, path: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _read(said: Any, question: str) -> Bill | None:
+def id_at(parameters: Any, path: str) -> str | None:
+    """The ID in this field, or None when it is not written like one."""
+    value = field_at(parameters, path)
+    return value if isinstance(value, str) and _ID.fullmatch(value) else None
+
+
+def another_receiver(
+    bill: Bill, parameters: Any, names: Mapping[str, tuple[str, ...]]
+) -> list[str]:
+    """The kinds by which the request names somebody else than the book does. Letter for
+    letter: to a payment system, two spellings can be two receivers."""
+    return [
+        kind
+        for kind, fields in names.items()
+        if bill.to[kind] != tuple(_written(parameters, f) for f in fields)
+    ]
+
+
+def entry_of(said: Any, question: str, *, spec: str, name: str) -> Any:
     if (
         not isinstance(said, dict)
-        or set(said) != {"spec", "question", "bill"}
-        or said["spec"] != ANSWER_SPEC
+        or set(said) != {"spec", "question", name}
+        or said["spec"] != spec
         or said["question"] != question
     ):
         raise ValueError("not an answer to this question")
-    bill = said["bill"]
-    if bill is None:
-        return None
+    return said[name]
+
+
+def read_bill(bill: Any, *, least: int = 1) -> Bill:
     payable = bill["payable"]
     if set(bill) != _KEYS | (set() if payable is True else {"why"}):
         raise ValueError("a bill has other fields")
-    whole = [bill["version"], bill["minor_units"]]
+    whole = [(bill["version"], 1), (bill["minor_units"], least)]
     texts = [bill["id"], bill["currency"], *([] if payable is True else [bill["why"]])]
     if (
         type(payable) is not bool
-        or any(type(n) is not int or n < 1 for n in whole)
+        or any(type(n) is not int or n < low for n, low in whole)
         or not all(isinstance(t, str) and t and t.isprintable() for t in texts)
         or not _CURRENCY.fullmatch(bill["currency"])
         or not isinstance(bill["to"], dict)
@@ -242,31 +257,32 @@ class BookFile:
     receivers: Receivers
 
 
-def book_file_from_env(env: Mapping[str, str]) -> BookFile | None:
-    path = str(env.get(BILLS_ENV, "") or "").strip()
+def book_file_from_env(
+    env: Mapping[str, str], name: str = BILLS_ENV, spec: str = BOOK_SPEC
+) -> BookFile | None:
+    path = str(env.get(name, "") or "").strip()
     if not path:
         return None
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise BillConfigError(f"{BILLS_ENV}: cannot read {path}: {exc}") from exc
+        raise BillConfigError(f"{name}: cannot read {path}: {exc}") from exc
     if (
         not isinstance(document, dict)
         or not {"spec", "asks"} <= set(document) <= {"spec", "asks", "receivers"}
-        or document["spec"] != BOOK_SPEC
+        or document["spec"] != spec
     ):
         raise BillConfigError(
-            f"{BILLS_ENV}: an object with spec {BOOK_SPEC!r} and asks, and it may have "
-            "receivers"
+            f"{name}: an object with spec {spec!r} and asks, and it may have receivers"
         )
     try:
-        asks = parse_asks(document["asks"], f"{BILLS_ENV}: asks")
+        asks = parse_asks(document["asks"], f"{name}: asks")
     except AsksConfigError as exc:
         raise BillConfigError(str(exc)) from exc
-    return BookFile(asks, _receivers(document.get("receivers", {})))
+    return BookFile(asks, _receivers(document.get("receivers", {}), name))
 
 
-def _receivers(value: Any) -> Receivers:
+def _receivers(value: Any, name: str) -> Receivers:
     if not isinstance(value, dict) or not all(
         isinstance(keys, dict)
         and keys
@@ -274,7 +290,7 @@ def _receivers(value: Any) -> Receivers:
         for keys in value.values()
     ):
         raise BillConfigError(
-            f"{BILLS_ENV}: receivers has for each receiver ID its receipt key IDs, each "
+            f"{name}: receivers has for each receiver ID its receipt key IDs, each "
             "with an Ed25519 public key in base64"
         )
     return value
@@ -295,6 +311,6 @@ def require_keys_of_their_own(
     for receiver, keys in receivers.items():
         if ours & {_public_key_bytes(key) for key in keys.values()}:
             raise BillConfigError(
-                f"{BILLS_ENV}: a key of {receiver} is in the trust bundle, and a "
-                "receiver signs with a key of its own"
+                f"receivers: a key of {receiver} is in the trust bundle, and a receiver "
+                "signs with a key of its own"
             )

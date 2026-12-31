@@ -66,6 +66,7 @@ verified.
 | [DECOYS.md](DECOYS.md) | current | Decoys on the agent's path (ADR 0068): planting values the bank owns so they cannot be filtered out, each event and its response, which paths enforce it, how quickly (measured), what the agent is told, quiet rules, sightings, the payout simulator, incidents and the report draft for review, a leaked decoy key, and the limits |
 | [GUARDS.md](GUARDS.md) | current | Guards (ADR 0078): programs that watch and report. Setting one up, what a finding does, approving and clearing, and limits |
 | [BILLS.md](BILLS.md) | current | One bill is paid once (ADR 0082, steps 1 and 2): the bill book the server asks, one attempt for each bill over all routes, what frees it, and limits. Not for real payments yet |
+| [TOTALS.md](TOTALS.md) | current | All payments for one order, trip or loan together stay within its total (ADR 0085, step 3): what the ledger is asked, what counts and until when, and limits. Not for real payments yet |
 | [DATA-GATE.md](DATA-GATE.md) | current | The gate beside a customer database (ADR 0080): which fields go to whom, the count, the one no, who has what about whom, and limits |
 | [MEMORY.md](MEMORY.md) | current | What agents remember (ADR 0079): one owner for each entry, a person's approval, who wrote what, and limits |
 | [compliance/soc2/control_mapping.md](compliance/soc2/control_mapping.md) | reference | SOC 2 control mapping |

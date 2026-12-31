@@ -30,8 +30,9 @@ nothing asks one by itself what became of a payment.
    In `moves.to` and `names`, name every field that decides where the money goes. The bill
    book is compared with those and with the amount, and with nothing else in the request.
    A payment that has no bill, such as a salary, says `"bill": false`. Then every single one
-   waits for a person. Under `PV_SECURE_PROFILE` each operation that moves money says one or
-   the other, or the server does not start.
+   waits for a person. A refund, an advance or another part of something says which
+   [total](TOTALS.md) it belongs to. Under `PV_SECURE_PROFILE` each operation that moves money
+   says one of these, or the server does not start.
 2. **Write `PV_BILL_BOOK_FILE`**:
 
        {"spec": "pv-bill-book/0.1",

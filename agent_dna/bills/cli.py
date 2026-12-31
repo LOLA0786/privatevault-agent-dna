@@ -1,4 +1,5 @@
 """``pv bills``: the bills that a permit has, and asking their receiver about it (ADR 0082).
+The parts of a total (ADR 0085) are here too, such as ``RF-1 of order ORD-77``.
 
 For the operator of the decision server, who has its database. An agent's key opens nothing
 here.
@@ -21,8 +22,9 @@ from typing import Any
 from agent_dna.pg_compat import connect_url, is_database_url
 
 from .attempts import BillAttempts
-from .book import BILLS_ENV, BillConfigError, book_file_from_env
+from .book import BILLS_ENV, BOOK_SPEC, BillConfigError, BookFile, book_file_from_env
 from .gate import free_by_word
+from .totals import TOTAL_BOOK_SPEC, TOTALS_ENV
 from .word import WordRefusedError, ask_receiver
 
 
@@ -54,9 +56,20 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _book_file(path: str) -> BookFile | None:
+    """That of the bills or that of the totals: either has the receivers' keys."""
+    try:
+        said = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+    except ValueError as exc:
+        raise BillConfigError(f"cannot read {path}: {exc}") from exc
+    totals = isinstance(said, dict) and said.get("spec") == TOTAL_BOOK_SPEC
+    spec = TOTAL_BOOK_SPEC if totals else BOOK_SPEC
+    return book_file_from_env({"file": path}, "file", spec)
+
+
 def cmd_ask(args: argparse.Namespace) -> int:
     """0 when each bill of this receiver is free or known to be done, 1 when one is open."""
-    book = book_file_from_env({BILLS_ENV: args.book_file})
+    book = _book_file(args.book_file)
     if book is None or args.receiver not in book.receivers:
         print(f"{args.book_file} has no keys of {args.receiver}", file=sys.stderr)
         return 2
@@ -131,8 +144,8 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     ask.add_argument("--bill", help="this one only")
     ask.add_argument(
         "--book-file",
-        default=os.environ.get(BILLS_ENV, ""),
-        help=f"with the receiver's keys (default: {BILLS_ENV})",
+        default=os.environ.get(BILLS_ENV, "") or os.environ.get(TOTALS_ENV, ""),
+        help=f"with the receiver's keys (default: {BILLS_ENV}, or {TOTALS_ENV})",
     )
     ask.add_argument("--ca", help="the CA that signed the gate's certificate")
     ask.add_argument("--cert", help="a client certificate, when the gate wants one")

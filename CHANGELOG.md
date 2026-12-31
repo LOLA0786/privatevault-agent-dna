@@ -17,6 +17,22 @@ and a named test that runs in CI.
 - The formats, test vectors and verifiers stay under Apache-2.0, and the npm packages under
   MIT. `tests/test_licence.py::test_what_is_open_stands_alone`.
 
+### One total for one order (ADR 0085, step 3)
+
+- New: `"total": {"of": "order", "id": "order_id", "part": "refund_id"}` on an operation, and
+  `PV_TOTAL_BOOK_FILE` with the service that knows what each order comes to. All payments for one
+  order, trip or loan together stay within that, over all agents, routes and servers of one
+  database. Before, two agents could each be allowed Rs 6,000 on an order of Rs 10,000.
+  `tests/test_totals.py::test_two_agents_cannot_refund_more_than_the_order`,
+  `::test_another_route_takes_from_the_same_total`, `::test_forty_agents_at_the_same_moment`.
+- What the ledger has as gone out counts too, and each part goes once.
+  `::test_a_refund_on_the_dashboard_counts`, `::test_what_has_gone_out_does_not_go_again`.
+- The bills of one purchase order can have a total.
+  `::test_the_bills_of_one_purchase_order`.
+- The secure profile takes a `total` where it wanted a `bill` or `"bill": false`.
+- `pv bills list`, `pv bills ask` and `POST /v1/bills/free` know the parts.
+- [TOTALS.md](docs/TOTALS.md) is the guide. Not for real payments yet.
+
 ### A team stops together (ADR 0085, step 2)
 
 - **Fixed:** an agent that the circuit breaker had stopped still got a permit for what it was

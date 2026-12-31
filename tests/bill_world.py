@@ -162,11 +162,13 @@ class Book(ThreadingHTTPServer):
 class Payer:
     """An agent that asks and fetches its permits, over any of the routes."""
 
+    operations = OPERATIONS
+
     def __init__(self, world: World, agent: str = "payer") -> None:
         self.world, self.agent = world, agent
 
     def as_agent(self, agent: str) -> Payer:
-        return Payer(self.world, agent)
+        return type(self)(self.world, agent)
 
     @staticmethod
     def request(name: str, bill_id: Any = BILL, **changes: Any) -> dict[str, Any]:
@@ -189,9 +191,9 @@ class Payer:
         request = {**usual["bank" if name == "branch" else name], **changes}
         return {k: v for k, v in request.items() if v is not LEFT_OUT}
 
-    @staticmethod
-    def route(name: str) -> dict[str, str]:
-        where = next(o for o in OPERATIONS if o["operation_id"] == name)
+    @classmethod
+    def route(cls, name: str) -> dict[str, str]:
+        where = next(o for o in cls.operations if o["operation_id"] == name)
         return {"operation": where["operation"], "destination": where["destination"]}
 
     def action(self, name: str, request: dict[str, Any]) -> dict[str, Any]:
@@ -224,7 +226,8 @@ class Payer:
     ) -> Any:
         record = answer["record"]
         action = self.action(name, self.request(name, *args, **changes))
-        own = answer["bill"]["digest"] if answer.get("bill") else NO_BILL
+        claim = answer.get("bill") or answer.get("total")
+        own = claim["digest"] if claim else NO_BILL
         route = self.route(name)
         body = _authorize_body(
             record,

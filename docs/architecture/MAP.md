@@ -12,7 +12,7 @@ flowchart LR
   n3["agent_dna/adapters_policy<br/>5 modules"]
   n4["agent_dna/api<br/>3 modules"]
   n5["agent_dna/audit_connector<br/>5 modules"]
-  n6["agent_dna/bills<br/>6 modules"]
+  n6["agent_dna/bills<br/>7 modules"]
   n7["agent_dna/connector<br/>10 modules"]
   n8["agent_dna/consensus<br/>6 modules"]
   n9["agent_dna/data_gate<br/>10 modules"]
@@ -66,7 +66,7 @@ flowchart LR
   n3 -->|3| n22
   n3 -->|1| n31
   n4 -->|43| n0
-  n4 -->|5| n6
+  n4 -->|6| n6
   n4 -->|1| n7
   n4 -->|5| n10
   n4 -->|3| n13
@@ -75,8 +75,8 @@ flowchart LR
   n4 -->|3| n20
   n4 -->|3| n21
   n4 -->|1| n26
-  n6 -->|9| n0
-  n6 -->|1| n21
+  n6 -->|13| n0
+  n6 -->|2| n21
   n6 -->|2| n24
   n7 -->|22| n0
   n7 -->|5| n19
@@ -151,7 +151,7 @@ flowchart LR
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
 | `agent_dna/receiver` | 8 |
-| `agent_dna/bills` | 6 |
+| `agent_dna/bills` | 7 |
 | `agent_dna/consensus` | 6 |
 | `agent_dna/memory` | 6 |
 | `agent_dna/a2a` | 5 |
@@ -175,7 +175,7 @@ flowchart LR
 
 | Module | Imported by | Imports |
 |---|---:|---:|
-| `agent_dna.authority_v01` | 64 | 1 |
+| `agent_dna.authority_v01` | 65 | 1 |
 | `agent_dna.decision` | 35 | 6 |
 | `agent_dna.trace` | 32 | 0 |
 | `agent_dna` | 31 | 21 |

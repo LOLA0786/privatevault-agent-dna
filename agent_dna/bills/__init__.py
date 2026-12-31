@@ -1,8 +1,11 @@
-"""One bill is paid once, whichever way it is asked for (ADR 0082).
+"""One bill is paid once, whichever way it is asked for (ADR 0082), and all parts of one
+order, trip or loan together are never more than its total (ADR 0085).
 
 ``book`` asks the operator's bill book what a bill is and compares the request with it.
-``attempts`` keeps the one attempt that each bill may have. ``agent_dna.api.server`` calls
-both on every decide and again before a permit.
+``totals`` does the same for what a payment is a part of. ``attempts`` keeps the one attempt
+that each bill and each part may have. ``agent_dna.api.server`` calls them on every decide and
+again before a permit.
 """
 
 TRIGGERED_BY_BILL = "bill"
+TRIGGERED_BY_TOTAL = "total"
