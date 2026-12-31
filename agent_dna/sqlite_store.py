@@ -674,8 +674,7 @@ class SQLiteDecisionStore:
         """Durably suspend an agent, organisation or single authorization.
 
         Returns True if newly suspended, False if already suspended (the
-        first reason is kept). Lifting is deliberately not offered here;
-        it belongs behind dual control.
+        first reason is kept).
         """
         _check_scopes(((scope_kind, scope_id),))
         if not reason or not suspended_by:
@@ -694,6 +693,26 @@ class SQLiteDecisionStore:
         except Exception:
             conn.rollback()
             raise
+
+    def lift_agent(self, agent_id: str) -> bool:
+        """End the suspension of an agent. Only the breaker calls this, for a person who
+        starts the agent again (ADR 0085); no route of the server does."""
+        cur = self._conn.execute(
+            "DELETE FROM suspensions WHERE scope_kind = 'agent' AND scope_id = ?",
+            (agent_id,),
+        )
+        self._conn.commit()
+        return cur.rowcount == 1
+
+    def suspended_agents(self) -> list[tuple[str, str, str, str]]:
+        """(agent, reason, by, at), oldest first."""
+        return [
+            (str(agent), str(reason), str(by), str(at))
+            for agent, reason, by, at in self._conn.execute(
+                "SELECT scope_id, reason, suspended_by, suspended_at FROM suspensions "
+                "WHERE scope_kind = 'agent' ORDER BY suspended_at, scope_id"
+            )
+        ]
 
     def suspension_of(self, scope_kind: str, scope_id: str) -> str | None:
         """Why this scope is suspended, or None. Decide and mint refuse a

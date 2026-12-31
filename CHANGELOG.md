@@ -17,6 +17,23 @@ and a named test that runs in CI.
 - The formats, test vectors and verifiers stay under Apache-2.0, and the npm packages under
   MIT. `tests/test_licence.py::test_what_is_open_stands_alone`.
 
+### A team stops together (ADR 0085, step 2)
+
+- **Fixed:** an agent that the circuit breaker had stopped still got a permit for what it was
+  allowed before, and `GET /v1/revocations` did not name it, so receivers let its permits in.
+  Also in 0.7.0 and before.
+  `tests/test_team_stop.py::test_a_stopped_agent_gets_no_permit_for_what_it_was_allowed_before`.
+  A stop from an older version reaches receivers when the server starts with this one.
+  `::test_a_stop_of_an_older_version_reaches_receivers_after_the_upgrade`.
+- New: `"stop_together": ["field-team"]` in `PV_BREAKER_GROUPS_FILE`. When one agent of that
+  group is stopped, by the breaker, a decoy or a person, all of it is.
+  `::test_one_runs_away_and_its_team_stops`,
+  `tests/test_decoys_api.py::test_a_decoy_stops_the_whole_team`. Such a group needs no cap.
+- New: `pv swarm stopped`, `pv swarm stop` and `pv swarm start`, for the operator. No command
+  could start a stopped agent before. `::test_only_a_person_starts_them_again`.
+- **Changed:** a stopped agent is told `AGENT_SUSPENDED: <agent> is suspended`, from the second
+  request on, whatever stopped it. The reason is in `pv swarm stopped`.
+
 ### "Received" is not "done" (ADR 0084, step 1)
 
 - **Changed:** a receiver no longer takes 202 for the end. The transaction key and the bill stay

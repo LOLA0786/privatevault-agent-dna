@@ -21,6 +21,42 @@ server has on.
 | **Deniability.** Each party's log is its own word. | Each party keeps the other's signed checkpoints and audits later exports against them. | `counterparty.py` | No. Library and receipts. |
 | **Messages nobody can read.** Agents pass each other vectors, notes to a later run, or posts to a board they set up themselves. | Every message is a `channel.write` decided on `/v1/decide`, held to its channel's pinned format, recorded as a signed event, with contact between writer and readers. | `channels.py` | Yes, via `PV_CHANNELS_FILE` (ADR 0063). |
 | **Messages that go around.** An agent calls another directly, hands off inside a framework, or leaves a note in a shared store. | A message carries its decision and the receiver accepts it only with that permit; A2A, framework hand-offs and stores go through decisions; agents are locked down to the gateways; coverage matches every delivery to its decision. | `message_permits.py`, `a2a/`, `handoffs.py`, `quickstart/stores.py`, `coverage.py` | Yes, where each piece is deployed (ADR 0065). |
+| **One is stopped, the others go on.** Agents with one task share what went wrong with it. | A group in `stop_together` stops as one, on every path, until a person starts it. | `circuit_breaker.py` | Yes, via `PV_BREAKER_GROUPS_FILE` (ADR 0085). |
+
+## A team stops together
+
+`PV_BREAKER_GROUPS_FILE` names the groups, and which of them stop as one:
+
+```json
+{"groups": {"field-team": ["field-1", "field-2", "field-3"]},
+ "group_volume_caps": {"field-team": "INR 500000"},
+ "stop_together": ["field-team"]}
+```
+
+A group in `stop_together` needs no cap, and an agent can be in one such group. The team stops
+when the breaker stops one of them (too many requests, too much money, one refusal after the
+other), when one meets a [decoy](DECOYS.md), or when a person says so. From then on:
+
+- each new decision is a BLOCK, also with the owner's yes;
+- what was allowed before gets no permit;
+- a receiver that checks the revocation list refuses the permits that they have, at the latest
+  when its copy ends (`PV_REVOCATION_LIST_TTL_SECONDS`, 30).
+
+It holds over all servers of one database and after a restart. Whoever is added to a stopped
+team is stopped when the server starts.
+
+The operator starts them again. The one that caused it stays stopped until it is named:
+
+```bash
+pv swarm stopped --db pv.db
+pv swarm start --team field-team --by r.iyer --note "ticket 118" --db pv.db
+pv swarm start --agent field-1 --by r.iyer --note "fixed in 2.4" --db pv.db
+pv swarm stop --team field-team --by r.iyer --note "wrong amounts" --db pv.db
+```
+
+`--db` takes a `postgresql://` address too. Each start and stop goes into the breaker's
+hash-linked log. `--by` is a name, and no signature. Agents that are not listed go on, and so
+does the vote of a stopped agent (`PV_CONSENSUS_FILE`).
 
 ## Delegation (`pv-delegation/1`)
 

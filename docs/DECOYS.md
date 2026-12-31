@@ -107,8 +107,10 @@ A suspended agent's next decide is refused, its sealed ALLOWs no longer
 mint (`AUTHORIZE_AGENT_SUSPENDED`), the dispatcher refuses its permits, and
 the signed revocation list names it for receivers. An ALLOW decided while
 the agent was being suspended is refused before it is sealed. The
-suspension's reason is `security incident <id>`. Lifting a suspension is not
-offered by the API.
+suspension's reason is `security incident <id>`. If the agent is in a team that
+stops together, the team stops too. The API cannot lift a suspension. The
+operator can, with `pv swarm start`
+([a team stops together](MULTI-AGENT-SECURITY.md#a-team-stops-together)).
 
 Uses that happen outside PrivateVault are reported as sightings:
 

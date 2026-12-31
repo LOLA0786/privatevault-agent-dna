@@ -29,7 +29,7 @@ flowchart LR
   n20["agent_dna/multi_agent_security<br/>8 modules"]
   n21["agent_dna/observability<br/>3 modules"]
   n22["agent_dna/policy<br/>4 modules"]
-  n23["agent_dna/quickstart<br/>9 modules"]
+  n23["agent_dna/quickstart<br/>10 modules"]
   n24["agent_dna/receiver<br/>8 modules"]
   n25["agent_dna/scan<br/>5 modules"]
   n26["agent_dna/security<br/>2 modules"]
@@ -97,7 +97,7 @@ flowchart LR
   n17 -.->|1| n23
   n18 -->|7| n0
   n20 -->|3| n0
-  n23 -->|15| n0
+  n23 -->|20| n0
   n23 -->|3| n7
   n23 -->|6| n14
   n23 -.->|4| n17
@@ -147,7 +147,7 @@ flowchart LR
 | `agent_dna/workload` | 11 |
 | `agent_dna/connector` | 10 |
 | `agent_dna/data_gate` | 10 |
-| `agent_dna/quickstart` | 9 |
+| `agent_dna/quickstart` | 10 |
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
 | `agent_dna/receiver` | 8 |
@@ -182,12 +182,12 @@ flowchart LR
 | `agent_dna.advisory` | 21 | 0 |
 | `agent_dna.signer_python` | 21 | 4 |
 | `agent_dna.key_custody` | 18 | 0 |
+| `agent_dna.pg_compat` | 18 | 0 |
 | `agent_dna.checkpoint` | 17 | 6 |
-| `agent_dna.pg_compat` | 17 | 0 |
 | `agent_dna.execution_v01` | 16 | 5 |
 | `agent_dna.pq_signing` | 16 | 0 |
+| `agent_dna.sqlite_store` | 15 | 6 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
-| `agent_dna.sqlite_store` | 14 | 6 |
 | `agent_dna.apikeys` | 13 | 1 |
 | `agent_dna.multi_agent.base` | 13 | 1 |
 

@@ -135,9 +135,11 @@ class World:
 
     # ---- an agent ------------------------------------------------------------
 
-    def action(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def action(
+        self, name: str, arguments: dict[str, Any], agent: str = "payer"
+    ) -> dict[str, Any]:
         return execution_action_for(
-            "payer", f"test.{name}", arguments, resource="book:1", org=ORG
+            agent, f"test.{name}", arguments, resource="book:1", org=ORG
         )
 
     def ask(
@@ -165,7 +167,13 @@ class World:
             "pay", {"account": account, "amount": amount}, approval, **extra
         )
 
-    def permit(self, answer: dict[str, Any], account: str, amount: int = 5) -> Any:
+    def permit(
+        self,
+        answer: dict[str, Any],
+        account: str,
+        amount: int = 5,
+        agent: str = "payer",
+    ) -> Any:
         record = answer["record"]
         dispatch = {
             **_dispatch(),
@@ -173,7 +181,7 @@ class World:
             "destination": "bank.example",
             "credential_audience": "bank.example",
         }
-        action = self.action("pay", {"account": account, "amount": amount})
+        action = self.action("pay", {"account": account, "amount": amount}, agent)
         body = _authorize_body(
             record,
             wire=json.dumps(
@@ -182,7 +190,7 @@ class World:
             dispatch=dispatch,
             action=action,
         )
-        body.update(agent_id="payer", organisation_id=ORG)
+        body.update(agent_id=agent, organisation_id=ORG)
         if record["triggered_by"] == "approval":
             body["approval_artifact_digest"] = record["approval_ref"]
         for sealed_by_the_server in (
@@ -192,7 +200,7 @@ class World:
             "obligations_digest",
         ):
             del body[sealed_by_the_server]
-        return self.post("/v1/authorize", body, "payer")
+        return self.post("/v1/authorize", body, agent)
 
     # ---- the owner -------------------------------------------------------------
 

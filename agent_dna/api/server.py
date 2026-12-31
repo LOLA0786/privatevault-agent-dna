@@ -1860,6 +1860,15 @@ def _trip_incident(
         suspended_at=_now_stamp(),
     )
     written = _now_stamp()
+    try:
+        # And its group, if that stops together (ADR 0085).
+        state["runtime"].breaker.stop(
+            req.agent_id,
+            reason=f"security incident {incident or 'unrecorded'}",
+            by="tripwire",
+        )
+    except Exception as exc:  # noqa: BLE001 - this agent is suspended already
+        _log.error("the group of a stopped agent: %s", type(exc).__name__)
     if incident is not None:
         try:
             ledger.append(
@@ -1968,9 +1977,9 @@ def _record_trip(
 
 
 def _suspended_since(result: DecisionResult, req: DecideRequest) -> DecisionResult:
-    """ADR 0068: an ALLOW for an agent suspended while it was being decided
-    (another of its decides tripped) is refused before it is sealed."""
-    if result.decision is not Decision.ALLOW or state.get("decoys") is None:
+    """ADR 0068, 0085: an ALLOW for an agent suspended while it was being decided
+    (another decide of it or of its group tripped) is refused before it is sealed."""
+    if result.decision is not Decision.ALLOW:
         return result
     suspension_of = getattr(state.get("store"), "suspension_of", None)
     if suspension_of is None or suspension_of("agent", req.agent_id) is None:
@@ -4674,8 +4683,10 @@ def authorize(req: AuthorizeRequest, principal: FullPrincipal):  # noqa: C901
         )
     suspension_of = getattr(state.get("store"), "suspension_of", None)
     suspended = suspension_of("agent", req.agent_id) if suspension_of else None
+    if suspended is None and (running := state.get("runtime")) is not None:
+        suspended = running.breaker.pre_gate(req.agent_id)
     if suspended is not None:
-        # ADR 0068: an ALLOW sealed before the agent tripped a decoy mints
+        # ADR 0068, 0085: an ALLOW sealed before the agent was stopped mints
         # nothing after it.
         _authorize_refusal(
             403,

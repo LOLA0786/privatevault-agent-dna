@@ -130,7 +130,7 @@ settings (`no_approver_fallback`, `url_guard`).
 | Boundary | Enforced by | Failure mode |
 |---|---|---|
 | Caller identity | `agent_dna/api/server.py::require_api_key`, `agent_dna/api/server.py::_enforce_identity` | 401 / 403, nothing recorded |
-| Budget and swarm limits | `agent_dna/circuit_breaker.py::CircuitBreaker.reserve`; groups loaded by `agent_dna/composition.py::_load_breaker_groups` | BLOCK `circuit_breaker`; malformed config refuses startup |
+| Budget and swarm limits | `agent_dna/circuit_breaker.py::CircuitBreaker.reserve`; groups loaded by `agent_dna/composition.py::load_breaker_groups` | BLOCK `circuit_breaker`; malformed config refuses startup |
 | Engine faults | `agent_dna/decision.py::DecisionEngine.decide` | BLOCK `engine_fault`, never ALLOW |
 | Capability grants | `agent_dna/grants.py::GrantRegistry` | require_approval |
 | Facts the rules read (ADR 0045) | `agent_dna/api/server.py::_verify_facts` | BLOCK; every claim made while deciding is released (ADR 0046) |

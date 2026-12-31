@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6310+ automated tests, run in CI on every commit
+- 6347+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -429,7 +429,9 @@ proven through the connector). Honest scope of that claim:
   malformed file refuses startup, and the trip is proven through the
   production decision path
   (`tests/test_breaker_groups_config.py::test_swarm_under_per_agent_cap_is_blocked_through_production_engine`).
-  An agent not listed in any group is not aggregated. A group cap written as a bare
+  An agent not listed in any group is not aggregated, and does not stop with a team that
+  stops together (`tests/test_team_stop.py`, ADR 0085). The vote of a stopped agent still
+  counts. A group cap written as a bare
   number does not see a payment without an `amount`; one in a currency (ADR 0077)
   refuses it. Detecting undeclared coordination is a
   drift/anomaly problem, and we do not claim the deterministic

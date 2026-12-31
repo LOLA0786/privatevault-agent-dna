@@ -91,6 +91,7 @@ explicit statement that no such test exists.
 | [0082](0082-one-bill-is-paid-once.md) | One bill is paid once, whichever way it is asked for (steps 1 and 2: the server and the receiver) | accepted | `tests/test_bills.py::test_two_agents_at_the_same_moment_get_one_permit` |
 | [0083](0083-production-use-is-paid.md) | Production use is paid, and the code stays visible | accepted | `tests/test_licence.py::test_every_place_names_the_same_licence` |
 | [0084](0084-a-payment-company-says-later-how-it-ended.md) | A payment company says later how it ended (step 1: the gate waits) | accepted | `tests/receiver/test_ends_later.py::test_no_status_ends_what_ends_later` |
+| [0085](0085-several-agents-have-to-add-up.md) | Several agents, and several companies, have to add up (step 2: a team stops together) | accepted | `tests/test_team_stop.py::test_one_runs_away_and_its_team_stops` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

@@ -666,45 +666,59 @@ def _check_breaker_group(path: str, gid: object, members: object) -> None:
         )
 
 
-def _load_breaker_groups(
-    path: str,
-) -> tuple[dict[str, list[str]], dict[str, float | Money]]:
+@dataclass(frozen=True)
+class BreakerGroups:
+    members: dict[str, list[str]] | None = None
+    caps: dict[str, float | Money] | None = None
+    stop_together: frozenset[str] = frozenset()
+
+
+def load_breaker_groups(path: str) -> BreakerGroups:
     """Load declared swarm groups for the circuit breaker (ADR-0018 PR-A).
 
-    File: {"groups": {gid: [agent_id, ...]}, "group_volume_caps": {gid: cap}}.
-    Fails closed: any malformed input raises at startup rather than
+    File: {"groups": {gid: [agent_id, ...]}, "group_volume_caps": {gid: cap},
+    "stop_together": [gid, ...]}. The last may be left out; a group in it needs no cap
+    (ADR 0085). Fails closed: any malformed input raises at startup rather than
     running with a partially applied swarm limit.
     """
     data = _read_strict_json(path)
-    if not isinstance(data, dict) or set(data) != {"groups", "group_volume_caps"}:
+    needed = {"groups", "group_volume_caps"}
+    if not isinstance(data, dict) or set(data) - {"stop_together"} != needed:
         raise ValueError(
-            f"{path}: expected exactly the keys 'groups' and 'group_volume_caps'"
+            f"{path}: expected the keys 'groups', 'group_volume_caps' and, if groups "
+            "stop as one, 'stop_together'"
         )
     groups, caps = data["groups"], data["group_volume_caps"]
+    together = data.get("stop_together", [])
     if not isinstance(groups, dict) or not groups:
         raise ValueError(f"{path}: 'groups' must be a non-empty object")
-    if not isinstance(caps, dict) or set(caps) != set(groups):
+    if (
+        not isinstance(together, list)
+        or not all(isinstance(gid, str) for gid in together)
+        or len(set(together)) != len(together)
+        or not set(together) <= set(groups)
+    ):
+        raise ValueError(f"{path}: 'stop_together' must list groups of this file")
+    if (
+        not isinstance(caps, dict)
+        or not set(caps) <= set(groups)
+        or not set(groups) - set(together) <= set(caps)
+    ):
         raise ValueError(
-            f"{path}: every group needs exactly one cap and every cap a group"
+            f"{path}: every cap needs a group, and every group a cap or to be in "
+            "'stop_together'"
         )
     for gid, members in groups.items():
         _check_breaker_group(path, gid, members)
-    return (
+    return BreakerGroups(
         {gid: list(m) for gid, m in groups.items()},
-        {gid: _group_cap(path, gid, caps[gid]) for gid in groups},
+        {gid: _group_cap(path, gid, cap) for gid, cap in caps.items()},
+        frozenset(together),
     )
 
 
 def _shown_cap(cap: float | Money | None) -> float | str | None:
     return str(cap) if isinstance(cap, Money) else cap
-
-
-def _breaker_groups_from(
-    path: str | None,
-) -> tuple[dict[str, list[str]] | None, dict[str, float | Money] | None]:
-    if not path:
-        return None, None
-    return _load_breaker_groups(path)
 
 
 def _compose_delegation(cfg: RuntimeConfig, comp: dict[str, Any]) -> Any:
@@ -927,7 +941,11 @@ def build_production_runtime(
         if pool is not None
         else cfg.breaker_db or f"{cfg.db_path}.breaker.db"
     )
-    groups, group_caps = _breaker_groups_from(cfg.breaker_groups_file)
+    groups = (
+        load_breaker_groups(cfg.breaker_groups_file)
+        if cfg.breaker_groups_file
+        else BreakerGroups()
+    )
     breaker = CircuitBreaker(
         breaker_db,
         BreakerConfig(
@@ -935,17 +953,22 @@ def build_production_runtime(
             window_seconds=cfg.breaker_window_seconds,
             max_cumulative_amount=cfg.breaker_max_amount,
             max_consecutive_refusals=cfg.breaker_max_refusals,
-            groups=groups,
-            group_volume_caps=group_caps,
+            groups=groups.members,
+            group_volume_caps=groups.caps,
+            stop_together=groups.stop_together,
         ),
     )
+    breaker.suspensions = store
+    breaker.catch_up()
     thresholds = {
         "max_decisions": cfg.breaker_max_decisions,
         "max_cumulative_amount": _shown_cap(cfg.breaker_max_amount),
         "max_consecutive_refusals": cfg.breaker_max_refusals,
-        "group_volume_caps": None
-        if group_caps is None
-        else {gid: _shown_cap(cap) for gid, cap in group_caps.items()},
+        "group_volume_caps": {
+            gid: _shown_cap(cap) for gid, cap in (groups.caps or {}).items()
+        }
+        or None,
+        "stop_together": sorted(groups.stop_together) or None,
     }
     active = {k: v for k, v in thresholds.items() if v is not None}
     comp["circuit_breaker"] = {
