@@ -54,6 +54,7 @@ flowchart LR
 | Dispatch witness key (`dispatch_witness_signer`) | Sidecar (with `PV_SECURE_PROFILE=1`, the sidecar the composition root attaches inside the API process) | Dispatch witness, after the bytes are sent | Evidence bundle verification | `PV_DISPATCH_WITNESS_KEY` |
 | Closure key (`closure_signer`) | Sidecar | Closure record with the observed status | Evidence bundle verification | sidecar witness configuration |
 | Approver keys (`approval_signer`) | Human approvers | Approval artifacts (approval_v01) | `agent_dna/approval_bridge.py::ApprovalBridge.consider` | Public side pinned in `PV_APPROVER_TRUST_BUNDLE` |
+| Role keys | An agent or a person in a role, such as stores | Statements of how much may be paid for an order (ADR 0085) | `agent_dna/bills/statements.py::Statements.require` | Public side in `PV_STATEMENTS_FILE`; made by `pv statements key` |
 | Presenter TLS key | The agent's sidecar | Nothing; proves possession over mTLS | Receiver gate checks the SPKI pin named in the permit (ADR 0022) | Pins in `PV_PRESENTER_BUNDLE`; receiver trusts client certs from `PV_RECEIVER_CLIENT_CA` |
 | Receiver receipt key | Receiver kit | Receiver receipts, admitted and refused | `tools/verify_receiver_receipts.py --receiver-key` | `PV_RECEIPT_KEY_FILE` |
 | Workload gate receipt key | Workload gate | Its receiver receipts, and the record of every start, extension and end (ADR 0073) | `tools/verify_workload_records.py --receiver-key` | `receipt_key_file` in its settings: a 32-byte seed file or a KMS reference |

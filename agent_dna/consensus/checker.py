@@ -37,7 +37,7 @@ What a passing quorum proves
     * every counted vote names THIS action: ``action_id`` is recomputed by
       the service from the agent, capability and arguments under decision,
       and a vote signed for anything else does not verify;
-    * each voter counts once, at the operator's weight;
+    * each voter counts once, at the operator's weight, and not while it is stopped;
     * the approving weight reaches the operator's threshold, which by
       default must exceed half the roster's total weight, so votes the
       submitter withholds cannot change the outcome;
@@ -316,6 +316,8 @@ class ConsensusChecker:
         # ADR 0063, part 2: folded agent ids -> party, measured from channel
         # contact by the API. None: require_distinct.party cannot clear.
         self._parties: Callable[[list[str]], Mapping[str, str]] | None = None
+        # ADR 0085, rule 3: the agents that are stopped now, folded.
+        self._stopped: Callable[[], set[str]] = set
 
     # ------------------------------------------------------------------
 
@@ -326,6 +328,10 @@ class ConsensusChecker:
     def use_parties(self, parties: Callable[[list[str]], Mapping[str, str]]) -> None:
         """Measure require_distinct.party with this (ADR 0063)."""
         self._parties = parties
+
+    def use_stopped(self, stopped: Callable[[], set[str]]) -> None:
+        """Leave out the votes of these agents (ADR 0085)."""
+        self._stopped = stopped
 
     def _voter_attributes(
         self, approvers: list[str], initiator: str | None
@@ -496,13 +502,18 @@ class ConsensusChecker:
         now = self._clock()
         counted: dict[str, dict[str, Any]] = {}
         nonces: set[str] = set()
+        stopped = self._stopped()
         with self._lock:
             for vote in votes:
                 if not isinstance(vote, dict):
                     continue
                 voter = cfg.voters.get(str(vote.get("agent_id", "")))
-                if voter is None or voter.agent_id in counted:
-                    continue  # not on the roster, or already voted
+                if (
+                    voter is None
+                    or voter.agent_id in counted
+                    or fold_agent_id(voter.agent_id) in stopped
+                ):
+                    continue  # not on the roster, already voted, or stopped
                 nonce = vote.get("nonce")
                 if not isinstance(nonce, str) or not nonce or nonce in nonces:
                     continue
@@ -543,5 +554,5 @@ class ConsensusChecker:
             f"{cfg.threshold:g} (rejecting weight {reject:g}) from "
             f"{len(counted)} valid vote(s) out of {len(votes)} submitted; votes "
             "that are unsigned, off-roster, for another action, expired, "
-            "duplicated or already used count zero"
+            "duplicated, already used or of a stopped agent count zero"
         )

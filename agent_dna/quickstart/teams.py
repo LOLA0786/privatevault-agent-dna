@@ -68,6 +68,11 @@ TEAMS = {
                 lambda e: _attached(e) and "pinned voter(s)" in str(e.get("detail")),
             ),
             Control(
+                "A payment waits until each role has signed how much may be paid",
+                "statements",
+                "PV_STATEMENTS_FILE and statements in PV_OPERATIONS_FILE",
+            ),
+            Control(
                 "Authority handed to another agent only shrinks",
                 "delegation",
                 "PV_DELEGATION_FILE",

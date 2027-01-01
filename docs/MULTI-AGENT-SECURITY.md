@@ -22,6 +22,7 @@ server has on.
 | **Messages nobody can read.** Agents pass each other vectors, notes to a later run, or posts to a board they set up themselves. | Every message is a `channel.write` decided on `/v1/decide`, held to its channel's pinned format, recorded as a signed event, with contact between writer and readers. | `channels.py` | Yes, via `PV_CHANNELS_FILE` (ADR 0063). |
 | **Messages that go around.** An agent calls another directly, hands off inside a framework, or leaves a note in a shared store. | A message carries its decision and the receiver accepts it only with that permit; A2A, framework hand-offs and stores go through decisions; agents are locked down to the gateways; coverage matches every delivery to its decision. | `message_permits.py`, `a2a/`, `handoffs.py`, `quickstart/stores.py`, `coverage.py` | Yes, where each piece is deployed (ADR 0065). |
 | **Each takes a part, together too much.** Two agents each refund most of one order. | One total for each order, trip or loan, counted over all agents and routes in one transaction. | `bills/totals.py`, `bills/attempts.py` | Yes, via `PV_TOTAL_BOOK_FILE` ([TOTALS.md](TOTALS.md), ADR 0085). |
+| **Enough of them agree, and the one who knows was not asked.** Purchase and finance vote yes, and nobody has seen the goods. | The roles that a payment needs, each with its own signed number. The smallest one counts. | `bills/statements.py` | Yes, via `PV_STATEMENTS_FILE` ([STATEMENTS.md](STATEMENTS.md), ADR 0085). |
 | **One is stopped, the others go on.** Agents with one task share what went wrong with it. | A group in `stop_together` stops as one, on every path, until a person starts it. | `circuit_breaker.py` | Yes, via `PV_BREAKER_GROUPS_FILE` (ADR 0085). |
 
 ## A team stops together
@@ -56,8 +57,9 @@ pv swarm stop --team field-team --by r.iyer --note "wrong amounts" --db pv.db
 ```
 
 `--db` takes a `postgresql://` address too. Each start and stop goes into the breaker's
-hash-linked log. `--by` is a name, and no signature. Agents that are not listed go on, and so
-does the vote of a stopped agent (`PV_CONSENSUS_FILE`).
+hash-linked log. `--by` is a name, and no signature. Agents that are not listed go on. While
+an agent is stopped, its vote (`PV_CONSENSUS_FILE`) and its [statements](STATEMENTS.md) do not
+count.
 
 ## Delegation (`pv-delegation/1`)
 

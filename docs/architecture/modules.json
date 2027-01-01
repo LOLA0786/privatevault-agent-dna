@@ -326,6 +326,11 @@
   ],
   [
    "agent_dna.api.server",
+   "agent_dna.bills.statements",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
    "agent_dna.bills.totals",
    "top"
   ],
@@ -457,6 +462,11 @@
   [
    "agent_dna.api.server",
    "agent_dna.guards.ledger",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
+   "agent_dna.identity",
    "top"
   ],
   [
@@ -806,6 +816,11 @@
   ],
   [
    "agent_dna.bills.gate",
+   "agent_dna.bills.statements",
+   "top"
+  ],
+  [
+   "agent_dna.bills.gate",
    "agent_dna.bills.totals",
    "top"
   ],
@@ -830,6 +845,36 @@
    "top"
   ],
   [
+   "agent_dna.bills.statements",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.bills.statements",
+   "agent_dna.bills.book",
+   "top"
+  ],
+  [
+   "agent_dna.bills.statements",
+   "agent_dna.identity",
+   "top"
+  ],
+  [
+   "agent_dna.bills.statements",
+   "agent_dna.money",
+   "top"
+  ],
+  [
+   "agent_dna.bills.statements",
+   "agent_dna.operation_registry",
+   "top"
+  ],
+  [
+   "agent_dna.bills.statements",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
    "agent_dna.bills.totals",
    "agent_dna.ask_service",
    "top"
@@ -847,6 +892,11 @@
   [
    "agent_dna.bills.totals",
    "agent_dna.bills.book",
+   "top"
+  ],
+  [
+   "agent_dna.bills.totals",
+   "agent_dna.bills.statements",
    "top"
   ],
   [
@@ -1077,6 +1127,11 @@
   [
    "agent_dna.cli",
    "agent_dna.quickstart.serve",
+   "lazy"
+  ],
+  [
+   "agent_dna.cli",
+   "agent_dna.quickstart.statements",
    "lazy"
   ],
   [
@@ -3560,6 +3615,36 @@
    "top"
   ],
   [
+   "agent_dna.quickstart.statements",
+   "agent_dna.authority_v01",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.statements",
+   "agent_dna.bills.statements",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.statements",
+   "agent_dna.money",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.statements",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.statements",
+   "agent_dna.quickstart",
+   "top"
+  ],
+  [
+   "agent_dna.quickstart.statements",
+   "agent_dna.quickstart.approvals",
+   "top"
+  ],
+  [
    "agent_dna.quickstart.stops",
    "agent_dna.circuit_breaker",
    "top"
@@ -5811,14 +5896,15 @@
   "agent_dna.audit_connector.oauth": 1,
   "agent_dna.audit_connector.server": 2,
   "agent_dna.authority_deadline": 1,
-  "agent_dna.authority_v01": 65,
+  "agent_dna.authority_v01": 67,
   "agent_dna.authorization": 3,
   "agent_dna.authorize_binding": 7,
   "agent_dna.bills": 1,
   "agent_dna.bills.attempts": 4,
-  "agent_dna.bills.book": 4,
+  "agent_dna.bills.book": 5,
   "agent_dna.bills.cli": 1,
   "agent_dna.bills.gate": 2,
+  "agent_dna.bills.statements": 4,
   "agent_dna.bills.totals": 3,
   "agent_dna.bills.word": 4,
   "agent_dna.change_management": 1,
@@ -5914,7 +6000,7 @@
   "agent_dna.guards.config": 2,
   "agent_dna.guards.gate": 1,
   "agent_dna.guards.ledger": 2,
-  "agent_dna.identity": 12,
+  "agent_dna.identity": 14,
   "agent_dna.intent_adapter": 1,
   "agent_dna.invariant_engine": 2,
   "agent_dna.invariants": 2,
@@ -5943,7 +6029,7 @@
   "agent_dna.merkle": 7,
   "agent_dna.message_permits": 3,
   "agent_dna.messages": 8,
-  "agent_dna.money": 9,
+  "agent_dna.money": 11,
   "agent_dna.money_limits": 1,
   "agent_dna.multi_agent": 4,
   "agent_dna.multi_agent.authority": 2,
@@ -5976,9 +6062,9 @@
   "agent_dna.observability.metrics": 2,
   "agent_dna.observability.prometheus_bridge": 2,
   "agent_dna.open_authorizer": 3,
-  "agent_dna.operation_registry": 7,
+  "agent_dna.operation_registry": 8,
   "agent_dna.permit_evidence": 1,
-  "agent_dna.pg_compat": 18,
+  "agent_dna.pg_compat": 20,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 4,
   "agent_dna.policy.checker": 6,
@@ -5993,11 +6079,12 @@
   "agent_dna.presenter_identity": 6,
   "agent_dna.profile_store": 2,
   "agent_dna.publisher": 1,
-  "agent_dna.quickstart": 11,
-  "agent_dna.quickstart.approvals": 4,
+  "agent_dna.quickstart": 12,
+  "agent_dna.quickstart.approvals": 5,
   "agent_dna.quickstart.sandbox": 2,
   "agent_dna.quickstart.secure_profile": 2,
   "agent_dna.quickstart.serve": 1,
+  "agent_dna.quickstart.statements": 1,
   "agent_dna.quickstart.stops": 1,
   "agent_dna.quickstart.stores": 1,
   "agent_dna.quickstart.teams": 1,
@@ -6084,7 +6171,7 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
   "agent_dna.api.enterprise": 4,
-  "agent_dna.api.server": 67,
+  "agent_dna.api.server": 69,
   "agent_dna.apikeys": 1,
   "agent_dna.approval_bridge": 5,
   "agent_dna.approval_fallback": 1,
@@ -6102,8 +6189,9 @@
   "agent_dna.bills.attempts": 1,
   "agent_dna.bills.book": 5,
   "agent_dna.bills.cli": 6,
-  "agent_dna.bills.gate": 7,
-  "agent_dna.bills.totals": 7,
+  "agent_dna.bills.gate": 8,
+  "agent_dna.bills.statements": 6,
+  "agent_dna.bills.totals": 8,
   "agent_dna.bills.word": 3,
   "agent_dna.change_management": 1,
   "agent_dna.channels": 3,
@@ -6111,7 +6199,7 @@
   "agent_dna.checkpoint_exchange": 2,
   "agent_dna.checkpointer": 3,
   "agent_dna.circuit_breaker": 6,
-  "agent_dna.cli": 24,
+  "agent_dna.cli": 25,
   "agent_dna.closure_v01": 4,
   "agent_dna.composition": 40,
   "agent_dna.confidence": 1,
@@ -6253,6 +6341,7 @@
   "agent_dna.quickstart.sandbox": 1,
   "agent_dna.quickstart.secure_profile": 6,
   "agent_dna.quickstart.serve": 2,
+  "agent_dna.quickstart.statements": 6,
   "agent_dna.quickstart.stops": 5,
   "agent_dna.quickstart.stores": 4,
   "agent_dna.quickstart.teams": 3,
@@ -6558,6 +6647,10 @@
   "agent_dna.bills.gate": {
    "group": "agent_dna/bills",
    "path": "agent_dna/bills/gate.py"
+  },
+  "agent_dna.bills.statements": {
+   "group": "agent_dna/bills",
+   "path": "agent_dna/bills/statements.py"
   },
   "agent_dna.bills.totals": {
    "group": "agent_dna/bills",
@@ -7338,6 +7431,10 @@
   "agent_dna.quickstart.serve": {
    "group": "agent_dna/quickstart",
    "path": "agent_dna/quickstart/serve.py"
+  },
+  "agent_dna.quickstart.statements": {
+   "group": "agent_dna/quickstart",
+   "path": "agent_dna/quickstart/statements.py"
   },
   "agent_dna.quickstart.stops": {
    "group": "agent_dna/quickstart",

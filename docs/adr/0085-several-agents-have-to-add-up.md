@@ -1,6 +1,6 @@
 # 0085: Several agents, and several companies, have to add up
 
-Status:     accepted (steps 1 to 3 are built)
+Status:     accepted (steps 1 to 4 are built)
 Date:       2026-12-31
 Pinned by:  tests/test_team_stop.py::test_one_runs_away_and_its_team_stops;
             tests/test_team_stop.py::test_a_stopped_agent_gets_no_permit_for_what_it_was_allowed_before;
@@ -15,7 +15,16 @@ Pinned by:  tests/test_team_stop.py::test_one_runs_away_and_its_team_stops;
             tests/test_totals.py::test_the_order_of_somebody_else;
             tests/test_totals.py::test_an_advance_and_the_balance;
             tests/test_totals.py::test_two_yeses_are_not_more_than_the_total;
-            tests/test_totals.py::test_the_receivers_word_gives_a_share_back
+            tests/test_totals.py::test_the_receivers_word_gives_a_share_back;
+            tests/test_statements.py::test_nobody_else_can_stand_in_for_stores;
+            tests/test_statements.py::test_eighty_of_a_hundred_pieces_are_not_paid_as_a_hundred;
+            tests/test_statements.py::test_all_bills_of_an_order_together;
+            tests/test_statements.py::test_what_does_not_count_is_not_kept;
+            tests/test_statements.py::test_whoever_pays_cannot_say_that_the_goods_came;
+            tests/test_statements.py::test_a_stopped_agent_has_said_nothing;
+            tests/test_statements.py::test_what_was_said_since_the_decision;
+            tests/test_statements.py::test_a_person_cannot_stand_in_for_stores;
+            tests/test_team_stop.py::test_the_vote_of_a_stopped_agent_does_not_count
 
 ## What forces the decision
 The controls for several agents ask "did enough of them say yes?" and "is one of them too fast?".
@@ -26,7 +35,7 @@ wrong. Tried on `6806a4e` (PrivateVault, a running server and the real gate) and
 | Business | What happens | Today | Should be |
 |---|---|---|---|
 | Factory | Purchase and finance vote yes. The stores agent never said that the goods came | **allowed** | waits for stores |
-| Trader | 80 of 100 pieces came. The bill in the books is for 100 | **allowed in full** | paid for 80, or a person |
+| Trader | 80 of 100 pieces came. The bill in the books is for 100 | **allowed in full** | paid for 80 |
 | Group of companies | One vendor invoice is booked in two companies of one owner | **both can be paid** | the second one waits |
 | Payment platform | Two agents refund Rs 6,000 each on one order of Rs 10,000, before the first is booked | **both allowed** | the second one refused |
 | Field team | One agent runs away and is stopped | **its team goes on** | the team stops |
@@ -63,12 +72,14 @@ go out for one thing.
    cannot stand in for stores. A role has pinned keys, and one agent has one role for a thing.
    Whoever pays cannot make a statement for that payment.
 
-2. **A statement has a number.** The payment may not be more than the smallest of them. Whole
+2. **A statement has a number.** All payments for the thing together may not be more than the
+   smallest of them: two bills for the same goods are not paid because each of them fits. Whole
    paise and a currency, as in ADR 0077.
 
 3. **A statement is about one thing, for a time.** It names the thing, its version, and when it
-   ends. A newer one of the same role replaces it, and the role can take it back. It counts for
-   no other thing and no other company. That of a stopped agent does not count.
+   ends. A newer one of the same role replaces it, and zero takes it back. It counts for no
+   other thing and no other company. That of a stopped agent does not count. The server keeps
+   what was said and looks for it by itself, so that whoever wants to pay cannot leave one out.
 
 4. **One total for each thing, over all agents and all routes.** The server counts it in the
    database that all servers share, at the ALLOW. It is given back only when the receiver has
@@ -93,7 +104,8 @@ go out for one thing.
    companies, not only with its own. If it looks the same, a person says whether it is.
 
 8. **It only gets stricter.** A statement never turns a no into a yes. Limits, guards, bills and
-   the person's approval stay as they are.
+   the person's approval stay as they are. No approval takes the place of a statement: a person
+   who may speak for stores does it with a key of that role.
 
 ## What each business sets up
 
@@ -114,8 +126,9 @@ yet. They use the same rules.
 2. **A team stops together**, built. Rule 6.
 3. **Totals**, built. Rule 4, with the payment platform, transport and the bills of a purchase
    order ([TOTALS.md](../TOTALS.md)).
-4. **Statements.** Rules 1 to 3 and 8, with factory and trader, and on the phone what stores
-   has said.
+4. **Statements**, built. Rules 1 to 3 and 8, with factory, trader and transport
+   ([STATEMENTS.md](../STATEMENTS.md)). The answer of the server has what stores said. The phone
+   in cbrain shows it when cbrain takes the next version.
 5. **Two companies.** Rule 5, with bank and NBFC, hospital and insurer: two servers, two
    databases, two sets of keys. After this step the library that nobody calls is either used by it
    or removed.
@@ -142,7 +155,7 @@ yet. They use the same rules.
 - It does not count pieces or read delivery notes. The agent or system in that role does.
 - A team is who is listed. An agent that starts helpers under names that are not listed is not
   stopped with them.
-- Until step 4 the vote of a stopped agent still counts (`PV_CONSENSUS_FILE`).
+- A statement is taken back for payments that have no permit yet, and not for one that is out.
 - A receiver hears of a stop with its next list, 30 seconds by default.
 - Whoever has the database can start a team. The name that they give is written down, and is no
   signature.

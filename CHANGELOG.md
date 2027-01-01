@@ -17,6 +17,24 @@ and a named test that runs in CI.
 - The formats, test vectors and verifiers stay under Apache-2.0, and the npm packages under
   MIT. `tests/test_licence.py::test_what_is_open_stands_alone`.
 
+### Stores says how much may be paid (ADR 0085, step 4)
+
+- New: `"statements": ["stores"]` on an operation, and `PV_STATEMENTS_FILE` with the agents and
+  the public keys of each role. A payment waits until each role has signed how much may be paid,
+  and all payments for that order together stay within the smallest number. Before, two others
+  could agree to a payment for goods that nobody had seen.
+  `tests/test_statements.py::test_nobody_else_can_stand_in_for_stores`,
+  `::test_eighty_of_a_hundred_pieces_are_not_paid_as_a_hundred`,
+  `::test_all_bills_of_an_order_together`.
+- A newer statement replaces the one before, zero takes it back, and whoever pays cannot be the
+  one who said it. `::test_a_newer_one_replaces_it_and_zero_takes_it_back`,
+  `::test_whoever_pays_cannot_say_that_the_goods_came`.
+- `POST /v1/statements`, and `pv statements key`, `say` and `list`.
+- **Fixed:** the vote of an agent that is stopped does not count any more
+  (`PV_CONSENSUS_FILE`). Also in 0.7.0 and before.
+  `tests/test_team_stop.py::test_the_vote_of_a_stopped_agent_does_not_count`.
+- [STATEMENTS.md](docs/STATEMENTS.md) is the guide. Not for real payments yet.
+
 ### One total for one order (ADR 0085, step 3)
 
 - New: `"total": {"of": "order", "id": "order_id", "part": "refund_id"}` on an operation, and

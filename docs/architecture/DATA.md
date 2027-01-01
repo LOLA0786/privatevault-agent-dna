@@ -172,6 +172,7 @@ In the receiver's own database, next to `receiver_receipts`.
 | `bill_attempts` | `agent_dna/bills/attempts.py::BillAttempts.take`, `BillAttempts.name`, `BillAttempts.release`, `BillAttempts.permit_given` | `/v1/decide` and `/v1/authorize` (`agent_dna/bills/attempts.py::BillAttempts.live`) | The one attempt of each bill (ADR 0082): its ID, the decision that has it and until when, and its permit. A row with a permit goes only with its receiver's signed word (`BillAttempts.free`) |
 | `bill_words` | `agent_dna/bills/attempts.py::BillAttempts.free` | the same | The receipt that freed a bill, for which permit, when, and who brought it |
 | `total_shares` | `agent_dna/bills/attempts.py::BillAttempts.take`, in one transaction with `bill_attempts` | `agent_dna/bills/attempts.py::BillAttempts.require_fits` | What an attempt takes from the total of an order, a trip or a loan (ADR 0085). It counts for as long as its attempt lasts |
+| `statements` | `agent_dna/bills/statements.py::StatementStore.keep`, for `POST /v1/statements` | `agent_dna/bills/statements.py::StatementStore.newest` | What each role has signed about an order or a bill, and who brought it (ADR 0085). No row is changed. The signature is checked again each time one is used |
 
 ## Decide-time daily limits (opt-in)
 

@@ -75,8 +75,8 @@ BILL_PERMIT_ENDED = "BILL_PERMIT_ENDED"
 BILL_BOOK_SILENT = "BILL_BOOK_SILENT"
 NO_BILL = "NO_BILL"
 
-_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
-_CURRENCY = re.compile(r"[A-Z]{3}")
+ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
+CURRENCY = re.compile(r"[A-Z]{3}")
 _KEYS = {"id", "version", "payable", "minor_units", "currency", "to"}
 
 _log = get_logger("pv.bills")
@@ -196,7 +196,7 @@ def _written(parameters: Any, path: str) -> str | None:
 def id_at(parameters: Any, path: str) -> str | None:
     """The ID in this field, or None when it is not written like one."""
     value = field_at(parameters, path)
-    return value if isinstance(value, str) and _ID.fullmatch(value) else None
+    return value if isinstance(value, str) and ID.fullmatch(value) else None
 
 
 def another_receiver(
@@ -232,7 +232,7 @@ def read_bill(bill: Any, *, least: int = 1) -> Bill:
         type(payable) is not bool
         or any(type(n) is not int or n < low for n, low in whole)
         or not all(isinstance(t, str) and t and t.isprintable() for t in texts)
-        or not _CURRENCY.fullmatch(bill["currency"])
+        or not CURRENCY.fullmatch(bill["currency"])
         or not isinstance(bill["to"], dict)
         or not all(
             isinstance(values, list)
@@ -304,13 +304,13 @@ def _is_key(text: str) -> bool:
 
 
 def require_keys_of_their_own(
-    receivers: Receivers, trust_bundle: Mapping[str, Any]
+    keys_of: Receivers, trust_bundle: Mapping[str, Any], *, who: str = "receivers"
 ) -> None:
-    """A receiver whose key is one of ours could be made to say anything by us."""
+    """Whoever signs with one of our keys could be made to say anything by us."""
     ours = {_public_key_bytes(key["public_key"]) for key in trust_bundle["keys"]}
-    for receiver, keys in receivers.items():
+    for name, keys in keys_of.items():
         if ours & {_public_key_bytes(key) for key in keys.values()}:
             raise BillConfigError(
-                f"receivers: a key of {receiver} is in the trust bundle, and a receiver "
-                "signs with a key of its own"
+                f"{who}: a key of {name} is in the trust bundle, and each of them signs "
+                "with a key of its own"
             )

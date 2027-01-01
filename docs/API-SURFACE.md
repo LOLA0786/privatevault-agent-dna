@@ -316,6 +316,16 @@ the most that all parts may come to, and `digest`, which `dispatch.idempotency_k
 `/v1/authorize` has to be. `triggered_by` is `total` when it does not fit. `POST /v1/bills/free`
 frees a part as it frees a bill.
 
+## Statements
+
+Off until an operation in `PV_OPERATIONS_FILE` lists the roles whose word it needs
+(`statements`) and `PV_STATEMENTS_FILE` has who is in them ([STATEMENTS.md](STATEMENTS.md)).
+`POST /v1/statements` takes `{"statement": {...}}`, signed by an agent of the role, and answers
+`{"statement": "<digest>", "newest": true | false}`. Any key with scope `full` may bring it.
+One that does not count is `STATEMENT_REFUSED` (403). An answer of `/v1/decide` for such an
+operation has `statements`: for each role who said it, how much, in which words and when.
+`triggered_by` is `statement` when a role has not said enough.
+
 ## Memory
 
 Off until a channel in `PV_CHANNELS_FILE` has `entries` ([MEMORY.md](MEMORY.md)). Texts are

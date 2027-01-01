@@ -65,6 +65,9 @@ class Share:
     most: int
     # What the book knows has gone out already: each part and how much.
     out: Mapping[str, int]
+    by: str | None = (
+        None  # the role whose word ``most`` is, when it is less than the book's
+    )
 
 
 class TotalExceededError(Exception):

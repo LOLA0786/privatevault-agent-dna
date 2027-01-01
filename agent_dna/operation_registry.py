@@ -47,6 +47,10 @@ the same ``of``, are never more than the book says, and each part goes once. An 
 a ``bill`` leaves out ``part``: the bill is the part. The secure profile wants a bill, a total
 or ``"bill": false`` on each operation that moves money.
 
+``statements`` (ADR 0085) lists the roles that have to say first how much may be paid for this
+total, or for this bill when there is no total: ``["stores"]``. Who is in a role is in
+``PV_STATEMENTS_FILE``.
+
 ``names`` (ADR 0078) says whom a request is about where ``moves`` does not, so that a
 guard's finding can be held against it: ``{"bank account": ["account_number"]}``. Give the
 account number alone: with the IFSC next to it, the code of another branch would make it
@@ -110,10 +114,11 @@ _OPTIONAL = (
     "moves",
     "bill",
     "total",
+    "statements",
     "names",
 )
 _OPERATION = re.compile(r"^[A-Z]+ /\S*$")
-_KIND = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+KIND = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 
 class OperationRegistryError(ValueError):
@@ -186,6 +191,7 @@ class OperationRule:
     moves: MovesRule | Literal[False] | None = None  # None: the file does not say
     bill: str | Literal[False] | None = None  # the field with its ID, or False for none
     total: TotalRule | None = None
+    statements: tuple[str, ...] = ()  # the roles that have to say something first
     # Whom a request is about: a kind of ID, and the fields that hold it.
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     text: bool = True  # an agent can write what it likes into one of its fields
@@ -251,6 +257,7 @@ class OperationMatch:
     moves: MovesRule | Literal[False] | None = None
     bill: str | Literal[False] | None = None
     total: TotalRule | None = None
+    statements: tuple[str, ...] = ()
     operation_ids: tuple[str, ...] = ()  # every operation that covers the request
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     text: bool = True
@@ -294,7 +301,28 @@ class OperationRegistry:
         self.billed = [r.operation_id for r in rules if r.bill]
         self.without_bill = [r.operation_id for r in rules if r.bill is False]
         self.totalled = [r.operation_id for r in rules if r.total is not None]
+        self.stated = {r.operation_id: r.statements for r in rules if r.statements}
         self.names = {r.operation_id: r.names for r in rules}
+
+    def beside_statements(self) -> list[str]:
+        """Operations that take from the same kind of total as one that waits for a role, and
+        do not wait for it: an advance, or a way around."""
+        rules = [rule for some in self._by_capability.values() for rule in some]
+        waits = {
+            (rule.total.of, role)
+            for rule in rules
+            if rule.total is not None
+            for role in rule.statements
+        }
+        return sorted(
+            rule.operation_id
+            for rule in rules
+            if rule.total is not None
+            and any(
+                of == rule.total.of and role not in rule.statements
+                for of, role in waits
+            )
+        )
 
     def to_kind(self, operation_id: str) -> str | None:
         """What an operation says its receivers are named by."""
@@ -370,6 +398,7 @@ class OperationRegistry:
                 moves=first.moves,
                 bill=first.bill,
                 total=first.total,
+                statements=first.statements,
                 operation_ids=covering,
                 names=first.names,
                 text=any(rule.text for rule in matches),
@@ -455,7 +484,7 @@ def _total(
         raise OperationRegistryError(
             f"{where}: total names its fields as dotted text, such as {example}"
         )
-    if not _KIND.fullmatch(said["of"]):
+    if not KIND.fullmatch(said["of"]):
         raise OperationRegistryError(
             f"{where}: total.of is a short word, such as order, trip or loan"
         )
@@ -476,6 +505,32 @@ def _total(
     except MoneyError as exc:
         raise OperationRegistryError(str(exc)) from exc
     return TotalRule(said["of"], said["id"], said.get("part"))
+
+
+def _statements(
+    entry: Mapping[str, Any],
+    bill: str | Literal[False] | None,
+    total: TotalRule | None,
+    where: str,
+) -> tuple[str, ...]:
+    if "statements" not in entry:
+        return ()
+    roles = entry["statements"]
+    if (
+        not isinstance(roles, list)
+        or not roles
+        or not all(isinstance(role, str) and KIND.fullmatch(role) for role in roles)
+        or len(set(roles)) != len(roles)
+    ):
+        raise OperationRegistryError(
+            f'{where}: statements lists the roles, each once, such as ["stores"]'
+        )
+    if not bill and total is None:
+        raise OperationRegistryError(
+            f"{where}: statements are about the total or the bill of a payment, and this "
+            "operation has neither"
+        )
+    return tuple(roles)
 
 
 def _names(
@@ -566,6 +621,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
     }
     moves = _moves(entry, schema, where)
     bill = _bill(entry, moves, schema, where)
+    total = _total(entry, moves, bill, schema, where)
     return OperationRule(
         operation_id=fields["operation_id"],
         capability=fields["capability"],
@@ -580,7 +636,8 @@ def _rule(entry: Any, where: str) -> OperationRule:
         validator=Draft202012Validator(dict(schema)),
         moves=moves,
         bill=bill,
-        total=_total(entry, moves, bill, schema, where),
+        total=total,
+        statements=_statements(entry, bill, total, where),
         names=_names(entry, moves, schema, where),
         text=takes_text(schema),
     )
