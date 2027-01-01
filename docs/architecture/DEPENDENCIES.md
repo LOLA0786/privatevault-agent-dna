@@ -15,7 +15,7 @@ flowchart BT
   L2["L2 Evidence: records, permits, signatures<br/>19 modules"]
   L3["L3 Ledgers: SQLite and PostgreSQL<br/>30 modules"]
   L4["L4 Decision engine: the precedence ladder and what it consults<br/>82 modules"]
-  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>93 modules"]
+  L5["L5 Enforcement runtime: monitor, breaker, recorder, gates, sidecar<br/>94 modules"]
   L6["L6 Composition and entry points<br/>46 modules"]
   L2 -->|33| L1
   L3 -->|20| L1
@@ -23,15 +23,15 @@ flowchart BT
   L4 -->|55| L1
   L4 -->|2| L2
   L4 -->|6| L3
-  L5 -->|89| L1
-  L5 -->|42| L2
+  L5 -->|92| L1
+  L5 -->|43| L2
   L5 -->|36| L3
-  L5 -->|22| L4
+  L5 -->|23| L4
   L6 -->|49| L1
-  L6 -->|19| L2
+  L6 -->|20| L2
   L6 -->|32| L3
   L6 -->|60| L4
-  L6 -->|66| L5
+  L6 -->|67| L5
   L2 -.->|1 upward| L4
   L2 -.->|2 upward| L6
   L3 -.->|6 upward| L4
@@ -79,7 +79,7 @@ flowchart BT
 | `agent_dna.quickstart.sandbox` | Claude Code's OS sandbox, configured for PrivateVault (ADR 0034) | `agent_dna.quickstart` | 2: `agent_dna.cli`, `agent_dna.quickstart` |
 | `agent_dna.quickstart.secure_profile` | ``pv init``: provision everything ``PV_SECURE_PROFILE=1`` needs, in one directory | `agent_dna.apikeys`, `agent_dna.authority_v01`, `agent_dna.connector.adapters.execution_trust`, `agent_dna.operation_registry`, `agent_dna.presenter_identity`, `agent_dna.signer_python` | 1: `agent_dna.quickstart.serve` |
 | `agent_dna.quickstart.serve` | ``pv init`` and ``pv serve``: the server a company runs, from the package alone | `agent_dna.quickstart`, `agent_dna.quickstart.secure_profile` | 1: `agent_dna.cli` |
-| `agent_dna.quickstart.statements` | ``pv statements``: what a role says about an order or a bill (ADR 0085, ``docs/STATEMENTS.md``) | `agent_dna.authority_v01`, `agent_dna.bills.statements`, `agent_dna.money`, `agent_dna.pg_compat`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals` | 1: `agent_dna.cli` |
+| `agent_dna.quickstart.statements` | ``pv statements``: what a role says about an order or a bill (ADR 0085, ``docs/STATEMENTS.md``) | `agent_dna.authority_v01`, `agent_dna.bills.statements`, `agent_dna.bills.word`, `agent_dna.money`, `agent_dna.pg_compat`, `agent_dna.quickstart`, `agent_dna.quickstart.approvals`, `agent_dna.receiver.receipts` | 1: `agent_dna.cli` |
 | `agent_dna.quickstart.stops` | ``pv swarm stopped \| stop \| start``: which agents are stopped, and a person's word (ADR 0085) | `agent_dna.circuit_breaker`, `agent_dna.composition`, `agent_dna.pg_compat`, `agent_dna.pg_store`, `agent_dna.sqlite_store` | 1: `agent_dna.quickstart.teams` |
 | `agent_dna.quickstart.stores` | pv wrap --store: a shared store is a channel (ADR 0065) | `agent_dna.channels`, `agent_dna.connector.models`, `agent_dna.messages`, `agent_dna.quickstart` | 1: `agent_dna.quickstart.wrap` |
 | `agent_dna.quickstart.teams` | ``pv multi-agent``, ``pv swarm``, ``pv cross-org``: what protects several agents | `agent_dna.quickstart`, `agent_dna.quickstart.stops`, `agent_dna.quickstart.verify` | 1: `agent_dna.cli` |
@@ -106,12 +106,12 @@ flowchart BT
 | `agent_dna.authority_deadline` | How long a sealed ALLOW may still be turned into a permit | `agent_dna.approval_bridge` | 1: `agent_dna.api.server` |
 | `agent_dna.bills` | One bill is paid once, whichever way it is asked for (ADR 0082), and all parts of one | nothing in the core | 1: `agent_dna.api.server` |
 | `agent_dna.bills.attempts` | The one attempt that each bill may have (ADR 0082, rule 3) | `agent_dna.pg_compat` | 4: `agent_dna.api.server`, `agent_dna.bills.cli`, `agent_dna.bills.gate`, `agent_dna.bills.totals` |
-| `agent_dna.bills.book` | Asking the bill book what a bill is (ADR 0082, rules 1, 2 and 10) | `agent_dna.ask_service`, `agent_dna.authority_v01`, `agent_dna.bills.word`, `agent_dna.money`, `agent_dna.observability.logger` | 5: `agent_dna.api.server`, `agent_dna.bills.cli`, `agent_dna.bills.gate`, `agent_dna.bills.statements`, `agent_dna.bills.totals` |
+| `agent_dna.bills.book` | Asking the bill book what a bill is (ADR 0082, rules 1, 2 and 10) | `agent_dna.ask_service`, `agent_dna.authority_v01`, `agent_dna.bills.word`, `agent_dna.money`, `agent_dna.observability.logger` | 6: `agent_dna.api.server`, `agent_dna.bills.cli`, `agent_dna.bills.gate`, `agent_dna.bills.statements`, `agent_dna.bills.totals`, ... |
 | `agent_dna.bills.cli` | ``pv bills``: the bills that a permit has, and asking their receiver about it (ADR 0082) | `agent_dna.bills.attempts`, `agent_dna.bills.book`, `agent_dna.bills.gate`, `agent_dna.bills.totals`, `agent_dna.bills.word`, `agent_dna.pg_compat` | 1: `agent_dna.cli` |
 | `agent_dna.bills.gate` | What the server does with a bill, and with a part of a total: at the decision, and before | `agent_dna.bills.attempts`, `agent_dna.bills.book`, `agent_dna.bills.statements`, `agent_dna.bills.totals`, `agent_dna.bills.word`, `agent_dna.money`, `agent_dna.operation_registry`, `agent_dna.results` | 2: `agent_dna.api.server`, `agent_dna.bills.cli` |
-| `agent_dna.bills.statements` | What each role has said about an order or a bill (ADR 0085, rules 1 to 3) | `agent_dna.authority_v01`, `agent_dna.bills.book`, `agent_dna.identity`, `agent_dna.money`, `agent_dna.operation_registry`, `agent_dna.pg_compat` | 4: `agent_dna.api.server`, `agent_dna.bills.gate`, `agent_dna.bills.totals`, `agent_dna.quickstart.statements` |
+| `agent_dna.bills.statements` | What each role has said about an order or a bill (ADR 0085, rules 1 to 3) | `agent_dna.authority_v01`, `agent_dna.bills.book`, `agent_dna.identity`, `agent_dna.money`, `agent_dna.operation_registry`, `agent_dna.pg_compat` | 5: `agent_dna.api.server`, `agent_dna.bills.gate`, `agent_dna.bills.totals`, `agent_dna.quickstart.statements`, `agent_dna.receiver.statements` |
 | `agent_dna.bills.totals` | Asking the book what a payment is a part of (ADR 0085, rule 4) | `agent_dna.ask_service`, `agent_dna.authority_v01`, `agent_dna.bills.attempts`, `agent_dna.bills.book`, `agent_dna.bills.statements`, `agent_dna.money`, `agent_dna.observability.logger`, `agent_dna.operation_registry` | 3: `agent_dna.api.server`, `agent_dna.bills.cli`, `agent_dna.bills.gate` |
-| `agent_dna.bills.word` | The receiver's signed word on what became of a permit (ADR 0082, rule 3) | `agent_dna.authority_v01`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | 4: `agent_dna.api.server`, `agent_dna.bills.book`, `agent_dna.bills.cli`, `agent_dna.bills.gate` |
+| `agent_dna.bills.word` | The receiver's signed word: what became of a permit (ADR 0082, rule 3), and what a | `agent_dna.authority_v01`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | 5: `agent_dna.api.server`, `agent_dna.bills.book`, `agent_dna.bills.cli`, `agent_dna.bills.gate`, `agent_dna.quickstart.statements` |
 | `agent_dna.checkpoint_exchange` | Checkpoint exchange between two organisations, and proof of a split view | `agent_dna.merkle`, `agent_dna.witness` | 1: `agent_dna.api.server` |
 | `agent_dna.checkpointer` | Checkpoints on a schedule, made by the log service itself (ADR 0056) | `agent_dna`, `agent_dna.checkpoint`, `agent_dna.log_tree` | 2: `agent_dna.api.server`, `agent_dna.composition` |
 | `agent_dna.circuit_breaker` | Circuit breaker (TUE-05 / RBM-06) | `agent_dna.amount`, `agent_dna.decision`, `agent_dna.grant_spend`, `agent_dna.grants`, `agent_dna.money`, `agent_dna.pg_compat` | 3: `agent_dna.composition`, `agent_dna.quickstart.stops`, `agent_dna.runtime` |
@@ -170,9 +170,10 @@ flowchart BT
 | `agent_dna.publisher` | Publish checkpoints on a schedule to witnesses and to storage the log's | `agent_dna.checkpoint`, `agent_dna.pq_signing`, `agent_dna.witness` | none |
 | `agent_dna.receiver` | Receiver-side enforcement: the system of record refuses unpermitted actions | `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts` | none |
 | `agent_dna.receiver.asgi` | HTTP deployment shapes for ``ReceiverGate`` | `agent_dna.authority_v01`, `agent_dna.receiver.gate`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts`, `agent_dna.receiver.tls` | 2: `agent_dna.data_gate.asgi`, `agent_dna.receiver` |
-| `agent_dna.receiver.gate` | Receiver gate: enforcement at the system of record, not at the agent | `agent_dna.authority_v01`, `agent_dna.execution_v01`, `agent_dna.key_custody`, `agent_dna.presenter_identity`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts`, `agent_dna.receiver.transactions`, `agent_dna.revocation_list`, `agent_dna.wire_serialization_v01` | 6: `agent_dna.data_gate.gate`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.workload.admission`, `agent_dna.workload.reaper`, ... |
+| `agent_dna.receiver.gate` | Receiver gate: enforcement at the system of record, not at the agent | `agent_dna.authority_v01`, `agent_dna.execution_v01`, `agent_dna.identity`, `agent_dna.key_custody`, `agent_dna.presenter_identity`, `agent_dna.receiver.ledger`, `agent_dna.receiver.permit_header`, `agent_dna.receiver.receipts`, `agent_dna.receiver.statements`, `agent_dna.receiver.transactions`, `agent_dna.revocation_list`, `agent_dna.wire_serialization_v01` | 6: `agent_dna.data_gate.gate`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.workload.admission`, `agent_dna.workload.reaper`, ... |
+| `agent_dna.receiver.statements` | What another company has signed, checked again by the gate that pays (ADR 0085, rule 5) | `agent_dna.authority_v01`, `agent_dna.bills.book`, `agent_dna.bills.statements`, `agent_dna.money`, `agent_dna.operation_registry`, `agent_dna.receiver.receipts`, `agent_dna.receiver.transactions` | 1: `agent_dna.receiver.gate` |
 | `agent_dna.receiver.tls` | mTLS for the receiver gate: who presented the permit (ADR 0022) | `agent_dna.presenter_identity` | 2: `agent_dna.data_gate.asgi`, `agent_dna.receiver.asgi` |
-| `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 3: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.results` |
+| `agent_dna.receiver.transactions` | One business transaction, one admitted effect (ADR 0030) | `agent_dna.authority_v01` | 4: `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, `agent_dna.receiver.statements`, `agent_dna.results` |
 | `agent_dna.results` | What became of one attempt: delivered, admitted, done (ADR 0081) | `agent_dna.authority_v01`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.receiver.receipts`, `agent_dna.receiver.transactions` | 1: `agent_dna.bills.gate` |
 | `agent_dna.runtime` | Streaming Runtime Monitor | `agent_dna.advisory`, `agent_dna.approval_fallback`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.observability.metrics`, `agent_dna.shell_guard`, `agent_dna.trace`, `agent_dna.url_guard` | 4: `agent_dna`, `agent_dna.api.server`, `agent_dna.composition`, `agent_dna.connector.middleware` |
 | `agent_dna.swarm_guard` | Swarm cohort isolation, peer-message gating, and cohort kill-switch | nothing in the core | 2: `agent_dna.multi_org_admission`, `agent_dna.outcome_reconciler` |
@@ -250,7 +251,7 @@ flowchart BT
 | `agent_dna.multi_agent_security.nonce_ledger` | Single-use ledger for cleared quorums | nothing in the core | 4: `agent_dna.composition`, `agent_dna.consensus.checker`, `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.gate` |
 | `agent_dna.multi_agent_security.possession` | Receiver-issued, single-use proof of the final delegate's signing key | nothing in the core | 2: `agent_dna.multi_agent_security`, `agent_dna.multi_agent_security.delegation` |
 | `agent_dna.open_authorizer` | Development-only open authorizer — operator-configured, never caller-toggled | nothing in the core | 2: `agent_dna.composition`, `agent_dna.scan.replay` |
-| `agent_dna.operation_registry` | Which operations a capability may perform (ADR 0025) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.money` | 8: `agent_dna.api.server`, `agent_dna.bills.gate`, `agent_dna.bills.statements`, `agent_dna.bills.totals`, `agent_dna.guards.config`, ... |
+| `agent_dna.operation_registry` | Which operations a capability may perform (ADR 0025) | `agent_dna.advisory`, `agent_dna.decision`, `agent_dna.money` | 9: `agent_dna.api.server`, `agent_dna.bills.gate`, `agent_dna.bills.statements`, `agent_dna.bills.totals`, `agent_dna.guards.config`, ... |
 | `agent_dna.permit_evidence` | The evidence a permit cites is the server's, not the caller's (ADR 0026) | `agent_dna.control_posture` | 1: `agent_dna.api.server` |
 | `agent_dna.policy` | Customer-configurable policy layer. Rules are data (YAML/JSON), not | `agent_dna.policy.checker`, `agent_dna.policy.loader`, `agent_dna.policy.schema` | none |
 | `agent_dna.policy.checker` | PolicyChecker — evaluates an action against a customer-supplied | `agent_dna.policy.schema` | 6: `agent_dna.adapters_policy.local`, `agent_dna.adapters_policy.skill_adapter`, `agent_dna.composition`, `agent_dna.discovery`, `agent_dna.policy`, ... |
@@ -329,7 +330,7 @@ flowchart BT
 | `agent_dna.multi_org_policy` | Multi-organisation policy intersection (ADR 0070) | `agent_dna.authority_v01` | 1: `agent_dna.multi_org_admission` |
 | `agent_dna.multi_org_revocation` | Cross-organisation revocation cache and delegation revocation store | `agent_dna.revocation_list` | 1: `agent_dna.multi_org_admission` |
 | `agent_dna.receiver.permit_header` | Strict wire codec for carrying an execution authorization to the receiver | `agent_dna.authority_v01` | 8: `agent_dna.bills.word`, `agent_dna.connector.adapters.exact_byte_http`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, ... |
-| `agent_dna.receiver.receipts` | Receiver receipts: signed, hash-chained evidence written by the system of record | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.receiver.permit_header` | 6: `agent_dna.bills.word`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, `agent_dna.receiver.ledger`, ... |
+| `agent_dna.receiver.receipts` | Receiver receipts: signed, hash-chained evidence written by the system of record | `agent_dna.authority_v01`, `agent_dna.key_custody`, `agent_dna.receiver.permit_header` | 8: `agent_dna.bills.word`, `agent_dna.quickstart.statements`, `agent_dna.receiver`, `agent_dna.receiver.asgi`, `agent_dna.receiver.gate`, ... |
 | `agent_dna.revocation_list` | Signed revocation list for receivers (grant revocation, part 2) | `agent_dna.authority_v01` | 5: `agent_dna.api.server`, `agent_dna.multi_org_revocation`, `agent_dna.receiver.gate`, `agent_dna.workload.reaper`, `agent_dna.workload.server` |
 | `agent_dna.signer` | Runtime signer selector | `agent_dna.signer_bridge`, `agent_dna.signer_python` | 4: `agent_dna.api.server`, `agent_dna.checkpoint`, `agent_dna.key_lifecycle`, `agent_dna.quickstart` |
 | `agent_dna.signer_bridge` | Rust-backed signer bridge | `agent_dna.pq_signing`, `agent_dna.signer_python` | 1: `agent_dna.signer` |
@@ -343,17 +344,17 @@ flowchart BT
 | `agent_dna.advisory` | The advisory / enforcement boundary | nothing in the core | 13: `agent_dna`, `agent_dna.api.server`, `agent_dna.connector.cross_agent`, `agent_dna.connector.middleware`, `agent_dna.decide_reservation`, ... |
 | `agent_dna.amount` | Canonical monetary amount coercion | nothing in the core | 9: `agent_dna.api.server`, `agent_dna.circuit_breaker`, `agent_dna.decision`, `agent_dna.eav.invariant_engine`, `agent_dna.grant_spend`, ... |
 | `agent_dna.ask_service` | One question to a service of the operator, answered in time or not at all | nothing in the core | 4: `agent_dna.bills.book`, `agent_dna.bills.totals`, `agent_dna.guards.asking`, `agent_dna.guards.config` |
-| `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 48: `agent_dna.action_v01`, `agent_dna.api.enterprise`, `agent_dna.api.server`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, ... |
+| `agent_dna.authority_v01` | Authority Provenance v0.1-experimental | `agent_dna.key_custody` | 49: `agent_dna.action_v01`, `agent_dna.api.enterprise`, `agent_dna.api.server`, `agent_dna.approval_bridge`, `agent_dna.approval_v01`, ... |
 | `agent_dna.connector.models` | Canonical connector contract. Every adapter (MCP, OpenAI SDK, | nothing in the core | 7: `agent_dna.connector`, `agent_dna.connector.adapters.mcp`, `agent_dna.connector.middleware`, `agent_dna.gateway.https_egress`, `agent_dna.gateway.mediator`, ... |
 | `agent_dna.dispatch_context_v01` | Versioned dispatch-context digest (D1 / Phase 1, extended for wire binding) | `agent_dna.authority_v01`, `agent_dna.wire_serialization_v01` | 4: `agent_dna.api.server`, `agent_dna.authorize_binding`, `agent_dna.connector.middleware`, `agent_dna.decision_record` |
 | `agent_dna.envelope_custody` | Encrypted custody for Ed25519 and ML-DSA-65 signing keys (ADR 0066) | `agent_dna.key_custody`, `agent_dna.pq_signing` | 3: `agent_dna.decoys.values`, `agent_dna.pq_custody`, `agent_dna.signer_python` |
 | `agent_dna.evidence` | Evidence Engine | nothing in the core | 4: `agent_dna.control_posture`, `agent_dna.decision`, `agent_dna.mcp_control.launch`, `agent_dna.shell_guard` |
 | `agent_dna.execution_record` | ExecutionEvent — append-only executor feedback for a decision | nothing in the core | 5: `agent_dna.decision_graph`, `agent_dna.decision_recorder`, `agent_dna.decision_store`, `agent_dna.pg_store`, `agent_dna.sqlite_store` |
 | `agent_dna.gateway.errors` | Gateway failure modes — all fail closed | nothing in the core | 12: `agent_dna.gateway`, `agent_dna.gateway.__main__`, `agent_dna.gateway.credentials`, `agent_dna.gateway.framing`, `agent_dna.gateway.http_sse_proxy`, ... |
-| `agent_dna.identity` | Agent identity normalization (ADR 0021, PR 1 of the lineage work) | nothing in the core | 14: `agent_dna.api.server`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.bills.statements`, ... |
+| `agent_dna.identity` | Agent identity normalization (ADR 0021, PR 1 of the lineage work) | nothing in the core | 15: `agent_dna.api.server`, `agent_dna.apikeys`, `agent_dna.approval_bridge`, `agent_dna.approval_policy`, `agent_dna.bills.statements`, ... |
 | `agent_dna.key_custody` | Where PrivateVault's Ed25519 signing keys live: local or in a KMS | nothing in the core | 17: `agent_dna.api.server`, `agent_dna.authority_v01`, `agent_dna.backup`, `agent_dna.closure_v01`, `agent_dna.composition`, ... |
 | `agent_dna.merkle` | A Merkle tree over the audit log (RFC 9162, section 2.1) | nothing in the core | 6: `agent_dna.checkpoint`, `agent_dna.checkpoint_exchange`, `agent_dna.enterprise.audit`, `agent_dna.log_tree`, `agent_dna.mcp_control.log_check`, ... |
-| `agent_dna.money` | What a request moves: how much, in which currency, to whom (ADR 0077) | `agent_dna.amount` | 11: `agent_dna.api.server`, `agent_dna.bills.book`, `agent_dna.bills.gate`, `agent_dna.bills.statements`, `agent_dna.bills.totals`, ... |
+| `agent_dna.money` | What a request moves: how much, in which currency, to whom (ADR 0077) | `agent_dna.amount` | 12: `agent_dna.api.server`, `agent_dna.bills.book`, `agent_dna.bills.gate`, `agent_dna.bills.statements`, `agent_dna.bills.totals`, ... |
 | `agent_dna.multi_agent.base` | Shared base types for Cross-Agent Behavioral Invariants (CABI) | `agent_dna.multi_agent.interaction_graph` | 13: `agent_dna.connector.cross_agent`, `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |
 | `agent_dna.multi_agent.events` | The atomic unit of multi-agent behavior: a directed interaction event | nothing in the core | 4: `agent_dna.multi_agent`, `agent_dna.multi_agent.graph_builder`, `agent_dna.multi_agent.interaction_graph`, `agent_dna.multi_agent.runtime_validator` |
 | `agent_dna.multi_agent.interaction_graph` | One execution = one directed multi-agent interaction graph G = (V, E) | `agent_dna.multi_agent.events` | 14: `agent_dna.multi_agent`, `agent_dna.multi_agent.authority`, `agent_dna.multi_agent.base`, `agent_dna.multi_agent.consensus`, `agent_dna.multi_agent.dual_control`, ... |

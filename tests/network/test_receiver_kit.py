@@ -44,6 +44,8 @@ from nacl.signing import SigningKey
 from agent_dna.authority_v01 import encode_public_key, sha256_digest
 from agent_dna.receiver.permit_header import PERMIT_HEADER, encode_permit_header
 from network.receiver_kit import config, export_receipts, keygen, send_test, upstream
+from tests.receiver._world import RECEIVER as BANK
+from tests.receiver.test_receiver_statements import OPERATIONS, PAYING, ROLES
 
 REPO = Path(__file__).resolve().parents[2]
 VERIFIER = REPO / "tools" / "verify_receiver_receipts.py"
@@ -765,6 +767,57 @@ def test_an_operation_that_ends_later(tmp_path):
     assert declared == frozenset() and "ends later           none" in shown
     with pytest.raises(ValueError, match="an operation that ends later"):
         start(PV_RECEIVER_ENDS_LATER="POST /v1/not-claimed")
+
+
+def test_the_word_of_another_company(tmp_path):
+    """ADR 0085: the two files that the decision server has, read and shown at the start."""
+    files = {
+        "PV_OPERATIONS_FILE": {"spec": "pv-operations/0.1", "operations": OPERATIONS},
+        "PV_STATEMENTS_FILE": {"spec": "pv-roles/0.1", "roles": ROLES},
+    }
+    for name, content in files.items():
+        (tmp_path / name).write_text(json.dumps(content))
+    env = _env(
+        tmp_path,
+        SigningKey.generate(),
+        SigningKey.generate(),
+        PV_RECEIVER_ID=BANK,
+        PV_RECEIVER_BILL_OPERATIONS="; ".join(PAYING),
+        PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY="",
+        **{name: str(tmp_path / name) for name in files},
+    )
+
+    def start(**over: str) -> str:
+        settings = config.settings_from_env({**env, **over})
+        gate = config.build_gate(settings)
+        return next(
+            line.split(maxsplit=1)[1]
+            for line in config.describe(settings, gate).splitlines()
+            if line.startswith("  statements")
+        )
+
+    assert start() == (
+        "POST /v1/disburse waits for nbfc; POST /v1/mortgage waits for nbfc and legal; "
+        "POST /v1/fee does not"
+    )
+    # The operations file may be there for a server in the same environment.
+    for off in ({"PV_STATEMENTS_FILE": ""}, dict.fromkeys(files, "")):
+        assert start(**off) == (
+            "taken from the permit, if it waits for any (PV_STATEMENTS_FILE)"
+        )
+    for over, why in (
+        ({"PV_OPERATIONS_FILE": ""}, "PV_OPERATIONS_FILE is required"),
+        ({"PV_STATEMENTS_FILE": "/nowhere"}, "/nowhere is not a file"),
+        ({"PV_OPERATIONS_FILE": env["PV_STATEMENTS_FILE"]}, "PV_OPERATIONS_FILE: spec"),
+        ({"PV_STATEMENTS_FILE": env["PV_OPERATIONS_FILE"]}, "an object with spec"),
+        ({"PV_RECEIVER_ID": "desk.example"}, "no operation of desk.example waits"),
+    ):
+        with pytest.raises(config.ConfigError, match=why):
+            start(**over)
+    roles = {"spec": "pv-roles/0.1", "roles": {"nbfc": ROLES["nbfc"]}}
+    (tmp_path / "PV_STATEMENTS_FILE").write_text(json.dumps(roles))
+    with pytest.raises(config.ConfigError, match="nobody is in the role legal"):
+        start()
 
 
 def test_mtls_settings_are_all_or_nothing(tmp_path):

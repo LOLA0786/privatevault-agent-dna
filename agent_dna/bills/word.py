@@ -1,12 +1,17 @@
-"""The receiver's signed word on what became of a permit (ADR 0082, rule 3).
+"""The receiver's signed word: what became of a permit (ADR 0082, rule 3), and what a
+statement that was brought to it means for the payments (ADR 0085, rule 5).
 
 Two words free a bill: the permit has ended and never got in, or it got in and was not done.
 The receiver signs either as a receipt. Anybody may carry it here, an agent too: what counts
 is who signed it, for which permit, and when.
+
+``bring_statement`` is for the other company. What it gets back is signed over the bytes that
+it sent, so that nobody in between can say "it arrived" for the gate.
 """
 
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import ssl
@@ -28,12 +33,19 @@ from agent_dna.receiver.receipts import (
     OUTCOME_METHOD,
     OUTCOME_PATH,
     RECEIVER_NEVER_ADMITTED,
+    RECEIVER_STATEMENT_KEPT,
+    RECEIVER_STATEMENT_LATE,
+    RECEIVER_STATEMENT_OLD,
+    STATEMENT_PATH,
     validate_receiver_receipt,
 )
 
 # receiver_id -> receipt_key_id -> public key, as the receiver's operator gave them.
 Receivers = Mapping[str, Mapping[str, str]]
 _MAX_ANSWER = 64 * 1024
+_ABOUT_STATEMENTS = frozenset(
+    {RECEIVER_STATEMENT_KEPT, RECEIVER_STATEMENT_LATE, RECEIVER_STATEMENT_OLD}
+)
 
 
 class WordRefusedError(ValueError):
@@ -83,6 +95,57 @@ def ask_receiver(
     timeout_seconds: float = 10,
 ) -> dict[str, Any]:
     """Ask a receiver what became of a permit. Nothing in the answer is checked here."""
+    header = {PERMIT_HEADER: encode_permit_header(permit), "Content-Length": "0"}
+    return _post(url, OUTCOME_PATH, header, None, tls, timeout_seconds)
+
+
+def bring_statement(
+    url: str,
+    statement: Mapping[str, Any],
+    *,
+    receiver_id: str,
+    keys: Mapping[str, str],
+    tls: ssl.SSLContext | None = None,
+    timeout_seconds: float = 10,
+) -> dict[str, Any]:
+    """Bring a signed statement to the gate that pays. Its answer, with the ``reason_code``
+    that the gate has signed: RECEIVER_STATEMENT_KEPT, _LATE or _OLD. WordRefusedError when
+    it does not take the statement, and when the answer is not signed with one of ``keys``:
+    then nothing is known, and a yes is not taken back."""
+    body = json.dumps({"statement": statement}).encode()
+    header = {"Content-Type": "application/json"}
+    answer = _post(url, STATEMENT_PATH, header, body, tls, timeout_seconds)
+    try:
+        said = validate_receiver_receipt(answer.get("receipt"))
+    except AuthorityFormatError as exc:
+        why = answer.get("detail") or exc
+        raise WordRefusedError(f"the gate has signed nothing: {why}") from exc
+    key = keys.get(str(said["receipt_key_id"]))
+    if said["receiver_id"] != receiver_id or key is None:
+        raise WordRefusedError(
+            f"{said['receiver_id']} signed with {said['receipt_key_id']}, and that is no "
+            f"known key of {receiver_id}"
+        )
+    try:
+        verify_document_signature(said, signature_field="signature", public_key=key)
+    except (AuthorityFormatError, CryptoError) as exc:
+        raise WordRefusedError("the signature is not the receiver's") from exc
+    sent = "sha256:" + hashlib.sha256(body).hexdigest()
+    if said["wire_bytes_digest"] != sent:
+        raise WordRefusedError("the gate signed that for something else")
+    if said["reason_code"] not in _ABOUT_STATEMENTS:
+        raise WordRefusedError(f"the gate does not take it: {answer.get('detail')}")
+    return {**answer, "reason_code": said["reason_code"]}
+
+
+def _post(
+    url: str,
+    path: str,
+    headers: Mapping[str, str],
+    body: bytes | None,
+    tls: ssl.SSLContext | None,
+    timeout_seconds: float,
+) -> dict[str, Any]:
     parts = urlsplit(url)
     nearby = parts.hostname in ("127.0.0.1", "::1", "localhost")
     if not parts.hostname or parts.scheme not in (
@@ -98,9 +161,8 @@ def ask_receiver(
         connection = http.client.HTTPConnection(
             parts.hostname, parts.port, timeout=timeout_seconds
         )
-    header = {PERMIT_HEADER: encode_permit_header(permit), "Content-Length": "0"}
     try:
-        connection.request(OUTCOME_METHOD, OUTCOME_PATH, headers=header)
+        connection.request(OUTCOME_METHOD, path, body=body, headers=dict(headers))
         answer = json.loads(connection.getresponse().read(_MAX_ANSWER))
     finally:
         connection.close()

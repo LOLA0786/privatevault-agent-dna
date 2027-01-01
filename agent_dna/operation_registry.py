@@ -294,6 +294,7 @@ class OperationRegistry:
         self._by_capability: dict[str, list[OperationRule]] = {}
         for rule in rules:
             self._by_capability.setdefault(rule.capability, []).append(rule)
+        self.rules = tuple(rules)
         self.digest = digest
         self.size = len(rules)
         self.moving = [r.operation_id for r in rules if r.moves]

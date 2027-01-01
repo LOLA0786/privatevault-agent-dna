@@ -27,7 +27,8 @@ operation that ends later (ADR 0084) every answer leaves it INDETERMINATE, and
 carries ``X-PV-Receiver-Ends-Later: 1``.
 
 ``POST /.well-known/privatevault/permit-outcome`` with a permit in its header asks the gate
-itself what became of that permit. Nothing behind the gate sees the question.
+itself what became of that permit. Nothing behind the gate sees the question. Nor does it see
+``POST /.well-known/privatevault/statement``, which brings what a role has signed (ADR 0085).
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from agent_dna.receiver.receipts import (
     OUTCOME_METHOD,
     OUTCOME_PATH,
     SIGNED_RECEIPT_HEADER,
+    STATEMENT_PATH,
     encode_receipt_header,
 )
 from agent_dna.receiver.tls import client_certificate
@@ -205,8 +207,17 @@ async def _let_in(
     gate: ReceiverGate, scope: Scope, receive: Receive, send: Send
 ) -> tuple[ReceiverDecision, bytes] | None:
     """The admitted request and its body. None when it ends here: it is refused, or it was
-    the question what became of a permit. Either way it is answered."""
-    if scope["method"] == OUTCOME_METHOD and request_target(scope) == OUTCOME_PATH:
+    the question what became of a permit, or a statement. Either way it is answered."""
+    own = request_target(scope) if scope["method"] == OUTCOME_METHOD else None
+    if own == STATEMENT_PATH and gate.statements is not None:
+        said = await read_body(receive, gate.max_body_bytes)
+        if said is None:
+            status, answer = 413, {"reason_code": None, "detail": "it is too long"}
+        else:
+            status, answer = await anyio.to_thread.run_sync(gate.take_statement, said)
+        await _respond_json(send, status, answer)
+        return None
+    if own == OUTCOME_PATH:
         if await read_body(receive, 0) is None:
             status, answer = 400, {"word": None, "detail": "the question has no body"}
         else:

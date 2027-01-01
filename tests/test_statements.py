@@ -22,6 +22,7 @@ from agent_dna.bills.book import BillConfigError
 from agent_dna.bills.statements import (
     StatementError,
     make_statement,
+    obligations_digest,
     read_statement,
     roles_from_env,
 )
@@ -33,6 +34,7 @@ from agent_dna.operation_registry import (
 )
 from agent_dna.quickstart import teams
 from tests.bill_world import (  # noqa: F401
+    ACCOUNT,
     BANK,
     ORG,
     bill,
@@ -112,6 +114,41 @@ def test_an_honest_payment_goes_all_the_way(begin, gate, monkeypatch):
     assert len(gate.bank.posts) == 1
 
 
+def test_the_permit_names_what_was_said(agreed):
+    """A gate compares that with what it has itself (ADR 0085, rule 5)."""
+    agreed.says(STORES, 45_000)
+    answer = allowed(agreed.ask("bank", "B-1"))
+    named = obligations_digest(answer["statements"])
+    permit = agreed.permit(answer, "bank", "B-1").json()["authorization"]
+    assert permit["obligations_digest"] == named != "sha256:" + "0" * 64
+    # Without statements there is nothing to name.
+    advance = allowed(agreed.ask("freight", "S-1"))
+    permit = agreed.permit(advance, "freight", "S-1").json()["authorization"]
+    assert permit["obligations_digest"] == "sha256:" + "0" * 64
+
+
+@pytest.mark.parametrize("mode", ["server", "caller"])
+def test_the_caller_does_not_say_what_was_said(begin, mode, monkeypatch):
+    works = begin(PV_PERMIT_EVIDENCE=mode)
+    works.says(BUYER, 100_000)
+    works.says(STORES, 45_000)
+    answer = allowed(works.ask("bank", "B-1"))
+    post = works.world.post
+
+    def with_zeros(path: str, body: Any, agent: str) -> Any:
+        if path == "/v1/authorize":
+            body["obligations_digest"] = named
+        return post(path, body, agent)
+
+    monkeypatch.setattr(works.world, "post", with_zeros)
+    named = "sha256:" + "0" * 64
+    said = works.permit(answer, "bank", "B-1")
+    assert said.status_code == 403
+    assert said.json()["detail"]["reason_code"] == "AUTHORIZE_EVIDENCE_MISMATCH"
+    named = obligations_digest(answer["statements"])
+    assert works.permit(answer, "bank", "B-1").status_code == 200
+
+
 # ---- the trader ------------------------------------------------------------------
 
 
@@ -125,6 +162,16 @@ def test_eighty_of_a_hundred_pieces_are_not_paid_as_a_hundred(agreed, book):
     waits(agreed.ask("bank", "B-1", paise=36_000_01), "STATEMENT_EXCEEDED")
     book.bills["B-1"] = bill("B-1", version=3, minor_units=36_000_00)
     allowed(agreed.ask("bank", "B-1", paise=36_000_00))
+
+
+def test_stores_says_who_may_get_it(agreed):
+    agreed.says(STORES, 45_000, to="1234")
+    assert waits(agreed.ask("bank", "B-1"), "STATEMENT_DIFFERS") == (
+        "stores has signed for purchase-order PO-9 to another receiver than this one"
+    )
+    agreed.says(STORES, 45_000, to=ACCOUNT, ago=-1)
+    answer = allowed(agreed.ask("bank", "B-1"))
+    assert answer["statements"][1]["to"] == ACCOUNT
 
 
 def test_all_bills_of_an_order_together(agreed, book):
@@ -585,7 +632,8 @@ def test_stores_says_it_with_the_command(begin, roles_file, tmp_path, capsys):
     capsys.readouterr()
 
     say = ["statements", "say", *who, "--organisation", ORG, "--of", "purchase-order",
-           "--id", PO, "--version", "1", "--says", "100 of 100 came"]  # fmt: skip
+           "--id", PO, "--version", "1", "--says", "100 of 100 came",
+           "--to", ACCOUNT]  # fmt: skip
     assert pv([*say, "--amount", "INR 45000"]) == 0
     body = json.loads(capsys.readouterr().out)
     assert works.world.post("/v1/statements", body, "payer-2").json()["newest"]
@@ -601,7 +649,8 @@ def test_stores_says_it_with_the_command(begin, roles_file, tmp_path, capsys):
     said_so = capsys.readouterr().out.splitlines()
     assert len(said_so) == 2
     assert (
-        "stores (stores-agent): purchase-order PO-9 version 1, up to INR 45000.00 until "
+        "stores (stores-agent): purchase-order PO-9 version 1, up to INR 45000.00 to "
+        f"{ACCOUNT} until "
     ) in said_so[1]
     assert said_so[1].endswith(": 100 of 100 came  [brought by payer-2]")
     assert pv(["statements", "list", "--db", str(tmp_path / "none.db")]) == 2
@@ -611,8 +660,9 @@ def test_the_list_of_controls_has_it(works):
     composition = works.world.client.get(
         "/v1/runtime", headers={"X-API-Key": works.world.keys["payer"]}
     ).json()["composition"]
-    control = next(
-        one for one in teams.TEAMS["multi-agent"].controls if one.key == "statements"
-    )
-    assert control.on(composition["statements"])
+    for command in ("multi-agent", "cross-org"):
+        control = next(
+            one for one in teams.TEAMS[command].controls if one.key == "statements"
+        )
+        assert control.on(composition["statements"])
     assert composition["statements"]["roles"]["stores"] == ["payer-2", STORES, CLERK]

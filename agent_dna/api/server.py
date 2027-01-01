@@ -132,6 +132,7 @@ from agent_dna.bills.statements import (
     StatementRefusedError,
     Statements,
     StatementStore,
+    obligations_digest,
 )
 from agent_dna.bills.totals import TOTALS_ENV, TotalBook, TotalRefusedError
 from agent_dna.bills.word import WordRefusedError
@@ -283,6 +284,7 @@ from agent_dna.operation_registry import (
     operation_block,
 )
 from agent_dna.permit_evidence import (
+    NONE_DIGEST,
     PERMIT_EVIDENCE_KEY,
     SERVER,
     PermitEvidenceError,
@@ -2115,9 +2117,12 @@ def _suspended_since(result: DecisionResult, req: DecideRequest) -> DecisionResu
     return _suspended(req)
 
 
-def _decided_permit_evidence(result: DecisionResult) -> dict[str, str]:
+def _decided_permit_evidence(
+    result: DecisionResult, said: list[dict[str, Any]] | None
+) -> dict[str, str]:
     """ADR 0026: the references a permit for this decision will cite, fixed
-    now from this server's configuration and the grant the engine used."""
+    now from this server's configuration, the grant the engine used, and what
+    other roles have ``said`` (ADR 0085)."""
     evidence = state.get("permit_evidence")
     if evidence is None:
         evidence = state["permit_evidence"] = _permit_evidence(
@@ -2134,7 +2139,11 @@ def _decided_permit_evidence(result: DecisionResult) -> dict[str, str]:
             grant = None
         if grant is None:
             grant = {"grant_id": grant_id}
-    return decided_evidence(policy_bundle=evidence["policy_bundle_digest"], grant=grant)
+    return decided_evidence(
+        policy_bundle=evidence["policy_bundle_digest"],
+        grant=grant,
+        obligations=obligations_digest(said) if said else NONE_DIGEST,
+    )
 
 
 def _attach_envelope(content: dict[str, Any], record_hash: str) -> None:
@@ -2845,7 +2854,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 ),
                 "lineage_mode": mode,
                 # ADR 0026: what a permit for this decision may cite.
-                PERMIT_EVIDENCE_KEY: _decided_permit_evidence(result),
+                PERMIT_EVIDENCE_KEY: _decided_permit_evidence(result, said),
                 **({"guards": guards.sealed()} if guards is not None else {}),
                 **({"bill": bill} if bill else {}),
                 **({"total": total} if total else {}),
@@ -4673,6 +4682,20 @@ def _require_declared_operation(
     return {"operation_id": str(match.operation_id), "registry_digest": registry.digest}
 
 
+def _require_own_statements(
+    sealed: dict[str, str] | None, req: AuthorizeRequest
+) -> None:
+    """ADR 0085: in no mode does a caller say which statements a payment was allowed for."""
+    stated = (sealed or {}).get("obligations_digest", NONE_DIGEST)
+    if stated != NONE_DIGEST and req.obligations_digest not in (None, stated):
+        _authorize_refusal(
+            403,
+            AUTHORIZE_EVIDENCE_MISMATCH,
+            "obligations_digest names the statements that this payment was allowed for; "
+            "omit it",
+        )
+
+
 def _permit_evidence_for(
     record: dict[str, Any], req: AuthorizeRequest
 ) -> tuple[dict[str, str], list[str]]:
@@ -4690,6 +4713,7 @@ def _permit_evidence_for(
         "obligations_digest": req.obligations_digest,
     }
     sealed = sealed_evidence(record)
+    _require_own_statements(sealed, req)
     if evidence["mode"] != SERVER:
         # Legacy: a caller value is signed as given; an omitted one falls
         # back to the sealed value.

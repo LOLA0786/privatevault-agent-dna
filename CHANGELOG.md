@@ -30,6 +30,28 @@ and a named test that runs in CI.
   (`RECEIVER_LEDGER_RESTORED`). Before, it only said that it did not know.
   `tests/receiver/test_receiver_bills.py::test_a_ledger_from_a_backup_lets_no_older_permit_in`.
 
+### Another company signs before a payment (ADR 0085, step 5)
+
+- New: a receiver with `PV_OPERATIONS_FILE` and `PV_STATEMENTS_FILE` checks itself what each role
+  has signed, such as the other lender of a loan. Before, only the decision server did, and
+  whoever had its signing key could pay without the partner.
+  `tests/test_two_companies.py::test_the_bank_cannot_pay_around_the_nbfc`.
+- The partner takes its yes back at that receiver, until the payment. The answer is signed: in
+  time, too late, or not the newest. `::test_the_nbfc_takes_its_yes_back`,
+  `tests/receiver/test_receiver_statements.py::test_it_is_paid_or_taken_back_in_time_and_never_both`.
+- A statement can name who may get the money (`pv statements say --to`). Server and receiver
+  refuse a payment to somebody else.
+  `tests/receiver/test_receiver_statements.py::test_the_money_goes_to_somebody_else`.
+- New: `pv statements bring`, and `POST /.well-known/privatevault/statement` at the receiver.
+  `tests/test_statement_bringing.py::test_the_wire_says_that_it_arrived`.
+- `obligations_digest` of a permit names the statements that it was made for. It was always zeros
+  before, and is still when an operation waits for no role. A caller cannot set it then, also not
+  with `PV_PERMIT_EVIDENCE=caller`.
+  `tests/test_statements.py::test_the_permit_names_what_was_said`.
+- A bank and an NBFC with one loan, and a hospital and an insurer with one claim, are in
+  `tests/test_two_companies.py`: two servers, two gates and two sets of keys. Not for real
+  payments yet.
+
 ### Stores says how much may be paid (ADR 0085, step 4)
 
 - New: `"statements": ["stores"]` on an operation, and `PV_STATEMENTS_FILE` with the agents and

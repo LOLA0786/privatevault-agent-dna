@@ -1,6 +1,6 @@
 # 0085: Several agents, and several companies, have to add up
 
-Status:     accepted (steps 1 to 4 are built)
+Status:     accepted (all five steps are built)
 Date:       2026-12-31
 Pinned by:  tests/test_team_stop.py::test_one_runs_away_and_its_team_stops;
             tests/test_team_stop.py::test_a_stopped_agent_gets_no_permit_for_what_it_was_allowed_before;
@@ -24,7 +24,14 @@ Pinned by:  tests/test_team_stop.py::test_one_runs_away_and_its_team_stops;
             tests/test_statements.py::test_a_stopped_agent_has_said_nothing;
             tests/test_statements.py::test_what_was_said_since_the_decision;
             tests/test_statements.py::test_a_person_cannot_stand_in_for_stores;
-            tests/test_team_stop.py::test_the_vote_of_a_stopped_agent_does_not_count
+            tests/test_team_stop.py::test_the_vote_of_a_stopped_agent_does_not_count;
+            tests/test_two_companies.py::test_a_bank_and_an_nbfc_give_one_loan;
+            tests/test_two_companies.py::test_the_bank_cannot_pay_around_the_nbfc;
+            tests/test_two_companies.py::test_the_nbfc_takes_its_yes_back;
+            tests/test_two_companies.py::test_a_hospital_and_an_insurer_settle_one_claim;
+            tests/receiver/test_receiver_statements.py::test_it_is_paid_or_taken_back_in_time_and_never_both;
+            tests/receiver/test_receiver_statements.py::test_one_statement_for_two_payments;
+            tests/test_statement_bringing.py::test_the_wire_says_that_it_arrived
 
 ## What forces the decision
 The controls for several agents ask "did enough of them say yes?" and "is one of them too fast?".
@@ -90,9 +97,13 @@ go out for one thing.
    nothing new. A person's yes does not make a total larger.
 
 5. **Another company is a role.** It signs with a key of its own, and the gate that pays checks
-   that signature itself. The permit names the statements in `obligations_digest`. That field is
-   signed today and is all zeros, so no signed format changes. If one of the two companies takes
-   its yes back before the payment, there is none.
+   that signature itself. It has the same two files as the decision server and keeps the
+   statements in its own ledger, so a server in the wrong hands cannot pay without the partner,
+   or more than the partner has signed for. The permit names the statements in
+   `obligations_digest`. That field was signed before and was all zeros, so no signed format
+   changes. If one of the two companies takes its yes back before the payment, there is none:
+   it brings the zero to that gate itself, and the gate signs whether it came in time. The two
+   are written one after the other in one ledger, so there is no third case.
 
 6. **A team can stop together.** A group in `PV_BREAKER_GROUPS_FILE` can be listed in
    `stop_together`. When one of it is stopped, by the breaker, a decoy or a person, all are. A
@@ -118,8 +129,7 @@ go out for one thing.
 | Transport | the branch that saw the delivery note | trip | the agreed freight |
 | Group of companies | none | bill | one bill, one payment |
 
-Each is a file in the repository with its attacks as tests. The last three have not been tried
-yet. They use the same rules.
+Each is in the tests with its attacks.
 
 ## Steps, one pull request each
 1. **Group of companies** (cbrain, `tests/test_bills_process.py`), built. Rule 7.
@@ -129,9 +139,10 @@ yet. They use the same rules.
 4. **Statements**, built. Rules 1 to 3 and 8, with factory, trader and transport
    ([STATEMENTS.md](../STATEMENTS.md)). The answer of the server has what stores said. The phone
    in cbrain shows it when cbrain takes the next version.
-5. **Two companies.** Rule 5, with bank and NBFC, hospital and insurer: two servers, two
-   databases, two sets of keys. After this step the library that nobody calls is either used by it
-   or removed.
+5. **Two companies**, built. Rule 5, with bank and NBFC, hospital and insurer: two servers, two
+   gates, four databases, two sets of keys. It needed nothing of the library that nobody calls:
+   that one takes its context from the caller, and has amounts without a currency. Whether it
+   goes is decided on its own.
 
 ## Attacks that must fail, each a test
 1. Every row of the first table but the last.
@@ -155,7 +166,10 @@ yet. They use the same rules.
 - It does not count pieces or read delivery notes. The agent or system in that role does.
 - A team is who is listed. An agent that starts helpers under names that are not listed is not
   stopped with them.
-- A statement is taken back for payments that have no permit yet, and not for one that is out.
+- A statement is taken back for payments that have no permit yet, and not for one that is out,
+  unless the gate has the statements too (rule 5).
+- Two payments of two companies are not one. When one has paid, the other can still take its yes
+  back.
 - A receiver hears of a stop with its next list, 30 seconds by default.
 - Whoever has the database can start a team. The name that they give is written down, and is no
   signature.

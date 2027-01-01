@@ -39,6 +39,12 @@ as ``POST /api/v1/transfers; POST /v1/payouts``. They take a permit only when it
 or a person's approval, and each bill gets in once over all operations of this gate. That is
 a key too, so ``PV_RECEIVER_TRANSACTION_KEYS`` may then be left out.
 
+Statements (ADR 0085): with ``PV_STATEMENTS_FILE``, and then ``PV_OPERATIONS_FILE``, the same
+two files that the decision server has, the gate wants the signed word of each role itself, such
+as that of the other bank of a loan. Roles and partners bring it to
+``POST /.well-known/privatevault/statement``. The gate then lets in only what the operations
+file has for it.
+
 ``PV_RECEIVER_ENDS_LATER`` (ADR 0084) lists the operations whose answer is not the end of it,
 such as those of a payment company, which says "received" and hours later how it ended. No
 HTTP status finishes or frees what they claimed. An operator does, after a look there.
@@ -79,6 +85,9 @@ from agent_dna.authority_v01 import (
     sha256_digest,
     validate_trust_bundle,
 )
+from agent_dna.bills.book import BillConfigError
+from agent_dna.bills.gate import the_roles
+from agent_dna.bills.statements import STATEMENTS_ENV
 from agent_dna.data_gate.asgi import DataGateApp
 from agent_dna.data_gate.calls import Records, TextHold
 from agent_dna.data_gate.gate import DataGate, tally_for
@@ -86,14 +95,20 @@ from agent_dna.data_gate.ledger import DataLedger
 from agent_dna.data_gate.people import PersonKeyError, load_people
 from agent_dna.data_gate.rules import DataFileError, DataRules, load_data_rules
 from agent_dna.key_custody import Ed25519Signer, SignerError, is_kms_ref, kms_signer
+from agent_dna.operation_registry import (
+    OperationRegistryError,
+    load_operation_registry,
+)
 from agent_dna.receiver.asgi import ReceiverGateProxy
 from agent_dna.receiver.gate import ReceiverGate
 from agent_dna.receiver.ledger import ReceiverLedger
+from agent_dna.receiver.statements import GateStatements
 from agent_dna.revocation_list import RevocationListCache
 
 DEFAULT_BUNDLE_VERSION = 1
 DEFAULT_PINNED_AT = "2026-01-01T00:00:00Z"
 SIGNER_USAGE = "execution_authorization_signer"
+OPERATIONS_ENV = "PV_OPERATIONS_FILE"
 
 REQUIRED_VARS = (
     "PV_RECEIVER_ID",
@@ -116,6 +131,7 @@ PASSING_VARS = (
     "PV_RECEIVER_ENDS_LATER",
     "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY",
     "PV_RECEIVER_IDEMPOTENCY_HEADER",
+    STATEMENTS_ENV,
 )
 
 
@@ -343,6 +359,8 @@ class GateSettings:
     # ADR 0084: the operations whose answer is not the end of it.
     ends_later: tuple[str, ...] = ()
     ledger_restored_at: datetime | None = None
+    # ADR 0085: the operations file and the file of the roles.
+    statement_files: tuple[Path, Path] | None = None
     # ADR 0040: True only with PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY=1.
     allow_no_transaction_key: bool = False
     # Tolerated clock difference with the permit issuer, applied to both
@@ -509,6 +527,14 @@ def _operations(env: Mapping[str, str], name: str) -> tuple[str, ...]:
     return _split_list(raw, name) if raw else ()
 
 
+def _statement_files(env: Mapping[str, str]) -> tuple[Path, Path] | None:
+    """On with the file of the roles. The operations file alone may be there for a server that
+    shares this environment."""
+    if not env.get(STATEMENTS_ENV, "").strip():
+        return None
+    return _file_of(env, OPERATIONS_ENV), _file_of(env, STATEMENTS_ENV)
+
+
 def _ledger_restored_at(env: Mapping[str, str]) -> datetime | None:
     raw = env.get("PV_RECEIVER_LEDGER_RESTORED_AT", "").strip()
     if not raw:
@@ -670,6 +696,7 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         else _operations(source, "PV_RECEIVER_BILL_OPERATIONS"),
         ends_later=() if data else _operations(source, "PV_RECEIVER_ENDS_LATER"),
         ledger_restored_at=_ledger_restored_at(source),
+        statement_files=None if data else _statement_files(source),
         idempotency_header=source.get("PV_RECEIVER_IDEMPOTENCY_HEADER", "").strip()
         or None,
         allow_no_transaction_key=_flag(source, "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY"),
@@ -716,6 +743,25 @@ def key_exchange_line(settings: GateSettings) -> str:
     return line + ("; required" if settings.require_pq_tls else "") + " (ADR 0055)"
 
 
+def gate_statements(settings: GateSettings) -> GateStatements | None:
+    if settings.statement_files is None:
+        return None
+    operations, roles_file = settings.statement_files
+    try:
+        registry = load_operation_registry(operations)
+        roles = the_roles({STATEMENTS_ENV: str(roles_file)}, registry)
+        return GateStatements(
+            registry,
+            roles or {},
+            receiver_id=settings.receiver_id,
+            organisation_id=settings.trust_bundle["organisation_id"],
+        )
+    except OperationRegistryError as exc:
+        raise ConfigError(f"{OPERATIONS_ENV}: {exc}") from exc
+    except (BillConfigError, ValueError) as exc:
+        raise ConfigError(str(exc)) from exc
+
+
 def build_gate(settings: GateSettings) -> ReceiverGate:
     """Build the gate. ``ReceiverGate`` itself refuses a receipt key that is
     also an issuer key, an unprotected write route, or a bundle without a
@@ -736,6 +782,7 @@ def build_gate(settings: GateSettings) -> ReceiverGate:
         bill_operations=frozenset(settings.bill_operations),
         ends_later=frozenset(settings.ends_later),
         ledger_restored_at=settings.ledger_restored_at,
+        statements=gate_statements(settings),
         clock_skew=timedelta(seconds=settings.clock_skew_seconds),
         # Fail closed: with a list source configured, nothing is admitted
         # until a fresh signed list is installed (network/receiver_kit/
@@ -860,6 +907,7 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
                 transaction_keys_line(settings),
                 bills_line(settings),
                 ends_later_line(settings),
+                statements_line(gate),
             ]
         ),
         "  clock skew           "
@@ -880,6 +928,19 @@ def bills_line(settings: GateSettings) -> str:
         if settings.bill_operations
         else "not checked (PV_RECEIVER_BILL_OPERATIONS)"
     )
+
+
+def statements_line(gate: ReceiverGate) -> str:
+    """Who has to sign for what, and what takes from the same things without that."""
+    if gate.statements is None:
+        return (
+            "  statements           taken from the permit, if it waits for any "
+            f"({STATEMENTS_ENV})"
+        )
+    waiting = gate.statements.waiting
+    lines = [f"{op} waits for {' and '.join(waiting[op])}" for op in sorted(waiting)]
+    lines += [f"{op} does not" for op in sorted(gate.statements.counted - set(waiting))]
+    return f"  statements           {'; '.join(lines)}"
 
 
 def ends_later_line(settings: GateSettings) -> str:

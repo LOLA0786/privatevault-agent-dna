@@ -128,7 +128,7 @@ One agent can be checked by itself. Several can do together what none may do alo
 |---|---|---|
 | `pv multi-agent` | A few agents that vote, hand over work or write to each other | Signed votes, authority that only shrinks, maker is not checker, decided messages |
 | `pv swarm` | Many agents at once, each small, together too much | One daily limit on money for all of them, a cap per group, one that runs away is stopped, and its team with it |
-| `pv cross-org` | Agents of two companies that do not trust each other's word | Exchanged signed log heads, permits that name who may present them |
+| `pv cross-org` | Agents of two companies that do not trust each other's word | No payment before the other company has signed how much, checked again by the gate that pays; exchanged signed log heads; permits that name who may present them |
 
 Each asks your running server which of these are on, says how to turn on the others, and lists what this repository has only as a library. All are off until you configure them.
 
@@ -162,7 +162,7 @@ Run this demonstration on loopback only. It disables authentication for local de
 
 ```bash
 uv sync --locked --extra dev
-uv run python -m pytest -q             # 6654+ tests
+uv run python -m pytest -q             # 6803+ tests
 PV_ALLOW_NO_AUTH=1 uv run python -m uvicorn agent_dna.api.server:app --port 8000
 ```
 

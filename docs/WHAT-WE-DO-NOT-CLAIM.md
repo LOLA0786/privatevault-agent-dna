@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6654+ automated tests, run in CI on every commit
+- 6803+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -935,7 +935,8 @@ both with two API processes on one machine). **We do not claim**:
 - that a dispute stops payments. An operator has to act on it;
 - instant revocation. A receiver learns of a suspension at its next refresh,
   and refuses everything when an organisation's list expires;
-- a deployed cross-organisation payment service. The opt-in HTTP demo
+- a deployed cross-organisation payment service. What a payment of two companies waits for is
+  under ADR 0085, step 5, below. The opt-in HTTP demo
   (`agent_dna/api/enterprise.py`, `tests/test_enterprise_receiver.py`) uses a single shared
   transactional authority, synthetic companies and a simulated executor. There is
   no customer sandbox proof, atomic bank settlement, autonomous peer gossip,
@@ -1404,6 +1405,18 @@ them has signed how much may be paid, and all payments for that order together s
 smallest number (`tests/test_statements.py`). **We do not claim** that what a role says is true,
 or that anybody has counted the goods. **We do not claim** that two names in the file are two
 different people.
+
+Since step 5 a receiver with the same files checks the signature of another company itself, and
+counts all payments against its number, so that a decision server in the wrong hands cannot pay
+without it (`tests/test_two_companies.py`, `tests/receiver/test_receiver_statements.py`). Each
+company was a server and a gate on one machine, with synthetic data and a stand-in bank. **We do
+not claim** that two payments of two companies happen together or not at all: when one has paid,
+the other can still take its yes back. **We do not claim** that the receiver knows who should
+get the money. It holds a payment to the account that the other company has signed, and when
+that company named none, only the decision server asks the books. **We do not claim** that two
+lenders who do not know of each other notice that they finance one invoice. **We do not claim**
+anything for a payment that goes to the bank around the gate, or for an operation that the file
+lets through without a role.
 
 Since ADR 0084, step 1, a receiver takes no HTTP status for the end of an operation that is
 declared to end later (`tests/receiver/test_ends_later.py`). **We do not claim** that it finds
