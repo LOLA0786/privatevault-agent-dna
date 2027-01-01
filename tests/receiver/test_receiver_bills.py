@@ -159,6 +159,7 @@ def test_the_clock_tolerance_counts_for_the_question_too(tmp_path):
 def test_a_ledger_from_a_backup_does_not_say_never(w):
     """It has forgotten the payment, and would sign that there was none."""
     before, after = w.bill_permit(), w.bill_permit(not_before="2026-10-08T12:00:20Z")
+    w.gate.record_outcome(w.send(w.bill_permit(ea_id="eauth-known")), 422)
     w.gate.ledger_restored_at = datetime(2026, 10, 8, 12, 0, 10, tzinfo=UTC)
     later = AFTER + timedelta(days=9)
     assert w.ask(before, at=later) == {
@@ -168,9 +169,21 @@ def test_a_ledger_from_a_backup_does_not_say_never(w):
     }
     assert w.ask(after, at=later)["word"] == RECEIVER_NEVER_ADMITTED
     # What it does remember, it says.
-    w.gate.record_outcome(w.send(w.bill_permit(ea_id="eauth-known")), 422)
     known = w.bill_permit(ea_id="eauth-known")
     assert w.ask(known, at=later)["word"] == RECEIVER_NOT_EXECUTED
+
+
+def test_a_ledger_from_a_backup_lets_no_older_permit_in(w):
+    """It was used, and the ledger has forgotten that (ADR 0086)."""
+    w.gate.ledger_restored_at = datetime(2026, 10, 8, 12, 0, 10, tzinfo=UTC)
+    refused = w.send(w.bill_permit())
+    assert (refused.admitted, refused.http_status) == (False, 403)
+    assert refused.reason_code == "RECEIVER_LEDGER_RESTORED"
+    starts = datetime.fromisoformat(w.bill_permit()["not_before"])
+    w.gate.ledger_restored_at = starts
+    assert not w.send(w.bill_permit()).admitted
+    w.gate.ledger_restored_at = starts - timedelta(seconds=1)
+    assert w.send(w.bill_permit()).admitted
 
 
 def test_it_is_let_in_or_said_to_be_unused_and_never_both(w):

@@ -21,7 +21,9 @@ them only if every one of these holds:
    the authenticated caller;
 5. where guards' findings hold the request, the approval was signed for
    exactly those (ADR 0078);
-6. the artifact has not been used before (durable single-use claim, the
+6. it was signed after the last restore of the ledger, which would have
+   forgotten that it was used or taken back (ADR 0086);
+7. the artifact has not been used before (durable single-use claim, the
    same construction as permits).
 
 Quorums (ADR 0031): the block may instead be ``{"approvals": [...]}``, up to
@@ -65,6 +67,7 @@ from agent_dna.authority_v01 import (
 )
 from agent_dna.identity import fold_agent_id
 from agent_dna.multi_agent_security.gate import chain_root
+from agent_dna.restore_point import forgotten
 
 APPROVAL_BLOCK_FIELDS = frozenset({"request", "artifact", "approver_authority_receipt"})
 
@@ -85,6 +88,8 @@ APPROVAL_SET_SPEC = "pv-approval-set/0.1"
 APPROVAL_ROOT_REQUIRED = "APPROVAL_ROOT_REQUIRED"
 # ADR 0078: signed before a guard's finding, or for other findings.
 APPROVAL_FINDINGS_MISMATCH = "APPROVAL_FINDINGS_MISMATCH"
+# ADR 0086: the ledger was restored from a backup since.
+APPROVAL_BEFORE_RESTORE = "APPROVAL_BEFORE_RESTORE"
 
 TRIGGERED_BY_APPROVAL = "approval"
 # Only these verdict sources may be satisfied by a human approval.
@@ -317,7 +322,7 @@ class ApprovalBridge:
         agent_id: str,
         now: datetime,
     ) -> tuple[ApprovalVerdict, str]:
-        """Steps 1-4 for one triple; nothing is claimed here. Returns the
+        """Steps 1 to 6 for one triple; nothing is claimed here. Returns the
         verdict and, when it is ok, the artifact's expiry."""
 
         def refuse(code: str, detail: str) -> tuple[ApprovalVerdict, str]:
@@ -345,6 +350,9 @@ class ApprovalBridge:
             return refuse(
                 APPROVAL_INVALID, f"{report.reason_code}: " + "; ".join(report.failures)
             )
+        decided_at = datetime.fromisoformat(artifact["decided_at"])
+        if (why := forgotten(decided_at, self.ledger)) is not None:
+            return refuse(APPROVAL_BEFORE_RESTORE, why)
         if request["organisation_id"] != self.organisation_id:
             return refuse(
                 APPROVAL_ORGANISATION_MISMATCH,

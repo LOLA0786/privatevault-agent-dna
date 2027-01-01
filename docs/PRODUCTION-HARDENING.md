@@ -44,7 +44,7 @@ points at the test file that proves it.
 | SQLite/WAL persistence | **SHIPPED** | `agent_dna/sqlite_store.py`, tested restart-safe |
 | Store-to-canonical-format export identity | **SHIPPED** | Exported JSONL is byte-identical to what `verify_records.py` consumes — the DB can never become a second source of truth |
 | PostgreSQL storage (`PV_DATABASE_URL`) | **SHIPPED** | Every ledger: `tests/test_pg_store.py`, `tests/test_pg_grants.py`, `tests/test_pg_ledgers.py`, `tests/test_pg_shared_state.py`. The receiver ledger code runs on PostgreSQL too (ADR 0049), but the receiver kit still uses SQLite |
-| Backup and verified restore | **SHIPPED** | `agent_dna/backup.py`, runbook `docs/operations/BACKUP.md`, `tests/test_backup.py`. Point-in-time recovery and scheduling are the database platform's |
+| Backup and verified restore | **SHIPPED** | `agent_dna/backup.py`, runbook `docs/operations/BACKUP.md`, `tests/test_backup.py`. Nothing signed before the restore counts after it (ADR 0086). Point-in-time recovery and scheduling are the database platform's |
 
 ## Security
 

@@ -93,6 +93,7 @@ decision, the agent has to ask again.
 | `STATEMENT_ENDED` | it is too old |
 | `STATEMENT_BY_PAYER` | the one who pays said it |
 | `STATEMENT_BY_STOPPED` | the agent that said it is stopped |
+| `STATEMENT_BEFORE_RESTORE` | the database was restored from a backup since. The role says it again ([why](adr/0086-nothing-signed-before-a-restore-counts-after-it.md)) |
 | `STATEMENT_CHANGED` | the role said something new after the decision: ask again |
 
 Each is a BLOCK. No approval lifts it: if the stores agent is broken, a person in that role signs

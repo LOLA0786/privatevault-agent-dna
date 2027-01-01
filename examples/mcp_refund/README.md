@@ -38,6 +38,7 @@ uv run pv approve <id> --home ~/.pv-refunds
 | Eight processes with one approval at once | One refund | `test_one_approval_pays_once_under_a_race` |
 | `"500"`, `500.0` or `true` as the amount | Refused | `test_arguments_are_not_coerced` |
 | The provider fails after the approval is claimed | Reported as unknown, approval spent | `test_a_provider_failure_spends_the_approval` |
+| The server's files put back from a copy, with `PV_MINT_NOT_BEFORE` | Approvals from before are refused | `tests/test_restore_point.py` |
 | Two approvals for one `refund_id` | One refund | `test_one_refund_id_is_paid_once` |
 
 ## Limits
@@ -50,5 +51,8 @@ uv run pv approve <id> --home ~/.pv-refunds
   server. Give the credentials to the server only.
 - The server does not check the order against a system of record, and it keeps
   no signed decision record. The full runtime does both.
+- If `--home` is put back from a copy, set `PV_MINT_NOT_BEFORE` to that moment
+  (`date +%s`). Used approvals in the copy look unused. 0.7.0 does not know this
+  setting for approvals.
 - After an unknown outcome a person must check the provider. The server does not
   reconcile.

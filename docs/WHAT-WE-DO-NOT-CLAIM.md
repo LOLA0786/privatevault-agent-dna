@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6620+ automated tests, run in CI on every commit
+- 6654+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -163,6 +163,10 @@ being written and restores it into a fresh database
 (`tests/test_backup.py`). **We do not claim** point-in-time recovery (that
 is the database platform's), scheduled or off-site backups (deployment), or
 protection against an operator holding both the database and the backup key.
+After a restore with this tool, nothing that was signed before it counts
+(`tests/test_restore_point.py`, ADR 0086). **We do not claim** that a server
+notices a disk snapshot that is put back without `PV_MINT_NOT_BEFORE`, or that
+it asks anybody outside whether an old approval still stands.
 
 **Two API processes on one PostgreSQL are tested in CI**
 (`tests/multi_instance/test_two_processes.py`): concurrent spends across

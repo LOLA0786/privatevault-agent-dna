@@ -46,6 +46,7 @@ from .ledger_reads import (
     decision_rows_query,
     lineage_query,
 )
+from .restore_point import RESTORE_SCHEMA
 from .sqlite_store import MINT_COLUMNS, _check_scopes, classify_mint_row
 
 try:  # optional dependency: pip install 'privatevault[postgres]'
@@ -118,6 +119,7 @@ CREATE TABLE IF NOT EXISTS suspensions (
     PRIMARY KEY (scope_kind, scope_id)
 );
 """
+_SCHEMA += RESTORE_SCHEMA
 
 # Any fixed key: serialises schema creation when several instances start.
 _SCHEMA_LOCK = "pv:schema:decision-store"
@@ -529,6 +531,11 @@ class PostgresDecisionStore:
                 "WHERE scope_kind = 'agent' ORDER BY suspended_at, scope_id"
             )
         ]
+
+    def restored_at(self) -> int | None:
+        """The newest restore that the restore tool has written here (ADR 0086)."""
+        row = self._fetchone("SELECT MAX(restored_at) FROM restore_points")
+        return None if row is None or row[0] is None else int(row[0])
 
     def suspension_of(self, scope_kind: str, scope_id: str) -> str | None:
         """Why this scope is suspended, or None. Decide and mint refuse a

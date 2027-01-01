@@ -43,8 +43,8 @@ a key too, so ``PV_RECEIVER_TRANSACTION_KEYS`` may then be left out.
 such as those of a payment company, which says "received" and hours later how it ended. No
 HTTP status finishes or frees what they claimed. An operator does, after a look there.
 ``PV_RECEIVER_LEDGER_RESTORED_AT`` (such as ``2026-12-30T10:00:00Z``) belongs there after the
-ledger was started from a backup: the gate then never says of an older permit that it did not
-get in, because it may have forgotten.
+ledger was started from a backup: the gate then lets no older permit in, and never says of one
+that it did not get in, because it may have forgotten.
 
 With ``PV_DATA_FILE`` the gate hands out personal data field by field (ADR 0080)
 instead of passing requests on. It then needs ``PV_DATA_PERSON_KEY_FILE`` (``pv data

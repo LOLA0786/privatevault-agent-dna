@@ -32,6 +32,7 @@ from .ledger_reads import (
     decision_rows_query,
     lineage_query,
 )
+from .restore_point import RESTORE_SCHEMA
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
@@ -320,6 +321,7 @@ class SQLiteDecisionStore:
         self._conn.executescript(_SCHEMA)
         self._conn.executescript(READ_INDEXES)
         self._conn.executescript(_LOG_SCHEMA)
+        self._conn.executescript(RESTORE_SCHEMA)
         self._migrate_mint_trust_bundle_columns()
         self._migrate_approval_not_after_column()
         if self._conn.execute("SELECT 1 FROM log_state").fetchone() is None:
@@ -713,6 +715,13 @@ class SQLiteDecisionStore:
                 "WHERE scope_kind = 'agent' ORDER BY suspended_at, scope_id"
             )
         ]
+
+    def restored_at(self) -> int | None:
+        """The newest restore that the restore tool has written here (ADR 0086)."""
+        row = self._conn.execute(
+            "SELECT MAX(restored_at) FROM restore_points"
+        ).fetchone()
+        return None if row[0] is None else int(row[0])
 
     def suspension_of(self, scope_kind: str, scope_id: str) -> str | None:
         """Why this scope is suspended, or None. Decide and mint refuse a

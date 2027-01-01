@@ -269,6 +269,9 @@ def test_postgres_backup_restores_and_proves_itself(dsn, target, tmp_path, backu
         source.export_jsonl(a)
         restored.export_jsonl(b)
         assert a.read_bytes() == b.read_bytes()
+        # It knows since when nothing from before counts (ADR 0086).
+        assert source.restored_at() is None
+        assert restored.restored_at() == report["mint_not_before"]
         # The restored ledger is live: sequences and chains continue.
         rec = DecisionRecorder(store=restored, multi_writer_safe=True)
         _record_some(rec, "agent-a", 1)

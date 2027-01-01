@@ -571,6 +571,11 @@
   ],
   [
    "agent_dna.api.server",
+   "agent_dna.restore_point",
+   "top"
+  ],
+  [
+   "agent_dna.api.server",
    "agent_dna.revocation_list",
    "top"
   ],
@@ -632,6 +637,11 @@
   [
    "agent_dna.approval_bridge",
    "agent_dna.multi_agent_security.gate",
+   "top"
+  ],
+  [
+   "agent_dna.approval_bridge",
+   "agent_dna.restore_point",
    "top"
   ],
   [
@@ -736,8 +746,18 @@
   ],
   [
    "agent_dna.backup",
+   "agent_dna.pg_compat",
+   "top"
+  ],
+  [
+   "agent_dna.backup",
    "agent_dna.pg_store",
    "lazy"
+  ],
+  [
+   "agent_dna.backup",
+   "agent_dna.restore_point",
+   "top"
   ],
   [
    "agent_dna.backup",
@@ -3446,6 +3466,11 @@
   ],
   [
    "agent_dna.pg_store",
+   "agent_dna.restore_point",
+   "top"
+  ],
+  [
+   "agent_dna.pg_store",
    "agent_dna.sqlite_store",
    "top"
   ],
@@ -4257,6 +4282,11 @@
   [
    "agent_dna.sqlite_store",
    "agent_dna.ledger_reads",
+   "top"
+  ],
+  [
+   "agent_dna.sqlite_store",
+   "agent_dna.restore_point",
    "top"
   ],
   [
@@ -6064,7 +6094,7 @@
   "agent_dna.open_authorizer": 3,
   "agent_dna.operation_registry": 8,
   "agent_dna.permit_evidence": 1,
-  "agent_dna.pg_compat": 20,
+  "agent_dna.pg_compat": 21,
   "agent_dna.pg_shared_state": 1,
   "agent_dna.pg_store": 4,
   "agent_dna.policy.checker": 6,
@@ -6101,6 +6131,7 @@
   "agent_dna.receiver.transactions": 4,
   "agent_dna.reference_policies": 1,
   "agent_dna.request_bounds": 1,
+  "agent_dna.restore_point": 5,
   "agent_dna.results": 2,
   "agent_dna.revocation_list": 5,
   "agent_dna.runtime": 8,
@@ -6171,9 +6202,9 @@
   "agent_dna.adapters_policy.local": 2,
   "agent_dna.adapters_policy.skill_adapter": 2,
   "agent_dna.api.enterprise": 4,
-  "agent_dna.api.server": 69,
+  "agent_dna.api.server": 70,
   "agent_dna.apikeys": 1,
-  "agent_dna.approval_bridge": 5,
+  "agent_dna.approval_bridge": 6,
   "agent_dna.approval_fallback": 1,
   "agent_dna.approval_policy": 1,
   "agent_dna.approval_v01": 1,
@@ -6185,7 +6216,7 @@
   "agent_dna.authority_v01": 1,
   "agent_dna.authorization": 1,
   "agent_dna.authorize_binding": 5,
-  "agent_dna.backup": 4,
+  "agent_dna.backup": 6,
   "agent_dna.bills.attempts": 1,
   "agent_dna.bills.book": 5,
   "agent_dna.bills.cli": 6,
@@ -6327,7 +6358,7 @@
   "agent_dna.outcome_reconciler": 2,
   "agent_dna.permit_evidence": 1,
   "agent_dna.pg_shared_state": 1,
-  "agent_dna.pg_store": 10,
+  "agent_dna.pg_store": 11,
   "agent_dna.policy": 3,
   "agent_dna.policy.checker": 1,
   "agent_dna.policy.loader": 1,
@@ -6374,7 +6405,7 @@
   "agent_dna.signer_bridge": 2,
   "agent_dna.signer_python": 4,
   "agent_dna.similarity": 1,
-  "agent_dna.sqlite_store": 6,
+  "agent_dna.sqlite_store": 7,
   "agent_dna.timeline": 2,
   "agent_dna.uaal_layer": 3,
   "agent_dna.url_guard": 5,
@@ -7503,6 +7534,10 @@
   "agent_dna.request_bounds": {
    "group": "agent_dna (core modules)",
    "path": "agent_dna/request_bounds.py"
+  },
+  "agent_dna.restore_point": {
+   "group": "agent_dna (core modules)",
+   "path": "agent_dna/restore_point.py"
   },
   "agent_dna.results": {
    "group": "agent_dna (core modules)",
