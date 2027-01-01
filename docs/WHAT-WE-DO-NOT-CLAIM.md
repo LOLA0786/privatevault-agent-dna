@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6487+ automated tests, run in CI on every commit
+- 6620+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -430,8 +430,7 @@ proven through the connector). Honest scope of that claim:
   production decision path
   (`tests/test_breaker_groups_config.py::test_swarm_under_per_agent_cap_is_blocked_through_production_engine`).
   An agent not listed in any group is not aggregated, and does not stop with a team that
-  stops together (`tests/test_team_stop.py`, ADR 0085). The vote of a stopped agent still
-  counts. A group cap written as a bare
+  stops together (`tests/test_team_stop.py`, ADR 0085). A group cap written as a bare
   number does not see a payment without an `amount`; one in a currency (ADR 0077)
   refuses it. Detecting undeclared coordination is a
   drift/anomaly problem, and we do not claim the deterministic
@@ -1395,6 +1394,12 @@ trip or loan than its book says, over all agents and routes that it decides
 (`tests/test_totals.py`). **We do not claim** that the book is right, or that the server sees a
 payment that somebody makes without it after the permit was given. **We do not claim** that it
 holds for payments made on an ALLOW without a permit.
+
+Since ADR 0085, step 4, a payment whose operation lists roles in `statements` waits until each of
+them has signed how much may be paid, and all payments for that order together stay within the
+smallest number (`tests/test_statements.py`). **We do not claim** that what a role says is true,
+or that anybody has counted the goods. **We do not claim** that two names in the file are two
+different people.
 
 Since ADR 0084, step 1, a receiver takes no HTTP status for the end of an operation that is
 declared to end later (`tests/receiver/test_ends_later.py`). **We do not claim** that it finds

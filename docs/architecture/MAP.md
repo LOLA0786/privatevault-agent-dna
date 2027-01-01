@@ -12,7 +12,7 @@ flowchart LR
   n3["agent_dna/adapters_policy<br/>5 modules"]
   n4["agent_dna/api<br/>3 modules"]
   n5["agent_dna/audit_connector<br/>5 modules"]
-  n6["agent_dna/bills<br/>7 modules"]
+  n6["agent_dna/bills<br/>8 modules"]
   n7["agent_dna/connector<br/>10 modules"]
   n8["agent_dna/consensus<br/>6 modules"]
   n9["agent_dna/data_gate<br/>10 modules"]
@@ -29,7 +29,7 @@ flowchart LR
   n20["agent_dna/multi_agent_security<br/>8 modules"]
   n21["agent_dna/observability<br/>3 modules"]
   n22["agent_dna/policy<br/>4 modules"]
-  n23["agent_dna/quickstart<br/>10 modules"]
+  n23["agent_dna/quickstart<br/>11 modules"]
   n24["agent_dna/receiver<br/>8 modules"]
   n25["agent_dna/scan<br/>5 modules"]
   n26["agent_dna/security<br/>2 modules"]
@@ -54,7 +54,7 @@ flowchart LR
   n0 -->|3| n20
   n0 -->|1| n21
   n0 -->|7| n22
-  n0 -.->|7| n23
+  n0 -.->|8| n23
   n0 -->|2| n24
   n0 -.->|1| n25
   n0 -->|3| n26
@@ -65,8 +65,8 @@ flowchart LR
   n2 -->|4| n0
   n3 -->|3| n22
   n3 -->|1| n31
-  n4 -->|43| n0
-  n4 -->|6| n6
+  n4 -->|44| n0
+  n4 -->|7| n6
   n4 -->|1| n7
   n4 -->|5| n10
   n4 -->|3| n13
@@ -75,7 +75,7 @@ flowchart LR
   n4 -->|3| n20
   n4 -->|3| n21
   n4 -->|1| n26
-  n6 -->|13| n0
+  n6 -->|18| n0
   n6 -->|2| n21
   n6 -->|2| n24
   n7 -->|22| n0
@@ -97,7 +97,8 @@ flowchart LR
   n17 -.->|1| n23
   n18 -->|7| n0
   n20 -->|3| n0
-  n23 -->|20| n0
+  n23 -->|23| n0
+  n23 -->|1| n6
   n23 -->|3| n7
   n23 -->|6| n14
   n23 -.->|4| n17
@@ -144,14 +145,14 @@ flowchart LR
 | `agent_dna/gateway` | 16 |
 | `agent_dna/multi_agent` | 16 |
 | `agent_dna/mcp_control` | 12 |
+| `agent_dna/quickstart` | 11 |
 | `agent_dna/workload` | 11 |
 | `agent_dna/connector` | 10 |
 | `agent_dna/data_gate` | 10 |
-| `agent_dna/quickstart` | 10 |
+| `agent_dna/bills` | 8 |
 | `agent_dna/decoys` | 8 |
 | `agent_dna/multi_agent_security` | 8 |
 | `agent_dna/receiver` | 8 |
-| `agent_dna/bills` | 7 |
 | `agent_dna/consensus` | 6 |
 | `agent_dna/memory` | 6 |
 | `agent_dna/a2a` | 5 |
@@ -175,21 +176,21 @@ flowchart LR
 
 | Module | Imported by | Imports |
 |---|---:|---:|
-| `agent_dna.authority_v01` | 65 | 1 |
+| `agent_dna.authority_v01` | 67 | 1 |
 | `agent_dna.decision` | 35 | 6 |
 | `agent_dna.trace` | 32 | 0 |
 | `agent_dna` | 31 | 21 |
 | `agent_dna.advisory` | 21 | 0 |
 | `agent_dna.signer_python` | 21 | 4 |
+| `agent_dna.pg_compat` | 20 | 0 |
 | `agent_dna.key_custody` | 18 | 0 |
-| `agent_dna.pg_compat` | 18 | 0 |
 | `agent_dna.checkpoint` | 17 | 6 |
 | `agent_dna.execution_v01` | 16 | 5 |
 | `agent_dna.pq_signing` | 16 | 0 |
 | `agent_dna.sqlite_store` | 15 | 6 |
+| `agent_dna.identity` | 14 | 0 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
 | `agent_dna.apikeys` | 13 | 1 |
-| `agent_dna.multi_agent.base` | 13 | 1 |
 
 ## Import-time cycles
 

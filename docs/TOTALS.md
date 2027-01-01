@@ -95,6 +95,9 @@ Each is a BLOCK. No person can lift it. If more is right, the book has to say so
 `POST /v1/authorize` asks the book again and refuses with `AUTHORIZE_BILL_REFUSED` and one of
 these codes.
 
+To let a payment wait until stores has said that the goods came, see
+[STATEMENTS.md](STATEMENTS.md).
+
 ## Limits
 
 - It is as right as the book. A ledger that lies or lags is believed.

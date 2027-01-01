@@ -106,7 +106,11 @@ from agent_dna.authorize_binding import (
     bind_authorize_to_sealed_allow,
     mint_bindings_digest,
 )
-from agent_dna.bills import TRIGGERED_BY_BILL, TRIGGERED_BY_TOTAL
+from agent_dna.bills import (
+    TRIGGERED_BY_BILL,
+    TRIGGERED_BY_STATEMENT,
+    TRIGGERED_BY_TOTAL,
+)
 from agent_dna.bills.attempts import BillAttempts, Share
 from agent_dna.bills.book import (
     BILLS_ENV,
@@ -121,6 +125,13 @@ from agent_dna.bills.gate import (
     claim_of,
     receivers_of,
     the_books,
+    the_roles,
+)
+from agent_dna.bills.statements import (
+    StatementError,
+    StatementRefusedError,
+    Statements,
+    StatementStore,
 )
 from agent_dna.bills.totals import TOTALS_ENV, TotalBook, TotalRefusedError
 from agent_dna.bills.word import WordRefusedError
@@ -213,6 +224,7 @@ from agent_dna.guards.gate import (
     sealed_questions,
 )
 from agent_dna.guards.ledger import GuardLedger
+from agent_dna.identity import fold_agent_id
 from agent_dna.key_custody import SignerError, is_kms_ref, signer_from_seed_file
 from agent_dna.ledger_reads import (
     CursorError,
@@ -863,6 +875,13 @@ def _start_channels(runtime: Any) -> None:
     _attach_parties(runtime)
 
 
+def _attach_stops() -> None:
+    """ADR 0085, rule 3: the vote of an agent that is stopped does not count."""
+    core = getattr(state.get("engine"), "engine", state.get("engine"))
+    if (consensus := getattr(core, "consensus", None)) is not None:
+        consensus.use_stopped(_stopped_agents)
+
+
 def _start_memory(runtime: Any, location: Any) -> None:
     """ADR 0079: channels with entries. A log that does not verify refuses every read
     and write of them, and nothing else."""
@@ -916,10 +935,11 @@ def _start_guards(runtime: Any) -> None:
 
 def _start_bills(runtime: Any) -> None:
     """ADR 0082: the bill book, and the one attempt that each bill may have. ADR 0085: the
-    total book, and what all parts of one thing have taken."""
+    total book, what all parts of one thing have taken, and what each role has said."""
     state["bills"] = None
     registry: OperationRegistry | None = state["operation_registry"]
     book, totals = the_books(os.environ, registry)
+    roles = the_roles(os.environ, registry)
     runtime.composition["bills"] = {
         "status": "not_configured",
         "detail": "no operation says which bill it pays: a bill that is asked for "
@@ -929,6 +949,11 @@ def _start_bills(runtime: Any) -> None:
         "status": "not_configured",
         "detail": "no operation says what it is a part of: agents that each pay a part of "
         "one order can pay more than the order",
+    }
+    runtime.composition["statements"] = {
+        "status": "not_configured",
+        "detail": "no operation waits for a role: a payment is allowed also when nobody has "
+        "said that the goods came",
     }
     if registry is None or (book is None and totals is None):
         return
@@ -950,12 +975,29 @@ def _start_bills(runtime: Any) -> None:
         ) from exc
     receivers = receivers_of(book, totals)
     require_keys_of_their_own(receivers, trust)
+    for agents in (roles or {}).values():
+        require_keys_of_their_own(agents, trust, who="roles")
     state["bills"] = BillGate(
         None if book is None else BillBook(book.asks, organisation),
         BillAttempts(location),
         receivers,
         None if totals is None else TotalBook(totals.asks, organisation),
+        None
+        if roles is None
+        else Statements(
+            StatementStore(location), roles, organisation, stopped=_stopped_agents
+        ),
     )
+    if roles is not None:
+        runtime.composition["statements"] = {
+            "status": "attached",
+            "detail": "a payment waits until each role of its operation has signed how much "
+            "may be paid, and all payments for that thing together stay within the smallest "
+            "number",
+            "roles": {role: sorted(agents) for role, agents in roles.items()},
+            "operations": registry.stated,
+            "same_total_without_waiting": registry.beside_statements(),
+        }
     if book is not None:
         runtime.composition["bills"] = {
             "status": "attached",
@@ -974,6 +1016,11 @@ def _start_bills(runtime: Any) -> None:
             "receivers": sorted(receivers),
             "operations": registry.totalled,
         }
+
+
+def _stopped_agents() -> set[str]:
+    """Folded, because a name in a settings file may be spelled in another way."""
+    return {fold_agent_id(row[0]) for row in state["store"].suspended_agents()}
 
 
 def _start_decoys(runtime: Any) -> None:
@@ -1133,6 +1180,7 @@ async def lifespan(app: FastAPI):
     _start_decoys(runtime)
     _start_guards(runtime)
     _start_bills(runtime)
+    _attach_stops()
     _start_checkpoint_exchange(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
@@ -1675,7 +1723,13 @@ def _decide_or_block_undeclared(
                 return operation_block(req.capability, req.agent_id, unreadable), None
             evidence["bound"]["money"] = read.sealed()
         try:
-            _read_bill(match, execution_action["parameters"], evidence["bound"], shares)
+            _read_bill(
+                match,
+                execution_action["parameters"],
+                req.agent_id,
+                evidence["bound"],
+                shares,
+            )
         except BillRefusedError as exc:
             return replace(_early_block(req, str(exc)), triggered_by=_by(exc)), None
         try:
@@ -1698,20 +1752,22 @@ def _decide_or_block_undeclared(
 
 
 def _by(refusal: BillRefusedError) -> str:
-    return (
-        TRIGGERED_BY_TOTAL
-        if isinstance(refusal, TotalRefusedError)
-        else TRIGGERED_BY_BILL
-    )
+    if isinstance(refusal, StatementRefusedError):
+        return TRIGGERED_BY_STATEMENT
+    if isinstance(refusal, TotalRefusedError):
+        return TRIGGERED_BY_TOTAL
+    return TRIGGERED_BY_BILL
 
 
 def _read_bill(
     match: OperationMatch,
     parameters: Any,
+    payer: str,
     bound: dict[str, Any],
     shares: list[Share],
 ) -> None:
-    """ADR 0082, 0085: what the books say that this request pays, and what it is a part of.
+    """ADR 0082, 0085: what the books say that this request pays, what it is a part of, and
+    what the roles have said about that.
     ``bound`` keeps them also when somebody else has it, so that the reply can say who.
     ``shares`` gets what it wants of the total."""
     gate: BillGate | None = state.get("bills")
@@ -1722,6 +1778,10 @@ def _read_bill(
         look = gate.check_total(match, parameters, bill)
         if look is not None:
             bound["total"] = look[0]
+        said, look = gate.check_statements(match, parameters, payer, bill, look)
+        if said:
+            bound["statements"] = said
+        if look is not None:
             shares.append(look[1])
         if (claim := claim_of(bound)) is not None:
             gate.require_free(claim, *(look or ()))
@@ -2761,6 +2821,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         result = _claim_memory(result, memory_look, reservation_holder)
         bill = (evidence.get("bound") or {}).get("bill")
         total = (evidence.get("bound") or {}).get("total")
+        said = (evidence.get("bound") or {}).get("statements")
         attach_control_posture(
             result,
             {
@@ -2777,6 +2838,7 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
                 **({"guards": guards.sealed()} if guards is not None else {}),
                 **({"bill": bill} if bill else {}),
                 **({"total": total} if total else {}),
+                **({"statements": said} if said else {}),
             },
         )
         channel_staging = _stage_channel_write(channel_check, result)
@@ -2819,6 +2881,8 @@ def decide(req: DecideRequest, principal: FullPrincipal):  # noqa: C901
         content["bill"] = _bill_shown(bill, result)
     if total:
         content["total"] = total if bill else _bill_shown(total, result)
+    if said:
+        content["statements"] = said
     approval_needed = _approval_needed(result)
     if approval_needed is not None:
         content["approval_needed"] = approval_needed
@@ -2910,6 +2974,31 @@ def free_bill(req: BillWord, principal: FullPrincipal):
         raise HTTPException(
             status_code=403,
             detail={"reason_code": "BILL_WORD_REFUSED", "detail": str(exc)},
+        ) from exc
+
+
+class RoleStatement(BaseModel):
+    """What a role has signed about an order or a bill (ADR 0085)."""
+
+    model_config = ConfigDict(extra="forbid")
+    statement: dict[str, Any]
+
+
+@app.post("/v1/statements")
+def bring_statement(req: RoleStatement, principal: FullPrincipal):
+    """Keep what a role says. Any caller may bring it; it counts when an agent of that role
+    has signed it. ``newest`` is false when the role has said something later already."""
+    gate: BillGate | None = state.get("bills")
+    if gate is None or gate.statements is None:
+        raise HTTPException(status_code=404, detail="no operation waits for a role")
+    try:
+        return gate.statements.bring(
+            req.statement, brought_by=principal.agent_id or "no key"
+        )
+    except StatementError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"reason_code": "STATEMENT_REFUSED", "detail": str(exc)},
         ) from exc
 
 
@@ -4705,6 +4794,7 @@ def _bill_before_permit(
             decision_id=record["decision_id"],
             action=req.action,
             dispatch=req.dispatch,
+            payer=str(record.get("agent_id")),
         )
     except BillRefusedError as exc:
         _authorize_refusal(403, AUTHORIZE_BILL_REFUSED, str(exc))

@@ -85,6 +85,7 @@ sequenceDiagram
 | One live ALLOW per business transaction (ADR 0041) | `agent_dna/api/server.py::_reserve_transaction` |
 | One attempt for each bill (ADR 0082) | `agent_dna/api/server.py::_read_bill`, `agent_dna/bills/book.py::BillBook.check`, `agent_dna/api/server.py::_take_bill`; again before a permit in `agent_dna/api/server.py::_bill_before_permit` |
 | One total for all parts of one thing (ADR 0085) | the same, with `agent_dna/bills/totals.py::TotalBook.check` |
+| What each role has signed about it (ADR 0085) | the same, with `agent_dna/bills/statements.py::Statements.require` |
 | Daily count and amount limits (ADR 0043) | `agent_dna/api/server.py::_claim_decide_limit` |
 | Delegation chain budgets (ADR 0042) | `agent_dna/api/server.py::_charge_delegation_budget` |
 | Keep every claim only for a sealed ALLOW (ADR 0046) | `agent_dna/api/server.py::_seal_decision`, `agent_dna/api/server.py::_release_claims` (ADR 0047: also on a fault before the seal) |

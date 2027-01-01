@@ -54,6 +54,7 @@ a route is added without a row here.
 | `POST /v1/outcome` | `agent_dna/api/server.py::outcome` | full | Append what happened after an ALLOW |
 | `POST /v1/authorize` | `agent_dna/api/server.py::authorize` | full | Mint a single-use permit for a sealed, bound ALLOW |
 | `POST /v1/bills/free` | `agent_dna/api/server.py::free_bill` | full | Free a bill whose permit did nothing, with its receiver's signed word (ADR 0082) |
+| `POST /v1/statements` | `agent_dna/api/server.py::bring_statement` | full | Keep what a role has signed about an order or a bill (ADR 0085) |
 | `GET /v1/runtime` | `agent_dna/api/server.py::runtime_composition` | full | Which enforcement levels are attached, and why the rest are not |
 | `GET /v1/records/{agent_id}` | `agent_dna/api/server.py::records` | full (own agent) | That agent's records, one page (ADR 0029) |
 | `GET /v1/blocked` | `agent_dna/api/server.py::blocked` | full (own agent) | Blocked records, one page |

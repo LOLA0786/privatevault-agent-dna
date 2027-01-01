@@ -32,7 +32,7 @@ MONEY_UNREADABLE = "MONEY_UNREADABLE"
 MONEY_UNDECLARED = "MONEY_UNDECLARED"
 MONEY_CURRENCY = "MONEY_CURRENCY"
 
-_MAX_MINOR = 9007199254740991  # what every JSON reader holds exactly
+MAX_MINOR = 9007199254740991  # what every JSON reader holds exactly
 _CURRENCY = re.compile(r"[A-Z]{3}")
 _DECIMAL = re.compile(r"[0-9]{1,15}(\.[0-9]{1,8})?")
 # Letters and digits of one alphabet: a Cyrillic A or a non-breaking hyphen would
@@ -84,7 +84,7 @@ class Money:
 
 def _to_minor(value: Decimal, currency: str) -> int | None:
     minor = value.scaleb(places(currency))
-    if minor != minor.to_integral_value() or not 0 < minor <= _MAX_MINOR:
+    if minor != minor.to_integral_value() or not 0 < minor <= MAX_MINOR:
         return None
     return int(minor)
 

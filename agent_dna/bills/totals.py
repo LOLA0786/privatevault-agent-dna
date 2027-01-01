@@ -45,6 +45,7 @@ from .book import (
     id_at,
     read_bill,
 )
+from .statements import too_much
 
 TOTALS_ENV = "PV_TOTAL_BOOK_FILE"
 TOTAL_BOOK_SPEC = "pv-total-book/0.1"
@@ -79,8 +80,18 @@ def part_digest(organisation_id: str, of: str, thing_id: str, part: str) -> str:
     )
 
 
-def exceeded(total: Mapping[str, Any], share: Share, exc: TotalExceededError) -> Any:
+def exceeded(
+    total: Mapping[str, Any], share: Share, exc: TotalExceededError
+) -> BillRefusedError:
     currency = total["currency"]
+    if share.by is not None:
+        return too_much(
+            share.by,
+            f"{total['of']} {total['id']}",
+            Money(share.most, currency),
+            Money(share.minor_units, currency),
+            Money(exc.used, currency),
+        )
     return TotalRefusedError(
         TOTAL_EXCEEDED,
         f"{total['of']} {total['id']} has {Money(exc.used, currency)} of "

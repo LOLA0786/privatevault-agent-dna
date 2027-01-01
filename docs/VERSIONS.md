@@ -14,6 +14,7 @@ README and the guides describe `master`. What follows is not in 0.7.0.
 | Delivered, admitted, done: `agent_dna.results` and the receiver's `X-PV-Receiver-Signed-Receipt` | | [ADR 0081](adr/0081-a-result-has-three-answers.md) |
 | 202 leaves a transaction open, and `PV_RECEIVER_ENDS_LATER` for routes whose answer is not the end of it | | [ADR 0084](adr/0084-a-payment-company-says-later-how-it-ended.md) |
 | All payments for one order, trip or loan together stay within its total | | [TOTALS.md](TOTALS.md) |
+| A payment waits until stores, or another role, has signed how much may be paid: `PV_STATEMENTS_FILE` | `statements` | [STATEMENTS.md](STATEMENTS.md) |
 | A team stops together, and the operator starts it again | `swarm stopped`, `swarm stop`, `swarm start` | [MULTI-AGENT-SECURITY](MULTI-AGENT-SECURITY.md#a-team-stops-together) |
 
 The next release changes two things that stop a start: under `PV_SECURE_PROFILE` every

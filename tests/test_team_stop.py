@@ -17,6 +17,11 @@ from agent_dna.apikeys import generate_key
 from agent_dna.circuit_breaker import BreakerConfig, CircuitBreaker
 from agent_dna.cli import main
 from agent_dna.composition import RuntimeConfig, build_production_runtime
+from agent_dna.consensus.signing import (
+    cast_vote_v2,
+    consensus_action_id,
+    generate_voter_keypair,
+)
 from agent_dna.revocation_list import RECEIVER_PERMIT_REVOKED, RevocationListCache
 from tests.decide_binding import decide_json, dispatch_context_for
 from tests.guard_world import ORG, World, start
@@ -58,7 +63,9 @@ class Field:
         self.w.keys = {name: k["key"] for name, k in self._keys.items()}
         return self
 
-    def ask(self, agent: str, amount: int = 5, approval: Any = None) -> dict[str, Any]:
+    def ask(
+        self, agent: str, amount: int = 5, approval: Any = None, **more: Any
+    ) -> dict[str, Any]:
         body = decide_json(
             agent,
             "test.pay",
@@ -70,6 +77,7 @@ class Field:
                 operation="POST /v1/pay", destination="bank.example"
             ),
             **({"approval": approval} if approval is not None else {}),
+            **more,
         )
         return dict(self.w.post("/v1/decide", body, agent).json())
 
@@ -335,6 +343,46 @@ def test_no_database_is_made_by_a_wrong_path(tmp_path, capsys):
     gone = tmp_path / "gone.db"
     assert main(["swarm", "stopped", "--db", str(gone)]) == 2
     assert "no database at" in capsys.readouterr().err and not gone.exists()
+
+
+# --------------------------------------------------------------------- votes (step 4)
+
+
+def test_the_vote_of_a_stopped_agent_does_not_count(field, tmp_path):
+    keys = {name: generate_voter_keypair() for name in ("Field-1", "field-3", OFFICE)}
+    voters = [
+        {"agent_id": name, "public_key": key["public_key"]}
+        for name, key in keys.items()
+    ]
+    roster = tmp_path / "votes.json"
+    needs = {"threshold": 2, "voters": voters, "required_for": ["test.pay"]}
+    roster.write_text(json.dumps(needs))
+    field.begin(PV_CONSENSUS_FILE=str(roster), PV_BREAKER_MAX_DECISIONS="99")
+
+    def voted(*names: str) -> dict[str, Any]:
+        arguments = {"account": "1", "amount": 5}
+        action = consensus_action_id("payer", "test.pay", arguments)
+        votes = [
+            cast_vote_v2(
+                keys[name]["signing_key"],
+                agent_id=name,
+                action_id=action,
+                vote="APPROVE",
+            )
+            for name in names
+        ]
+        evidence = {"consensus": {"action_id": action, "votes": votes}}
+        return field.ask("payer", evidence=evidence)
+
+    assert voted("Field-1", OFFICE)["decision"] == "allow"
+    # This one only, and in the spelling of its requests.
+    assert field.command("stop", "--agent", "field-1", "--groups-file", "") == 0
+    held = voted("Field-1", OFFICE)
+    assert held["decision"] == "require_approval"
+    assert "approving weight 1 of threshold 2" in held["reason"]
+    assert voted("field-3", OFFICE)["decision"] == "allow"
+    assert field.command("start", "--agent", "field-1") == 0
+    assert voted("Field-1", OFFICE)["decision"] == "allow"
 
 
 # ------------------------------------------------------------------------ the settings

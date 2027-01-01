@@ -110,7 +110,8 @@ def test_controls_that_are_on(composition, tmp_path):
     votes = teams.report("multi-agent", server, "http://s")
     assert "on   Several agents must agree" in votes
     assert "part Whoever starts a payment cannot approve it: it reports" in votes
-    assert votes.count("  off  ") == 2
+    assert "off  A payment waits until each role has signed" in votes
+    assert votes.count("  off  ") == 3
     swarm = teams.report("swarm", server, "http://s")
     assert "on   One daily limit" in swarm and "day: INR 5.00 a day, in all" in swarm
     assert "on   One cap for a group" in swarm and "on   An agent that runs" in swarm
