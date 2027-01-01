@@ -484,9 +484,9 @@ all of them hold:
 5. Every revocation is copied to every replica, and chain and approval
    lifetimes stay short.
 6. Backups are always verified and restored with `--public-key`.
-7. After any restore, re-apply revocations and treat the single-use records
-   as reset (start the server with the `PV_MINT_NOT_BEFORE` value the
-   restore prints).
+7. After any restore, re-apply revocations and stops. If it was not done with
+   `agent_dna.backup restore`, start the server with `PV_MINT_NOT_BEFORE`
+   ([BACKUP.md](operations/BACKUP.md)).
 
 ### Why condition 3 holds even with signing on
 
@@ -515,10 +515,11 @@ A restore proves the target equals the backup, not that the backup is the
 latest state. Restoring a genuine, correctly signed older backup drops every
 revocation, consumed approval and minted-permit record made after it, and
 `/v1/verify` then reports the chain intact, because it is. The restore tool
-now says this and prints a `PV_MINT_NOT_BEFORE` value; with it set, no
-decision sealed before the restore mints. An approval issued before the
-restore can still be used once more until it expires, and a lost revocation
-stays lost until it is re-applied by hand.
+says this and writes the moment of the restore into the database: no
+decision, approval, vote or statement from before it counts any more
+(ADR 0086). A database that was restored in another way needs
+`PV_MINT_NOT_BEFORE`. A lost revocation stays lost until it is re-applied by
+hand.
 
 ### Also open
 

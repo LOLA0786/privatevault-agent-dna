@@ -300,6 +300,7 @@ from agent_dna.presenter_identity import (
 )
 from agent_dna.rate_limit import RateLimitMiddleware, rate_limit_from_env
 from agent_dna.request_bounds import RequestBounds, RequestBoundsMiddleware
+from agent_dna.restore_point import RestorePointError, forgotten, restore_point
 from agent_dna.revocation_list import build_revocation_list
 from agent_dna.runtime import RuntimeMonitor
 from agent_dna.security.loop_discovery import (
@@ -875,11 +876,13 @@ def _start_channels(runtime: Any) -> None:
     _attach_parties(runtime)
 
 
-def _attach_stops() -> None:
-    """ADR 0085, rule 3: the vote of an agent that is stopped does not count."""
+def _attach_to_votes() -> None:
+    """The vote of an agent that is stopped does not count (ADR 0085, rule 3), and neither
+    does one from before a restore (ADR 0086)."""
     core = getattr(state.get("engine"), "engine", state.get("engine"))
     if (consensus := getattr(core, "consensus", None)) is not None:
         consensus.use_stopped(_stopped_agents)
+        consensus.use_forgotten(_forgotten)
 
 
 def _start_memory(runtime: Any, location: Any) -> None:
@@ -985,7 +988,11 @@ def _start_bills(runtime: Any) -> None:
         None
         if roles is None
         else Statements(
-            StatementStore(location), roles, organisation, stopped=_stopped_agents
+            StatementStore(location),
+            roles,
+            organisation,
+            stopped=_stopped_agents,
+            forgotten=_forgotten,
         ),
     )
     if roles is not None:
@@ -1016,6 +1023,10 @@ def _start_bills(runtime: Any) -> None:
             "receivers": sorted(receivers),
             "operations": registry.totalled,
         }
+
+
+def _forgotten(signed_at: float | _datetime) -> str | None:
+    return forgotten(signed_at, state["store"])
 
 
 def _stopped_agents() -> set[str]:
@@ -1180,7 +1191,7 @@ async def lifespan(app: FastAPI):
     _start_decoys(runtime)
     _start_guards(runtime)
     _start_bills(runtime)
-    _attach_stops()
+    _attach_to_votes()
     _start_checkpoint_exchange(runtime)
     # ADR 0041: one live ALLOW per business transaction. Malformed
     # configuration, or keys with nowhere durable to hold them, refuses to
@@ -4400,44 +4411,26 @@ def _resolve_presenter(req: AuthorizeRequest) -> str | None:
 
 
 def _require_after_restore_point(record: dict[str, Any]) -> None:
-    """After a restore, nothing sealed before it mints.
-
-    A restored database is as old as its backup: the rows that made a
-    permit single-use, or recorded an approval as consumed, may be missing.
-    ``PV_MINT_NOT_BEFORE`` (epoch seconds; the restore tool prints the
-    value) refuses every decision sealed before that moment, so a decision
-    that already minted before the restore cannot mint again after it.
-    """
-    if "PV_MINT_NOT_BEFORE" not in os.environ:
-        return
-    # Set means in force. An empty string, "nan" or anything else that is
-    # not a finite number used to switch the cut-off OFF silently (an unset
-    # variable in a start script, or a comparison against NaN, which is
-    # never true). It now refuses every mint until it is fixed.
-    raw = os.environ["PV_MINT_NOT_BEFORE"].strip()
+    """After a restore, nothing sealed before it mints (ADR 0086). The rows that made a
+    permit single-use may be missing, so a decision that already minted could mint again."""
     try:
-        not_before = float(raw)
+        restored_at = restore_point(state["store"])
+    except RestorePointError as exc:
+        _authorize_refusal(
+            403, AUTHORIZE_AUTHORITY_UNKNOWN, f"{exc}; nothing mints until it is fixed"
+        )
+    if restored_at is None:
+        return
+    try:
         sealed_at = float(record.get("timestamp"))  # type: ignore[arg-type]
     except (TypeError, ValueError):
-        not_before = sealed_at = float("nan")
-    if not (
-        _math.isfinite(not_before) and not_before >= 0 and _math.isfinite(sealed_at)
-    ):
-        _authorize_refusal(
-            403,
-            AUTHORIZE_AUTHORITY_UNKNOWN,
-            "PV_MINT_NOT_BEFORE is set but is not a finite number of epoch "
-            "seconds, or the record's timestamp is unreadable; nothing mints "
-            "until it is fixed",
-        )
-    # <=, and the restore tool rounds its value up: a decision sealed in the
-    # same second as the restore does not mint.
-    if sealed_at <= not_before:
+        sealed_at = -_math.inf
+    # The restore tool rounds up: the second of the restore is before it.
+    if not sealed_at > restored_at:
         _authorize_refusal(
             403,
             AUTHORIZE_AUTHORITY_EXPIRED,
-            "this decision was sealed at or before the restore point "
-            "(PV_MINT_NOT_BEFORE); decide again",
+            "this decision was sealed at or before the restore point; decide again",
         )
 
 

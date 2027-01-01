@@ -165,7 +165,8 @@ the second yes is refused.
   IDs.
 - A receiver's ledger that is started from a backup has forgotten what it let in since, and
   would sign that it never did. Set `PV_RECEIVER_LEDGER_RESTORED_AT` to that moment before
-  the gate starts again. Nothing notices when you forget it. The bills of older permits then
+  the gate starts again. It then lets no older permit in. Nothing notices when you forget
+  it. The bills of older permits then
   stay taken. Compare each one of `pv bills list` with the bank, and take the setting out
   only when none of them was paid.
 - The word of an operator who uses the command is a name, and no signature. Behind cbrain's

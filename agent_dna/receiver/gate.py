@@ -126,6 +126,7 @@ RECEIVER_CONTENT_ENCODING_REFUSED = "RECEIVER_CONTENT_ENCODING_REFUSED"
 RECEIVER_WIRE_HEADER_MISMATCH = "RECEIVER_WIRE_HEADER_MISMATCH"
 RECEIVER_INTERNAL_ERROR = "RECEIVER_INTERNAL_ERROR"
 RECEIVER_LEDGER_UNAVAILABLE = "RECEIVER_LEDGER_UNAVAILABLE"
+RECEIVER_LEDGER_RESTORED = "RECEIVER_LEDGER_RESTORED"
 # Presenter binding (ADR 0022)
 RECEIVER_PRESENTER_REQUIRED = "RECEIVER_PRESENTER_REQUIRED"
 RECEIVER_PRESENTER_MISSING = "RECEIVER_PRESENTER_MISSING"
@@ -301,7 +302,8 @@ class ReceiverGate:
     # as a payment company's. No HTTP status finishes or frees what it claimed.
     ends_later: frozenset[str] = field(default_factory=frozenset)
     # Set after the ledger was started from a backup. It has forgotten what it let in since,
-    # so it never says of a permit from before that it did not get in.
+    # so a permit from before does not get in (ADR 0086), and the gate never says of one
+    # that it did not.
     ledger_restored_at: datetime | None = None
     _keys: dict[str, Mapping[str, Any]] = field(init=False, repr=False)
     _bundle_digest: str = field(init=False, repr=False)
@@ -447,11 +449,7 @@ class ReceiverGate:
                 raise _RefusalError(
                     RECEIVER_AUDIENCE_MISMATCH, "permit audience is another system"
                 )
-            forgotten = (
-                self.ledger_restored_at is not None
-                and _parse_timestamp(ea["not_before"], "not_before")
-                < self.ledger_restored_at
-            )
+            forgotten = self._forgotten(ea)
             ended = now - self.clock_skew >= _parse_timestamp(
                 ea["expires_at"], "expires_at"
             )
@@ -735,7 +733,22 @@ class ReceiverGate:
             status = 503 if code == RECEIVER_REVOCATION_LIST_STALE else 403
             raise _RefusalError(code, detail, status, ea=ea)
 
+    def _forgotten(self, ea: Mapping[str, Any]) -> bool:
+        """The second of the restore is before it: the times of a permit are rounded down."""
+        return (
+            self.ledger_restored_at is not None
+            and _parse_timestamp(ea["not_before"], "not_before")
+            <= self.ledger_restored_at
+        )
+
     def _verify_time(self, ea: Mapping[str, Any], now: datetime) -> None:
+        if self._forgotten(ea):
+            raise _RefusalError(
+                RECEIVER_LEDGER_RESTORED,
+                "the permit is from before this receiver's ledger was restored, and "
+                "whether it was used is not known here; get a new one",
+                ea=ea,
+            )
         not_before = _parse_timestamp(ea["not_before"], "not_before")
         expires_at = _parse_timestamp(ea["expires_at"], "expires_at")
         tolerance = self.clock_skew.total_seconds()

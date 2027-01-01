@@ -6,7 +6,7 @@ Nodes are directories; numbers are module counts. Solid arrow: imported at impor
 
 ```mermaid
 flowchart LR
-  n0["agent_dna (core modules)<br/>112 modules"]
+  n0["agent_dna (core modules)<br/>113 modules"]
   n1["agent_dna/a2a<br/>5 modules"]
   n2["agent_dna/adapters_framework<br/>2 modules"]
   n3["agent_dna/adapters_policy<br/>5 modules"]
@@ -65,7 +65,7 @@ flowchart LR
   n2 -->|4| n0
   n3 -->|3| n22
   n3 -->|1| n31
-  n4 -->|44| n0
+  n4 -->|45| n0
   n4 -->|7| n6
   n4 -->|1| n7
   n4 -->|5| n10
@@ -138,7 +138,7 @@ flowchart LR
 
 | Directory | Modules |
 |---|---:|
-| `agent_dna (core modules)` | 112 |
+| `agent_dna (core modules)` | 113 |
 | `experimental` | 62 |
 | `tools` | 55 |
 | `examples` | 38 |
@@ -181,13 +181,13 @@ flowchart LR
 | `agent_dna.trace` | 32 | 0 |
 | `agent_dna` | 31 | 21 |
 | `agent_dna.advisory` | 21 | 0 |
+| `agent_dna.pg_compat` | 21 | 0 |
 | `agent_dna.signer_python` | 21 | 4 |
-| `agent_dna.pg_compat` | 20 | 0 |
 | `agent_dna.key_custody` | 18 | 0 |
 | `agent_dna.checkpoint` | 17 | 6 |
 | `agent_dna.execution_v01` | 16 | 5 |
 | `agent_dna.pq_signing` | 16 | 0 |
-| `agent_dna.sqlite_store` | 15 | 6 |
+| `agent_dna.sqlite_store` | 15 | 7 |
 | `agent_dna.identity` | 14 | 0 |
 | `agent_dna.multi_agent.interaction_graph` | 14 | 1 |
 | `agent_dna.apikeys` | 13 | 1 |

@@ -37,9 +37,13 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterable, Mapping
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from agent_dna.pg_compat import is_database_url
+from agent_dna.restore_point import RESTORE_ENV, RESTORE_SCHEMA
 
 BACKUP_SPEC = "pv-ledger-backup/0.1"
 MANIFEST = "manifest.json"
@@ -439,9 +443,9 @@ def restore(
     A restore proves the target equals the backup. It cannot prove the
     backup is the LATEST state: restoring a genuine older backup silently
     drops every revocation, consumed approval and minted-permit record made
-    after it. The report says so, with the time the backup was taken, and
-    gives the ``PV_MINT_NOT_BEFORE`` setting that stops decisions sealed
-    before the restore from minting again.
+    after it. The report says so, with the time the backup was taken. The
+    moment of the restore is then written into the target, so that nothing
+    that was signed or sealed before it counts (ADR 0086).
     """
     directory = Path(directory)
     manifest = verify_backup(
@@ -496,11 +500,12 @@ def restore(
         # but nothing shows who made the backup.
         "origin_verified": public_key is not None,
         "rollback_warning": (
-            "State is as of backup_created_at. Revocations, consumed "
-            "approvals and minted-permit records made after it are gone: "
-            "re-apply every revocation, and start the server with "
-            f"PV_MINT_NOT_BEFORE={restored_at} so no decision sealed before "
-            "this restore can mint."
+            "State is as of backup_created_at. Revocations, stops, guards' "
+            "findings, used approvals and permits made after it are gone: re-apply "
+            "every revocation and stop. The restore is written into this "
+            "database: no decision, approval, vote or statement from before it "
+            f"counts any more. {RESTORE_ENV}={restored_at} says the same to a "
+            "server whose database you restored in another way."
         ),
         "mint_not_before": restored_at,
         "verified": not problems,
@@ -513,7 +518,24 @@ def restore(
         raise BackupError(
             "restored data does not match the backup: " + "; ".join(problems)
         )
+    _write_restore_point(
+        database_url or str(sqlite_path), restored_at, manifest.get("created_at")
+    )
     return report
+
+
+def _write_restore_point(target: str, restored_at: int, created_at: Any) -> None:
+    """After the comparison: the target equals the backup, and this row."""
+    row = (restored_at, None if created_at is None else str(created_at))
+    insert = "INSERT INTO restore_points (restored_at, backup_created_at) VALUES "
+    if is_database_url(target):
+        with _pg_connect(target) as pg:
+            pg.execute(RESTORE_SCHEMA)
+            pg.execute(insert + "(%s, %s)", row)
+        return
+    with closing(sqlite3.connect(target)) as conn, conn:
+        conn.execute(RESTORE_SCHEMA)
+        conn.execute(insert + "(?, ?)", row)
 
 
 # ---- CLI -------------------------------------------------------------------------

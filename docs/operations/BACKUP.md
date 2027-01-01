@@ -81,23 +81,30 @@ A restore proves the restored database equals the backup. It cannot prove
 the backup is the latest one. Everything written after the backup was taken
 is gone, including:
 
-- grant and delegation revocations recorded in the database;
-- the records that make a permit single-use;
-- the records that mark an approval as consumed.
+- grant and delegation revocations, stops of agents, and guards' findings;
+- the records that make a permit single-use, and that mark an approval or a
+  vote as used;
+- which bills have a permit, and what a role such as stores has said since.
 
 After restoring a backup that is older than the database it replaces:
 
-1. Re-apply every revocation made since the backup. The tool cannot know
-   what they were.
-2. Start the server with the `PV_MINT_NOT_BEFORE` value the restore prints.
-   No decision sealed at or before that moment mints, so a decision that
-   already minted before the restore cannot mint a second permit. The value
-   is rounded up to the next whole second. If the variable is set to
-   anything that is not a finite number (an empty string, `nan`), every
-   mint is refused until it is fixed: a broken cut-off must not read as no
-   cut-off.
-3. Treat approvals issued before the restore as possibly reusable until
-   they expire, and keep approval lifetimes short for that reason.
+1. Re-apply every revocation and stop made since the backup. The tool
+   cannot know what they were.
+2. **If you did not use `agent_dna.backup restore`**, such as after a disk
+   snapshot or `pg_restore` by hand, start the server with
+   `PV_MINT_NOT_BEFORE` set to the moment of the restore, in seconds since
+   1970 (`date +%s`). The tool writes that moment into the database itself.
+   Nothing notices when a snapshot is put back and this is forgotten.
+3. Ask people to approve again, and roles to say again, what is still open.
+   No decision, approval, vote or statement that was signed up to the
+   restore counts any more (ADR 0086), also the honest ones.
+4. Compare the payments since the backup with the bank before anybody
+   approves a bill again. The server has forgotten them. A receiver with a
+   ledger of its own refuses a bill that it knows.
+
+If `PV_MINT_NOT_BEFORE` is set to anything that is not a finite number (an
+empty string, `nan`), nothing counts until it is fixed: a broken cut-off must
+not read as no cut-off.
 
 `/v1/verify` reports a correctly restored older backup as intact, because
 its chains are. It says nothing about whether newer state existed.

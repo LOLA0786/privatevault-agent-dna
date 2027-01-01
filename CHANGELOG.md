@@ -17,6 +17,19 @@ and a named test that runs in CI.
 - The formats, test vectors and verifiers stay under Apache-2.0, and the npm packages under
   MIT. `tests/test_licence.py::test_what_is_open_stands_alone`.
 
+### Nothing signed before a restore counts after it (ADR 0086)
+
+- **Fixed:** after a restore from an older backup, an approval that was used or taken back since
+  could be used once more until it expired. Also in 0.7.0 and before. Approvals, votes and
+  statements from before the restore do not count any more, as decisions did not already.
+  `tests/test_restore_point.py::test_an_approval_from_before_a_restore_is_not_used`.
+- `agent_dna.backup restore` writes the moment into the database that it restores. A setting is
+  needed only for a database that was restored in another way.
+  `::test_the_restore_tool_needs_no_setting`.
+- A receiver with `PV_RECEIVER_LEDGER_RESTORED_AT` lets no older permit in
+  (`RECEIVER_LEDGER_RESTORED`). Before, it only said that it did not know.
+  `tests/receiver/test_receiver_bills.py::test_a_ledger_from_a_backup_lets_no_older_permit_in`.
+
 ### Stores says how much may be paid (ADR 0085, step 4)
 
 - New: `"statements": ["stores"]` on an operation, and `PV_STATEMENTS_FILE` with the agents and

@@ -66,6 +66,7 @@ STATEMENT_BY_PAYER = "STATEMENT_BY_PAYER"
 STATEMENT_BY_STOPPED = "STATEMENT_BY_STOPPED"
 STATEMENT_EXCEEDED = "STATEMENT_EXCEEDED"
 STATEMENT_CHANGED = "STATEMENT_CHANGED"
+STATEMENT_BEFORE_RESTORE = "STATEMENT_BEFORE_RESTORE"
 
 LONGEST = timedelta(days=366)
 AHEAD = timedelta(seconds=60)  # how far the clock of a signer may be ahead of ours
@@ -320,10 +321,13 @@ class Statements:
         roles: Roles,
         organisation_id: str,
         stopped: Callable[[], set[str]] = set,
+        forgotten: Callable[[datetime], str | None] = lambda _issued_at: None,
     ) -> None:
         self._store, self._roles = store, roles
         self._organisation_id = organisation_id
         self._stopped = stopped  # the agents that are stopped now, folded
+        # ADR 0086: why one that was signed then does not count any more, or None.
+        self._forgotten = forgotten
 
     def close(self) -> None:
         self._store.close()
@@ -338,6 +342,8 @@ class Statements:
             raise StatementError("it was made in the future; is the clock right?")
         if one.ends_at <= now:
             raise StatementError("it has ended")
+        if (why := self._forgotten(one.issued_at)) is not None:
+            raise StatementError(why)
         thing = self._thing(one.of, one.thing_id)
         self._store.keep(one, thing, brought_by=brought_by)
         newest = self._store.newest(thing, one.role)
@@ -378,6 +384,10 @@ class Statements:
             raise StatementRefusedError(
                 STATEMENT_DIFFERS,
                 f"{one.role} spoke of {one.of} {one.thing_id}, and not of {what}",
+            )
+        if (why := self._forgotten(one.issued_at)) is not None:
+            raise StatementRefusedError(
+                STATEMENT_BEFORE_RESTORE, f"what {role} said about {what}: {why}"
             )
         who = fold_agent_id(one.agent_id)
         if who in stopped:

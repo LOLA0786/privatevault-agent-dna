@@ -318,6 +318,8 @@ class ConsensusChecker:
         self._parties: Callable[[list[str]], Mapping[str, str]] | None = None
         # ADR 0085, rule 3: the agents that are stopped now, folded.
         self._stopped: Callable[[], set[str]] = set
+        # ADR 0086: why a vote that was signed then does not count any more, or None.
+        self._forgotten: Callable[[float], str | None] = lambda _issued_at: None
 
     # ------------------------------------------------------------------
 
@@ -332,6 +334,10 @@ class ConsensusChecker:
     def use_stopped(self, stopped: Callable[[], set[str]]) -> None:
         """Leave out the votes of these agents (ADR 0085)."""
         self._stopped = stopped
+
+    def use_forgotten(self, forgotten: Callable[[float], str | None]) -> None:
+        """Leave out the votes from before a restore (ADR 0086)."""
+        self._forgotten = forgotten
 
     def _voter_attributes(
         self, approvers: list[str], initiator: str | None
@@ -521,7 +527,7 @@ class ConsensusChecker:
                     continue  # already cleared a quorum: single use
                 if not verify_vote_v2(
                     vote, action_id=expected, public_key=voter.public_key, now=now
-                ):
+                ) or self._forgotten(float(vote["issued_at"])):
                     continue
                 counted[voter.agent_id] = vote
                 nonces.add(nonce)
@@ -554,5 +560,6 @@ class ConsensusChecker:
             f"{cfg.threshold:g} (rejecting weight {reject:g}) from "
             f"{len(counted)} valid vote(s) out of {len(votes)} submitted; votes "
             "that are unsigned, off-roster, for another action, expired, "
-            "duplicated, already used or of a stopped agent count zero"
+            "duplicated, already used, of a stopped agent or from before a restore "
+            "count zero"
         )
