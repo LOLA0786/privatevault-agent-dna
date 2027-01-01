@@ -248,13 +248,13 @@ def test_it_is_about_this_version_of_this_order(agreed, totals):
 
 
 def test_it_ends(agreed, monkeypatch):
-    agreed.says(STORES, 45_000, ago=100, lasts=timedelta(seconds=103))
+    agreed.says(STORES, 45_000, ago=100, lasts=timedelta(seconds=160))
     allowed(agreed.ask("bank", "B-1"))
 
     class Later(datetime):
         @classmethod
         def now(cls, tz: Any = None) -> datetime:
-            return datetime.now(tz) + timedelta(seconds=4)
+            return datetime.now(tz) + timedelta(seconds=61)
 
     monkeypatch.setattr("agent_dna.bills.statements.datetime", Later)
     assert "what stores said about purchase-order PO-9 ended at 20" in waits(
@@ -422,9 +422,11 @@ def test_what_was_said_since_the_decision(agreed, then, says):
 
 
 def test_it_is_as_before_if_nothing_new_was_said(agreed):
-    agreed.says(STORES, 45_000, ago=30)
+    word = said(STORES, 45_000, ago=30)
+    agreed.bring(word)
     answer = allowed(agreed.ask("bank", "B-1"))
-    agreed.says(STORES, 45_000, ago=30)
+    # The same one again. One that is signed anew is a new one, whatever its number is.
+    assert agreed.bring(word).json()["newest"] is True
     agreed.says(STORES, 1, ago=60)
     assert agreed.permit(answer, "bank", "B-1").status_code == 200
 
