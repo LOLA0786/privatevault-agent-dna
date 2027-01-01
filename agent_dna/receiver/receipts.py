@@ -52,6 +52,16 @@ RECEIVER_NEVER_ADMITTED = "RECEIVER_NEVER_ADMITTED"
 RECEIVER_NOT_EXECUTED = "RECEIVER_NOT_EXECUTED"
 LAST_WORDS = frozenset({RECEIVER_NEVER_ADMITTED, RECEIVER_NOT_EXECUTED})
 
+# What another company has signed comes here, in the form of ``POST /v1/statements`` (ADR 0085).
+STATEMENT_PATH = "/.well-known/privatevault/statement"
+# The gate's signed answer, as the reason_code of a receipt over the bytes that came:
+# it counts, and no payment for that thing has been let in; it counts, and one has; the same
+# role has signed a newer one, which counts; or it is nothing that counts here.
+RECEIVER_STATEMENT_KEPT = "RECEIVER_STATEMENT_KEPT"
+RECEIVER_STATEMENT_LATE = "RECEIVER_STATEMENT_LATE"
+RECEIVER_STATEMENT_OLD = "RECEIVER_STATEMENT_OLD"
+RECEIVER_STATEMENT_REFUSED = "RECEIVER_STATEMENT_REFUSED"
+
 # The whole signed receipt, on every answer the gate evaluated (ADR 0081).
 # X-PV-Receiver-Receipt carries only its digest.
 SIGNED_RECEIPT_HEADER = "X-PV-Receiver-Signed-Receipt"

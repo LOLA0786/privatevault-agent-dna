@@ -319,6 +319,8 @@ flowchart TD
 | Single-use claim and receipt | `agent_dna/receiver/gate.py::ReceiverGate._admit`, `agent_dna/receiver/ledger.py::ReceiverLedger.record` |
 | The bill of a permit, once over all operations (ADR 0082) | `agent_dna/receiver/gate.py::ReceiverGate._bill`, `agent_dna/receiver/ledger.py::ReceiverLedger.record` |
 | What became of a permit, for whoever has it (ADR 0082) | `agent_dna/receiver/gate.py::ReceiverGate.permit_outcome`, `agent_dna/receiver/ledger.py::ReceiverLedger.last_word` |
+| What another company has signed, and whether that came in time (ADR 0085) | `agent_dna/receiver/gate.py::ReceiverGate.take_statement`, `agent_dna/receiver/statements.py::GateStatements.bring` |
+| The signed word of each role, before a payment counts (ADR 0085) | `agent_dna/receiver/statements.py::GateStatements.check`, inside `agent_dna/receiver/ledger.py::ReceiverLedger.record` |
 | HTTP server around the gate (mTLS; the image's command) | `network/receiver_kit/serve.py` |
 | Plain-HTTP demo entry point | `network/receiver_kit/app.py` |
 | Revocation list refresh, fail closed (ADR 0027) | `network/receiver_kit/revocations.py` |

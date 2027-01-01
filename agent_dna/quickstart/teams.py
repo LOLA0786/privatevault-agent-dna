@@ -132,6 +132,11 @@ TEAMS = {
         "agents of two companies that do not trust each other's word",
         (
             Control(
+                "A payment waits until the other company has signed how much",
+                "statements",
+                "PV_STATEMENTS_FILE and statements in PV_OPERATIONS_FILE",
+            ),
+            Control(
                 "Each company holds the other's signed log heads",
                 "checkpoint_exchange",
                 "PV_CHECKPOINT_PEERS_FILE",
@@ -143,7 +148,6 @@ TEAMS = {
             ),
         ),
         (
-            Library("Every company signs its yes", "agent_dna.multi_org_policy"),
             Library(
                 "A payment checks the revocation list of every company",
                 "agent_dna.multi_org_revocation",

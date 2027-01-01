@@ -35,12 +35,11 @@ from .book import (
 )
 from .statements import (
     STATEMENT_CHANGED,
-    STATEMENT_DIFFERS,
     STATEMENTS_ENV,
     Roles,
-    Statement,
     StatementRefusedError,
     Statements,
+    least_of,
     roles_from_env,
     too_much,
 )
@@ -182,17 +181,12 @@ class BillGate:
             raise TypeError("statements without roles, or about nothing")
         if not isinstance(moves := match.moves, MovesRule):
             raise TypeError("statements about no money")
-        money = moves.read(parameters, str(match.operation_id)).money
+        asked = moves.read(parameters, str(match.operation_id))
+        money = asked.money
         of = about["of"] if look is not None else "bill"
         said = self.statements.require(match.statements, of, about, payer)
         what = f"{of} {about['id']}"
-        for one in said:
-            if one.money.currency != money.currency:
-                raise StatementRefusedError(
-                    STATEMENT_DIFFERS,
-                    f"{one.role} spoke of {one.money.currency} for {what}",
-                )
-        least: Statement = min(said, key=lambda one: one.money.minor)
+        least = least_of(said, asked, what)
         if look is None:
             if money.minor > least.money.minor:
                 raise too_much(least.role, what, least.money, money, None)

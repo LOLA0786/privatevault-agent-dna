@@ -88,6 +88,7 @@ def mint(
     approval_artifact_digest: str | None | object = ...,
     agent: str = "servicing-agent",
     bill: str = Z,
+    obligations: str = Z,
 ) -> dict[str, Any]:
     """``presenter``: bind a presenter identity digest (spec 0.2).
 
@@ -144,7 +145,7 @@ def mint(
         "state_snapshot_digest": Z,
         "policy_bundle_digest": ONE,
         "trust_bundle_digest": trust_bundle_digest or sha256_digest(bundle),
-        "obligations_digest": Z,
+        "obligations_digest": obligations,
         "max_uses": 1,
         "signer_key_id": signer_key_id,
     }

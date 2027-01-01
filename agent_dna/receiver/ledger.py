@@ -135,6 +135,35 @@ _SCHEMA = (
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS receiver_statements (
+        digest TEXT PRIMARY KEY,
+        thing_digest TEXT NOT NULL,
+        role TEXT NOT NULL,
+        issued_at TEXT NOT NULL,
+        minor_units BIGINT NOT NULL,
+        document TEXT NOT NULL,
+        receipt_sequence INTEGER NOT NULL
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_receiver_statements_thing
+        ON receiver_statements (thing_digest, role, issued_at)
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS receiver_stated_payments (
+        organisation_id TEXT NOT NULL,
+        execution_authorization_id TEXT NOT NULL,
+        thing_digest TEXT NOT NULL,
+        minor_units BIGINT NOT NULL,
+        currency TEXT NOT NULL,
+        PRIMARY KEY (organisation_id, execution_authorization_id)
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_receiver_stated_payments_thing
+        ON receiver_stated_payments (thing_digest)
+    """,
+    """
     CREATE TABLE IF NOT EXISTS receiver_last_words (
         organisation_id TEXT NOT NULL,
         execution_authorization_id TEXT NOT NULL,
@@ -164,8 +193,11 @@ _SOURCE_CLAIMS = {
 # CLAIM_DUPLICATE_DECISION or CLAIM_DUPLICATE_APPROVAL
 # when another permit was already admitted for the same decision or approval.
 # In last_word ``claimed`` is the word: RECEIVER_NEVER_ADMITTED or RECEIVER_NOT_EXECUTED.
+# It is whatever ``within`` returned when that had something to say.
 ClaimResult = bool | str | None
 ReceiptFactory = Callable[[ClaimResult, int, str], Mapping[str, Any]]
+# within(connection, sequence) -> a reason_code, or None
+Within = Callable[[Any, int], str | None]
 
 
 class TransactionStateError(ValueError):
@@ -225,6 +257,7 @@ class ReceiverLedger:
         transaction: tuple[str, str] | None = None,
         bill: str | None = None,
         sources: Sequence[tuple[str, str]] = (),
+        within: Within | None = None,
     ) -> tuple[ClaimResult, dict[str, Any]]:
         """Atomically (claim?) and append one receipt.
 
@@ -234,7 +267,9 @@ class ReceiverLedger:
         without consuming the permit. ``bill`` is the digest of a bill, claimed
         likewise over all operations. ``sources`` are ``(kind, digest)``
         pairs, kind "decision" or "approval": one held by a DIFFERENT permit
-        refuses without consuming this one. Returns ``(claimed, receipt)``.
+        refuses without consuming this one. ``within`` looks and writes in this same
+        transaction (ADR 0085): the reason_code that it returns refuses without consuming
+        the permit. Returns ``(claimed, receipt)``.
         Any exception rolls back everything.
         """
         for kind, digest in sources:
@@ -251,6 +286,8 @@ class ReceiverLedger:
             try:
                 claimed: ClaimResult = None
                 sequence, previous = self._next_link(conn)
+                if claim is None and within is not None:
+                    claimed = within(conn, sequence)
                 if claim is not None:
                     organisation_id, ea_id, consumed_at = claim
                     before = {
@@ -267,6 +304,8 @@ class ReceiverLedger:
                         )
                     ) is not None:
                         claimed = source
+                    elif within is not None and (word := within(conn, sequence)):
+                        claimed = word
                     else:
                         inserted = conn.execute(
                             "INSERT INTO receiver_consume (organisation_id, "

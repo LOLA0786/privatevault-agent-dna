@@ -20,9 +20,14 @@ cannot write (``agent_dna.control_posture``):
 ``authority_receipt_digest``
     The grant the decision ran under, as configured (id, agent, capability,
     granted_by, expiry, budget), or ``NONE_DIGEST`` without a grant.
-``state_snapshot_digest`` and ``obligations_digest``
-    ``NONE_DIGEST``. The API evaluates no enterprise state snapshot and
-    attaches no obligations, so its signature does not claim either.
+``obligations_digest``
+    The statements of other roles that the payment was allowed for (ADR
+    0085), or ``NONE_DIGEST`` when it waits for none. This one is the
+    server's in both modes below: a gate checks it against what those
+    roles have signed.
+``state_snapshot_digest``
+    ``NONE_DIGEST``. The API evaluates no enterprise state snapshot, so its
+    signature does not claim one.
 
 ``PV_PERMIT_EVIDENCE=server`` (the secure-profile default): at mint the
 sealed values go into the permit. A caller value that differs is refused,
@@ -129,14 +134,17 @@ def grant_digest(snapshot: Mapping[str, Any] | None) -> str:
 
 
 def decided_evidence(
-    *, policy_bundle: str, grant: Mapping[str, Any] | None
+    *,
+    policy_bundle: str,
+    grant: Mapping[str, Any] | None,
+    obligations: str = NONE_DIGEST,
 ) -> dict[str, str]:
     """The four references fixed when a decision is made."""
     return {
         "policy_bundle_digest": policy_bundle,
         "authority_receipt_digest": grant_digest(grant),
         "state_snapshot_digest": NONE_DIGEST,
-        "obligations_digest": NONE_DIGEST,
+        "obligations_digest": obligations,
     }
 
 

@@ -38,6 +38,10 @@ Bills (ADR 0082): with ``bill_operations`` the gate takes the digest of the bill
 that a permit names once, over all of its operations. ``permit_outcome`` says
 what became of a permit, and signs it when that is final.
 
+Statements (ADR 0085): with ``statements`` the gate wants the signed word of each
+role itself, another company's too, and does not rely on the permit for it.
+``take_statement`` keeps one and signs what it means for the payments.
+
 What this does not do: it protects only operations routed through a gate.
 Coverage of a bank's APIs is a deployment property. See ADR 0019.
 """
@@ -48,7 +52,7 @@ import hashlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nacl.exceptions import BadSignatureError
 from nacl.signing import SigningKey
@@ -66,6 +70,7 @@ from agent_dna.execution_v01 import (
     bound_presenter_digest,
     validate_execution_authorization,
 )
+from agent_dna.identity import fold_agent_id
 from agent_dna.key_custody import Ed25519Signer
 from agent_dna.presenter_identity import (
     PresenterIdentityError,
@@ -89,6 +94,8 @@ from agent_dna.receiver.receipts import (
     OUTCOME_PATH,
     OUTCOME_REFUSED,
     RECEIVER_RECEIPT_SPEC,
+    RECEIVER_STATEMENT_REFUSED,
+    STATEMENT_PATH,
     sign_receiver_receipt,
 )
 from agent_dna.receiver.transactions import (
@@ -101,6 +108,9 @@ from agent_dna.revocation_list import (
     RECEIVER_REVOCATION_LIST_STALE,
 )
 from agent_dna.wire_serialization_v01 import serialize_parameters_wire
+
+if TYPE_CHECKING:
+    from agent_dna.receiver.statements import Brought, GateStatements
 
 RECEIVER_PERMIT_MISSING = "RECEIVER_PERMIT_MISSING"
 RECEIVER_PERMIT_AMBIGUOUS = "RECEIVER_PERMIT_AMBIGUOUS"
@@ -305,6 +315,8 @@ class ReceiverGate:
     # so a permit from before does not get in (ADR 0086), and the gate never says of one
     # that it did not.
     ledger_restored_at: datetime | None = None
+    # ADR 0085: the operations that wait for a role, and who may speak for it.
+    statements: GateStatements | None = None
     _keys: dict[str, Mapping[str, Any]] = field(init=False, repr=False)
     _bundle_digest: str = field(init=False, repr=False)
     _unprotected: frozenset[tuple[str, str]] = field(init=False, repr=False)
@@ -374,6 +386,13 @@ class ReceiverGate:
                     f"an operation that ends later needs a transaction key or pays "
                     f"bills: {operation!r}"
                 )
+        if self.statements is not None and (
+            open_ones := sorted(self.statements.counted - self.bill_operations)
+        ):
+            raise ValueError(
+                "what counts against a statement is one of the bill_operations; missing: "
+                + "; ".join(open_ones)
+            )
         self._bundle_digest = sha256_digest(self.trust_bundle)
 
     @property
@@ -496,6 +515,73 @@ class ReceiverGate:
             )
 
         return make
+
+    def take_statement(
+        self, body: bytes, *, received_at: datetime | None = None
+    ) -> tuple[int, dict[str, Any]]:
+        """Keep what a role has signed: an HTTP status and an answer (ADR 0085). Never
+        raises. Anybody may bring it, and what counts is who signed it. The receipt is the
+        gate's word for whoever takes a yes back: it says whether that came in time."""
+        if self.statements is None:
+            raise RuntimeError("this gate waits for no role")
+        statements, now = self.statements, received_at or datetime.now(UTC)
+        brought: list[Brought] = []
+
+        def within(conn: Any, sequence: int) -> str:
+            brought.append(
+                statements.bring(
+                    conn, sequence, body, now=now, forgotten=self._said_before_restore
+                )
+            )
+            return brought[0].word
+
+        def make(word: ClaimResult, sequence: int, previous: str) -> dict[str, Any]:
+            return sign_receiver_receipt(
+                self._unsigned(
+                    sequence=sequence,
+                    previous=previous,
+                    now=now,
+                    outcome=OUTCOME_REFUSED,  # nothing was let through
+                    reason_code=str(word),
+                    method=OUTCOME_METHOD,
+                    path=STATEMENT_PATH,
+                    body=body,
+                    ea=None,
+                ),
+                self.receipt_signing_key,
+            )
+
+        try:
+            _, receipt = self.ledger.record(
+                claim=None, make_receipt=make, within=within
+            )
+        except Exception as exc:
+            return 503, {
+                "reason_code": RECEIVER_LEDGER_UNAVAILABLE,
+                "detail": type(exc).__name__,
+                "receipt": None,
+            }
+        said = brought[0]
+        return 403 if said.word == RECEIVER_STATEMENT_REFUSED else 200, {
+            "reason_code": said.word,
+            "detail": said.detail,
+            "statement": said.statement,
+            "let_in": [
+                {"minor_units": money.minor, "currency": money.currency}
+                for money in said.let_in
+            ],
+            "receipt": receipt,
+        }
+
+    def _said_before_restore(self, issued_at: datetime) -> str | None:
+        """A role may have taken it back since, and this ledger would not know."""
+        if self.ledger_restored_at is None or issued_at > self.ledger_restored_at:
+            return None
+        return "it is from before this gate's ledger was restored: sign it again"
+
+    def _stopped(self) -> set[str]:
+        current = getattr(self.revocations, "current", None) or {}
+        return {fold_agent_id(a) for a in current.get("suspended_agents", ())}
 
     def record_outcome(
         self,
@@ -943,13 +1029,30 @@ class ReceiverGate:
         transaction: tuple[str, str] | None = None,
         bill: str | None = None,
     ) -> ReceiverDecision:
+        unsaid: dict[str, str] = {}  # reason_code -> detail
+
+        def within(conn: Any, sequence: int) -> str | None:
+            if self.statements is None:
+                return None
+            unsaid.update(
+                self.statements.check(
+                    conn,
+                    sequence,
+                    ea,
+                    now=now,
+                    stopped=self._stopped,
+                    forgotten=self._said_before_restore,
+                )
+            )
+            return next(iter(unsaid), None)
+
         def make(
             claimed: bool | str | None, sequence: int, previous: str
         ) -> dict[str, Any]:
             admitted = claimed is True
             refusal = RECEIVER_PERMIT_CONSUMED
             if isinstance(claimed, str):
-                refusal = _HELD[claimed][0]
+                refusal = claimed if claimed in unsaid else _HELD[claimed][0]
             return sign_receiver_receipt(
                 self._unsigned(
                     sequence=sequence,
@@ -976,6 +1079,7 @@ class ReceiverGate:
                 transaction=transaction,
                 bill=bill,
                 sources=_sources(ea),
+                within=within,
             )
         except Exception as exc:
             return ReceiverDecision(
@@ -986,6 +1090,8 @@ class ReceiverGate:
                 None,
                 ea,
             )
+        if isinstance(claimed, str) and claimed in unsaid:
+            return ReceiverDecision(False, claimed, unsaid[claimed], 403, receipt, ea)
         if isinstance(claimed, str):
             code, detail = _HELD[claimed]
             return ReceiverDecision(False, code, detail, 409, receipt, ea, transaction)
