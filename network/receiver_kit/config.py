@@ -45,6 +45,11 @@ as that of the other bank of a loan. Roles and partners bring it to
 ``POST /.well-known/privatevault/statement``. The gate then lets in only what the operations
 file has for it.
 
+Guests (ADR 0087): with ``PV_GUESTS_FILE`` the agents of several companies come to this gate.
+The file says for each company which keys sign its permits, until when that was agreed, where
+its revocation list is, and what it may order here. ``pv guests show`` reads it back. The
+settings of a gate for one company, and those for payments, are refused then.
+
 ``PV_RECEIVER_ENDS_LATER`` (ADR 0084) lists the operations whose answer is not the end of it,
 such as those of a payment company, which says "received" and hours later how it ended. No
 HTTP status finishes or frees what they claimed. An operator does, after a look there.
@@ -101,6 +106,12 @@ from agent_dna.operation_registry import (
 )
 from agent_dna.receiver.asgi import ReceiverGateProxy
 from agent_dna.receiver.gate import ReceiverGate
+from agent_dna.receiver.guests import (
+    GUESTS_ENV,
+    Guests,
+    GuestsFileError,
+    load_guests,
+)
 from agent_dna.receiver.ledger import ReceiverLedger
 from agent_dna.receiver.statements import GateStatements
 from agent_dna.revocation_list import RevocationListCache
@@ -122,9 +133,26 @@ REQUIRED_VARS = (
 )
 # Only needed when PV_TRUST_BUNDLE_FILE is not set (the bundle is derived).
 DERIVED_BUNDLE_VARS = ("PV_ISSUER_ORGANISATION", "PV_ISSUER_KEYS")
+# Of a gate for one company. With PV_GUESTS_FILE each company has its own, and the settings for
+# payments are not there yet.
+ONE_COMPANY_VARS = (
+    *DERIVED_BUNDLE_VARS,
+    "PV_TRUST_BUNDLE_FILE",
+    "PV_TRUST_BUNDLE_VERSION",
+    "PV_TRUST_BUNDLE_PINNED_AT",
+    "PV_REVOCATION_URL",
+    "PV_REVOCATION_API_KEY_FILE",
+    "PV_REVOCATION_CA_FILE",
+    "PV_RECEIVER_TRANSACTION_KEYS",
+    "PV_RECEIVER_BILL_OPERATIONS",
+    "PV_RECEIVER_ENDS_LATER",
+    "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY",
+    STATEMENTS_ENV,
+)
 # Of a gate that passes requests on. With PV_DATA_FILE nothing is passed on.
 PASSING_VARS = (
     "PV_UPSTREAM",
+    GUESTS_ENV,
     "PV_UNPROTECTED_OPERATIONS",
     "PV_RECEIVER_TRANSACTION_KEYS",
     "PV_RECEIVER_BILL_OPERATIONS",
@@ -370,6 +398,8 @@ class GateSettings:
     require_pq_tls: bool = False
     # ADR 0080: set with PV_DATA_FILE; ``upstream`` is empty then.
     data: DataSettings | None = None
+    # ADR 0087: set with PV_GUESTS_FILE; then there is no single issuer organisation.
+    guests: Guests | None = None
 
     @property
     def mtls(self) -> bool:
@@ -498,14 +528,7 @@ def _revocation_settings(env: Mapping[str, str]) -> dict[str, Any]:
         raise ConfigError(
             "PV_RECEIVER_ALLOW_NO_REVOCATION=1 contradicts PV_REVOCATION_URL; set one"
         )
-    scheme = url.split("://", 1)[0].lower() if "://" in url else ""
-    if scheme not in {"https", "http"}:
-        raise ConfigError("PV_REVOCATION_URL must be an https:// URL")
-    if scheme == "http" and not _flag(env, "PV_ALLOW_HTTP_REVOCATION"):
-        raise ConfigError(
-            "PV_REVOCATION_URL is http://: the API key would travel in clear. "
-            "Use https, or PV_ALLOW_HTTP_REVOCATION=1 inside one host"
-        )
+    _check_list_url(env, url, "PV_REVOCATION_URL")
     key_file = _require(env, "PV_REVOCATION_API_KEY_FILE")
     if not Path(key_file).is_file():
         raise ConfigError(f"PV_REVOCATION_API_KEY_FILE: {key_file} is not a file")
@@ -516,10 +539,50 @@ def _revocation_settings(env: Mapping[str, str]) -> dict[str, Any]:
         "revocation_url": url,
         "revocation_api_key_file": Path(key_file),
         "revocation_ca_file": Path(ca_file) if ca_file else None,
-        "revocation_refresh_seconds": _int(
-            env, "PV_REVOCATION_REFRESH_SECONDS", 10, 1, 300
-        ),
+        "revocation_refresh_seconds": _refresh_seconds(env),
     }
+
+
+def _check_list_url(env: Mapping[str, str], url: str, name: str) -> None:
+    scheme = url.split("://", 1)[0].lower() if "://" in url else ""
+    if scheme not in {"https", "http"}:
+        raise ConfigError(f"{name} must be an https:// URL")
+    if scheme == "http" and not _flag(env, "PV_ALLOW_HTTP_REVOCATION"):
+        raise ConfigError(
+            f"{name} is http://: the API key would travel in clear. "
+            "Use https, or PV_ALLOW_HTTP_REVOCATION=1 inside one host"
+        )
+
+
+def _refresh_seconds(env: Mapping[str, str]) -> int:
+    return _int(env, "PV_REVOCATION_REFRESH_SECONDS", 10, 1, 300)
+
+
+def _guest_settings(env: Mapping[str, str]) -> Guests | None:
+    if not env.get(GUESTS_ENV, "").strip():
+        return None
+    for_one = [name for name in ONE_COMPANY_VARS if env.get(name, "").strip()]
+    if for_one:
+        raise ConfigError(
+            f"{GUESTS_ENV} says for each company what counts, and is not for payments; "
+            f"unset {', '.join(for_one)}"
+        )
+    path = _file_of(env, GUESTS_ENV)
+    try:
+        guests = load_guests(path)
+    except GuestsFileError as exc:
+        raise ConfigError(f"{GUESTS_ENV}: {exc}") from exc
+    for guest in guests.companies.values():
+        if guest.stop_list is not None:
+            where = f"{GUESTS_ENV}: revocations.url of {guest.company}"
+            _check_list_url(env, guest.stop_list.url, where)
+        elif not _flag(env, "PV_RECEIVER_ALLOW_NO_REVOCATION"):
+            raise ConfigError(
+                f"{GUESTS_ENV}: {guest.company} has no revocations. Without them what "
+                "it has stopped gets in here until it expires. Set "
+                "PV_RECEIVER_ALLOW_NO_REVOCATION=1 only for a local demo"
+            )
+    return guests
 
 
 def _operations(env: Mapping[str, str], name: str) -> tuple[str, ...]:
@@ -656,8 +719,9 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
     source = os.environ if env is None else env
     bundle_file = source.get("PV_TRUST_BUNDLE_FILE", "").strip()
     data = _data_settings(source)
+    guests = _guest_settings(source)
     for name in REQUIRED_VARS:
-        if bundle_file and name in DERIVED_BUNDLE_VARS:
+        if (bundle_file or guests) and name in DERIVED_BUNDLE_VARS:
             continue
         if data and name in PASSING_VARS:
             continue
@@ -690,7 +754,7 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         pinned_at=source.get("PV_TRUST_BUNDLE_PINNED_AT", "").strip()
         or DEFAULT_PINNED_AT,
         max_body_bytes=_int(source, "PV_MAX_BODY_BYTES", 1_048_576, 0),
-        transaction_keys=() if data else _transaction_keys(source),
+        transaction_keys=() if data or guests else _transaction_keys(source),
         bill_operations=()
         if data
         else _operations(source, "PV_RECEIVER_BILL_OPERATIONS"),
@@ -702,13 +766,19 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> GateSettings:
         allow_no_transaction_key=_flag(source, "PV_RECEIVER_ALLOW_NO_TRANSACTION_KEY"),
         clock_skew_seconds=_clock_skew(source),
         require_pq_tls=_flag(source, pq_tls.REQUIRE_ENV),
+        guests=guests,
         **_tls_settings(source),
-        **_revocation_settings(source),
+        **(
+            {"revocation_refresh_seconds": _refresh_seconds(source)}
+            if guests
+            else _revocation_settings(source)
+        ),
     )
     # Fail at configuration time, not at the first request: a pinned bundle
     # file that cannot be loaded or disagrees with the issuer values refuses
     # to start the gate.
-    _ = settings.trust_bundle
+    if guests is None:
+        _ = settings.trust_bundle
     _check_post_quantum_tls(settings)
     return settings
 
@@ -767,11 +837,13 @@ def build_gate(settings: GateSettings) -> ReceiverGate:
     also an issuer key, an unprotected write route, or a bundle without a
     signer key; those errors propagate unchanged."""
     signing_key = load_receipt_signer(settings.receipt_key_file)
-    ledger = ReceiverLedger(settings.ledger_path)
+    guests = settings.guests
+    ledger = ReceiverLedger(settings.ledger_path, several_companies=guests is not None)
     return ReceiverGate(
         receiver_id=settings.receiver_id,
         destinations=frozenset(settings.destinations),
-        trust_bundle=settings.trust_bundle,
+        trust_bundle=settings.trust_bundle if guests is None else None,
+        guests=guests,
         ledger=ledger,
         receipt_signing_key=signing_key,
         receipt_key_id=settings.receipt_key_id,
@@ -863,16 +935,27 @@ def describe_data(data: DataSettings) -> list[str]:
     return lines
 
 
-def describe(settings: GateSettings, gate: ReceiverGate) -> str:
-    """Startup summary. Contains public material only."""
-    lines = [
-        "receiver gate",
-        f"  receiver_id          {settings.receiver_id}",
-        f"  destinations         {'; '.join(settings.destinations)}",
+def describe_issuer(settings: GateSettings) -> list[str]:
+    return [
         f"  issuer organisation  {settings.trust_bundle['organisation_id']}",
         f"  issuer key ids       {', '.join(k for k, _ in settings.issuer_keys) or '(from bundle)'}",
         f"  trust bundle         {settings.trust_bundle_source}",
         f"  trust bundle digest  {settings.trust_bundle_digest}",
+    ]
+
+
+def describe(settings: GateSettings, gate: ReceiverGate) -> str:
+    """Startup summary. Contains public material only."""
+    guests = settings.guests
+    lines = [
+        "receiver gate",
+        f"  receiver_id          {settings.receiver_id}",
+        f"  destinations         {'; '.join(settings.destinations)}",
+        *(
+            [f"  {line}" for line in guests.summary()]
+            if guests
+            else describe_issuer(settings)
+        ),
         f"  receipt key id       {settings.receipt_key_id}",
         f"  receipt public key   {gate.receipt_public_key}",
         f"  ledger               {settings.ledger_path}",
@@ -895,14 +978,17 @@ def describe(settings: GateSettings, gate: ReceiverGate) -> str:
         f"  presenter            {'required' if settings.require_presenter else 'checked when a permit binds one'}",
         "  revocation list      "
         + (
-            f"{settings.revocation_url}, refreshed every "
+            f"one of each company, refreshed every {settings.revocation_refresh_seconds}s; "
+            "refuses its permits while stale"
+            if guests
+            else f"{settings.revocation_url}, refreshed every "
             f"{settings.revocation_refresh_seconds}s; refuses all permits while stale"
             if settings.revocation_url
             else "off (revoked permits are admitted until they expire)"
         ),
         *(
             []
-            if settings.data
+            if settings.data or guests
             else [
                 transaction_keys_line(settings),
                 bills_line(settings),

@@ -268,7 +268,7 @@ def test_the_launcher_reads_the_settings_the_identity_page_sets():
 
 def test_scopes_and_assurance_answers():
     narrow = apikeys.VALID_SCOPES - {"full", "audit"}
-    words = {6: "six"}
+    words = {7: "seven"}
     assert f"{words[len(narrow)]} narrow scopes" in _row(QUESTIONS, "12")
     assert "`peers:exchange`" in SUPPORT and "peers:exchange" in narrow
     security = (ROOT / "SECURITY.md").read_text()

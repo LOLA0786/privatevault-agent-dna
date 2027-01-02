@@ -15,7 +15,8 @@ of record, then record what it says:
 
 ``--as executed`` keeps the key refused for good; ``--as not-executed``
 lets a new permit claim it. A bill (ADR 0082) is listed with the operation ``bill`` and its
-digest as the key; the other claims of the same permit end with it. ``state`` says whether the key is held.
+digest as the key; the other claims of the same permit end with it. At a gate with guests
+(ADR 0087) it is ``--org house --operation once``. ``state`` says whether the key is held.
 ``result`` says what is known about the payment (ADR 0081): a claim that is
 EXECUTED because the upstream answered 2xx is UNCONFIRMED there. Each
 reconciliation is appended to the

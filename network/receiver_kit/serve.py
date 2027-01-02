@@ -23,7 +23,7 @@ from network.receiver_kit.config import (
     describe,
     settings_from_env,
 )
-from network.receiver_kit.revocations import start_refresher
+from network.receiver_kit.revocations import start_refreshers
 
 
 def main() -> int:
@@ -31,7 +31,7 @@ def main() -> int:
     gate = build_gate(settings)
     app = build_app(settings, gate)
     print(describe(settings, gate), file=sys.stderr, flush=True)
-    start_refresher(gate, settings)
+    start_refreshers(gate, settings)
     host = os.environ.get("PV_RECEIVER_HOST", "0.0.0.0")  # noqa: S104 - container default
     port = int(os.environ.get("PV_RECEIVER_PORT", "8080"))
     if settings.mtls:

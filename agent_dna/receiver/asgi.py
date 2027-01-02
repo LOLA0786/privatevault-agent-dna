@@ -26,6 +26,10 @@ reconciles it. The same goes for the bill of a permit (ADR 0082). For an
 operation that ends later (ADR 0084) every answer leaves it INDETERMINATE, and
 carries ``X-PV-Receiver-Ends-Later: 1``.
 
+What another company's agent sends goes on with its plain headers and those that its entry names
+(ADR 0087). The gate itself says that the body is JSON, and with ``X-PV-Guest`` which company it
+is from.
+
 ``POST /.well-known/privatevault/permit-outcome`` with a permit in its header asks the gate
 itself what became of that permit. Nothing behind the gate sees the question. Nor does it see
 ``POST /.well-known/privatevault/statement``, which brings what a role has signed (ADR 0085).
@@ -37,7 +41,7 @@ import json
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from http.client import HTTPConnection, HTTPSConnection
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import anyio
 
@@ -74,6 +78,11 @@ _GATES_OWN = frozenset(
     )
 )
 
+# ADR 0087. Any other header could mean something to a system that trusts the gate. If a guest
+# could call its body a form, that system would read other fields in it than the gate.
+GUEST_HEADER = "X-PV-Guest"
+_PLAIN = frozenset({"accept", "accept-encoding", "accept-language", "user-agent"})
+
 _HOP_BY_HOP = frozenset(
     {
         "connection",
@@ -103,6 +112,24 @@ def request_target(scope: Scope) -> str:
 def request_headers(scope: Scope) -> list[tuple[str, str]]:
     return [
         (k.decode("latin-1"), v.decode("latin-1")) for k, v in scope.get("headers", [])
+    ]
+
+
+def headers_behind(
+    gate: ReceiverGate, decision: ReceiverDecision, headers: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """What goes on to the system behind the gate."""
+    if gate.guests is None:
+        return [(k, v) for k, v in headers if k.lower() != PERMIT_HEADER_LOWER]
+    passes = _PLAIN | decision.headers
+    plain = [(k, v) for k, v in headers if k.lower() in passes]
+    if decision.guest is None:
+        return plain  # a read without a permit: nobody knows who it is
+    return [
+        *plain,
+        ("content-type", "application/json"),
+        # As in a URL, when a name has more than ASCII in it.
+        (GUEST_HEADER.lower(), quote(decision.guest, safe=" !&'()*+,.:;=")),
     ]
 
 
@@ -270,9 +297,8 @@ class ReceiverGateMiddleware:
     ) -> None:
         forwarded = dict(scope)
         forwarded["headers"] = [
-            (k, v)
-            for k, v in scope.get("headers", [])
-            if k.decode("latin-1").lower() != PERMIT_HEADER_LOWER
+            (k.encode("latin-1"), v.encode("latin-1"))
+            for k, v in headers_behind(self.gate, decision, request_headers(scope))
         ]
         delivered = False
 
@@ -371,11 +397,7 @@ class ReceiverGateProxy:
         else:
             conn = HTTPConnection(self.host, self.port, timeout=self.timeout_s)
         try:
-            out = {
-                k: v
-                for k, v in headers
-                if k.lower() not in _HOP_BY_HOP and k.lower() != PERMIT_HEADER_LOWER
-            }
+            out = {k: v for k, v in headers if k.lower() not in _HOP_BY_HOP}
             conn.request(method, target, body=body, headers=out)
             resp = conn.getresponse()
             data = resp.read(self.max_response_bytes + 1)
@@ -406,7 +428,7 @@ class ReceiverGateProxy:
         if let_in is None:
             return
         decision, body = let_in
-        upstream_headers = request_headers(scope)
+        upstream_headers = headers_behind(self.gate, decision, request_headers(scope))
         reference = decision.transaction_reference
         if self.idempotency_header and reference is not None:
             name = self.idempotency_header.lower()

@@ -55,6 +55,7 @@ class Team:
     says: str
     controls: tuple[Control, ...]
     not_on_the_server: tuple[Library, ...] = ()
+    at_the_gate: tuple[str, ...] = ()
 
 
 TEAMS = {
@@ -154,6 +155,10 @@ TEAMS = {
             ),
             Library("One budget over several companies", "agent_dna.multi_org_budget"),
         ),
+        (
+            "Agents of other companies do here only what was agreed (PV_GUESTS_FILE, "
+            "pv guests show)",
+        ),
     ),
 }
 
@@ -175,6 +180,9 @@ def report(name: str, composition: Mapping[str, Entry], url: str) -> str:
         else:
             lines.append(f"  off  {control.says}")
             lines.append(f"         turn it on with {control.setting}")
+    if team.at_the_gate:
+        lines += ["", "At your gate, which this does not ask:"]
+        lines += [f"  {says}" for says in team.at_the_gate]
     if team.not_on_the_server:
         lines += ["", "In the repository, and on no server yet:"]
         lines += [f"  {x.says} ({x.module})" for x in team.not_on_the_server]

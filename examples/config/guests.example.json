@@ -1,0 +1,31 @@
+{
+  "spec": "pv-guests/0.1",
+  "house": "terminal.example",
+  "guests": {
+    "forwarder-a.example": {
+      "trust_bundle": "forwarder-a.json",
+      "until": "2027-06-30T18:30:00Z",
+      "revocations": {
+        "url": "https://pv.forwarder-a.example/v1/revocations",
+        "api_key_file": "forwarder-a.key"
+      },
+      "may": [
+        {
+          "action": "container.release",
+          "operation": "POST /api/containers/{container}/release",
+          "where": {
+            "container": {"pattern": "MSKU[0-9]{7}", "not": ["MSKU4719999"]}
+          },
+          "resource": "container:{container}",
+          "parameters_schema": {
+            "type": "object",
+            "properties": {"truck": {"type": "string", "maxLength": 12}},
+            "required": ["truck"],
+            "additionalProperties": false
+          },
+          "once": "release of container {container}"
+        }
+      ]
+    }
+  }
+}

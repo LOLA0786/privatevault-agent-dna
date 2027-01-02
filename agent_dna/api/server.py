@@ -53,6 +53,7 @@ from agent_dna.apikeys import (
     GUARDS_READ_SCOPE,
     GUARDS_REPORT_SCOPE,
     PEERS_SCOPE,
+    REVOCATIONS_SCOPE,
     ApiKeyRegistry,
 )
 from agent_dna.approval_bridge import (
@@ -390,6 +391,19 @@ def require_audit_or_full_key(
             detail="invalid API key, or key scope does not permit audit access",
         )
     return Principal(agent_id=name, scope="audit")
+
+
+def require_revocations_key(
+    x_api_key: str | None = Header(default=None),
+) -> Principal:
+    """ADR 0087: for a gate. At another company it has a key for this list and nothing
+    else. An audit or a full key opens it too."""
+    reg = state.get("apikeys")
+    if isinstance(reg, ApiKeyRegistry):
+        name = reg.verify_exact_scope(x_api_key, REVOCATIONS_SCOPE)
+        if name is not None:
+            return Principal(agent_id=name, scope=REVOCATIONS_SCOPE)
+    return require_audit_or_full_key(x_api_key)
 
 
 FullPrincipal = Annotated[Principal, Depends(require_api_key)]
@@ -3141,7 +3155,7 @@ def lineage(
 # ---------- audit surface -------------------------------------------------------
 
 
-@app.get("/v1/revocations", dependencies=[Depends(require_audit_or_full_key)])
+@app.get("/v1/revocations", dependencies=[Depends(require_revocations_key)])
 def revocations():
     """Signed list of revoked permits, suspended agents and organisation.
 

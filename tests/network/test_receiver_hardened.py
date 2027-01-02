@@ -63,7 +63,7 @@ from nacl.signing import SigningKey
 from agent_dna.receiver.permit_header import PERMIT_HEADER, encode_permit_header
 from agent_dna.revocation_list import build_revocation_list
 from network.receiver_kit import config, send_test, upstream
-from network.receiver_kit.revocations import RevocationRefresher, start_refresher
+from network.receiver_kit.revocations import RevocationRefresher, start_refreshers
 from tests.network.test_receiver_kit import KIT, ORG, _env, _issuer
 
 API_KEY = "pv_test-audit-key-not-a-secret"
@@ -455,8 +455,8 @@ def test_bad_key_or_forged_list_is_not_installed(tmp_path, capsys):
 def test_background_refresh_picks_up_a_revocation(tmp_path):
     g = _Gate(tmp_path, PV_REVOCATION_REFRESH_SECONDS="1")
     try:
-        refresher = start_refresher(g.gate, g.settings)
-        assert refresher is not None and g.gate.revocations.current is not None
+        [refresher] = start_refreshers(g.gate, g.settings)
+        assert g.gate.revocations.current is not None
         permit, wire = g.mint()
         g.lists.store.revoked.append(permit["execution_authorization_id"])
         deadline = time.monotonic() + 10
@@ -538,6 +538,53 @@ def test_entrypoint_hands_over_every_secret(tmp_path):
             assert owner_mode == f"{uid}:400"
             assert content == "secret"
             assert path.stat().st_uid == 4242 and path.stat().st_mode & 0o777 == 0o600
+    finally:
+        shutil.rmtree("/run/pv", ignore_errors=True)
+
+
+@pytest.mark.skipif(
+    os.geteuid() != 0 or shutil.which("setpriv") is None,
+    reason="runs the entrypoint as root, as the container does",
+)
+def test_entrypoint_hands_over_the_folder_of_the_guests(tmp_path):
+    """ADR 0087: the file names others that lie next to it, API keys among them."""
+    folder = tmp_path / "agreed with others"
+    (folder / "old").mkdir(parents=True)
+    for name in ("guests.json", "a.json", "a.key"):
+        (folder / name).write_text(name)
+        (folder / name).chmod(0o600)
+    uid = 20000 + os.getpid() % 10000
+    env = {
+        "PATH": os.environ["PATH"],
+        "PV_GATE_UID": str(uid),
+        "PV_GATE_GID": str(uid),
+        "PV_GUESTS_FILE": str(folder / "guests.json"),
+    }
+    script = 'echo "$PV_GUESTS_FILE"; cd /run/pv/guests; stat -c "%n:%u:%a" *; cat *'
+
+    def start(env):
+        return subprocess.run(
+            ["sh", str(KIT / "entrypoint.sh"), "sh", "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+    try:
+        nowhere = start(env | {"PV_GUESTS_FILE": str(folder / "guest.json")})
+        assert nowhere.returncode == 1
+        assert f"{folder}/guest.json is not readable" in nowhere.stderr
+        run = start(env)
+        assert run.returncode == 0, run.stderr
+        assert run.stdout.splitlines() == [
+            "/run/pv/guests/guests.json",
+            f"a.json:{uid}:400",
+            f"a.key:{uid}:400",
+            f"guests.json:{uid}:400",
+            "a.jsona.keyguests.json",
+        ]
     finally:
         shutil.rmtree("/run/pv", ignore_errors=True)
 

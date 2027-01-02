@@ -4,6 +4,7 @@ be rejected on /v1/decide and every enforcement endpoint. A full-scope
 key can do both."""
 
 import json
+import re
 
 from fastapi.testclient import TestClient
 
@@ -130,3 +131,28 @@ def test_no_key_still_rejected_on_audit_endpoints(tmp_path, monkeypatch):
         assert c.get("/v1/verify").status_code == 401
         assert c.get("/v1/audit/export").status_code == 401
         assert c.get("/v1/audit/envelopes").status_code == 401
+
+
+def test_the_key_of_a_gate_opens_one_list_and_nothing_else(tmp_path, monkeypatch):
+    """ADR 0087: another company's gate has it. Every route answers it as it answers
+    somebody without a key."""
+    server, _, _ = _client_with_scoped_keys(tmp_path, monkeypatch)
+    gate = generate_key("gate-of-another-company", scope="revocations:read")
+    keys = tmp_path / "keys.json"
+    known = json.loads(keys.read_text())
+    known[gate["hash"]] = {"name": gate["name"], "scope": gate["scope"]}
+    keys.write_text(json.dumps(known))
+    opened, asked = set(), 0
+    with TestClient(server.app, raise_server_exceptions=False) as c:
+        for route in server.app.routes:
+            path = re.sub(r"{[^}]*}", "x", route.path)
+            for method in getattr(route, "methods", None) or ():
+                with_key, without = (
+                    c.request(method, path, json={}, headers=headers).status_code
+                    for headers in ({"X-API-Key": gate["key"]}, {})
+                )
+                asked += 1
+                if with_key != without:
+                    opened.add((method, path, without))
+    assert opened == {("GET", "/v1/revocations", 401)}
+    assert asked >= 40

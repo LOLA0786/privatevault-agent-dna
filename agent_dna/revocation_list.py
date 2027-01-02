@@ -146,7 +146,7 @@ class RevocationListCache:
             raise RevocationListError("unsupported revocation list spec")
         if doc["organisation_id"] != self._organisation_id:
             raise RevocationListError("revocation list is for another organisation")
-        key = self._keys.get(doc["signer_key_id"])
+        key = self._keys.get(str(doc["signer_key_id"]))
         if key is None or _SIGNER_USAGE not in key["usages"]:
             raise RevocationListError("revocation list signer is not trusted")
         try:

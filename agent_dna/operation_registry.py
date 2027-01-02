@@ -60,6 +60,10 @@ An operation takes text (ADR 0080) when the schema leaves a field open for more 
 characters: no ``enum``, no ``const``, and no ``maxLength`` that says otherwise. A guard
 that covers ``"text"`` covers those.
 
+One entry can cover many things (ADR 0087): ``POST /api/machines/{computer}/isolate``, with
+``where`` for what may stand in the braces and ``resource`` for the name that belongs to it,
+instead of ``resources`` (``operation_path``). Only for an operation that moves no money.
+
 A bound request matches an entry when every declared field is equal (the
 operation is ``METHOD path``, compared exactly) and its parameters validate.
 No entry for the capability, or no entry that matches, is a refusal. The
@@ -92,6 +96,13 @@ from agent_dna.money import (
     parse_moves,
     plain_id,
 )
+from agent_dna.operation_path import (
+    OPERATION,
+    OperationPath,
+    OperationPathError,
+    parse_operation_path,
+    parts_of,
+)
 
 OPERATIONS_SPEC = "pv-operations/0.1"
 
@@ -116,8 +127,9 @@ _OPTIONAL = (
     "total",
     "statements",
     "names",
+    "where",
+    "resource",
 )
-_OPERATION = re.compile(r"^[A-Z]+ /\S*$")
 KIND = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 
@@ -195,6 +207,18 @@ class OperationRule:
     # Whom a request is about: a kind of ID, and the fields that hold it.
     names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     text: bool = True  # an agent can write what it likes into one of its fields
+    path: OperationPath | None = None  # None: one address, compared exactly
+
+    def _about_something_else(self, operation: Any, resource: Any) -> str | None:
+        if self.path is not None:
+            return self.path.mismatch(operation, resource)
+        if self.resources is not None and resource not in self.resources:
+            return f"resource {resource!r} is not declared"
+        if self.resource_prefix is not None and not (
+            isinstance(resource, str) and resource.startswith(self.resource_prefix)
+        ):
+            return f"resource {resource!r} is outside {self.resource_prefix!r}"
+        return None
 
     def mismatch(
         self,
@@ -210,8 +234,10 @@ class OperationRule:
             ("action", execution_action.get("action"), self.action),
             ("transport", dispatch.get("transport"), self.transport),
             ("destination", dispatch.get("destination"), self.destination),
-            ("operation", dispatch.get("operation"), self.operation),
         ]
+        operation = dispatch.get("operation")
+        if self.path is None:
+            checks.append(("operation", operation, self.operation))
         if "credential_audience" in dispatch:
             checks.append(
                 (
@@ -231,13 +257,9 @@ class OperationRule:
         for name, got, want in checks:
             if got != want:
                 return f"{name} {got!r} is not {want!r}"
-        resource = execution_action.get("resource")
-        if self.resources is not None and resource not in self.resources:
-            return f"resource {resource!r} is not declared"
-        if self.resource_prefix is not None and not (
-            isinstance(resource, str) and resource.startswith(self.resource_prefix)
-        ):
-            return f"resource {resource!r} is outside {self.resource_prefix!r}"
+        about = self._about_something_else(operation, execution_action.get("resource"))
+        if about is not None:
+            return about
         errors = sorted(
             self.validator.iter_errors(execution_action.get("parameters")),
             key=lambda e: list(e.path),
@@ -575,6 +597,31 @@ def _names(
     return named
 
 
+def _path(
+    entry: Mapping[str, Any],
+    operation: str,
+    moves: MovesRule | Literal[False] | None,
+    where: str,
+) -> OperationPath | None:
+    if not parts_of(operation) and not {"where", "resource"} & set(entry):
+        return None
+    if moves:
+        raise OperationRegistryError(
+            f"{where}: an operation that moves money has one address, and no part of it "
+            "varies"
+        )
+    if {"resources", "resource_prefix"} & set(entry):
+        raise OperationRegistryError(
+            f'{where}: with "where", the name of each thing comes from "resource"'
+        )
+    try:
+        return parse_operation_path(
+            operation, entry.get("where", {}), entry.get("resource"), where
+        )
+    except OperationPathError as exc:
+        raise OperationRegistryError(str(exc)) from exc
+
+
 def _rule(entry: Any, where: str) -> OperationRule:
     if not isinstance(entry, Mapping):
         raise OperationRegistryError(f"{where}: must be an object")
@@ -582,7 +629,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
     if unknown:
         raise OperationRegistryError(f"{where}: unknown fields {sorted(unknown)}")
     fields = {key: _text(entry, key, where) for key in _REQUIRED}
-    if not _OPERATION.match(fields["operation"]):
+    if not OPERATION.fullmatch(fields["operation"]):
         raise OperationRegistryError(f"{where}: operation must be 'METHOD /path'")
     if "parameters_schema" not in entry:
         raise OperationRegistryError(
@@ -641,6 +688,7 @@ def _rule(entry: Any, where: str) -> OperationRule:
         statements=_statements(entry, bill, total, where),
         names=_names(entry, moves, schema, where),
         text=takes_text(schema),
+        path=_path(entry, fields["operation"], moves, where),
     )
 
 

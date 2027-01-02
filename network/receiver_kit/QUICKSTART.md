@@ -185,8 +185,9 @@ demo flags and give it:
    presents it (ADR 0022). The issuer mints such permits when its API runs
    with `PV_PRESENTER_BUNDLE`.
 2. **The revocation list.** `PV_REVOCATION_URL=https://<privatevault-api>/v1/revocations`
-   and `PV_REVOCATION_API_KEY_FILE`, a file holding an audit-scope API key
-   the issuer gives you. Add `PV_REVOCATION_CA_FILE` if the API's
+   and `PV_REVOCATION_API_KEY_FILE`, a file holding an API key with the scope
+   `revocations:read` the issuer gives you. An audit key works too, and reads
+   every record of the issuer. Add `PV_REVOCATION_CA_FILE` if the API's
    certificate is not from a public CA. The gate refreshes every 10 seconds
    and refuses every permit (503 `RECEIVER_REVOCATION_LIST_STALE`) while it
    holds no fresh list. If the API is unreachable, your receiver admits
@@ -203,13 +204,25 @@ gate user a private 0400 copy of the receipt key, the TLS key and the API
 key, then drops root. The start-up summary shows `client TLS required`,
 `presenter required` and the revocation source; anything else is a demo.
 
+### Several companies at one gate
+
+Agents of other companies come to your gate, each with permits of its own company: two
+forwarders at a terminal, a security company at a bank. Set `PV_GUESTS_FILE` instead of the
+settings for one company, and write into that file what you agreed with each of them
+([GUESTS.md](../../docs/GUESTS.md), ADR 0087). What is not there does not get in, also when the
+other company's server is in the wrong hands.
+
+Put the file, the trust bundles and the API keys of the guests into one folder. The image copies
+that folder for the gate user as it does with the other keys. `PV_RECEIVER_CLIENT_CA` holds the
+CAs of all guests, one after the other.
+
 ## Settings reference
 
 | Variable | Meaning |
 |---|---|
 | `PV_RECEIVER_ID` | Your receiver identity; must equal the permit's `credential_audience`. |
 | `PV_RECEIVER_DESTINATIONS` | Logical destinations a permit may name, `;` separated. |
-| `PV_ISSUER_ORGANISATION` | The issuing organisation named in permits. |
+| `PV_ISSUER_ORGANISATION` | The issuing organisation named in permits. For several, see `PV_GUESTS_FILE`. |
 | `PV_ISSUER_KEYS` | `key_id=BASE64;...` permit-signing public keys you trust. |
 | `PV_RECEIPT_KEY_FILE` | Path to your Ed25519 seed file (0600). Set by compose. Or `awskms:<key ARN>` / `gcpkms:<key version>` to keep the receipt key in your KMS (ADR 0023); check it first with `python tools/kms_smoke.py`. |
 | `PV_RECEIPT_KEY_ID` | The id written into every receipt you sign. |
@@ -222,6 +235,7 @@ key, then drops root. The start-up summary shows `client TLS required`,
 | `PV_RECEIVER_ENDS_LATER` | Optional (ADR 0084). The operations whose answer is not the end of it, `;` separated, such as those of a payment company. No HTTP status finishes or frees what they claimed: an operator does, with `python tools/receiver_transactions.py`. Each needs a transaction key or pays bills. |
 | `PV_RECEIVER_LEDGER_RESTORED_AT` | Set it, such as `2026-12-30T10:00:00Z`, whenever the ledger was started from a backup. The gate then lets no older permit in (`RECEIVER_LEDGER_RESTORED`), and does not say of one that it never got in: it may have forgotten. |
 | `PV_STATEMENTS_FILE`, with `PV_OPERATIONS_FILE` | Optional (ADR 0085): the same two files that the decision server has. The gate then wants the signed word of every role itself, such as that of the other lender of a loan, counts all payments against the smallest number, and lets in only what the operations file has for it. Roles and partners bring what they sign to `POST /.well-known/privatevault/statement`. Each operation that takes from such a loan or order is in `PV_RECEIVER_BILL_OPERATIONS` ([STATEMENTS.md](../../docs/STATEMENTS.md#another-company)). `PV_OPERATIONS_FILE` alone changes nothing. |
+| `PV_GUESTS_FILE` | Agents of several companies come to this gate (ADR 0087): for each its keys, its revocation list, the end, and what it may order here. Then `PV_ISSUER_ORGANISATION`, `PV_ISSUER_KEYS`, `PV_TRUST_BUNDLE_FILE`, `PV_REVOCATION_URL` and the settings for transactions, bills and statements are refused. `pv guests show` reads it back ([GUESTS.md](../../docs/GUESTS.md)). |
 | `PV_RECEIVER_IDEMPOTENCY_HEADER` | Optional, e.g. `Idempotency-Key`: send each transaction's opaque reference upstream in that header so your system can deduplicate too. |
 | `PV_GATE_UID`, `PV_GATE_GID` | Optional. The uid and gid the entrypoint drops to after copying the key (default 10001). |
 | `PV_TRUST_BUNDLE_VERSION`, `PV_TRUST_BUNDLE_PINNED_AT` | Optional; both sides must agree. A pinned bundle file replaces these in Phase 2. |
@@ -230,7 +244,7 @@ key, then drops root. The start-up summary shows `client TLS required`,
 | `PV_REQUIRE_PQ_TLS` | `1` refuses to start unless the gate serves TLS and a handshake inside it negotiates ML-KEM (X25519MLKEM768 on OpenSSL 3.5 or later; ADR 0055). The start-up summary's `key exchange` line says which group it got either way. Check what clients get with `python tools/check_pq_tls.py <gate host>:8080 --cafile <server CA>`. |
 | `PV_RECEIVER_REQUIRE_PRESENTER` | Default `1` with mTLS: refuse permits that do not name a presenter (ADR 0022). `0` turns that off. A permit that names one is always checked. |
 | `PV_REVOCATION_URL` | Required: the issuer API's `GET /v1/revocations`, https. |
-| `PV_REVOCATION_API_KEY_FILE` | Required with the URL: file holding an audit-scope API key. Read on every refresh, never logged. |
+| `PV_REVOCATION_API_KEY_FILE` | Required with the URL: file holding an API key with the scope `revocations:read`. Read on every refresh, never logged. |
 | `PV_REVOCATION_CA_FILE` | Optional CA for the API's certificate. |
 | `PV_REVOCATION_REFRESH_SECONDS` | Optional, 1 to 300, default 10. Keep it below the list's validity (30 s by default). |
 | `PV_ALLOW_HTTP_REVOCATION` | `1` allows an http list URL, inside one host only. |
