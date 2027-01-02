@@ -260,6 +260,7 @@ async def test_nor_can_an_application_behind_the_middleware():
 
     class ReadsAreOpen:
         max_body_bytes = 10
+        guests = None
 
         def check(self, **_):
             return asgi.ReceiverDecision(True, None, None, 200, None)

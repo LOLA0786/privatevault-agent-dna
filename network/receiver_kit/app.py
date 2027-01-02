@@ -18,7 +18,7 @@ from network.receiver_kit.config import (
     describe,
     settings_from_env,
 )
-from network.receiver_kit.revocations import start_refresher
+from network.receiver_kit.revocations import start_refreshers
 
 settings = settings_from_env()
 if settings.mtls:
@@ -29,4 +29,4 @@ if settings.mtls:
 gate = build_gate(settings)
 app = build_app(settings, gate)
 print(describe(settings, gate), file=sys.stderr, flush=True)
-refresher = start_refresher(gate, settings)
+refreshers = start_refreshers(gate, settings)

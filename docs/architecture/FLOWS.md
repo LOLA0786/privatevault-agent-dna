@@ -60,7 +60,7 @@ a route is added without a row here.
 | `GET /v1/blocked` | `agent_dna/api/server.py::blocked` | full (own agent) | Blocked records, one page |
 | `GET /v1/divergent` | `agent_dna/api/server.py::divergent` | full (own agent) | BLOCKed records the executor reported as executed anyway, one page |
 | `GET /v1/lineage/{decision_id}` | `agent_dna/api/server.py::lineage` | full (own agent) | Server-derived lineage of a decision (ADR 0021) |
-| `GET /v1/revocations` | `agent_dna/api/server.py::revocations` | audit or full | Signed revocation list for receivers |
+| `GET /v1/revocations` | `agent_dna/api/server.py::revocations` | `revocations:read`, audit or full | Signed revocation list for receivers |
 | `GET /v1/flows/{flow_id}` | `agent_dna/api/server.py::flow_export` | audit or full | Every record in one multi-agent flow |
 | `GET /v1/channels/events` | `agent_dna/api/server.py::channel_events` | audit or full | The signed channel event chain, oldest first, without message content (ADR 0063) |
 | `GET /v1/channels/messages/{record_hash}` | `agent_dna/api/server.py::channel_message` | messages only | One kept message; the read is itself a signed channel event (ADR 0063) |
@@ -98,7 +98,9 @@ agent. An audit-scoped key reads only the audit routes; it cannot decide,
 mint or report outcomes (`agent_dna/api/server.py::require_api_key`). "messages only"
 is a key whose scope is exactly `messages`: a full key does not include it,
 and it opens nothing else (`agent_dna/api/server.py::require_messages_key`). The same
-holds for `peers:exchange` (`agent_dna/api/server.py::require_peers_key`).
+holds for `peers:exchange` (`agent_dna/api/server.py::require_peers_key`). A
+`revocations:read` key opens the list of stopped agents only, and a full or an audit key opens
+that too (`agent_dna/api/server.py::require_revocations_key`).
 
 ## Decide
 
@@ -318,6 +320,7 @@ flowchart TD
 | Revocation list | `agent_dna/receiver/gate.py::ReceiverGate._verify_not_revoked` |
 | Single-use claim and receipt | `agent_dna/receiver/gate.py::ReceiverGate._admit`, `agent_dna/receiver/ledger.py::ReceiverLedger.record` |
 | The bill of a permit, once over all operations (ADR 0082) | `agent_dna/receiver/gate.py::ReceiverGate._bill`, `agent_dna/receiver/ledger.py::ReceiverLedger.record` |
+| With `PV_GUESTS_FILE`: what this company has agreed to with the one that comes (ADR 0087) | `agent_dna/receiver/gate.py::ReceiverGate._agreed`, `agent_dna/receiver/guests.py::Guests.agreed` |
 | What became of a permit, for whoever has it (ADR 0082) | `agent_dna/receiver/gate.py::ReceiverGate.permit_outcome`, `agent_dna/receiver/ledger.py::ReceiverLedger.last_word` |
 | What another company has signed, and whether that came in time (ADR 0085) | `agent_dna/receiver/gate.py::ReceiverGate.take_statement`, `agent_dna/receiver/statements.py::GateStatements.bring` |
 | The signed word of each role, before a payment counts (ADR 0085) | `agent_dna/receiver/statements.py::GateStatements.check`, inside `agent_dna/receiver/ledger.py::ReceiverLedger.record` |

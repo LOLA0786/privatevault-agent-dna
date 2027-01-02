@@ -40,6 +40,9 @@ SCOPE (added for third-party audit access):
   "full" key includes neither: an agent does not learn whom a guard reported.
 * scope="peers:exchange" (ADR 0072) is valid ONLY for exchanging signed
   checkpoints: the key another organisation holds. It reads no record.
+* scope="revocations:read" (ADR 0087) is valid ONLY for the list of stopped
+  agents and permits: the key of a gate at another company. An "audit" key
+  opens that list too, and with it every record.
 """
 
 from __future__ import annotations
@@ -58,6 +61,7 @@ DECOYS_READ_SCOPE = "decoys:read"
 PEERS_SCOPE = "peers:exchange"
 GUARDS_REPORT_SCOPE = "guards:report"
 GUARDS_READ_SCOPE = "guards:read"
+REVOCATIONS_SCOPE = "revocations:read"
 VALID_SCOPES = {
     "full",
     "audit",
@@ -67,6 +71,7 @@ VALID_SCOPES = {
     PEERS_SCOPE,
     GUARDS_REPORT_SCOPE,
     GUARDS_READ_SCOPE,
+    REVOCATIONS_SCOPE,
 }
 # PR 295 had one "decoys" scope; it answered whether a reported value was
 # planted, so it is refused rather than mapped to either half.
@@ -90,7 +95,9 @@ def generate_key(name: str, scope: str = "full") -> dict[str, str]:
     scope="peers:exchange": exchange checkpoints with this organisation, and
     nothing else (ADR 0072).
     scope="guards:report" / "guards:read": a guard's reports / open findings and
-    clearing them with a person's approval, and nothing else (ADR 0078)."""
+    clearing them with a person's approval, and nothing else (ADR 0078).
+    scope="revocations:read": the list of stopped agents, for a gate at another
+    company, and nothing else (ADR 0087)."""
     if scope in _RETIRED_SCOPES:
         raise ValueError(_RETIRED_SCOPES[scope])
     if scope not in VALID_SCOPES:

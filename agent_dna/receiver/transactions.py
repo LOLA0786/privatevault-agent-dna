@@ -31,6 +31,9 @@ Every state change is appended to an event history in the same ledger.
 A bill (ADR 0082) is claimed in the same way, by the digest that the permit names, and
 under one word for all routes instead of under the operation. A permit may claim both. They
 are about one request, so they always change together.
+
+What may happen only once in a house with guests (ADR 0087) is claimed under one word too, and
+for the house instead of the company, so that it happens once whoever brings it.
 """
 
 from __future__ import annotations
@@ -44,6 +47,9 @@ from agent_dna.authority_v01 import strict_json_loads
 # Stands where the operation stands, so that no route has a claim of its own. An operation
 # is "METHOD PATH" and can never be this.
 BILL = "bill"
+ONCE = "once"
+# Stands where the organisation stands, in what is claimed for all companies together.
+HOUSE = "house"
 
 CLAIMED = "CLAIMED"
 EXECUTED = "EXECUTED"

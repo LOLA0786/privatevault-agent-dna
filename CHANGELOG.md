@@ -30,6 +30,33 @@ and a named test that runs in CI.
   (`RECEIVER_LEDGER_RESTORED`). Before, it only said that it did not know.
   `tests/receiver/test_receiver_bills.py::test_a_ledger_from_a_backup_lets_no_older_permit_in`.
 
+### Agents of other companies do only what was agreed (ADR 0087, step 1)
+
+- New: `PV_GUESTS_FILE` at the receiver. Agents of several companies come to one gate, each with
+  permits of its own company, and get in only with what the company that runs the gate has
+  written down: which order, for which things, with which body, until when. Before, the gate
+  let in whatever the other company's server had signed.
+  `tests/receiver/test_guests.py::test_a_hacked_vendor_gets_in_with_nothing_that_was_not_agreed`.
+- What may happen once, such as the release of a container, happens once whoever asks.
+  `::test_a_container_goes_out_once_whoever_asks`.
+- One entry covers many things, here and in `PV_OPERATIONS_FILE`:
+  `POST /api/machines/{computer}/isolate` with `where` and `resource`. The address and the name
+  that a person signs for come from the same entry.
+  `tests/test_operation_path.py::test_the_name_and_the_address_are_of_one_thing`.
+- Of a guest's headers only plain ones and those that its entry names go on to the system behind
+  the gate. The gate itself says that the body is JSON, and with `X-PV-Guest` which company it is
+  from. `::test_what_a_guest_says_about_itself_goes_no_further`,
+  `::test_a_guest_cannot_have_its_body_read_as_something_else`.
+- New: API keys with the scope `revocations:read`, for the gate of another company. Before, such
+  a gate needed an `audit` key, which also opens the export of every record.
+  `tests/test_api_audit_scope.py::test_the_key_of_a_gate_opens_one_list_and_nothing_else`.
+- New: `pv guests show` and `pv guests try`.
+  `tests/test_guests_cli.py::test_why_a_permit_was_refused`.
+- The receiver kit follows no redirect when it fetches a revocation list, and reads 2 MB at most.
+  Before, a list server could send the gate's request, with its API key, to another address.
+  `tests/network/test_guests_kit.py::test_a_list_server_sends_the_gate_nowhere_else`.
+- Not for payments yet, and a person's signature is not looked at yet.
+
 ### Another company signs before a payment (ADR 0085, step 5)
 
 - New: a receiver with `PV_OPERATIONS_FILE` and `PV_STATEMENTS_FILE` checks itself what each role

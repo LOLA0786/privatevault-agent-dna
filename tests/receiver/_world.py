@@ -48,17 +48,19 @@ def wire_for(parameters: dict[str, Any]) -> bytes:
     return serialize_parameters_wire(parameters, serialization=SERIALIZATION)
 
 
-def trust_bundle_for(signer: SigningKey, *, usages: list[str] | None = None) -> dict:
+def trust_bundle_for(
+    signer: SigningKey, *, usages: list[str] | None = None, org: str = ORG
+) -> dict:
     return {
         "spec": TRUST_SPEC,
         "canonicalization": CANONICALIZATION,
-        "organisation_id": ORG,
+        "organisation_id": org,
         "bundle_version": 1,
         "pinned_at": "2026-10-01T00:00:00Z",
         "keys": [
             {
                 "key_id": "ea-signer",
-                "principal": f"execution-runtime@{ORG}",
+                "principal": f"execution-runtime@{org}",
                 "algorithm": "ed25519",
                 "public_key": encode_public_key(signer),
                 "usages": usages or ["execution_authorization_signer"],
@@ -87,6 +89,10 @@ def mint(
     decision_receipt_digest: str | None = None,
     approval_artifact_digest: str | None | object = ...,
     agent: str = "servicing-agent",
+    agent_of: str | None = None,
+    does: str = "loan.disburse_transfer",
+    content_type: str = "application/json",
+    resource: str | None = None,
     bill: str = Z,
     obligations: str = Z,
 ) -> dict[str, Any]:
@@ -98,17 +104,17 @@ def mint(
     params = dict(PARAMETERS if parameters is None else parameters)
     body = wire_for(params) if wire is None else wire
     action = {
-        "subject_principal": f"{agent}@{ORG}",
+        "subject_principal": f"{agent}@{agent_of or organisation_id}",
         "subject_key_id": agent,
-        "action": "loan.disburse_transfer",
-        "resource": f"account:{params.get('fromAccountId', 'x')}",
+        "action": does,
+        "resource": resource or f"account:{params.get('fromAccountId', 'x')}",
         "parameters": params,
     }
     dispatch = {
         "transport": transport,
         "destination": destination,
         "operation": operation,
-        "wire_content_type": "application/json",
+        "wire_content_type": content_type,
         "wire_content_encoding": "identity",
         "tool_id": "corebanking.accounttransfers.v1",
         "tool_schema_digest": Z,

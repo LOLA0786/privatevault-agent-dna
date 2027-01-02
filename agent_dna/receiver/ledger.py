@@ -41,6 +41,11 @@ consuming its permit. Outcomes and reconciliations update the claim and
 append to ``receiver_transaction_events``. A bill (ADR 0082) is claimed there
 too, over all operations.
 
+The ledger of a gate with guests takes permits of several companies (ADR 0087). What may
+happen once is then claimed for the house, and not for the company that brings it. In such a
+claim the permit has its company in front, so no company can end or free the claim of another
+with a permit ID that it made up.
+
 ``last_word`` says what became of a permit for good. A permit that ended
 without getting in is entered as consumed, so no clock that is set back can
 let it in after the receiver has said so.
@@ -65,6 +70,7 @@ from agent_dna.receiver.receipts import (
 from agent_dna.receiver.transactions import (
     BILL,
     CLAIMED,
+    HOUSE,
     INDETERMINATE,
     NOT_EXECUTED,
     OPEN_STATES,
@@ -213,8 +219,9 @@ class ReceiverLedger:
         path: str | Path | PgCompatConnection,
         *,
         timeout_s: float = 5.0,
+        several_companies: bool = False,
     ) -> None:
-        self.timeout_s = timeout_s
+        self.timeout_s, self.several_companies = timeout_s, several_companies
         self._pg: PgCompatConnection | None = None
         if isinstance(path, PgCompatConnection):
             self._pg = path
@@ -236,6 +243,12 @@ class ReceiverLedger:
     def shared(self) -> bool:
         """True when every receiver host sharing the database shares this ledger."""
         return self._pg is not None
+
+    def _claimant(self, organisation_id: str, ea_id: str) -> tuple[str, str]:
+        """For whom a claim is held, and by which permit."""
+        if not self.several_companies:
+            return organisation_id, ea_id
+        return HOUSE, f"{organisation_id}/{ea_id}"
 
     def _session(self) -> AbstractContextManager[Any]:
         """A connection for one operation: a fresh SQLite connection, closed
@@ -263,7 +276,7 @@ class ReceiverLedger:
 
         ``claim`` is ``(organisation_id, execution_authorization_id, consumed_at)``.
         ``transaction`` is ``(operation, transaction_key)``, claimed for the
-        same organisation before the permit; a key already held refuses
+        same organisation, or for the house, before the permit; a key already held refuses
         without consuming the permit. ``bill`` is the digest of a bill, claimed
         likewise over all operations. ``sources`` are ``(kind, digest)``
         pairs, kind "decision" or "approval": one held by a DIFFERENT permit
@@ -290,9 +303,8 @@ class ReceiverLedger:
                     claimed = within(conn, sequence)
                 if claim is not None:
                     organisation_id, ea_id, consumed_at = claim
-                    before = {
-                        key: self._state(conn, organisation_id, key) for key in wanted
-                    }
+                    holder, permit = self._claimant(organisation_id, ea_id)
+                    before = {key: self._state(conn, holder, key) for key in wanted}
                     held = [
                         k for k, v in before.items() if v not in (None, NOT_EXECUTED)
                     ]
@@ -335,10 +347,10 @@ class ReceiverLedger:
                         for key, state in before.items():
                             self._claim(
                                 conn,
-                                organisation_id,
+                                holder,
                                 key,
                                 state,
-                                ea_id=ea_id,
+                                ea_id=permit,
                                 at=consumed_at,
                                 sequence=sequence,
                             )
@@ -388,7 +400,8 @@ class ReceiverLedger:
                 word = RECEIVER_NEVER_ADMITTED
                 if let_in is not None:
                     word = RECEIVER_NOT_EXECUTED
-                    states = {s for _, s in self._claims(conn, *permit, STATES)}
+                    claims = self._claims(conn, *self._claimant(*permit), STATES)
+                    states = {state for _, state in claims}
                     if states != {NOT_EXECUTED}:
                         conn.commit()
                         # Without a claim of its own nobody can say.
@@ -567,27 +580,26 @@ class ReceiverLedger:
         permit claimed nothing or its claims already left CLAIMED.
         """
         state = classify_upstream(upstream_status, ends_later=ends_later)
+        holder, permit = self._claimant(organisation_id, execution_authorization_id)
         with self._session() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                claims = self._claims(
-                    conn, organisation_id, execution_authorization_id, {CLAIMED}
-                )
+                claims = self._claims(conn, holder, permit, {CLAIMED})
                 for transaction, _ in claims:
                     conn.execute(
                         "UPDATE receiver_transactions SET state = ?, updated_at = ?, "
                         "upstream_status = ? WHERE organisation_id = ? AND "
                         "operation = ? AND transaction_key = ?",
-                        (state, at, upstream_status, organisation_id, *transaction),
+                        (state, at, upstream_status, holder, *transaction),
                     )
                     self._event(
                         conn,
-                        organisation_id,
+                        holder,
                         transaction,
                         at=at,
                         from_state=CLAIMED,
                         to_state=state,
-                        ea_id=execution_authorization_id,
+                        ea_id=permit,
                         actor="upstream",
                         upstream_status=upstream_status,
                     )

@@ -93,6 +93,7 @@ explicit statement that no such test exists.
 | [0084](0084-a-payment-company-says-later-how-it-ended.md) | A payment company says later how it ended (step 1: the gate waits) | accepted | `tests/receiver/test_ends_later.py::test_no_status_ends_what_ends_later` |
 | [0085](0085-several-agents-have-to-add-up.md) | Several agents, and several companies, have to add up (a team stops together, one total for one order, each role says how much, also another company) | accepted | `tests/test_team_stop.py::test_one_runs_away_and_its_team_stops` |
 | [0086](0086-nothing-signed-before-a-restore-counts-after-it.md) | Nothing signed before a restore counts after it | accepted | `tests/test_restore_point.py::test_an_approval_from_before_a_restore_is_not_used` |
+| [0087](0087-the-company-where-it-happens-has-the-last-word.md) | The company where it happens has the last word (step 1: what each guest may order) | accepted | `tests/receiver/test_guests.py::test_a_hacked_vendor_gets_in_with_nothing_that_was_not_agreed` |
 
 0001–0014 are the enforcement-spine decisions. 0015 is the earlier
 loop-discovery placement record, renumbered so the spine could own

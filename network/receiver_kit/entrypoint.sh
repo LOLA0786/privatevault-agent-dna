@@ -47,6 +47,20 @@ hand_over PV_REVOCATION_API_KEY_FILE revocation-api.key
 # ADR 0080: the key that people's numbers are made with, and the guard's API key.
 hand_over PV_DATA_PERSON_KEY_FILE person.key
 hand_over PV_DATA_GUARD_KEY_FILE data-guard.key
+# ADR 0087: the guests file, with each guest's trust bundle and API key next to it.
+if [ -n "${PV_GUESTS_FILE:-}" ]; then
+  if [ ! -r "$PV_GUESTS_FILE" ]; then
+    echo "entrypoint: PV_GUESTS_FILE=$PV_GUESTS_FILE is not readable" >&2
+    exit 1
+  fi
+  guests="$(dirname "$PV_GUESTS_FILE")"
+  install -d -m 0700 -o "$RUN_UID" -g "$RUN_GID" "$PRIVATE_DIR" "$PRIVATE_DIR/guests"
+  for one in "$guests"/*; do
+    [ -f "$one" ] || continue
+    install -m 0400 -o "$RUN_UID" -g "$RUN_GID" "$one" "$PRIVATE_DIR/guests/"
+  done
+  export PV_GUESTS_FILE="$PRIVATE_DIR/guests/$(basename "$PV_GUESTS_FILE")"
+fi
 
 # The ledger volume is created by Docker; make sure the gate user owns it.
 if [ -d /data ]; then

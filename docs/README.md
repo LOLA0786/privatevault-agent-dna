@@ -67,6 +67,7 @@ verified.
 | [GUARDS.md](GUARDS.md) | current | Guards (ADR 0078): programs that watch and report. Setting one up, what a finding does, approving and clearing, and limits |
 | [BILLS.md](BILLS.md) | current | One bill is paid once (ADR 0082, steps 1 and 2): the bill book the server asks, one attempt for each bill over all routes, what frees it, and limits. Not for real payments yet |
 | [STATEMENTS.md](STATEMENTS.md) | current | A payment waits until each role has signed how much may be paid (ADR 0085, steps 4 and 5): who is in a role, how stores says it, how another company does and takes it back, what counts and until when, and limits. Not for real payments yet |
+| [GUESTS.md](GUESTS.md) | current | Agents of other companies at your gate (ADR 0087, step 1): what each may order, until when, what may happen once, how to try it, what a guest hears, and limits. Not for payments |
 | [TOTALS.md](TOTALS.md) | current | All payments for one order, trip or loan together stay within its total (ADR 0085, step 3): what the ledger is asked, what counts and until when, and limits. Not for real payments yet |
 | [DATA-GATE.md](DATA-GATE.md) | current | The gate beside a customer database (ADR 0080): which fields go to whom, the count, the one no, who has what about whom, and limits |
 | [MEMORY.md](MEMORY.md) | current | What agents remember (ADR 0079): one owner for each entry, a person's approval, who wrote what, and limits |

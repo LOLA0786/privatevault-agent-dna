@@ -76,7 +76,7 @@ What exists today, verifiable directly:
   inside each envelope was accepted without an external trust anchor.
   v0.3.0 added explicitly pinned keys across the runtime, API, manifests and
   independent verifier.
-- 6803+ automated tests, run in CI on every commit
+- 6980+ automated tests, run in CI on every commit
   ([workflow](https://github.com/LOLA0786/privatevault-agent-dna/actions)).
 - Hashed API-key authentication (SHA-256; keys are never stored, only
   their hashes).
@@ -944,6 +944,15 @@ both with two API processes on one machine). **We do not claim**:
   The older ADR 0071 library accepts caller-supplied context and is for local
   composition only. See [the demo boundaries](ENTERPRISE-PERMIT-DEMO.md).
 
+Since ADR 0087, step 1, a gate can take the agents of several companies, and lets each in only
+with what its own company has agreed to (`tests/receiver/test_guests.py`,
+`tests/test_visitors.py`: three companies as processes on one machine). **We do not claim** that
+a company in the wrong hands can do nothing: it can do what was agreed, for everything that an
+entry covers, and as often as it likes unless the entry says once. **We do not claim** that the
+gate knows whether a person has approved an order. It sees the name of a signature and not the
+signature; that is step 2. **We do not claim** anything for payments of guests, for two gates of
+one company, for somebody who can write the file, or for a way around the gate.
+
 ## Complete mediation (the window, not the door)
 
 **We do not claim PrivateVault prevents sandbox escape or mediates
@@ -1041,6 +1050,9 @@ What we still do NOT claim:
   has still burned its permit and is reported `INDETERMINATE`.
 - Body formats other than `pv-json-parameters/0.1`. Compressed,
   form-encoded, multipart, or framed bodies are refused, not normalized.
+- Anything about the caller's other headers. A gate for one company passes them on, and no permit
+  names them. Where the system behind takes the user from a header, something has to take it off.
+  A gate with guests does (ADR 0087).
 - Protection against a compromised receiver operator or receiver key.
   The receipt chain is tamper-evident against later edits, not against
   the key holder.

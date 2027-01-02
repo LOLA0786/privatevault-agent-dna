@@ -15,6 +15,7 @@ README and the guides describe `master`. What follows is not in 0.7.0.
 | 202 leaves a transaction open, and `PV_RECEIVER_ENDS_LATER` for routes whose answer is not the end of it | | [ADR 0084](adr/0084-a-payment-company-says-later-how-it-ended.md) |
 | All payments for one order, trip or loan together stay within its total | | [TOTALS.md](TOTALS.md) |
 | A payment waits until stores, another role or another company has signed how much may be paid: `PV_STATEMENTS_FILE`, also at the gate that pays | `statements` | [STATEMENTS.md](STATEMENTS.md) |
+| Agents of several companies at one gate, each only with what was agreed: `PV_GUESTS_FILE`. One entry of the operations file for many things: `where` and `resource` | `guests` | [GUESTS.md](GUESTS.md) |
 | A team stops together, and the operator starts it again | `swarm stopped`, `swarm stop`, `swarm start` | [MULTI-AGENT-SECURITY](MULTI-AGENT-SECURITY.md#a-team-stops-together) |
 
 The next release changes two things that stop a start: under `PV_SECURE_PROFILE` every

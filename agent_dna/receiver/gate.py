@@ -42,6 +42,11 @@ Statements (ADR 0085): with ``statements`` the gate wants the signed word of eac
 role itself, another company's too, and does not rely on the permit for it.
 ``take_statement`` keeps one and signs what it means for the payments.
 
+Guests (ADR 0087): with ``guests`` instead of ``trust_bundle`` the agents of several companies
+come to this gate, each with the permits of its own company, and each gets in only with what
+this house has agreed to. Each company has a revocation list of its own. When one is too old,
+only that company waits.
+
 What this does not do: it protects only operations routed through a gate.
 Coverage of a bank's APIs is a deployment property. See ADR 0019.
 """
@@ -50,7 +55,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -76,6 +81,7 @@ from agent_dna.presenter_identity import (
     PresenterIdentityError,
     presenter_identity_digest,
 )
+from agent_dna.receiver.guests import Agreed, Guests, NotAgreedError
 from agent_dna.receiver.ledger import (
     CLAIM_BILL_TAKEN,
     CLAIM_DUPLICATE_APPROVAL,
@@ -99,6 +105,8 @@ from agent_dna.receiver.receipts import (
     sign_receiver_receipt,
 )
 from agent_dna.receiver.transactions import (
+    HOUSE,
+    ONCE,
     TransactionKeyError,
     extract_transaction_key,
     transaction_reference,
@@ -235,15 +243,18 @@ class ReceiverDecision:
     transaction: tuple[str, str] | None = None
     # ADR 0082: the digest of the bill that this admission claimed.
     bill: str | None = None
+    # ADR 0087: the company that comes, at a gate with guests. What it claims is claimed for
+    # all companies together. Of its headers these go on, and the plain ones.
+    guest: str | None = None
+    headers: frozenset[str] = frozenset()
 
     @property
     def transaction_reference(self) -> str | None:
         """Opaque upstream ``Idempotency-Key`` for the claimed transaction."""
         if self.transaction is None or self.authorization is None:
             return None
-        return transaction_reference(
-            self.authorization["organisation_id"], *self.transaction
-        )
+        holder = HOUSE if self.guest else self.authorization["organisation_id"]
+        return transaction_reference(holder, *self.transaction)
 
 
 class _RefusalError(Exception):
@@ -281,12 +292,13 @@ class ReceiverGate:
     ``receiver_id`` must equal the permit's ``dispatch.credential_audience``.
     ``destinations`` are the ``dispatch.destination`` values that name this
     system. ``trust_bundle`` is the PrivateVault bundle the operator pinned
-    out of band. ``receipt_signing_key`` belongs to the receiver operator.
+    out of band, or None for a gate with ``guests``. ``receipt_signing_key``
+    belongs to the receiver operator.
     """
 
     receiver_id: str
     destinations: frozenset[str]
-    trust_bundle: Mapping[str, Any]
+    trust_bundle: Mapping[str, Any] | None
     ledger: ReceiverLedger
     receipt_signing_key: SigningKey | Ed25519Signer
     receipt_key_id: str
@@ -317,8 +329,12 @@ class ReceiverGate:
     ledger_restored_at: datetime | None = None
     # ADR 0085: the operations that wait for a role, and who may speak for it.
     statements: GateStatements | None = None
-    _keys: dict[str, Mapping[str, Any]] = field(init=False, repr=False)
-    _bundle_digest: str = field(init=False, repr=False)
+    # ADR 0087: the companies whose agents may come, and what this house has agreed to.
+    guests: Guests | None = None
+    # By company: its keys, and the digest of its trust bundle.
+    _signers: dict[str, tuple[Mapping[str, Mapping[str, Any]], str]] = field(
+        init=False, repr=False
+    )
     _unprotected: frozenset[tuple[str, str]] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:  # noqa: C901 - ordered config refusals
@@ -328,16 +344,13 @@ class ReceiverGate:
             isinstance(d, str) and d for d in self.destinations
         ):
             raise ValueError("at least one receiver destination is required")
-        self._keys = validate_trust_bundle(self.trust_bundle)
-        if not any(
-            "execution_authorization_signer" in key["usages"]
-            for key in self._keys.values()
-        ):
-            raise ValueError(
-                "pinned trust bundle has no execution_authorization_signer key"
-            )
+        self._signers = self._pinned()
         receipt_public = encode_public_key(self.receipt_signing_key)
-        if any(key["public_key"] == receipt_public for key in self._keys.values()):
+        if any(
+            key["public_key"] == receipt_public
+            for keys, _ in self._signers.values()
+            for key in keys.values()
+        ):
             raise ValueError(
                 "receipt signing key appears in the PrivateVault trust bundle; "
                 "the receiver must attest with an independent key"
@@ -393,7 +406,43 @@ class ReceiverGate:
                 "what counts against a statement is one of the bill_operations; missing: "
                 + "; ".join(open_ones)
             )
-        self._bundle_digest = sha256_digest(self.trust_bundle)
+
+    def _pinned(self) -> dict[str, tuple[Mapping[str, Mapping[str, Any]], str]]:
+        """Whose permits count here, and by which keys."""
+        if self.ledger.several_companies != (self.guests is not None):
+            raise ValueError(
+                "a gate with guests has a ledger for several companies, and no other has"
+            )
+        if self.guests is not None:
+            if self.trust_bundle is not None or any(
+                (
+                    self.revocations,
+                    self.transaction_keys,
+                    self.bill_operations,
+                    self.ends_later,
+                    self.statements,
+                )
+            ):
+                raise ValueError(
+                    "with guests, each company has its own trust bundle and revocation "
+                    "list, what happens once is in their file, and the settings for "
+                    "payments are not there yet"
+                )
+            return {
+                guest.company: (guest.keys, guest.bundle_digest)
+                for guest in self.guests.companies.values()
+            }
+        if self.trust_bundle is None:
+            raise ValueError("a gate has a trust bundle, or guests")
+        keys = validate_trust_bundle(self.trust_bundle)
+        if not any(
+            "execution_authorization_signer" in key["usages"] for key in keys.values()
+        ):
+            raise ValueError(
+                "pinned trust bundle has no execution_authorization_signer key"
+            )
+        company = str(self.trust_bundle["organisation_id"])
+        return {company: (keys, sha256_digest(self.trust_bundle))}
 
     @property
     def receipt_public_key(self) -> str:
@@ -429,11 +478,11 @@ class ReceiverGate:
             )
 
         ea: Mapping[str, Any] | None = None
-        transaction: tuple[str, str] | None = None
         try:
             ea = self._verify(method, path, headers, body, now, presenter_certificate)
             bill = self._bill(ea)
-            transaction = self._transaction(ea, body)
+            agreed = self._agreed(ea, body, now)
+            transaction = self._transaction(ea, body, agreed)
         except _RefusalError as refusal:
             return self._refuse(refusal, method, path, body, now, ea_hint=refusal.ea)
         except Exception as exc:  # fail closed on anything unexpected
@@ -445,7 +494,7 @@ class ReceiverGate:
                 now,
                 ea_hint=None,
             )
-        return self._admit(ea, method, path, body, now, transaction, bill)
+        return self._admit(ea, method, path, body, now, transaction, bill, agreed)
 
     def permit_outcome(
         self,
@@ -639,9 +688,26 @@ class ReceiverGate:
             )
         return None
 
+    def _agreed(
+        self, ea: Mapping[str, Any], body: bytes, now: datetime
+    ) -> Agreed | None:
+        """What this house has agreed to with a guest. None at a gate without guests."""
+        if self.guests is None:
+            return None
+        try:
+            return self.guests.agreed(ea, body, now)
+        except NotAgreedError as exc:
+            raise _RefusalError(exc.reason_code, exc.detail, ea=ea) from None
+        except TransactionKeyError as exc:
+            raise _RefusalError(
+                RECEIVER_TRANSACTION_KEY_INVALID, str(exc), 400, ea=ea
+            ) from None
+
     def _transaction(
-        self, ea: Mapping[str, Any], body: bytes
+        self, ea: Mapping[str, Any], body: bytes, agreed: Agreed | None
     ) -> tuple[str, str] | None:
+        if agreed is not None:
+            return None if agreed.once is None else (ONCE, agreed.once)
         operation = ea["dispatch"]["operation"]
         field_path = self.transaction_keys.get(operation)
         if field_path is None:
@@ -758,17 +824,18 @@ class ReceiverGate:
 
     def _verify_trust(self, ea: Mapping[str, Any]) -> None:
         self._verify_signature(ea)
-        if ea["trust_bundle_digest"] != self._bundle_digest:
+        if ea["trust_bundle_digest"] != self._signers[ea["organisation_id"]][1]:
             raise _RefusalError(
                 RECEIVER_TRUST_BUNDLE_MISMATCH, "permit names another bundle", ea=ea
             )
 
     def _verify_signature(self, ea: Mapping[str, Any]) -> None:
-        if ea["organisation_id"] != self.trust_bundle["organisation_id"]:
+        pinned = self._signers.get(ea["organisation_id"])
+        if pinned is None:
             raise _RefusalError(
                 RECEIVER_ORGANISATION_MISMATCH, "permit organisation differs", ea=ea
             )
-        key = self._keys.get(ea["signer_key_id"])
+        key = pinned[0].get(ea["signer_key_id"])
         if key is None:
             raise _RefusalError(
                 RECEIVER_TRUST_ROOT_UNKNOWN, "signer key not in pinned bundle", ea=ea
@@ -811,9 +878,12 @@ class ReceiverGate:
             )
 
     def _verify_not_revoked(self, ea: Mapping[str, Any], now: datetime) -> None:
-        if self.revocations is None:
+        stopped = self.revocations
+        if self.guests is not None:
+            stopped = self.guests.companies[ea["organisation_id"]].revocations
+        if stopped is None:
             return
-        hit = self.revocations.refusal(ea, now=now, clock_skew=self.clock_skew)
+        hit = stopped.refusal(ea, now=now, clock_skew=self.clock_skew)
         if hit is not None:
             code, detail = hit
             status = 503 if code == RECEIVER_REVOCATION_LIST_STALE else 403
@@ -1028,6 +1098,7 @@ class ReceiverGate:
         now: datetime,
         transaction: tuple[str, str] | None = None,
         bill: str | None = None,
+        agreed: Agreed | None = None,
     ) -> ReceiverDecision:
         unsaid: dict[str, str] = {}  # reason_code -> detail
 
@@ -1104,4 +1175,7 @@ class ReceiverGate:
                 receipt,
                 ea,
             )
-        return ReceiverDecision(True, None, None, 200, receipt, ea, transaction, bill)
+        let_in = ReceiverDecision(True, None, None, 200, receipt, ea, transaction, bill)
+        if agreed is None:
+            return let_in
+        return replace(let_in, guest=ea["organisation_id"], headers=agreed.headers)

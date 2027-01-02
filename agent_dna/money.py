@@ -195,7 +195,11 @@ class MovesRule:
         )
 
 
-def every_field_named(schema: Any, where: str) -> None:
+def every_field_named(
+    schema: Any,
+    where: str,
+    what: str = "an operation that moves money or names somebody",
+) -> None:
     """Every field is named, at every depth, so that a second amount next to the
     real one is refused by the schema and never merely left uncounted."""
     kinds = schema.get("type") if isinstance(schema, Mapping) else None
@@ -207,14 +211,14 @@ def every_field_named(schema: Any, where: str) -> None:
             "patternProperties"
         ):
             raise MoneyError(
-                f"{where}: an operation that moves money or names somebody lists every "
-                'field it takes ("additionalProperties": false)'
+                f"{where}: {what} lists every field it takes "
+                '("additionalProperties": false)'
             )
         for name, child in schema.get("properties", {}).items():
-            every_field_named(child, f"{where}.{name}")
+            every_field_named(child, f"{where}.{name}", what)
     if "array" in kinds:
         for child in (schema.get("items"), *schema.get("prefixItems", [])):
-            every_field_named(child, f"{where}[]")
+            every_field_named(child, f"{where}[]", what)
 
 
 def has_field(schema: Mapping[str, Any], path: str, where: str) -> None:
